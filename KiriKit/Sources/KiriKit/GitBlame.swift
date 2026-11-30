@@ -113,12 +113,15 @@ public struct GitBlame: Equatable, Sendable {
             assigned[entry.final] = index
         }
 
-        for raw in porcelain.split(separator: "\n", omittingEmptySubsequences: false) {
-            if raw.hasPrefix("\t") {
+        // By scalars: a file's line that ends in "\r" ("\r\n" is one
+        // Character) must not run into the next header.
+        for scalars in porcelain.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false) {
+            if scalars.first == "\t" {
                 // The line's text ends its group.
                 finish()
                 continue
             }
+            let raw = String(String.UnicodeScalarView(scalars))
             if pending == nil {
                 if raw.isEmpty { continue }
                 // "<hash> <line in the commit> <line now> [<lines in the group>]"

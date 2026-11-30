@@ -105,6 +105,17 @@ import Testing
         #expect(blame.commit(forLine: 0)?.authorTimeZone == nil)
     }
 
+    @Test func aFileWithWindowsLineEndingsIsReadAsWell() throws {
+        // Each line's text keeps its "\r".
+        let porcelain = Self.porcelain.replacingOccurrences(of: "\tone\n", with: "\tone\r\n")
+            .replacingOccurrences(of: "\tTWO\n", with: "\tTWO\r\n").replacingOccurrences(of: "\tfour\n", with: "\tfour\r\n")
+        #expect(porcelain.contains("\r\n"))
+        let blame = try #require(GitBlame(porcelain: porcelain))
+        #expect(blame.lineCount == 5)
+        #expect(blame.commit(forLine: 1)?.author == "Bob Builder")
+        #expect(blame.commit(forLine: 3)?.author == "Bob Builder")
+    }
+
     @Test func somethingElseIsNotABlame() {
         #expect(GitBlame(porcelain: "fatal: no such path 'a.txt' in HEAD\n") == nil)
         // A line left out.

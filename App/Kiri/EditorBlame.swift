@@ -566,12 +566,12 @@ struct BlameCardView: View {
                         }
                     }
                 }
-                HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
                     if let date = content.date {
                         Label(date, systemImage: "calendar")
                     }
-                    Label(commit.shortHash, systemImage: "number")
-                        .font(.honeyMono(size: 11))
+                    Label(commit.hash, systemImage: "number")
+                        .font(.honeyMono(size: 10.5))
                 }
                 .font(.honey(.footnote))
                 .foregroundStyle(Color.honeyMuted)

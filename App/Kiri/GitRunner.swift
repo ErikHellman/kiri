@@ -41,9 +41,14 @@ nonisolated enum GitRunner {
         let copy = FileManager.default.temporaryDirectory.appendingPathComponent("kiri-blame-\(UUID().uuidString)")
         do { try contents.write(to: copy) } catch { return .failed }
         defer { try? FileManager.default.removeItem(at: copy) }
-        let args = ["-C", folder.path, "blame", "--porcelain", "--contents", copy.path, "--", name]
+        // The text as it is, not as a filter of the repository's would
+        // show it (`--no-textconv`), and no file monitor started for it.
+        let args = ["-C", folder.path, "-c", "core.fsmonitor=false", "blame", "--porcelain", "--no-textconv",
+                    "--contents", copy.path, "--", name]
         if let output = await cancellable(git, args) {
-            guard let text = String(data: output, encoding: .utf8), let blame = GitBlame(porcelain: text) else { return .failed }
+            // (Only the headers are read, and a file's lines in another
+            // encoding than UTF-8 mustn't stop them.)
+            guard let blame = GitBlame(porcelain: String(decoding: output, as: UTF8.self)) else { return .failed }
             return .blame(blame)
         }
         guard !Task.isCancelled else { return .failed }
