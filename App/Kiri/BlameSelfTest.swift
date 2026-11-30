@@ -137,7 +137,8 @@ extension SelfTest {
                && commit?.date == ISO8601DateFormatter().date(from: "2026-03-04T15:30:00Z"),
                "a line's commit has its author, email, date and summary (\(commit?.label ?? "none"))")
         report(menuItem(KiriCommands.gitBlameTitle)?.state == .on, "the menu item is ticked")
-        let buttonName = await tab.window.asyncMap { await blameButton(in: $0) }
+        var buttonName: String?
+        if let window = tab.window { buttonName = await blameButton(in: window) }
         report(buttonName == "Hide Git Blame", "the top bar's button says it hides the blame (\(buttonName ?? "none"))")
 
         // Typing: the lines touched are new at once, the others stay where
@@ -209,7 +210,8 @@ extension SelfTest {
 
         guard let third = await open(outside) else { report(false, "the file outside a repository opens"); return }
         _ = await wait(1) { third.model.blameAvailable }
-        let noButton = await third.window.asyncMap { await blameButton(in: $0) } == nil
+        var noButton = false
+        if let window = third.window { noButton = await blameButton(in: window) == nil }
         report(!third.model.blameAvailable && menuItem(KiriCommands.gitBlameTitle)?.isEnabled == false
                && menuItem(KiriCommands.blameLineTitle)?.isEnabled == false && noButton,
                "no git blame for a file outside a repository")
@@ -233,10 +235,4 @@ extension SelfTest {
     }
 }
 
-private extension Optional {
-    func asyncMap<T>(_ transform: (Wrapped) async -> T?) async -> T? {
-        guard let self else { return nil }
-        return await transform(self)
-    }
-}
 #endif
