@@ -37,6 +37,9 @@ struct KiriCommands: Commands {
     nonisolated static let closeSplitTitle = "Close Split"
     nonisolated static let previewToSideTitle = "Preview to the Side"
     nonisolated static let moveToOtherSideTitle = "Move Tab to Other Side"
+    /// View ▸ Git Blame and Show Blame for Line (`EditorBlame`).
+    nonisolated static let gitBlameTitle = "Git Blame"
+    nonisolated static let blameLineTitle = "Show Blame for Line"
 
     private var editor: EditorModel? { FrontEditor.shared.editor }
     private var folder: FolderSession? { FrontEditor.shared.folder }
@@ -217,6 +220,15 @@ struct KiriCommands: Commands {
                                                      set: { tab?.setMarkdownPreview($0) }))
                 .keyboardShortcut(Keys.markdownPreview)
                 .disabled(!(tab?.canPreviewMarkdown ?? false))
+            // Who last changed each line, for a file in a git repository
+            // (the top bar's button), and the caret's line's commit.
+            Toggle(Self.gitBlameTitle, isOn: Binding(get: { editor?.showsBlame ?? false },
+                                                     set: { editor?.controller?.blame?.setShown($0) }))
+                .keyboardShortcut(Keys.gitBlame)
+                .disabled(!(editor?.blameAvailable ?? false))
+            Button(Self.blameLineTitle) { editor?.controller?.blame?.showCardForCaret() }
+                .keyboardShortcut(Keys.blameLine)
+                .disabled(!(editor?.blameAvailable ?? false))
             Divider()
             // Side by side: two of the window's tabs, or a tab's text and
             // its preview.

@@ -39,6 +39,8 @@ enum Keys {
     static var actualSize: KeyboardShortcut? { ShortcutStore.shared.shortcut(.actualSize) }
     static var wrapLines: KeyboardShortcut? { ShortcutStore.shared.shortcut(.wrapLines) }
     static var markdownPreview: KeyboardShortcut? { ShortcutStore.shared.shortcut(.markdownPreview) }
+    static var gitBlame: KeyboardShortcut? { ShortcutStore.shared.shortcut(.gitBlame) }
+    static var blameLine: KeyboardShortcut? { ShortcutStore.shared.shortcut(.blameLine) }
     static var splitEditor: KeyboardShortcut? { ShortcutStore.shared.shortcut(.splitEditor) }
     static var previewToSide: KeyboardShortcut? { ShortcutStore.shared.shortcut(.previewToSide) }
     static var swapSides: KeyboardShortcut? { ShortcutStore.shared.shortcut(.swapSides) }
@@ -265,6 +267,8 @@ struct ShortcutGroup: Identifiable {
             Item("Actual size", Keys.actualSize),
             Item("Wrap lines", Keys.wrapLines),
             Item("Markdown or SVG preview / text", Keys.markdownPreview),
+            Item("Git blame, in a file in a git repository", Keys.gitBlame),
+            Item("The caret's line's commit", Keys.blameLine),
             Item("Full screen", "⌃⌘F"),
             Item("Keyboard shortcuts", Keys.shortcuts),
         ]),
