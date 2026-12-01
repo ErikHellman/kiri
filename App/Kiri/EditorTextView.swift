@@ -56,7 +56,9 @@ final class KiriTextView: NSTextView {
     /// Escape in the editor closes the bar over it, as it does in the bar.
     /// With none open it does what it always did.
     override func cancelOperation(_ sender: Any?) {
-        if let model, model.find.isOpen {
+        if let blame = (delegate as? EditorController)?.blame, blame.card.isShown {
+            blame.hideCard()
+        } else if let model, model.find.isOpen {
             model.find.close()
         } else if let model, model.palette.isOpen {
             model.palette.cancel()
@@ -295,39 +297,47 @@ final class LineNumberGutter: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let textView, let tlm = textView.textLayoutManager,
-              let scrollView = textView.enclosingScrollView else { return }
-        let visible = scrollView.contentView.bounds
-        let originY = textView.textContainerOrigin.y - visible.minY
+        guard let textView else { return }
         let muted: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.gutter)]
         let current: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.fg)]
-        let string = textView.string as NSString
+        textView.forEachVisibleLine(lineIndex: lineIndex) { line, top, _, baseline in
+            let s = String(line + 1) as NSString
+            let attrs = line == currentLine ? current : muted
+            let size = s.size(withAttributes: attrs)
+            // Align baselines with the text.
+            let y = top + baseline - font.ascender
+            guard y + size.height >= dirtyRect.minY, y <= dirtyRect.maxY else { return }
+            s.draw(at: NSPoint(x: bounds.width - size.width - 12, y: y), withAttributes: attrs)
+        }
+    }
+}
+
+extension KiriTextView {
+    /// Each line whose first visual line shows: its 0-based number, and
+    /// its top, height and baseline from the top of the visible area (in
+    /// the coordinates of a flipped view beside the text, such as the
+    /// gutter). Also the empty line after a final newline. Nothing while
+    /// `lineIndex` doesn't match the text (mid-edit).
+    func forEachVisibleLine(lineIndex: LineIndex,
+                            _ body: (_ line: Int, _ top: CGFloat, _ height: CGFloat, _ baseline: CGFloat) -> Void) {
+        guard let tlm = textLayoutManager, let scrollView = enclosingScrollView else { return }
+        let visible = scrollView.contentView.bounds
+        let originY = textContainerOrigin.y - visible.minY
+        let string = self.string as NSString
         let length = string.length
-        // Never draw from an index that doesn't match the text (mid-edit).
         guard lineIndex.length == length else { return }
         let endsWithNewline = length > 0 && string.character(at: length - 1) == 0x0A
 
-        func drawNumber(_ n: Int, lineTop: CGFloat, lineHeight: CGFloat, baseline: CGFloat) {
-            let s = String(n) as NSString
-            let attrs = n - 1 == currentLine ? current : muted
-            let size = s.size(withAttributes: attrs)
-            // Align baselines with the text.
-            let y = originY + lineTop + baseline - font.ascender
-            guard y + size.height >= dirtyRect.minY, y <= dirtyRect.maxY else { return }
-            s.draw(at: NSPoint(x: bounds.width - size.width - 12, y: y), withAttributes: attrs)
-            _ = lineHeight
-        }
-
         if length == 0 {
-            let f = textView.font ?? font
-            drawNumber(1, lineTop: 0, lineHeight: f.ascender - f.descender, baseline: f.ascender)
+            let f = font ?? NSFont.systemFont(ofSize: 13)
+            body(0, originY, f.ascender - f.descender, f.ascender)
             return
         }
 
         // Start at the fragment at the top of the visible area.
-        let topPoint = CGPoint(x: 0, y: max(0, visible.minY - textView.textContainerOrigin.y))
+        let topPoint = CGPoint(x: 0, y: max(0, visible.minY - textContainerOrigin.y))
         let start = tlm.textLayoutFragment(for: topPoint)?.rangeInElement.location ?? tlm.documentRange.location
-        let bottom = visible.maxY - textView.textContainerOrigin.y
+        let bottom = visible.maxY - textContainerOrigin.y
         tlm.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
             let frame = fragment.layoutFragmentFrame
             if frame.minY > bottom { return false }
@@ -336,16 +346,14 @@ final class LineNumberGutter: NSView {
             let lines = fragment.textLineFragments
             if let first = lines.first {
                 let b = first.typographicBounds
-                drawNumber(line + 1, lineTop: frame.minY + b.minY, lineHeight: b.height,
-                           baseline: first.glyphOrigin.y)
+                body(line, originY + frame.minY + b.minY, b.height, first.glyphOrigin.y)
             }
             // The empty line after a final newline is an extra line fragment.
             let fragmentEnd = tlm.offset(from: tlm.documentRange.location, to: fragment.rangeInElement.endLocation)
             if fragmentEnd >= length, endsWithNewline, lines.count > 1, let extra = lines.last,
                extra.characterRange.length == 0 {
                 let b = extra.typographicBounds
-                drawNumber(lineIndex.lineCount, lineTop: frame.minY + b.minY, lineHeight: b.height,
-                           baseline: extra.glyphOrigin.y)
+                body(lineIndex.lineCount - 1, originY + frame.minY + b.minY, b.height, extra.glyphOrigin.y)
             }
             return true
         }
@@ -357,7 +365,17 @@ final class EditorContainerView: NSView {
     let scrollView = NSScrollView()
     let textView: KiriTextView
     let gutter = LineNumberGutter()
+    /// Git blame, left of the line numbers (`EditorBlame`), while it shows.
+    let blameGutter = BlameGutter()
     private var gutterWidth: NSLayoutConstraint!
+    private var blameWidth: NSLayoutConstraint!
+    var showsBlame = false {
+        didSet {
+            guard showsBlame != oldValue else { return }
+            blameGutter.isHidden = !showsBlame
+            updateBlameWidth()
+        }
+    }
     nonisolated(unsafe) private var themeObserver: NSObjectProtocol?
 
     deinit { themeObserver.map(NotificationCenter.default.removeObserver) }
@@ -406,13 +424,20 @@ final class EditorContainerView: NSView {
         scrollView.documentView = textView
 
         gutter.textView = textView
-        for v in [gutter, scrollView] as [NSView] {
+        blameGutter.textView = textView
+        blameGutter.isHidden = true
+        for v in [blameGutter, gutter, scrollView] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             addSubview(v)
         }
         gutterWidth = gutter.widthAnchor.constraint(equalToConstant: gutter.requiredWidth)
+        blameWidth = blameGutter.widthAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
-            gutter.leadingAnchor.constraint(equalTo: leadingAnchor),
+            blameGutter.leadingAnchor.constraint(equalTo: leadingAnchor),
+            blameGutter.topAnchor.constraint(equalTo: topAnchor),
+            blameGutter.bottomAnchor.constraint(equalTo: bottomAnchor),
+            blameWidth,
+            gutter.leadingAnchor.constraint(equalTo: blameGutter.trailingAnchor),
             gutter.topAnchor.constraint(equalTo: topAnchor),
             gutter.bottomAnchor.constraint(equalTo: bottomAnchor),
             gutterWidth,
@@ -427,6 +452,7 @@ final class EditorContainerView: NSView {
             MainActor.assumeIsolated {
                 self?.textView.themeDidChange()
                 self?.gutter.needsDisplay = true
+                self?.blameGutter.needsDisplay = true
             }
         }
         scrollView.contentView.postsBoundsChangedNotifications = true
@@ -486,6 +512,7 @@ final class EditorContainerView: NSView {
     }
 
     override func layout() {
+        updateBlameWidth()
         super.layout()
         guard onSized != nil, window != nil, bounds.height > 0 else { return }
         // (After this pass: the scroll view and the text in it take their
@@ -495,6 +522,10 @@ final class EditorContainerView: NSView {
 
     @objc private func scrolled() {
         gutter.needsDisplay = true
+        if showsBlame {
+            blameGutter.needsDisplay = true
+            blameGutter.pointerLeft()
+        }
         onScroll?()
     }
 
@@ -503,6 +534,15 @@ final class EditorContainerView: NSView {
         let w = gutter.requiredWidth
         if gutterWidth.constant != w { gutterWidth.constant = w }
         gutter.needsDisplay = true
+        updateBlameWidth()
+    }
+
+    /// The blame column's width: none while it is off, and a share of the
+    /// editor's width that keeps room for the text (`BlameGutter.width`).
+    func updateBlameWidth() {
+        let w = showsBlame ? blameGutter.width(in: bounds.width) : 0
+        if blameWidth.constant != w { blameWidth.constant = w }
+        blameGutter.needsDisplay = true
     }
 }
 

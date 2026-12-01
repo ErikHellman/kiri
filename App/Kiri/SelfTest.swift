@@ -83,6 +83,23 @@ enum SelfTest {
             }
             return
         }
+        // -KiriBlameTest YES: git blame's checks alone
+        // (`BlameSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriBlameTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the blame checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await blameStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE blame")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriPositionTest YES: the kept file positions' checks alone
         // (part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriPositionTest"), !started {
@@ -2259,6 +2276,7 @@ enum SelfTest {
                         await shortcutsStage(window)
                         await positionStage(window)
                         await reopenStage(window)
+                        await blameStage(window)
                         await manyFiles(window)
                         await crowdedStrip(window)
                         await startHintStage(window)

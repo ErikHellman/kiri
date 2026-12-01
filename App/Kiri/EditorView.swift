@@ -27,6 +27,11 @@ import SwiftUI
     var sidebarShowsKeyboard = false
     /// Bumped to ask the sidebar to take the keyboard.
     var sidebarFocusRequest = 0
+    /// The file is in a git repository, and there is a git to ask: Git
+    /// Blame can show (`EditorBlame`).
+    var blameAvailable = false
+    /// This tab shows the git blame column (View ▸ Git Blame).
+    var showsBlame = false
     /// Set by the editor once it exists.
     @ObservationIgnored weak var controller: EditorController?
     /// The read-only viewer, when the tab shows a large file: find and Go
@@ -351,15 +356,20 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     var textView: KiriTextView? { container?.textView }
     /// The line numbers beside the text.
     var gutter: LineNumberGutter? { container?.gutter }
+    /// Git blame, made with the editor (`attach`).
+    private(set) var blame: EditorBlame?
 
     func attach(_ view: EditorContainerView) {
         container = view
         view.textView.delegate = self
         view.textView.textStorage?.delegate = self
         highlighter = SyntaxHighlighter(textView: view.textView)
+        blame = EditorBlame(model: model, gutter: view.blameGutter, controller: self)
         view.onScroll = { [weak self, weak view] in
             self?.highlighter?.visibleRangeChanged()
             view?.textView.marksIfLoaded?.setNeedsUpdate()
+            // (The card was beside a line that has moved.)
+            self?.blame?.hideCard()
             self?.positionChanged()
         }
         view.onSized = { [weak self] in self?.applyPendingPosition() }
@@ -394,10 +404,13 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         textView.undoManager?.removeAllActions()
         assert(lineIndex.length == storage.length, "line index out of sync")
         container?.gutter.lineIndex = lineIndex
+        container?.blameGutter.lineIndex = lineIndex
         container?.updateGutterWidth()
         highlighter?.textReplaced()
         updateCaret()
         tab?.markdownTextChanged()
+        // (Revert to Saved too: what git says of the file's text.)
+        blame?.documentChanged(document)
     }
 
     /// Another document takes this editor (the preview tab going from
@@ -459,6 +472,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         highlighter?.boldFont = EditorFont.font(fontFamily, size: font.pointSize, weight: .bold)
         highlighter?.invalidateColors()
         container?.gutter.font = EditorFont.gutterFont(fontFamily, size: max(9, 11 * fontScale))
+        container?.blameGutter.font = .systemFont(ofSize: max(9, 11 * fontScale))
         container?.updateGutterWidth()
     }
 
@@ -483,8 +497,12 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
                 highlighter?.textReplaced()
             }
             container?.gutter.lineIndex = lineIndex
+            container?.blameGutter.lineIndex = lineIndex
             container?.updateGutterWidth()
-            if !loading { documentEdited(editedRange) }
+            if !loading {
+                documentEdited(editedRange)
+                blame?.edited(before: before, after: lineIndex, old: old, new: editedRange, lineCount: gitLineCount)
+            }
             highlighter?.lastEdit = editedRange
             model.find.textEdited(old: old, newLength: editedRange.length)
         }
@@ -540,6 +558,23 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         if indent != model.indent { model.indent = indent }
     }
 
+    // MARK: Git blame
+
+    /// Shows or hides the blame column (`EditorBlame` decides).
+    func setBlameColumn(_ shown: Bool) { container?.showsBlame = shown }
+
+    /// How many lines git counts in the text (none after a final newline).
+    var gitLineCount: Int {
+        let string = (textView?.string ?? "") as NSString
+        let endsWithNewline = string.length > 0 && string.character(at: string.length - 1) == 0x0A
+        return GitBlame.lineCount(of: lineIndex, endsWithNewline: endsWithNewline)
+    }
+
+    func scrollCaretIntoView() {
+        guard let textView else { return }
+        textView.scrollRangeToVisible(textView.selectedRange())
+    }
+
     func setUntitled(_ untitled: Bool) {
         guard untitled != isUntitled else { return }
         isUntitled = untitled
@@ -553,6 +588,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func textViewDidChangeSelection(_ notification: Notification) {
         if !restoringSelection, !loading { pendingPosition = nil }
+        blame?.caretMoved()
         updateCaret()
         model.find.selectionChanged()
         positionChanged()
@@ -583,6 +619,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         model.selectedLength = sel.length
         model.lineCount = lineIndex.lineCount
         container?.gutter.currentLine = line
+        container?.blameGutter.currentLine = line
         textView.highlightsCurrentLine = sel.length == 0
     }
 

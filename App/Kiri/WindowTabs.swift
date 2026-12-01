@@ -91,6 +91,7 @@ import SwiftUI
         // (Read-only files have no preview.)
         if document.isReadOnly { showsMarkdownPreview = false }
         updateViewer()
+        controller.blame?.documentChanged(document)
         window?.slot(for: self)?.show(self)
     }
 
@@ -170,6 +171,8 @@ import SwiftUI
         guard old === document else { return }
         trackLocation()
         controller.setUntitled(document.fileURL == nil)
+        // Saved into (or out of) a repository.
+        controller.blame?.documentChanged(document)
         if languageFor != document.location {
             languageFor = document.location
             let language = document.detectedLanguage

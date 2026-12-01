@@ -11,6 +11,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case find, findAndReplace, findNext, findPrevious, useSelectionForFind, jumpToSelection
     case makeUpperCase, makeLowerCase, capitalize, goToLine
     case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview
+    case gitBlame, blameLine
     case splitEditor, previewToSide, swapSides, focusLeftSide, focusRightSide, typingAnimations
     case chooseLanguage, byteOrderMark, shiftRight, shiftLeft, toggleComment
     case nextTab, previousTab, moveTabToNewWindow, moveToOtherSide, mergeAllWindows, bringAllToFront
@@ -75,6 +76,8 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .actualSize: Info(title: "Actual Size", menu: .view, keywords: "zoom reset font size")
         case .wrapLines: Info(title: "Wrap Lines", menu: .view, keywords: "soft wrap")
         case .markdownPreview: Info(title: "Markdown / SVG Preview", menu: .view, menuTitles: ["Markdown Preview", "SVG Preview"], keywords: "render")
+        case .gitBlame: Info(title: KiriCommands.gitBlameTitle, menu: .view, keywords: "git annotate author commit history")
+        case .blameLine: Info(title: KiriCommands.blameLineTitle, menu: .view, keywords: "git annotate author commit history")
         case .splitEditor: Info(title: "Split Editor / Close Split", menu: .view, menuTitles: [KiriCommands.splitEditorTitle, KiriCommands.closeSplitTitle], keywords: "side by side")
         case .previewToSide: Info(title: KiriCommands.previewToSideTitle, menu: .view, keywords: "side by side split markdown svg")
         case .swapSides: Info(title: "Swap Sides", menu: .view, keywords: "side by side split")
@@ -130,6 +133,10 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         // P for preview, with the Control of the other "how this
         // document shows" keys. (⌘P is Go to File.)
         .markdownPreview: KeyCombo("p", [.control, .command]),
+        // B for blame, with the Control of the other "how this document
+        // shows" keys; the caret's line's commit with Option too.
+        .gitBlame: KeyCombo("b", [.control, .command]),
+        .blameLine: KeyCombo("b", [.option, .control, .command]),
         // Side by side: the tab before beside this one, and back to one.
         .splitEditor: KeyCombo("\\", .command),
         // The Markdown preview beside its text: the preview's key with Option.

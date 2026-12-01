@@ -289,6 +289,10 @@ extension UTType {
         do { return try contents().data() } catch { throw CocoaError(.fileWriteInapplicableStringEncoding) }
     }
 
+    /// What git blames (`EditorBlame`): the text as Save would write it.
+    /// Nil for a file Kiri doesn't edit.
+    var blameSource: TextFile? { isReadOnly ? nil : contents() }
+
     /// The text as it is now, in the format chosen for it.
     private func contents() -> TextFile {
         var f = file

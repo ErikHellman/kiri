@@ -175,6 +175,9 @@ private struct TabScreen: View {
                 }
             }
             Spacer(minLength: 0)
+            if model.blameAvailable {
+                BlameButton(model: model).transition(.opacity)
+            }
             if tab.canPreviewMarkdown {
                 MarkdownSwitch(tab: tab).transition(.opacity)
             }
@@ -205,6 +208,23 @@ private struct TabScreen: View {
         }
     }
 
+}
+
+/// Git blame on and off, for a file in a git repository (View ▸ Git Blame, ⌃⌘B).
+private struct BlameButton: View {
+    let model: EditorModel
+
+    var body: some View {
+        let on = model.showsBlame
+        Button {
+            model.controller?.blame?.setShown(!on)
+        } label: {
+            Label(on ? "Hide Git Blame" : "Show Git Blame", systemImage: "person.text.rectangle")
+                .symbolVariant(on ? .fill : .none)
+        }
+        .buttonStyle(.honeyIcon)
+        .help(Keys.help(on ? "Hide who last changed each line" : "Show who last changed each line (git blame)", .gitBlame))
+    }
 }
 
 /// Text or Preview, for a Markdown or SVG file (View ▸ Markdown Preview, ⌃⌘P).
