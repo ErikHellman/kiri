@@ -169,8 +169,20 @@ extension SelfTest {
         // The card: for the caret's line on ⌥⌃⌘B, with the whole message.
         tv.setSelectedRange(NSRange(location: ("first line\n" as NSString).length, length: 0))
         await settle(50)
+        // (With motion, whatever Settings ▸ Motion says outside the test.)
+        let motionBefore = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Prefs.motionKey] as? String
+        setArgument(Prefs.motionKey, HoneyMotionLevel.full.rawValue)
+        // (Slower, so the steps can be seen between two looks.)
+        setArgument("KiriBlameCardSlow", "5")
         let cardKey = await press([.option, .control, .command], in: tab.window)
         let shown = await wait { blame.card.isShown }
+        let first = blame.card.shownSize
+        // (The sizes are where the animations go, not where they are.)
+        report(shown && first.width == blame.card.fullSize.width && first.height < blame.card.fullSize.height / 2,
+               "the card opens as a box of the name and email, growing sideways first (\(Int(first.width)) × \(Int(first.height)) of \(Int(blame.card.fullSize.width)) × \(Int(blame.card.fullSize.height)))")
+        let opened = await wait(5) { blame.card.shownSize == blame.card.fullSize }
+        setArgument("KiriBlameCardSlow", nil)
+        report(opened, "then down to all of it")
         report(cardKey && shown && blame.card.content?.commit.author == "Bob Builder",
                "⌥⌃⌘B shows the caret's line's commit in a card (\(blame.card.content?.commit.author ?? "none"))")
         let whole = await wait { blame.card.content?.message?.contains("With a body that the card shows.") == true }
@@ -179,6 +191,13 @@ extension SelfTest {
         report(text.contains("bob@example.com") && text.contains(commit?.shortHash ?? "?"), "the card's name, email and commit for VoiceOver")
         tv.cancelOperation(nil)
         report(!blame.card.isShown, "Escape closes the card")
+        // Motion off: open at once.
+        setArgument(Prefs.motionKey, HoneyMotionLevel.off.rawValue)
+        _ = await press([.option, .control, .command], in: tab.window)
+        _ = await wait { blame.card.isShown }
+        report(blame.card.shownSize == blame.card.fullSize, "with Motion off the card is open at once")
+        tv.cancelOperation(nil)
+        setArgument(Prefs.motionKey, motionBefore)
         report(tab.model.showsBlame, "and leaves the column")
 
         // The pointer resting on a line.

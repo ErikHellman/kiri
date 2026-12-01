@@ -479,51 +479,87 @@ struct BlameCardContent: Equatable {
 /// clicks and goes with the pointer, a scroll, an edit or Escape.
 final class BlameCard {
     private var panel: NSPanel?
-    private var host: NSHostingView<BlameCardView>?
+    private let model = BlameCardModel()
     private(set) var content: BlameCardContent?
     private var anchor = NSRect.zero
     private var columnRight = 0.0
+    /// Bumped by every opening: the steps of an earlier one stop.
+    private var opening = 0
+    /// Still widening: the height it grows to next is `targetHeight`.
+    private var isOpening = false
+    private var targetHeight = 0.0
 
     var isShown: Bool { panel?.isVisible == true }
+    /// How much of the card shows, or is on its way to (for the self-test).
+    var shownSize: NSSize { NSSize(width: model.width, height: model.height) }
+    var fullSize: NSSize { NSSize(width: BlameCardDetails.width, height: model.fullHeight) }
+
+    /// How fast it opens: sideways, then down.
+    static var widen: Double { 0.16 * slowdown }
+    static var lengthen: Double { 0.22 * slowdown }
+    /// -KiriBlameCardSlow <factor>: the opening that many times slower,
+    /// to see it step by step.
+    private static var slowdown: Double {
+        #if DEBUG || KIRI_SELFTEST
+        max(UserDefaults.standard.double(forKey: "KiriBlameCardSlow"), 1)
+        #else
+        1
+        #endif
+    }
 
     /// Shows it beside `anchor` (a line of the column, on the screen), to
-    /// the right of the column.
+    /// the right of the column. A card that wasn't showing opens.
     func show(_ content: BlameCardContent, beside anchor: NSRect, columnRight: CGFloat, in window: NSWindow) {
         self.anchor = anchor
         self.columnRight = columnRight
+        let wasShown = isShown
         let panel = self.panel ?? makePanel()
         if panel.parent !== window {
             panel.parent?.removeChildWindow(panel)
             window.addChildWindow(panel, ordered: .above)
         }
         panel.appearance = window.effectiveAppearance
-        apply(content)
+        apply(content, opening: !wasShown)
         panel.orderFront(nil)
     }
 
     /// The whole message came: the card says it, if it still shows that commit.
     func update(_ content: BlameCardContent) {
         guard isShown, self.content?.commit.hash == content.commit.hash else { return }
-        apply(content)
+        apply(content, opening: false)
     }
 
-    private func apply(_ content: BlameCardContent) {
-        guard let panel, let host else { return }
+    private func apply(_ content: BlameCardContent, opening open: Bool) {
+        guard let panel else { return }
         self.content = content
-        host.rootView = BlameCardView(content: content)
-        let size = host.fittingSize
+        let full = BlameCardDetails.size(content).height
+        let header = BlameCardDetails.size(content, headerOnly: true).height
+        // The window holds the whole card from the start; the card opens
+        // inside it.
+        model.content = content
+        model.fullHeight = full
+        let margin = BlameCardFrame.margin
+        let size = NSSize(width: BlameCardDetails.width + 2 * margin, height: full + 2 * margin)
         let screen = (panel.parent?.screen ?? NSScreen.main)?.visibleFrame ?? .infinite
-        var origin = NSPoint(x: columnRight + 6, y: anchor.maxY - size.height)
+        // The card's top at the line's, right of the column.
+        var origin = NSPoint(x: columnRight + 6 - margin, y: anchor.maxY + margin - size.height)
         // On the screen: up from the line when it would go off the bottom.
-        if origin.y < screen.minY { origin.y = min(anchor.minY, screen.maxY - size.height) }
+        if origin.y < screen.minY { origin.y = min(anchor.minY - margin, screen.maxY - size.height) }
         origin.x = min(origin.x, screen.maxX - size.width)
-        panel.setFrame(NSRect(origin: origin, size: size), display: true)
-        panel.invalidateShadow()
+        panel.setFrame(NSRect(origin: origin, size: size), display: false)
+        targetHeight = full
+        if open {
+            self.open(header: header)
+        } else if !isOpening {
+            model.width = BlameCardDetails.width
+            // (The message coming makes it longer: down, as it opened.)
+            withAnimation(Self.motion.shape) { model.height = full }
+        }
         #if DEBUG || KIRI_SELFTEST
         // -KiriBlameCardSnapshot <png>: the card drawn to a file, for when
         // the screen can't be captured.
         if let path = UserDefaults.standard.string(forKey: "KiriBlameCardSnapshot") {
-            let renderer = ImageRenderer(content: BlameCardView(content: content).padding(12)
+            let renderer = ImageRenderer(content: BlameCardDetails(content: content).background(Color.honeySurface).padding(12)
                 .environment(\.colorScheme, panel.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light))
             renderer.scale = 2
             if let image = renderer.cgImage {
@@ -534,8 +570,55 @@ final class BlameCard {
         #endif
     }
 
+    /// A box the header's height grows sideways from the avatar to the
+    /// name and email, then down to the rest. All at once with Motion off,
+    /// a fade with less motion.
+    private func open(header: Double) {
+        opening += 1
+        let mine = opening
+        let motion = Self.motion
+        guard !motion.off, !motion.reduced else {
+            model.width = BlameCardDetails.width
+            model.height = targetHeight
+            if !motion.off, let panel {
+                panel.alphaValue = 0
+                NSAnimationContext.runAnimationGroup { $0.duration = Honey.quick; panel.animator().alphaValue = 1 }
+            }
+            return
+        }
+        panel?.alphaValue = 1
+        // The avatar's circle, with the card's padding round it.
+        model.width = min(header, BlameCardDetails.width)
+        model.height = header
+        // (Drawn closed first: changed in the same turn, SwiftUI would
+        // only see where it ends.)
+        panel?.contentView?.layoutSubtreeIfNeeded()
+        isOpening = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.opening == mine else { return }
+            withAnimation(.easeOut(duration: Self.widen)) {
+                self.model.width = BlameCardDetails.width
+            } completion: { [weak self] in
+                guard let self, self.opening == mine else { return }
+                // Down to all of it: the whole message, if it came meanwhile.
+                self.isOpening = false
+                withAnimation(.spring(response: Self.lengthen * 1.6, dampingFraction: 0.86)) {
+                    self.model.height = self.targetHeight
+                }
+            }
+        }
+    }
+
+    /// Settings ▸ Motion and the system's Reduce Motion.
+    private static var motion: HoneyMotion {
+        let level = UserDefaults.standard.string(forKey: Prefs.motionKey).flatMap(HoneyMotionLevel.init(rawValue:)) ?? .system
+        return HoneyMotion(HoneyAppearance(motion: level), systemReduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    }
+
     func hide() {
         guard let panel, panel.isVisible else { return }
+        opening += 1
+        isOpening = false
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
         content = nil
@@ -545,24 +628,29 @@ final class BlameCard {
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        // (The card draws its own: the window's would be the shape it had
+        // when it was made, not the one it grows into.)
+        panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.transient, .ignoresCycle]
         panel.setAccessibilityElement(false)
-        let host = NSHostingView(rootView: BlameCardView(content: BlameCardContent(commit: .uncommitted)))
-        host.sizingOptions = [.intrinsicContentSize]
+        let host = NSHostingView(rootView: BlameCardFrame(model: model))
+        host.sizingOptions = []
         panel.contentView = host
         self.panel = panel
-        self.host = host
         return panel
     }
 }
 
-struct BlameCardView: View {
+struct BlameCardDetails: View {
     let content: BlameCardContent
+    /// Only the header: what shows first, as the card opens.
+    var headerOnly = false
     private var commit: BlameCommit { content.commit }
+
+    static let width = 340.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -570,9 +658,11 @@ struct BlameCardView: View {
                 Label(BlameCommit.uncommittedLabel, systemImage: "pencil.line")
                     .font(.honey(.subheadline, weight: .bold))
                     .foregroundStyle(Color.honeyFg)
-                Text(BlameCardContent.uncommittedNote)
-                    .font(.honey(.footnote))
-                    .foregroundStyle(Color.honeyMuted)
+                if !headerOnly {
+                    Text(BlameCardContent.uncommittedNote)
+                        .font(.honey(.footnote))
+                        .foregroundStyle(Color.honeyMuted)
+                }
             } else {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: "person.crop.circle.fill")
@@ -586,31 +676,71 @@ struct BlameCardView: View {
                             Text(commit.email).font(.honey(.footnote)).foregroundStyle(Color.honeyMuted)
                         }
                     }
+                    .lineLimit(1)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    if let date = content.date {
-                        Label(date, systemImage: "calendar")
+                if !headerOnly {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let date = content.date {
+                            Label(date, systemImage: "calendar")
+                        }
+                        Label(commit.hash, systemImage: "number")
+                            .font(.honeyMono(size: 10.5))
                     }
-                    Label(commit.hash, systemImage: "number")
-                        .font(.honeyMono(size: 10.5))
-                }
-                .font(.honey(.footnote))
-                .foregroundStyle(Color.honeyMuted)
-                .labelStyle(BlameLabelStyle())
-                if !content.text.isEmpty {
-                    Rectangle().fill(Color.honeyLine).frame(height: 1)
-                    Text(content.text)
-                        .font(.honey(.callout))
-                        .foregroundStyle(Color.honeyFg)
-                        .lineLimit(14)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .font(.honey(.footnote))
+                    .foregroundStyle(Color.honeyMuted)
+                    .labelStyle(BlameLabelStyle())
+                    if !content.text.isEmpty {
+                        Rectangle().fill(Color.honeyLine).frame(height: 1)
+                        Text(content.text)
+                            .font(.honey(.callout))
+                            .foregroundStyle(Color.honeyFg)
+                            .lineLimit(14)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
         .padding(14)
-        .frame(width: 340, alignment: .leading)
-        .background(Color.honeySurface, in: RoundedRectangle(cornerRadius: Honey.Radius.card.value, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Honey.Radius.card.value, style: .continuous).strokeBorder(Color.honeyLine))
+        .frame(width: Self.width, alignment: .leading)
+    }
+
+    /// Its size, as it would be laid out.
+    static func size(_ content: BlameCardContent, headerOnly: Bool = false) -> NSSize {
+        NSHostingView(rootView: BlameCardDetails(content: content, headerOnly: headerOnly)).fittingSize
+    }
+}
+
+/// How much of the card shows: it opens as a box of the header's height,
+/// growing sideways from the avatar to the name and email, then down to
+/// the rest (`BlameCard.open`).
+@Observable final class BlameCardModel {
+    var content = BlameCardContent(commit: .uncommitted)
+    var width = BlameCardDetails.width
+    var height = 0.0
+    /// The details' whole height, which the window is made to hold.
+    var fullHeight = 0.0
+}
+
+/// The card: the part of `BlameCardDetails` the model shows, on the card's
+/// surface, with its shadow, in a window a margin bigger all round.
+struct BlameCardFrame: View {
+    let model: BlameCardModel
+
+    /// Room around the card in its window for the shadow.
+    static let margin = 16.0
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Honey.Radius.card.value, style: .continuous)
+        BlameCardDetails(content: model.content)
+            .frame(width: model.width, height: model.height, alignment: .topLeading)
+            .clipShape(shape)
+            .background(Color.honeySurface, in: shape)
+            .overlay(shape.strokeBorder(Color.honeyLine))
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+            .padding(Self.margin)
+            .frame(width: BlameCardDetails.width + 2 * Self.margin, height: model.fullHeight + 2 * Self.margin,
+                   alignment: .topLeading)
     }
 }
 
