@@ -16,6 +16,7 @@ struct KiriCommands: Commands {
     @AppStorage(Prefs.colorThemeKey) private var colorTheme = Honey.Theme.honey.id
     @AppStorage(Prefs.motionKey) private var motion = HoneyMotionLevel.system
     @AppStorage(Prefs.typingAnimationsKey) private var typingAnimations = true
+    @AppStorage(Prefs.gitChangesKey) private var gitChanges = true
     @Environment(\.openWindow) private var openWindow
 
     /// The palette's own menu items, which it leaves out of its list.
@@ -40,6 +41,12 @@ struct KiriCommands: Commands {
     /// View ▸ Git Blame and Show Blame for Line (`EditorBlame`).
     nonisolated static let gitBlameTitle = "Git Blame"
     nonisolated static let blameLineTitle = "Show Blame for Line"
+    /// View ▸ Git Changes and the items under it (`EditorChanges`).
+    nonisolated static let gitChangesTitle = "Git Changes"
+    nonisolated static let nextChangeTitle = "Next Change"
+    nonisolated static let previousChangeTitle = "Previous Change"
+    nonisolated static let showChangeTitle = "Show Change"
+    nonisolated static let revertChangeTitle = "Revert Change"
 
     private var editor: EditorModel? { FrontEditor.shared.editor }
     private var folder: FolderSession? { FrontEditor.shared.folder }
@@ -229,6 +236,22 @@ struct KiriCommands: Commands {
             Button(Self.blameLineTitle) { editor?.controller?.blame?.showCardForCaret() }
                 .keyboardShortcut(Keys.blameLine)
                 .disabled(!(editor?.blameAvailable ?? false))
+            // The lines changed since the last commit, marked in the gutter
+            // (for every file), and from one change to the next.
+            Toggle(Self.gitChangesTitle, isOn: $gitChanges)
+                .keyboardShortcut(Keys.gitChanges)
+            Button(Self.nextChangeTitle) { editor?.controller?.gitChanges?.goToChange(next: true) }
+                .keyboardShortcut(Keys.nextChange)
+                .disabled(!(editor?.hasGitChanges ?? false) || showsMedia)
+            Button(Self.previousChangeTitle) { editor?.controller?.gitChanges?.goToChange(next: false) }
+                .keyboardShortcut(Keys.previousChange)
+                .disabled(!(editor?.hasGitChanges ?? false) || showsMedia)
+            Button(Self.showChangeTitle) { editor?.controller?.gitChanges?.togglePeekAtCaret() }
+                .keyboardShortcut(Keys.showChange)
+                .disabled(!(editor?.hasGitChanges ?? false) || showsMedia)
+            Button(Self.revertChangeTitle) { editor?.controller?.gitChanges?.revertAtCaret() }
+                .keyboardShortcut(Keys.revertChange)
+                .disabled(!(editor?.hasGitChanges ?? false) || showsMedia)
             Divider()
             // Side by side: two of the window's tabs, or a tab's text and
             // its preview.

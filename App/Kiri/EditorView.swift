@@ -32,6 +32,9 @@ import SwiftUI
     var blameAvailable = false
     /// This tab shows the git blame column (View ▸ Git Blame).
     var showsBlame = false
+    /// The text differs from its last commit: the gutter marks the lines
+    /// (`EditorChanges`), and View ▸ Next Change and the rest are on.
+    var hasGitChanges = false
     /// Set by the editor once it exists.
     @ObservationIgnored weak var controller: EditorController?
     /// The read-only viewer, when the tab shows a large file: find and Go
@@ -315,7 +318,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// The tab this is the editor of.
     weak var tab: DocumentTab?
     private(set) weak var document: KiriDocument?
-    private weak var container: EditorContainerView?
+    private(set) weak var container: EditorContainerView?
     private var fontScale = 1.0
     private var fontFamily = ""
     private var lineIndex = LineIndex()
@@ -358,6 +361,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     var gutter: LineNumberGutter? { container?.gutter }
     /// Git blame, made with the editor (`attach`).
     private(set) var blame: EditorBlame?
+    /// The marks of the lines changed since the last commit (`attach`).
+    private(set) var gitChanges: EditorChanges?
 
     func attach(_ view: EditorContainerView) {
         container = view
@@ -365,11 +370,13 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         view.textView.textStorage?.delegate = self
         highlighter = SyntaxHighlighter(textView: view.textView)
         blame = EditorBlame(model: model, gutter: view.blameGutter, controller: self)
+        gitChanges = EditorChanges(model: model, gutter: view.gutter, controller: self)
         view.onScroll = { [weak self, weak view] in
             self?.highlighter?.visibleRangeChanged()
             view?.textView.marksIfLoaded?.setNeedsUpdate()
             // (The card was beside a line that has moved.)
             self?.blame?.hideCard()
+            self?.gitChanges?.layoutChanged()
             self?.positionChanged()
         }
         view.onSized = { [weak self] in self?.applyPendingPosition() }
@@ -411,6 +418,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         tab?.markdownTextChanged()
         // (Revert to Saved too: what git says of the file's text.)
         blame?.documentChanged(document)
+        gitChanges?.documentChanged(document)
     }
 
     /// Another document takes this editor (the preview tab going from
@@ -502,6 +510,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             if !loading {
                 documentEdited(editedRange)
                 blame?.edited(before: before, after: lineIndex, old: old, new: editedRange, lineCount: gitLineCount)
+                gitChanges?.edited()
             }
             highlighter?.lastEdit = editedRange
             model.find.textEdited(old: old, newLength: editedRange.length)
