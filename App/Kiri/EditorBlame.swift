@@ -38,6 +38,7 @@ final class EditorBlame {
     private var cardForCaret = false
     private var hoverWork: DispatchWorkItem?
     nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var resignObserver: NSObjectProtocol?
     #if DEBUG || KIRI_SELFTEST
     private var selfTestCardLine: Int?
     #endif
@@ -57,10 +58,18 @@ final class EditorBlame {
                                                                 object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if self?.model.showsBlame == true { self?.reload() } }
         }
+        // The card goes when another app comes to the front. (Not the
+        // panel's `hidesOnDeactivate`, which would keep it from showing
+        // at all in a launch that isn't the front app.)
+        resignObserver = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hideCard() }
+        }
     }
 
     deinit {
         activeObserver.map(NotificationCenter.default.removeObserver)
+        resignObserver.map(NotificationCenter.default.removeObserver)
         lookup?.cancel()
         run?.cancel()
         messageTask?.cancel()
@@ -144,7 +153,11 @@ final class EditorBlame {
     func reload() {
         again?.cancel()
         run?.cancel()
-        guard model.showsBlame, model.blameAvailable, let file, let source = controller?.document?.blameSource else { return }
+        guard model.showsBlame, model.blameAvailable, let file, var source = controller?.document?.blameSource,
+              let text = controller?.textView?.string else { return }
+        // The editor's own text: the document's copy follows it only once
+        // the text view says it changed, which an undo may not have yet.
+        source.text = text
         generation += 1
         let asked = generation
         run = Task { [weak self] in
@@ -527,7 +540,7 @@ final class BlameCard {
         panel.hasShadow = true
         panel.ignoresMouseEvents = true
         panel.isReleasedWhenClosed = false
-        panel.hidesOnDeactivate = true
+        panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.transient, .ignoresCycle]
         panel.setAccessibilityElement(false)
         let host = NSHostingView(rootView: BlameCardView(content: BlameCardContent(commit: .uncommitted)))
