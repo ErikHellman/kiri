@@ -100,6 +100,27 @@ import Testing
         #expect(changes.changes == [GitChange(lines: 1..<6_001, original: 1..<6_001)])
     }
 
+    @Test func linesAsLineIndexCountsThem() {
+        for text in ["", "a", "a\n", "a\r\nb", "\n\n", "é\n🙂\nx"] {
+            #expect(GitChanges.lines(of: text).count == LineIndex(text).lineCount, "\(text.debugDescription)")
+        }
+    }
+
+    @Test func aLargeFileIsComparedQuickly() {
+        // About 300 KB, one line changed in the middle: what typing in a
+        // big file asks for after each key.
+        let original = (0..<10_000).map { "    let value\($0) = compute(\($0), with: options) // a comment" }
+        var edited = original
+        edited[5_000] += "!"
+        let text = edited.joined(separator: "\n")
+        let clock = ContinuousClock()
+        let start = clock.now
+        let changes = GitChanges(originalLines: original, lines: GitChanges.lines(of: text))
+        let elapsed = clock.now - start
+        #expect(changes.changes == [GitChange(lines: 5_000..<5_001, original: 5_000..<5_001)])
+        #expect(elapsed < .milliseconds(250), "took \(elapsed)")
+    }
+
     @Test func unicodeLines() {
         let changes = GitChanges(original: "héllo\n🙂\nend\n", text: "héllo\n🙃\nend\n")
         #expect(changes.changes == [GitChange(lines: 1..<2, original: 1..<2)])

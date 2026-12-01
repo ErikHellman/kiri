@@ -218,7 +218,8 @@ final class EditorChanges {
         // From the peek's change, when it shows; else from the caret's line.
         let from = peek.change?.anchorLine ?? (controller?.model.line ?? 1) - 1
         guard let change = next ? changes.change(after: from) : changes.change(before: from) else { return }
-        let line = min(change.kind == .deleted ? change.lines.lowerBound : change.anchorLine, index.lineCount - 1)
+        // (A deletion's line is the one above the gap, where its mark is.)
+        let line = min(change.anchorLine, index.lineCount - 1)
         textView.setSelectedRange(NSRange(location: index.starts[line], length: 0))
         textView.scrollRangeToVisible(textView.selectedRange())
         if peek.isShown {
@@ -236,13 +237,6 @@ final class EditorChanges {
         }
         guard let changes = current, let line = controller?.model.line, let change = changes.change(onLine: line - 1) else { return }
         revert(change)
-    }
-
-    /// Whether the caret's line (or the peek) has a change to put back.
-    var canRevert: Bool {
-        if peek.isShown { return true }
-        guard let changes = current, let line = controller?.model.line else { return false }
-        return changes.change(onLine: line - 1) != nil
     }
 
     private func revertPeeked() {
@@ -636,8 +630,8 @@ struct ChangePeekView: View {
 
     var body: some View {
         if let content = model.content {
-            let _ = model.theme
-            card(content).frame(width: model.width, alignment: .topLeading)
+            // (Drawn again with a theme's colors when the theme changes.)
+            card(content).frame(width: model.width, alignment: .topLeading).id(model.theme)
         }
     }
 

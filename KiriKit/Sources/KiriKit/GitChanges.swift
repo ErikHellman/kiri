@@ -103,9 +103,11 @@ public struct GitChanges: Equatable, Sendable {
         return result
     }
 
-    /// A text's lines, as `LineIndex` counts them.
+    /// A text's lines, as `LineIndex` counts them: split at each "\n"
+    /// alone (as code units, which is also quicker than by characters, and
+    /// keeps a "\r" before it).
     public static func lines(of text: String) -> [String] {
-        text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        text.utf8.split(separator: 0x0A, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
     }
 
     public var isEmpty: Bool { changes.isEmpty }

@@ -100,6 +100,23 @@ enum SelfTest {
             }
             return
         }
+        // -KiriChangesTest YES: the git change marks' checks alone
+        // (`ChangesSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriChangesTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the changes checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await changesStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE changes")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriPositionTest YES: the kept file positions' checks alone
         // (part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriPositionTest"), !started {
@@ -2277,6 +2294,7 @@ enum SelfTest {
                         await positionStage(window)
                         await reopenStage(window)
                         await blameStage(window)
+                        await changesStage(window)
                         await manyFiles(window)
                         await crowdedStrip(window)
                         await startHintStage(window)
