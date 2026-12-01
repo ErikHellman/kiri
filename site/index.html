@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kiri: a beautiful text editor for quick edits</title>
-  <meta name="description" content="Kiri is a native SwiftUI text editor for macOS. It launches instantly, opens the files you reach for every day, highlights the syntax of common programming languages, previews Markdown and SVG, shows pictures, videos and archives, and opens logs of any size.">
+  <meta name="description" content="Kiri is a native SwiftUI text editor for macOS. It launches instantly, opens the files you reach for every day, highlights the syntax of common programming languages, shows git blame and your changes beside the lines, edits side by side, previews Markdown and SVG, shows pictures, videos and archives, and opens logs of any size.">
   <meta name="theme-color" content="#F5EEE1" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#16120E" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://kiri.hellsoft.se/">
@@ -82,9 +82,29 @@
           <p>Tree-sitter for Swift, TypeScript, Python, Go, Rust, Kotlin, C, C++, Zig and more. Only the visible text is colored, so big files stay fast.</p>
         </article>
         <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 8.2v7.6M18 11.2c0 3-4 3-9.6 5.6"/></svg></div>
+          <h3>Git blame</h3>
+          <p>⌃⌘B shows who last changed each line, beside the line numbers. Rest the pointer on a name for the commit's date, hash and message.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4v5M5 12v3M5 18v2M10 6h10M10 12h7M10 18h9"/></svg></div>
+          <h3>Your changes, marked</h3>
+          <p>Lines added, changed or deleted since the last commit are marked as you type. Click a mark to see what was there and put it back.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14"/></svg></div>
+          <h3>Side by side</h3>
+          <p>⌘\ puts two tabs next to each other, and ⌥⌃⌘P a Markdown or SVG file's text beside its preview. ⌥-click a file to open it on the other side.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h18v10H3zM6 10h2M10 10h2M14 10h2M7 14h10"/></svg></div>
+          <h3>Your own shortcuts</h3>
+          <p>Settings ▸ Shortcuts lists every command. Click its key and type a new one; Kiri warns when a key is already taken.</p>
+        </article>
+        <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 8v11h18V8M3 8l2-4h6l2 4"/></svg></div>
           <h3>Tabs and folders</h3>
-          <p>Documents open as tabs in one window. Open a folder for a file sidebar with a preview tab, so looking through files leaves one tab, not twenty. ⌘F in the sidebar finds a file by name.</p>
+          <p>Documents open as tabs in one window. Open a folder for a file sidebar with a preview tab, so looking through files leaves one tab, not twenty. The sidebar follows files made, renamed or deleted in Finder or by git.</p>
         </article>
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg></div>
@@ -114,12 +134,12 @@
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 15V9l2.5 3L12 9v6M16 9v6m-2-2 2 2 2-2"/></svg></div>
           <h3>Markdown preview</h3>
-          <p>⌃⌘P shows a Markdown file rendered in the theme's colors, with front matter as a table and Mermaid diagrams drawn.</p>
+          <p>⌃⌘P shows a Markdown file rendered in the theme's colors, with front matter as a table, Mermaid diagrams drawn and task boxes you can tick.</p>
         </article>
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></div>
           <h3>Back where you left off</h3>
-          <p>A file you open again, even after a relaunch, comes back at the same line with the same selection. Windows come back with all their tabs.</p>
+          <p>Kiri opens with the last file or folder you had, and a file you open again comes back at the same line with the same selection. File ▸ Open Recent keeps your folders too.</p>
         </article>
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg></div>
@@ -159,19 +179,43 @@
       </div>
       <div class="row reverse">
         <div class="row-text">
+          <h2>Who changed this line, and why</h2>
+          <p>Press ⌃⌘B, or the button in the top bar, and every line of a file in a git repository shows who last changed it. Rest the pointer on a name, or press ⌥⌃⌘B for the line you are on, and a card opens with the commit's date, hash and whole message.</p>
+          <p>Kiri blames the text you are editing, not the file on disk, so the names stay on the right lines as you type.</p>
+        </div>
+        <img class="shot" src="assets/shots/blame.webp" alt="Git blame in Kiri: authors beside the line numbers of a Swift file, and a card with one commit's author, date, hash and message" loading="lazy" width="1600" height="1025">
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <h2>Your changes, beside the line numbers</h2>
+          <p>Lines you added, changed or deleted since the last commit get a mark in the gutter as you type: green for new, honey for changed, a small red arrow where lines went.</p>
+          <p>Click a mark, or press ⌥⌃⌘C, to see the lines as they were committed, and Revert puts them back. ⌃⌥↓ and ⌃⌥↑ go from change to change.</p>
+        </div>
+        <img class="shot" src="assets/shots/changes.webp" alt="Change marks in Kiri's gutter, with a card under a changed comment showing the committed lines and a Revert button" loading="lazy" width="1600" height="1025">
+      </div>
+      <div class="row reverse">
+        <div class="row-text">
+          <h2>Side by side</h2>
+          <p>View ▸ Split Editor, or ⌘\, puts two tabs of a window next to each other. ⌥-click a file or a tab, press ⌥↩, or drag a tab to a side to open it there.</p>
+          <p>For a Markdown or SVG file, ⌥⌃⌘P shows its text and its preview together, and the preview follows as you write.</p>
+        </div>
+        <img class="shot" src="assets/shots/split.webp" alt="A README in Kiri, its Markdown text on the left and the rendered preview with ticked task boxes and a table on the right" loading="lazy" width="1600" height="1025">
+      </div>
+      <div class="row">
+        <div class="row-text">
           <h2>Find and replace that stays out of the way</h2>
           <p>A glass bar over the top of the editor, matches highlighted as you type with a count. Match case, regular expressions with <code>$1</code> replacements, and Replace All as one undo step.</p>
         </div>
         <img class="shot" src="assets/shots/find.webp" alt="The find bar over a Swift file, with matches highlighted" loading="lazy" width="1600" height="1025">
       </div>
-      <div class="row">
+      <div class="row reverse">
         <div class="row-text">
           <h2>Notes, configs and READMEs too</h2>
-          <p>Markdown headings, lists and code blocks are colored as you write. Flip the Text / Preview switch, or press ⌃⌘P, to read it rendered: GitHub's tables, task lists and alerts, front matter as a table at the top, and <code>mermaid</code> blocks drawn as diagrams in the theme's colors. Switching back keeps your place.</p>
+          <p>Markdown headings, lists and code blocks are colored as you write. Flip the Text / Preview switch, or press ⌃⌘P, to read it rendered: GitHub's tables, task lists you can tick and alerts, front matter as a table at the top, and <code>mermaid</code> blocks drawn as diagrams in the theme's colors. Switching back keeps your place.</p>
         </div>
         <img class="shot" src="assets/shots/markdown.webp" alt="A Markdown document in Kiri" loading="lazy" width="1600" height="1025">
       </div>
-      <div class="row reverse">
+      <div class="row">
         <div class="row-text">
           <h2>Logs of any size, followed live</h2>
           <p>A log of many gigabytes opens at once, read-only, because Kiri reads only the lines on screen. Search runs over the whole file on every core, with match case and regular expressions, and <em>Only matching lines</em> leaves just the lines that match, like <code>grep</code>.</p>
@@ -182,7 +226,7 @@
 <span class="n">402 117</span>  11:38:12 WARN  pool <span class="m">timeout</span>, retrying
 <span class="n">918 650</span>  14:55:29 ERROR upstream <span class="m">timeout</span> /feed</code></pre>
       </div>
-      <div class="row">
+      <div class="row reverse">
         <div class="row-text">
           <h2>Pictures, videos and archives, opened in place</h2>
           <p>A picture opens at its own size, or fitted to the window, and an animated one plays. Videos and sounds play in the same tab, with the system's controls.</p>
