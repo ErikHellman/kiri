@@ -177,7 +177,7 @@ final class EditorBlame {
             #if DEBUG || KIRI_SELFTEST
             if let line = self.selfTestCardLine {
                 self.selfTestCardLine = nil
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.showCard(line: line) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.showCard(line: line) }
             }
             #endif
         }
@@ -454,7 +454,15 @@ struct BlameCardContent: Equatable {
         return "\(format.string(from: date)) · \(ago.localizedString(for: date, relativeTo: Date()))"
     }
 
-    var text: String { message ?? commit.summary }
+    /// The message's paragraphs, each on one line: commit messages are
+    /// broken at about 72 characters, which the card's width would break
+    /// again in other places.
+    var text: String {
+        guard let message else { return commit.summary }
+        return message.components(separatedBy: "\n\n")
+            .map { $0.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ") }
+            .joined(separator: "\n\n")
+    }
 
     /// What VoiceOver says.
     var spoken: String {
