@@ -12,6 +12,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case makeUpperCase, makeLowerCase, capitalize, goToLine
     case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview
     case gitBlame, blameLine
+    case gitChanges, nextChange, previousChange, showChange, revertChange
     case splitEditor, previewToSide, swapSides, focusLeftSide, focusRightSide, typingAnimations
     case chooseLanguage, byteOrderMark, shiftRight, shiftLeft, toggleComment
     case nextTab, previousTab, moveTabToNewWindow, moveToOtherSide, mergeAllWindows, bringAllToFront
@@ -78,6 +79,11 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .markdownPreview: Info(title: "Markdown / SVG Preview", menu: .view, menuTitles: ["Markdown Preview", "SVG Preview"], keywords: "render")
         case .gitBlame: Info(title: KiriCommands.gitBlameTitle, menu: .view, keywords: "git annotate author commit history")
         case .blameLine: Info(title: KiriCommands.blameLineTitle, menu: .view, keywords: "git annotate author commit history")
+        case .gitChanges: Info(title: KiriCommands.gitChangesTitle, menu: .view, keywords: "git diff gutter modified added deleted")
+        case .nextChange: Info(title: KiriCommands.nextChangeTitle, menu: .view, keywords: "git diff hunk")
+        case .previousChange: Info(title: KiriCommands.previousChangeTitle, menu: .view, keywords: "git diff hunk")
+        case .showChange: Info(title: KiriCommands.showChangeTitle, menu: .view, keywords: "git diff hunk peek original")
+        case .revertChange: Info(title: KiriCommands.revertChangeTitle, menu: .view, keywords: "git diff hunk discard undo")
         case .splitEditor: Info(title: "Split Editor / Close Split", menu: .view, menuTitles: [KiriCommands.splitEditorTitle, KiriCommands.closeSplitTitle], keywords: "side by side")
         case .previewToSide: Info(title: KiriCommands.previewToSideTitle, menu: .view, keywords: "side by side split markdown svg")
         case .swapSides: Info(title: "Swap Sides", menu: .view, keywords: "side by side split")
@@ -137,6 +143,12 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         // shows" keys; the caret's line's commit with Option too.
         .gitBlame: KeyCombo("b", [.control, .command]),
         .blameLine: KeyCombo("b", [.option, .control, .command]),
+        // From change to change with Control and Option on the arrows; the
+        // caret's change, as committed, with the blame card's three
+        // modifiers.
+        .nextChange: KeyCombo(.down, [.option, .control]),
+        .previousChange: KeyCombo(.up, [.option, .control]),
+        .showChange: KeyCombo("c", [.option, .control, .command]),
         // Side by side: the tab before beside this one, and back to one.
         .splitEditor: KeyCombo("\\", .command),
         // The Markdown preview beside its text: the preview's key with Option.

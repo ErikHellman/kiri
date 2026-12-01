@@ -92,6 +92,7 @@ import SwiftUI
         if document.isReadOnly { showsMarkdownPreview = false }
         updateViewer()
         controller.blame?.documentChanged(document)
+        controller.gitChanges?.documentChanged(document)
         window?.slot(for: self)?.show(self)
     }
 
@@ -173,6 +174,7 @@ import SwiftUI
         controller.setUntitled(document.fileURL == nil)
         // Saved into (or out of) a repository.
         controller.blame?.documentChanged(document)
+        controller.gitChanges?.documentChanged(document)
         if languageFor != document.location {
             languageFor = document.location
             let language = document.detectedLanguage

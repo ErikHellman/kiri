@@ -67,7 +67,7 @@ nonisolated enum GitRunner {
     }
 
     /// `run`, stopped when the task is cancelled.
-    private static func cancellable(_ executable: URL, _ arguments: [String]) async -> Data? {
+    static func cancellable(_ executable: URL, _ arguments: [String]) async -> Data? {
         let box = ProcessBox()
         return await withTaskCancellationHandler {
             run(executable, arguments, box: box)

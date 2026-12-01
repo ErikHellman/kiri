@@ -41,6 +41,11 @@ enum Keys {
     static var markdownPreview: KeyboardShortcut? { ShortcutStore.shared.shortcut(.markdownPreview) }
     static var gitBlame: KeyboardShortcut? { ShortcutStore.shared.shortcut(.gitBlame) }
     static var blameLine: KeyboardShortcut? { ShortcutStore.shared.shortcut(.blameLine) }
+    static var gitChanges: KeyboardShortcut? { ShortcutStore.shared.shortcut(.gitChanges) }
+    static var nextChange: KeyboardShortcut? { ShortcutStore.shared.shortcut(.nextChange) }
+    static var previousChange: KeyboardShortcut? { ShortcutStore.shared.shortcut(.previousChange) }
+    static var showChange: KeyboardShortcut? { ShortcutStore.shared.shortcut(.showChange) }
+    static var revertChange: KeyboardShortcut? { ShortcutStore.shared.shortcut(.revertChange) }
     static var splitEditor: KeyboardShortcut? { ShortcutStore.shared.shortcut(.splitEditor) }
     static var previewToSide: KeyboardShortcut? { ShortcutStore.shared.shortcut(.previewToSide) }
     static var swapSides: KeyboardShortcut? { ShortcutStore.shared.shortcut(.swapSides) }
@@ -269,6 +274,8 @@ struct ShortcutGroup: Identifiable {
             Item("Markdown or SVG preview / text", Keys.markdownPreview),
             Item("Git blame, in a file in a git repository", Keys.gitBlame),
             Item("The caret's line's commit", Keys.blameLine),
+            Item("Next / previous change since the last commit", "\(g(Keys.nextChange))  \(g(Keys.previousChange))"),
+            Item("The caret's change as committed, to revert it", Keys.showChange),
             Item("Full screen", "⌃⌘F"),
             Item("Keyboard shortcuts", Keys.shortcuts),
         ]),

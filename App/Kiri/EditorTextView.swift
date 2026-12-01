@@ -56,7 +56,9 @@ final class KiriTextView: NSTextView {
     /// Escape in the editor closes the bar over it, as it does in the bar.
     /// With none open it does what it always did.
     override func cancelOperation(_ sender: Any?) {
-        if let blame = (delegate as? EditorController)?.blame, blame.card.isShown {
+        if let changes = (delegate as? EditorController)?.gitChanges, changes.peek.isShown {
+            changes.hidePeek()
+        } else if let blame = (delegate as? EditorController)?.blame, blame.card.isShown {
             blame.hideCard()
         } else if let model, model.find.isOpen {
             model.find.close()
@@ -275,7 +277,9 @@ final class KiriTextView: NSTextView {
     }
 }
 
-/// Line numbers for the visible part of a TextKit 2 text view.
+/// Line numbers for the visible part of a TextKit 2 text view, and right
+/// of them the marks of the lines changed since the last commit
+/// (`EditorChanges`).
 final class LineNumberGutter: NSView {
     weak var textView: KiriTextView?
     var lineIndex = LineIndex()
@@ -285,9 +289,68 @@ final class LineNumberGutter: NSView {
     var currentLine = 0 {
         didSet { if currentLine != oldValue { needsDisplay = true } }
     }
+    /// How the text differs from its last commit, for the marks.
+    var changes: GitChanges? {
+        didSet {
+            guard changes != oldValue else { return }
+            needsDisplay = true
+            if hoveredChange != nil { hoveredChange = nil }
+        }
+    }
+    /// The change whose peek shows, and the one under the pointer: their
+    /// marks are wider.
+    var peekChange: GitChange? {
+        didSet { if peekChange != oldValue { needsDisplay = true } }
+    }
+    private(set) var hoveredChange: GitChange? {
+        didSet {
+            guard hoveredChange != oldValue else { return }
+            needsDisplay = true
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+    /// A change's line was clicked.
+    var onChangeClicked: ((GitChange) -> Void)?
+    private var trackingArea: NSTrackingArea?
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingArea.map(removeTrackingArea)
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+                                  owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        hoveredChange = change(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hoveredChange = nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let change = change(at: convert(event.locationInWindow, from: nil)) else {
+            super.mouseDown(with: event)
+            return
+        }
+        onChangeClicked?(change)
+    }
+
+    override func resetCursorRects() {
+        if hoveredChange != nil { addCursorRect(visibleRect, cursor: .pointingHand) }
+    }
+
+    /// The pointer moved because the text scrolled under it.
+    func pointerLeft() {
+        hoveredChange = nil
+    }
 
     /// Wide enough for the largest line number, with room on both sides.
     var requiredWidth: CGFloat {
@@ -298,6 +361,7 @@ final class LineNumberGutter: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let textView else { return }
+        if changes?.isEmpty == false { drawChanges(visibleRows(), dirtyRect: dirtyRect) }
         let muted: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.gutter)]
         let current: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.fg)]
         textView.forEachVisibleLine(lineIndex: lineIndex) { line, top, _, baseline in
@@ -522,6 +586,7 @@ final class EditorContainerView: NSView {
 
     @objc private func scrolled() {
         gutter.needsDisplay = true
+        gutter.pointerLeft()
         if showsBlame {
             blameGutter.needsDisplay = true
             blameGutter.pointerLeft()

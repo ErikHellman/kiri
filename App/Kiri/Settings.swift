@@ -12,6 +12,9 @@ enum Prefs {
     static let textScaleKey = "textScale"
     static let wrapLinesKey = "wrapLines"
     static let typingAnimationsKey = "typingAnimations"
+    /// The gutter marks lines changed since the last commit (View ▸ Git
+    /// Changes, `EditorChanges`); absent means on.
+    static let gitChangesKey = "gitChanges"
     /// The editor's font family (`EditorFont`), absent for SF Mono.
     static let editorFontKey = "editorFont"
     /// How wide the folder sidebar is, in points (`SidebarWidth`): set by
