@@ -175,6 +175,25 @@ extension SelfTest {
 
     // MARK: Diagrams
 
+    /// The page as WebKit draws it, as a PNG at `path`.
+    static func snapshot(_ web: WKWebView, to path: String) async {
+        // (A zoomed diagram's buttons show, as under the pointer.)
+        let shown = await pageJSON(web, """
+            const all = [...document.querySelectorAll('.zoomable.zoomed > .zoom-controls')];
+            all.forEach(c => { c.style.opacity = '1'; c.style.transition = 'none'; });
+            return { controls: all.length, opacity: all.map(c => getComputedStyle(c).opacity).join(' ') };
+            """)
+        print("SELFTEST info zoom controls shown for the snapshot: \(shown ?? [:])")
+        await settle(200)
+        let image: NSImage? = await withCheckedContinuation { done in
+            web.takeSnapshot(with: nil) { image, _ in done.resume(returning: image) }
+        }
+        guard let tiff = image?.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+        else { print("SELFTEST info no snapshot of the page"); return }
+        try? png.write(to: URL(fileURLWithPath: path))
+        print("SELFTEST info page snapshot at \(path)")
+    }
+
     /// For a picture: the first diagram, in the middle of the page,
     /// zoomed to `percent`, with its + − and percent showing as they do
     /// under the pointer (which a launch in the background doesn't have).

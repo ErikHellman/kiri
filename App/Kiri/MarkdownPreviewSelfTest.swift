@@ -11,7 +11,9 @@ extension SelfTest {
     /// `-KiriMarkdownTest YES` runs its checks (`markdownStage`), and
     /// `-KiriMarkdownPreview YES` shows the preview for a picture and stays
     /// (`-KiriMarkdownLine <n>` opens it at line n; `-KiriMarkdownZoom
-    /// <percent>` zooms the first diagram, its buttons showing).
+    /// <percent>` zooms the first diagram, its buttons showing;
+    /// `-KiriMarkdownSnapshot <png>` writes the page as WebKit draws it,
+    /// which a window in the background may not show).
     static func markdownFlags(_ textView: NSTextView) -> Bool {
         let defaults = UserDefaults.standard
         let test = defaults.bool(forKey: "KiriMarkdownTest")
@@ -42,6 +44,9 @@ extension SelfTest {
                     await settle(3000)
                     if let percent = defaults.string(forKey: "KiriMarkdownZoom").flatMap(Double.init), let preview = tab.markdownPreview {
                         await zoomDiagramForPicture(preview, percent: percent)
+                    }
+                    if let path = defaults.string(forKey: "KiriMarkdownSnapshot"), let preview = tab.markdownPreview {
+                        await snapshot(preview.webView, to: path)
                     }
                     print("SELFTEST info preview at \(tab.markdownPreview?.topLine ?? -1)")
                     fflush(stdout)
