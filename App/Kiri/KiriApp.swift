@@ -107,6 +107,8 @@ final class KiriAppDelegate: NSObject, NSApplicationDelegate {
         LaunchDocument.finishedLaunching(simplyOpened: simplyOpened)
         // Sparkle: a check once a day, the first a moment after launch.
         Updater.start()
+        // Pinch and ⌘-scroll zoom.
+        ZoomGestures.start()
     }
 
     /// What is sent to Kiri (Finder, the Dock's recent items, `open -a

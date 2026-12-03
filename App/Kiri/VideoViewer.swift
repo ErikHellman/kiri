@@ -4,7 +4,8 @@ import KiriKit
 /// A video or a sound (`MediaKind.video`): MPEG-4, QuickTime, MPEG and
 /// whatever else AVFoundation plays, in the system's player view, as a
 /// card on the paper. Space plays and pauses; it pauses when its tab is
-/// put away.
+/// put away. A pinch, a ⌘-scroll, ⌘+ and ⌘− zoom the picture (the player's
+/// own magnification), and a double-click fits it again.
 ///
 /// The player is AVKit's, and AVKit is never loaded at launch: it lives in
 /// `KiriVideo.framework` (App/KiriVideo), which the app embeds but doesn't
@@ -14,6 +15,8 @@ final class VideoViewer: MediaContent {
     private let card: NSView
     private var player: NSView?
     private var url: URL?
+    /// The file has a picture (not only sound): it zooms.
+    private var hasVideo = false
     var onDetails: (([String]) -> Void)?
     nonisolated(unsafe) private var observer: NSObjectProtocol?
 
@@ -60,6 +63,7 @@ final class VideoViewer: MediaContent {
             let duration = info["duration"] as? Double
             let hasVideo = info["hasVideo"] as? Bool ?? false
             MainActor.assumeIsolated {
+                self?.hasVideo = hasVideo
                 self?.received(playable: playable, size: hasVideo ? (Int(width.rounded()), Int(height.rounded())) : nil,
                                duration: duration)
             }
@@ -89,11 +93,32 @@ final class VideoViewer: MediaContent {
         player?.perform(NSSelectorFromString("stopPlayback"))
     }
 
-    func zoom(_ step: MediaZoom) -> Bool { false }
+    func zoom(_ step: MediaZoom) -> Bool {
+        guard hasVideo, let player else { return false }
+        let number: Int = switch step {
+        case .bigger: 1
+        case .smaller: -1
+        case .actualSize: 0
+        }
+        _ = player.perform(NSSelectorFromString("kiriZoomStep:"), with: NSNumber(value: number))
+        return true
+    }
+
+    /// A pinch is the player's own; a ⌘-scroll zooms around the pointer.
+    func zoomGesture(_ event: NSEvent) -> Bool? {
+        guard hasVideo, let player else { return true }
+        guard event.type == .scrollWheel else { return false }
+        let point = player.convert(event.locationInWindow, from: nil)
+        _ = player.perform(NSSelectorFromString("kiriZoomBy:atPoint:"), with: NSNumber(value: Double(ZoomGestures.magnification(event))),
+                           with: NSValue(point: point))
+        return true
+    }
 
     #if DEBUG || KIRI_SELFTEST
     /// For the self-test: the plugin's player view, once one is made.
     var playerView: NSView? { player }
+    /// The player's magnification (1 fits).
+    var magnificationForTests: Double { (player?.value(forKey: "kiriMagnification") as? NSNumber)?.doubleValue ?? 0 }
     #endif
 }
 
