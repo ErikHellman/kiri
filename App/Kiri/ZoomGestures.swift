@@ -7,8 +7,8 @@ import os
 protocol ZoomTarget: NSView {
     /// `event`, a pinch (`.magnify`) or a ⌘-scroll, is over this view.
     /// True: it is done with; false: it goes on to the view under the
-    /// pointer as usual (which zooms by itself, as a picture's scroll view
-    /// does); nil: not this view's, so the view around it is asked.
+    /// pointer as usual; nil: not this view's, so the view around it is
+    /// asked.
     func zoomGesture(_ event: NSEvent) -> Bool?
 }
 

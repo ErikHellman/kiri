@@ -21,7 +21,7 @@ import AVKit
         playerView.controlsStyle = .floating
         playerView.showsFullScreenToggleButton = true
         playerView.allowsPictureInPicturePlayback = true
-        // A pinch zooms the picture (and two fingers then move it around).
+        // The app zooms the picture (a pinch or a ⌘-scroll, `kiriZoomBy:atPoint:`).
         playerView.allowsMagnification = true
         addSubview(playerView)
         // A double-click on a zoomed picture fits it again (otherwise

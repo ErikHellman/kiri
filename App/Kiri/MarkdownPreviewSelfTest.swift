@@ -242,8 +242,15 @@ extension SelfTest {
                "the page stays as it was after a link (\(after?["href"] ?? "-"))")
 
         // Scrolled, and back to the text at that part of the file.
+        let toldBefore = preview.topLine
         _ = await pageJSON(web, "window.scrollTo(0, document.documentElement.scrollHeight * 0.6); return {};")
-        await settle(600)
+        // (The page tells where it is a moment after scrolling stops; in a
+        // window behind others its timers wait until something wakes it.)
+        for _ in 0..<60 where preview.topLine == toldBefore {
+            await settle(50)
+            _ = await pageJSON(web, "return {};")
+        }
+        await settle(100)
         let scrolledTo = preview.topLine
         let pressedBack = await press()
         await settle(300)

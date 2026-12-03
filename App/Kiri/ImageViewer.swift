@@ -190,10 +190,10 @@ final class ImageViewer: MediaContent {
         if fitted { fit() }
     }
 
-    /// A pinch is the scroll view's own (`allowsMagnification`); a
-    /// ⌘-scroll zooms around the pointer.
+    /// A pinch or a ⌘-scroll zooms around the pointer, as far as the
+    /// fingers go. (The app's monitor takes both, as it does over text, so
+    /// a pinch never depends on reaching the scroll view.)
     func zoomGesture(_ event: NSEvent) -> Bool? {
-        guard event.type == .scrollWheel else { return false }
         guard size != .zero, !awaitingRoom else { return true }
         let now = scroll.magnification
         let to = min(scroll.maxMagnification, max(scroll.minMagnification, now * (1 + ZoomGestures.magnification(event))))

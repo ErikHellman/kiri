@@ -23,6 +23,61 @@ extension SelfTest {
         return NSEvent(cgEvent: event)
     }
 
+    /// A ⌘-scroll on a trackpad: `points` of precise scrolling (positive:
+    /// fingers pushed away) in `phase` (1 began, 2 changed, 4 ended) at
+    /// `point` in `window`.
+    static func trackpadScroll(_ points: Int64, phase: Int64, at point: NSPoint, in window: NSWindow) -> NSEvent? {
+        guard let moved = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: .command, timestamp: 0,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0,
+                                             pressure: 0),
+              let event = moved.cgEvent?.copy() else { return nil }
+        event.type = .scrollWheel
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: points)
+        event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: points.signum())
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+        event.flags = .maskCommand
+        return NSEvent(cgEvent: event)
+    }
+
+    /// A trackpad ⌘-scroll of `events` × `points`, through the app's event
+    /// queue; what it scrolled in all (the events' own deltas).
+    static func postTrackpadScroll(_ points: Int64, events count: Int, at point: NSPoint, in window: NSWindow) async -> Double {
+        var events = [trackpadScroll(0, phase: 1, at: point, in: window)]
+        for _ in 0..<count { events.append(trackpadScroll(points, phase: 2, at: point, in: window)) }
+        events.append(trackpadScroll(0, phase: 4, at: point, in: window))
+        for event in events.compactMap({ $0 }) { NSApp.postEvent(event, atStart: false) }
+        await settle(200)
+        return events.compactMap { $0 }.reduce(0) { $0 + Double($1.scrollingDeltaY) }
+    }
+
+    /// A pinch's event (`magnification` added, `phase` 1 began, 2 changed,
+    /// 4 ended) at `point` in `window`, as the trackpad sends one.
+    static func pinch(_ magnification: Double, phase: Int64, at point: NSPoint, in window: NSWindow) -> NSEvent? {
+        guard let moved = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0,
+                                             pressure: 0),
+              let event = moved.cgEvent?.copy(), let gesture = CGEventType(rawValue: 29),
+              let kind = CGEventField(rawValue: 110), let amount = CGEventField(rawValue: 113),
+              let stage = CGEventField(rawValue: 132) else { return nil }
+        // (A gesture event of the magnify kind; the fields are the system's.)
+        event.type = gesture
+        event.setIntegerValueField(kind, value: 8)
+        event.setDoubleValueField(amount, value: magnification)
+        event.setIntegerValueField(stage, value: phase)
+        return NSEvent(cgEvent: event)
+    }
+
+    /// A whole pinch of `steps` events of `each` at `point`, through the
+    /// app's event queue as the trackpad's come (the monitor, then the view).
+    static func postPinch(_ each: Double, steps: Int, at point: NSPoint, in window: NSWindow) async {
+        var events = [pinch(0, phase: 1, at: point, in: window)]
+        for _ in 0..<steps { events.append(pinch(each, phase: 2, at: point, in: window)) }
+        events.append(pinch(0, phase: 4, at: point, in: window))
+        for event in events.compactMap({ $0 }) { NSApp.postEvent(event, atStart: false) }
+        await settle(150)
+    }
+
     /// A ⌘-scroll at `point` in `window`, through the app's monitor; true
     /// when a zoom target took it.
     static func commandScrolled(at point: NSPoint, in window: NSWindow, lines: Int32) -> Bool {
@@ -57,10 +112,24 @@ extension SelfTest {
         let before = image.magnification
         let tookUp = commandScrolled(at: center, in: window, lines: 1)
         let up = image.magnification
-        report(tookUp && up > before * 1.2, "a ⌘-scroll pushed away (a wheel's notch up) zooms a picture in (\(before) → \(up))")
+        report(tookUp && abs(up - before * 1.1) < 0.001, "a ⌘-scroll pushed away (a wheel's notch up) zooms a picture in 10% (\(before) → \(up))")
         let tookDown = commandScrolled(at: center, in: window, lines: -1)
-        report(tookDown && image.magnification < up / 1.15,
+        report(tookDown && abs(image.magnification - before) < 0.01,
                "a ⌘-scroll pulled back zooms it out (\(up) → \(image.magnification))")
+
+        // A pinch, through the event queue, as far as the fingers go.
+        let unpinched = image.magnification
+        await postPinch(0.04, steps: 5, at: center, in: window)
+        let pinched = image.magnification
+        report(abs(pinched - unpinched * pow(1.04, 5)) < 0.01,
+               "a pinch out over a picture zooms it in as far as the fingers go (\(unpinched) → \(pinched))")
+        _ = image.zoom(.actualSize)
+        // A trackpad's ⌘-scroll: a little scrolling, a little zoom.
+        let scrolled = await postTrackpadScroll(1, events: 3, at: center, in: window)
+        let smooth = pow(1 + scrolled / 3 / 200, 3)
+        report(scrolled > 0 && abs(image.magnification - smooth) < 0.005 && pow(smooth, 1.0 / 3) < 1.05,
+               "a trackpad ⌘-scroll zooms a picture as far as it scrolls, under 5% an event (1.0 → \(image.magnification) for \(scrolled) points, expected \(smooth))")
+        _ = image.zoom(.actualSize)
 
         // Larger than the panel: around the pointer, and a drag moves it.
         for _ in 0..<30 where canvas.visibleRect.width >= canvas.bounds.width - 0.5 { _ = image.zoom(.bigger) }
@@ -74,7 +143,7 @@ extension SelfTest {
         let zoomedFrom = image.magnification
         _ = commandScrolled(at: off, in: window, lines: 1)
         let stillUnder = canvas.convert(off, from: nil)
-        report(image.magnification > zoomedFrom * 1.2 && hypot(stillUnder.x - under.x, stillUnder.y - under.y) < 1.5,
+        report(image.magnification > zoomedFrom * 1.09 && hypot(stillUnder.x - under.x, stillUnder.y - under.y) < 1.5,
                "a ⌘-scroll zooms around the pointer: what is under it stays (\(under) → \(stillUnder), \(zoomedFrom) → \(image.magnification))")
 
         let origin = canvas.visibleRect.origin
@@ -95,9 +164,10 @@ extension SelfTest {
 
     // MARK: Text
 
-    /// Text in the editor: a ⌘-scroll changes the text size a step for
-    /// each notch, up for bigger, in this launch only (the saved
-    /// preference stays); the size is as it was afterwards.
+    /// Text in the editor: a ⌘-scroll changes the text size, 10% for a
+    /// wheel's notch, up for bigger, and smoothly with a trackpad (a
+    /// little scrolling, a little change); a pinch changes it as far as
+    /// the fingers go. In this launch only: the saved preference stays.
     static func textZoomStage(_ view: NSView) async {
         guard let window = view.window else { report(false, "an editor in a window, for the ⌘-scroll checks"); return }
         let defaults = UserDefaults.standard
@@ -106,18 +176,36 @@ extension SelfTest {
         func scale() -> Double { defaults.object(forKey: Prefs.textScaleKey) as? Double ?? 1 }
         defer { setArgument(Prefs.textScaleKey, plist: given) }
 
-        // (From the default size, which has a step either way.)
         setArgument(Prefs.textScaleKey, plist: 1.0)
         let point = middle(of: view)
-        let before = scale()
         let tookUp = commandScrolled(at: point, in: window, lines: 1)
         let up = scale()
-        report(tookUp && up > before && up == Prefs.bigger(before), "a ⌘-scroll pushed away over text makes the text bigger (\(before) → \(up))")
+        report(tookUp && abs(up - 1.1) < 0.001, "a wheel's ⌘-scroll pushed away over text makes the text 10% bigger (1.0 → \(up))")
         let tookDown = commandScrolled(at: point, in: window, lines: -1)
-        report(tookDown && scale() == before, "a ⌘-scroll pulled back makes it smaller again (\(up) → \(scale()))")
+        report(tookDown && abs(scale() - 1) < 0.001, "pulled back, it makes it smaller again (\(up) → \(scale()))")
+
+        // A trackpad: a little scrolling, a little change, through the event
+        // queue as the trackpad's come. (From 150%, away from 100%, where
+        // the end of a gesture settles.)
+        setArgument(Prefs.textScaleKey, plist: 1.5)
+        let scrolled = await postTrackpadScroll(1, events: 4, at: point, in: window)
+        let expected = TextZoomScale.settled(1.5 * pow(2, scrolled / TextZoomScale.scrollToDouble))
+        report(scrolled > 0 && scale() > 1.5 && abs(scale() - expected) < 0.011 && scrolled / 4 < 10,
+               "a trackpad ⌘-scroll changes the text as far as it scrolls (1.5 → \(scale()) for \(scrolled) points, expected \(expected))")
+
+        // A pinch, as the trackpad sends one, through the event queue.
+        setArgument(Prefs.textScaleKey, plist: 1.5)
+        await postPinch(0.02, steps: 5, at: point, in: window)
+        let pinched = scale()
+        report(abs(pinched - TextZoomScale.settled(1.5 * pow(1.02, 5))) < 0.011,
+               "a pinch out over text makes the text bigger as far as the fingers go (1.5 → \(pinched))")
+        // From the largest size the steps had, it still grows.
+        setArgument(Prefs.textScaleKey, plist: 2.0)
+        await postPinch(0.05, steps: 4, at: point, in: window)
+        report(scale() > 2.05, "a pinch out from 200% goes on growing (2.0 → \(scale()))")
         _ = commandScrolled(at: point, in: window, lines: 1)
         report(defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[Prefs.textScaleKey] as? Double == saved,
-               "a ⌘-scroll in a test launch doesn't write the saved text size (\(saved.map { "\($0)" } ?? "not set"))")
+               "zooming text in a test launch doesn't write the saved text size (\(saved.map { "\($0)" } ?? "not set"))")
     }
 
     // MARK: SVG
@@ -178,7 +266,7 @@ extension SelfTest {
         if let player = video.playerView {
             let took = commandScrolled(at: middle(of: player), in: window, lines: 1)
             await settle(100)
-            report(took && video.magnificationForTests > 1.2, "a ⌘-scroll pushed away zooms a video in (\(video.magnificationForTests))")
+            report(took && video.magnificationForTests > 1.09, "a ⌘-scroll pushed away zooms a video in (\(video.magnificationForTests))")
             _ = EditAction.zoomMedia(.actualSize)
         }
     }
@@ -286,9 +374,24 @@ extension SelfTest {
                 after = await pageJSON(web, state) ?? [:]
                 if after["second"] as? Double ?? 1 != 1 { break }
             }
-            report(took && abs((after["second"] as? Double ?? 0) - 1.25) < 0.01
+            report(took && abs((after["second"] as? Double ?? 0) - 1.1) < 0.01
                    && UserDefaults.standard.object(forKey: Prefs.textScaleKey) as? Double ?? 1 == scaleBefore,
                    "a ⌘-scroll pushed away over a diagram zooms it, not the text (\(after))")
+            // A trackpad's: a little scrolling, a little zoom.
+            let from = after["second"] as? Double ?? 0
+            let scrolled = await postTrackpadScroll(1, events: 3, at: inWindow(second.x, second.y), in: window)
+            let expected = from * pow(1 + scrolled / 3 / 200, 3)
+            var smooth: Double = from
+            for _ in 0..<20 where smooth == from {
+                await settle(50)
+                smooth = await pageJSON(web, state)?["second"] as? Double ?? 0
+            }
+            for _ in 0..<20 where abs(smooth - expected) > 0.001 {
+                await settle(50)
+                smooth = await pageJSON(web, state)?["second"] as? Double ?? 0
+            }
+            report(scrolled > 0 && abs(smooth - expected) < 0.005 && pow(expected / from, 1.0 / 3) < 1.05,
+                   "a trackpad ⌘-scroll over a diagram zooms it as far as it scrolls, under 5% an event (\(from) → \(smooth) for \(scrolled) points, expected \(expected))")
         } else {
             report(false, "the second diagram, for the ⌘-scroll check")
         }
