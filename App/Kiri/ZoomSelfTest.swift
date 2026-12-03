@@ -24,9 +24,10 @@ extension SelfTest {
     }
 
     /// A ⌘-scroll on a trackpad: `points` of precise scrolling (positive:
-    /// fingers pushed away) in `phase` (1 began, 2 changed, 4 ended) at
-    /// `point` in `window`.
-    static func trackpadScroll(_ points: Int64, phase: Int64, at point: NSPoint, in window: NSWindow) -> NSEvent? {
+    /// fingers pushed away) in `phase` (1 began, 2 changed, 4 ended), or
+    /// going on by itself after the fingers lift in `momentum` (1 began,
+    /// 2 going on, 3 ended), at `point` in `window`.
+    static func trackpadScroll(_ points: Int64, phase: Int64, momentum: Int64 = 0, at point: NSPoint, in window: NSWindow) -> NSEvent? {
         guard let moved = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: .command, timestamp: 0,
                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0,
                                              pressure: 0),
@@ -36,6 +37,7 @@ extension SelfTest {
         event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: points)
         event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: points.signum())
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+        event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
         event.flags = .maskCommand
         return NSEvent(cgEvent: event)
     }
@@ -129,6 +131,13 @@ extension SelfTest {
         let smooth = pow(1 + scrolled / 3 / 200, 3)
         report(scrolled > 0 && abs(image.magnification - smooth) < 0.005 && pow(smooth, 1.0 / 3) < 1.05,
                "a trackpad ⌘-scroll zooms a picture as far as it scrolls, under 5% an event (1.0 → \(image.magnification) for \(scrolled) points, expected \(smooth))")
+        // Scrolling that goes on after the fingers lift doesn't zoom on.
+        let lifted = image.magnification
+        let coasting = [1, 2, 2, 3].compactMap { trackpadScroll(8, phase: 0, momentum: $0, at: center, in: window) }
+        for event in coasting { NSApp.postEvent(event, atStart: false) }
+        await settle(150)
+        report(coasting.count == 4 && coasting.allSatisfy(ZoomGestures.isMomentum) && abs(image.magnification - lifted) < 0.0001,
+               "a trackpad ⌘-scroll's momentum after the fingers lift doesn't zoom a picture on (\(lifted) → \(image.magnification))")
         _ = image.zoom(.actualSize)
 
         // Larger than the panel: around the pointer, and a drag moves it.
@@ -267,6 +276,14 @@ extension SelfTest {
             let took = commandScrolled(at: middle(of: player), in: window, lines: 1)
             await settle(100)
             report(took && video.magnificationForTests > 1.09, "a ⌘-scroll pushed away zooms a video in (\(video.magnificationForTests))")
+            _ = EditAction.zoomMedia(.actualSize)
+            await settle(100)
+            // A pinch, through the event queue, to the player's zoom.
+            let unpinched = video.magnificationForTests
+            await postPinch(0.04, steps: 5, at: middle(of: player), in: window)
+            let pinched = video.magnificationForTests
+            report(abs(pinched - unpinched * pow(1.04, 5)) < 0.02,
+                   "a pinch out over a video zooms its picture as far as the fingers go (\(unpinched) → \(pinched))")
             _ = EditAction.zoomMedia(.actualSize)
         }
     }

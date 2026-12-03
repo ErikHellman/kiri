@@ -194,7 +194,7 @@ final class ImageViewer: MediaContent {
     /// fingers go. (The app's monitor takes both, as it does over text, so
     /// a pinch never depends on reaching the scroll view.)
     func zoomGesture(_ event: NSEvent) -> Bool? {
-        guard size != .zero, !awaitingRoom else { return true }
+        guard size != .zero, !awaitingRoom, !ZoomGestures.isMomentum(event) else { return true }
         let now = scroll.magnification
         let to = min(scroll.maxMagnification, max(scroll.minMagnification, now * (1 + ZoomGestures.magnification(event))))
         guard abs(to - now) > 0.0001 else { return true }

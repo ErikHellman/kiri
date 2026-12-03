@@ -107,7 +107,7 @@ final class VideoViewer: MediaContent {
     /// A pinch or a ⌘-scroll zooms around the pointer, as far as the
     /// fingers go (the player's own magnification).
     func zoomGesture(_ event: NSEvent) -> Bool? {
-        guard hasVideo, let player else { return true }
+        guard hasVideo, let player, !ZoomGestures.isMomentum(event) else { return true }
         let point = player.convert(event.locationInWindow, from: nil)
         _ = player.perform(NSSelectorFromString("kiriZoomBy:atPoint:"), with: NSNumber(value: Double(ZoomGestures.magnification(event))),
                            with: NSValue(point: point))

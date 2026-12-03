@@ -262,8 +262,7 @@ final class MarkdownPreview: NSObject {
     /// text size changes.
     fileprivate func zoomGesture(_ event: NSEvent) {
         let pinch = event.type == .magnify
-        // (Momentum after the fingers lift doesn't zoom on.)
-        if !pinch, event.momentumPhase != [] { return }
+        if ZoomGestures.isMomentum(event) { return }
         let phase = event.phase
         let began = pinch ? phase.contains(.began) || phase.contains(.mayBegin) : phase.contains(.began) || phase == []
         let amount = ZoomGestures.magnification(event)

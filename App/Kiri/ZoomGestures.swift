@@ -67,6 +67,12 @@ enum ZoomGestures {
         return event.isDirectionInvertedFromDevice ? -delta : delta
     }
 
+    /// A trackpad's scrolling going on by itself after the fingers lift:
+    /// it doesn't zoom on (and doesn't scroll, ⌘ still held).
+    static func isMomentum(_ event: NSEvent) -> Bool {
+        event.type == .scrollWheel && event.momentumPhase != []
+    }
+
     /// A pinch's magnification, or a ⌘-scroll's as a pinch would have it,
     /// for a view that zooms smoothly (a picture, a diagram).
     static func magnification(_ event: NSEvent) -> CGFloat {
@@ -92,8 +98,7 @@ enum TextZoom {
         if event.type == .magnify {
             pinch(event.magnification, phase: event.phase)
         } else {
-            // (Momentum after the fingers lift doesn't zoom on.)
-            guard event.momentumPhase == [] else { return }
+            guard !ZoomGestures.isMomentum(event) else { return }
             scroll(ZoomGestures.scrollAmount(event), precise: event.hasPreciseScrollingDeltas, phase: event.phase)
         }
     }
