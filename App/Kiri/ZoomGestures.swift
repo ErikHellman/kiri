@@ -1,5 +1,6 @@
 import AppKit
 import KiriKit
+import os
 
 /// A view that zooms what it shows with a pinch or a scroll with ⌘ held
 /// (`ZoomGestures`).
@@ -43,13 +44,21 @@ enum ZoomGestures {
     static func handle(_ event: NSEvent) -> Bool {
         guard let window = event.window, let content = window.contentView else { return false }
         let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-        var view = content.hitTest(point)
+        let hit = content.hitTest(point)
+        var view = hit
         while let current = view {
-            if let target = current as? ZoomTarget, let handled = target.zoomGesture(event) { return handled }
+            if let target = current as? ZoomTarget, let handled = target.zoomGesture(event) {
+                log.debug("\(event.type == .magnify ? "pinch" : "⌘-scroll", privacy: .public) over \(String(describing: hit.map { type(of: $0) }), privacy: .public): \(String(describing: type(of: target)), privacy: .public) \(handled ? "took it" : "passed it on", privacy: .public)")
+                return handled
+            }
             view = current.superview
         }
+        log.debug("\(event.type == .magnify ? "pinch" : "⌘-scroll", privacy: .public) over \(String(describing: hit.map { type(of: $0) }), privacy: .public): no zoom target")
         return false
     }
+
+    /// What each gesture went to (Console, subsystem se.hellsoft.kiri, category zoom).
+    private static let log = Logger(subsystem: "se.hellsoft.kiri", category: "zoom")
 
     /// How far a ⌘-scroll goes, positive for bigger: pushing away, on a
     /// trackpad or a wheel, whichever way scrolling goes in Settings.
@@ -63,56 +72,77 @@ enum ZoomGestures {
     static func magnification(_ event: NSEvent) -> CGFloat {
         if event.type == .magnify { return event.magnification }
         let amount = scrollAmount(event)
-        // A wheel's notch is a step of a quarter; a trackpad goes smoothly.
-        return event.hasPreciseScrollingDeltas ? amount / 200 : (amount > 0 ? 0.25 : amount < 0 ? -0.2 : 0)
+        // A wheel's notch is 10%; a trackpad goes smoothly.
+        return event.hasPreciseScrollingDeltas ? amount / 200 : (amount > 0 ? 0.1 : amount < 0 ? -0.0909 : 0)
     }
 }
 
 /// The text size (Settings ▸ Text size, View ▸ Bigger Text and Smaller
-/// Text), changed by a pinch or a ⌘-scroll over text.
+/// Text), changed smoothly by a pinch or a ⌘-scroll over text: the size
+/// follows the fingers (`TextZoomScale`), shown at most once a frame, and
+/// is rounded as the gesture ends.
 enum TextZoom {
-    /// The gesture under way: what it has added up towards the next step.
-    private static var steps = ZoomSteps()
+    /// The size while a gesture goes on, ahead of what the views show.
+    private static var live: Double?
+    /// A write of `live` is waiting for the next frame.
+    private static var writeScheduled = false
 
-    /// Takes a pinch or a ⌘-scroll over text: the text size changes a step
-    /// at a time as it goes.
+    /// Takes a pinch or a ⌘-scroll over text.
     static func gesture(_ event: NSEvent) {
         if event.type == .magnify {
-            pinch(event.magnification, began: event.phase == .began || event.phase == .mayBegin)
+            pinch(event.magnification, phase: event.phase)
         } else {
             // (Momentum after the fingers lift doesn't zoom on.)
             guard event.momentumPhase == [] else { return }
-            scroll(ZoomGestures.scrollAmount(event), precise: event.hasPreciseScrollingDeltas, began: event.phase == .began)
+            scroll(ZoomGestures.scrollAmount(event), precise: event.hasPreciseScrollingDeltas, phase: event.phase)
         }
     }
 
-    /// A pinch's magnification; `began` for the gesture's first.
-    static func pinch(_ magnification: CGFloat, began: Bool) {
-        if began { steps.reset() }
-        change(by: steps.pinch(magnification))
+    /// A pinch's magnification, in its `phase`.
+    static func pinch(_ magnification: CGFloat, phase: NSEvent.Phase) {
+        if phase.contains(.began) || phase.contains(.mayBegin) { live = nil }
+        let scale = TextZoomScale.pinched(current, by: Double(magnification))
+        set(scale, ended: phase.contains(.ended) || phase.contains(.cancelled))
     }
 
     /// A ⌘-scroll's amount (`ZoomGestures.scrollAmount`), `precise` from a
-    /// trackpad; `began` for the gesture's first.
-    static func scroll(_ amount: CGFloat, precise: Bool, began: Bool) {
-        if began { steps.reset() }
-        change(by: steps.scroll(amount, precise: precise))
+    /// trackpad, in its `phase` (none for a mouse wheel's, each notch its own).
+    static func scroll(_ amount: CGFloat, precise: Bool, phase: NSEvent.Phase) {
+        if phase.contains(.began) { live = nil }
+        let scale = TextZoomScale.scrolled(current, by: Double(amount), precise: precise)
+        set(scale, ended: phase == [] || phase.contains(.ended) || phase.contains(.cancelled))
     }
 
-    /// The text size `count` steps bigger (negative: smaller).
-    static func change(by count: Int) {
-        guard count != 0 else { return }
-        let defaults = UserDefaults.standard
-        var scale = defaults.object(forKey: Prefs.textScaleKey) as? Double ?? 1
-        for _ in 0..<abs(count) { scale = count > 0 ? Prefs.bigger(scale) : Prefs.smaller(scale) }
-        guard scale != defaults.object(forKey: Prefs.textScaleKey) as? Double ?? 1 else { return }
+    private static var saved: Double { UserDefaults.standard.object(forKey: Prefs.textScaleKey) as? Double ?? 1 }
+    private static var current: Double { live ?? saved }
+
+    private static func set(_ scale: Double, ended: Bool) {
+        if ended {
+            live = nil
+            write(TextZoomScale.settled(scale))
+            return
+        }
+        live = scale
+        guard !writeScheduled else { return }
+        writeScheduled = true
+        // About once a frame: each change lays the text out again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) {
+            MainActor.assumeIsolated {
+                writeScheduled = false
+                if let live { write((live * 1000).rounded() / 1000) }
+            }
+        }
+    }
+
+    private static func write(_ scale: Double) {
+        guard scale != saved else { return }
         #if DEBUG || KIRI_SELFTEST
         // A test launch leaves the person's preferences as they are: its
         // text size is kept among the launch's arguments, where a setting
         // given on the command line lives.
         if SelfTest.isTestLaunch { SelfTest.setArgument(Prefs.textScaleKey, plist: scale); return }
         #endif
-        defaults.set(scale, forKey: Prefs.textScaleKey)
+        UserDefaults.standard.set(scale, forKey: Prefs.textScaleKey)
     }
 }
 

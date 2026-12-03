@@ -112,9 +112,9 @@ extension SelfTest {
         let before = scale()
         let tookUp = commandScrolled(at: point, in: window, lines: 1)
         let up = scale()
-        report(tookUp && up > before && up == Prefs.bigger(before), "a ⌘-scroll pushed away over text makes the text a step bigger (\(before) → \(up))")
+        report(tookUp && up > before && up == Prefs.bigger(before), "a ⌘-scroll pushed away over text makes the text bigger (\(before) → \(up))")
         let tookDown = commandScrolled(at: point, in: window, lines: -1)
-        report(tookDown && scale() == before, "a ⌘-scroll pulled back makes it a step smaller again (\(up) → \(scale()))")
+        report(tookDown && scale() == before, "a ⌘-scroll pulled back makes it smaller again (\(up) → \(scale()))")
         _ = commandScrolled(at: point, in: window, lines: 1)
         report(defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[Prefs.textScaleKey] as? Double == saved,
                "a ⌘-scroll in a test launch doesn't write the saved text size (\(saved.map { "\($0)" } ?? "not set"))")

@@ -452,9 +452,16 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func setFont(family: String, scale: Double) {
         guard scale != fontScale || family != fontFamily else { return }
+        // The line at the top stays at the top (a pinch changes the size
+        // many times a second).
+        let place = textView?.window != nil ? currentPosition() : nil
         fontScale = scale
         fontFamily = family
         applyFont()
+        if let place, pendingPosition == nil {
+            pendingPosition = place
+            applyPendingPosition()
+        }
     }
 
     private var font: NSFont { EditorFont.font(fontFamily, size: Honey.editorFontSize * fontScale) }

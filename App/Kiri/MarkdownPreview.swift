@@ -264,12 +264,13 @@ final class MarkdownPreview: NSObject {
         let pinch = event.type == .magnify
         // (Momentum after the fingers lift doesn't zoom on.)
         if !pinch, event.momentumPhase != [] { return }
-        let began = pinch ? event.phase == .began || event.phase == .mayBegin : event.phase == .began || event.phase == []
+        let phase = event.phase
+        let began = pinch ? phase.contains(.began) || phase.contains(.mayBegin) : phase.contains(.began) || phase == []
         let amount = ZoomGestures.magnification(event)
         let scroll = ZoomGestures.scrollAmount(event)
         let precise = event.hasPreciseScrollingDeltas
         let textZoom = {
-            if pinch { TextZoom.pinch(amount, began: began) } else { TextZoom.scroll(scroll, precise: precise, began: began) }
+            if pinch { TextZoom.pinch(amount, phase: phase) } else { TextZoom.scroll(scroll, precise: precise, phase: phase) }
         }
         guard shellLoaded, html != nil else { return textZoom() }
         let point = webView.convert(event.locationInWindow, from: nil)

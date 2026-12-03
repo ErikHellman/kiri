@@ -505,6 +505,9 @@
     post({ blocked: "remote" });
   });
 
+  /** A page style without its text size. */
+  const colorsOf = (css) => css.replace(/--scale:[^;]*;/, "");
+
   const state = () => Object.assign({ top: topLine(), waiting: waiting() }, external());
 
   window.kiriPreview = {
@@ -521,6 +524,9 @@
     async show(html, style, line, inFolder) {
       const page = document.getElementById("kiri-page");
       const keep = line === null ? topLine() : line;
+      // Only the text size changed (a pinch, many times a second): the
+      // diagrams, drawn in the theme's colors, stay as they are.
+      const recolored = style !== null && colorsOf(style) !== colorsOf(document.getElementById("kiri-style").textContent);
       if (style !== null) document.getElementById("kiri-style").textContent = style;
       if (html !== null) {
         folder = inFolder === undefined ? null : inFolder;
@@ -531,7 +537,7 @@
         prepareZoomables(page);
       }
       scrollToLine(keep);
-      if (window.mermaid && document.querySelector("figure.mermaid")) {
+      if (window.mermaid && document.querySelector("figure.mermaid") && (html !== null || recolored)) {
         await drawMermaid();
         prepareZoomables(page);
         scrollToLine(keep);
