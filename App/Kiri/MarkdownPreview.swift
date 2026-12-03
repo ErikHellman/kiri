@@ -266,8 +266,9 @@ final class MarkdownPreview: NSObject {
         let phase = event.phase
         let began = pinch ? phase.contains(.began) || phase.contains(.mayBegin) : phase.contains(.began) || phase == []
         let amount = ZoomGestures.magnification(event)
+        // (Only a scroll has scrolling deltas: AppKit throws on a pinch's.)
         let scroll = ZoomGestures.scrollAmount(event)
-        let precise = event.hasPreciseScrollingDeltas
+        let precise = !pinch && event.hasPreciseScrollingDeltas
         let textZoom = {
             if pinch { TextZoom.pinch(amount, phase: phase) } else { TextZoom.scroll(scroll, precise: precise, phase: phase) }
         }

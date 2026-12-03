@@ -413,7 +413,49 @@ extension SelfTest {
             report(false, "the second diagram, for the ⌘-scroll check")
         }
 
+        // A pinch through the app, as the trackpad sends one: over a
+        // diagram it zooms that diagram, over the text the text size.
+        if let first = await diagram(0) {
+            let from = await pageJSON(web, state)?["first"] as? Double ?? 0
+            await postPinch(0.04, steps: 5, at: inWindow(first.x, first.y), in: window)
+            var to = from
+            for _ in 0..<40 where abs(to - from * pow(1.04, 5)) > 0.01 {
+                await settle(50)
+                to = await pageJSON(web, state)?["first"] as? Double ?? 0
+            }
+            report(abs(to - from * pow(1.04, 5)) < 0.01,
+                   "a pinch out over a diagram (through the app) zooms it as far as the fingers go (\(from) → \(to))")
+        }
+        let paragraph = "[...document.querySelectorAll('#kiri-page p')].find(p => p.textContent.startsWith('Text between'))"
+        let size = "return { size: parseFloat(getComputedStyle(\(paragraph)).fontSize) };"
+        let prose = await pageJSON(web, """
+            const p = \(paragraph);
+            if (!p) return {};
+            p.scrollIntoView({ block: 'center' });
+            const r = p.getBoundingClientRect();
+            return { x: r.left + 4, y: r.top + r.height / 2 };
+            """) ?? [:]
+        if let x = prose["x"] as? Double, let y = prose["y"] as? Double {
+            SelfTest.setArgument(Prefs.textScaleKey, plist: 1.0)
+            await settle(300)
+            let base = await pageJSON(web, size)?["size"] as? Double ?? 0
+            await postPinch(0.04, steps: 5, at: inWindow(x, y), in: window)
+            var grown = base
+            for _ in 0..<40 where grown <= base * 1.1 {
+                await settle(50)
+                grown = await pageJSON(web, size)?["size"] as? Double ?? 0
+            }
+            let scale = UserDefaults.standard.object(forKey: Prefs.textScaleKey) as? Double ?? 0
+            report(base > 0 && abs(scale - TextZoomScale.settled(pow(1.04, 5))) < 0.011 && grown > base * 1.1,
+                   "a pinch out over the preview's text (through the app) makes the text bigger (\(base) → \(grown) pt, text size \(scale))")
+            SelfTest.setArgument(Prefs.textScaleKey, plist: 1.0)
+            await settle(300)
+        } else {
+            report(false, "the preview's text, for the pinch check (\(prose))")
+        }
+
         // Over the text: not a diagram's.
+        let beforeText = await pageJSON(web, state) ?? [:]
         let text = await pageJSON(web, """
             const p = [...document.querySelectorAll('#kiri-page p')].find(p => p.textContent.startsWith('Text between'));
             if (!p) return {};
@@ -422,7 +464,7 @@ extension SelfTest {
             return kiriPreview.zoomAt(r.left + 4, r.top + r.height / 2, 0.5, true);
             """) ?? [:]
         let afterText = await pageJSON(web, state) ?? [:]
-        report(text["figure"] as? Bool == false && afterText["first"] as? Double == afterPinch["first"] as? Double,
+        report(text["figure"] as? Bool == false && afterText["first"] as? Double == beforeText["first"] as? Double,
                "a pinch over the text is not a diagram's (\(text))")
 
         // The keyboard, on the first diagram.

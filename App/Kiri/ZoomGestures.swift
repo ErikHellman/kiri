@@ -61,8 +61,11 @@ enum ZoomGestures {
     private static let log = Logger(subsystem: "se.hellsoft.kiri", category: "zoom")
 
     /// How far a ⌘-scroll goes, positive for bigger: pushing away, on a
-    /// trackpad or a wheel, whichever way scrolling goes in Settings.
+    /// trackpad or a wheel, whichever way scrolling goes in Settings. None
+    /// for a pinch (whose scrolling deltas AppKit refuses with an
+    /// exception, which drops the event).
     static func scrollAmount(_ event: NSEvent) -> CGFloat {
+        guard event.type == .scrollWheel else { return 0 }
         let delta = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) ? event.scrollingDeltaY : event.scrollingDeltaX
         return event.isDirectionInvertedFromDevice ? -delta : delta
     }
