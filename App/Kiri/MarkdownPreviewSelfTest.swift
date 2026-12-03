@@ -10,7 +10,8 @@ extension SelfTest {
     /// The Markdown preview's flags, in a launch with a Markdown file:
     /// `-KiriMarkdownTest YES` runs its checks (`markdownStage`), and
     /// `-KiriMarkdownPreview YES` shows the preview for a picture and stays
-    /// (`-KiriMarkdownLine <n>` opens it at line n).
+    /// (`-KiriMarkdownLine <n>` opens it at line n; `-KiriMarkdownZoom
+    /// <percent>` zooms the first diagram, its buttons showing).
     static func markdownFlags(_ textView: NSTextView) -> Bool {
         let defaults = UserDefaults.standard
         let test = defaults.bool(forKey: "KiriMarkdownTest")
@@ -39,6 +40,9 @@ extension SelfTest {
                     fflush(stdout)
                     // (Once Mermaid has drawn, where a file has diagrams.)
                     await settle(3000)
+                    if let percent = defaults.string(forKey: "KiriMarkdownZoom").flatMap(Double.init), let preview = tab.markdownPreview {
+                        await zoomDiagramForPicture(preview, percent: percent)
+                    }
                     print("SELFTEST info preview at \(tab.markdownPreview?.topLine ?? -1)")
                     fflush(stdout)
                 }
@@ -53,7 +57,7 @@ extension SelfTest {
     /// code with a Copy button, GitHub's tables, tasks (their boxes
     /// ticking in the page, `tasksStage`) and alerts, the
     /// file's image, and its Mermaid diagrams drawn (a broken one says
-    /// so); links go to the app (recorded here, not opened), and one that
+    /// so) and zooming by themselves (`diagramZoomStage`); links go to the app (recorded here, not opened), and one that
     /// would open another app or run one asks first; pictures from the
     /// internet and from outside the file's folder wait for Accept
     /// (`externalStage`); ⌃⌘P again
@@ -213,6 +217,9 @@ extension SelfTest {
 
         // Task boxes tick and untick in the page only.
         await tasksStage(tab, preview)
+
+        // Diagrams zoom by themselves.
+        await diagramZoomStage(tab, preview)
 
         // Links go to the app, and the page stays.
         _ = await pageJSON(web, "document.querySelector('a[href=\"https://example.com/kiri\"]').click(); return {};")
@@ -505,7 +512,7 @@ extension SelfTest {
 
     /// Runs `body` (a function body that returns something JSON can hold)
     /// in Kiri's world of the page.
-    private static func pageJSON(_ web: WKWebView, _ body: String) async -> [String: Any]? {
+    static func pageJSON(_ web: WKWebView, _ body: String) async -> [String: Any]? {
         let text: String? = await withCheckedContinuation { done in
             web.callAsyncJavaScript("return JSON.stringify(await (async () => { \(body) })())", arguments: [:], in: nil,
                                     in: .defaultClient) { result in

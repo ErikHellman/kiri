@@ -105,9 +105,14 @@ enum TextZoom {
         let defaults = UserDefaults.standard
         var scale = defaults.object(forKey: Prefs.textScaleKey) as? Double ?? 1
         for _ in 0..<abs(count) { scale = count > 0 ? Prefs.bigger(scale) : Prefs.smaller(scale) }
-        if scale != defaults.object(forKey: Prefs.textScaleKey) as? Double ?? 1 {
-            defaults.set(scale, forKey: Prefs.textScaleKey)
-        }
+        guard scale != defaults.object(forKey: Prefs.textScaleKey) as? Double ?? 1 else { return }
+        #if DEBUG || KIRI_SELFTEST
+        // A test launch leaves the person's preferences as they are: its
+        // text size is kept among the launch's arguments, where a setting
+        // given on the command line lives.
+        if SelfTest.isTestLaunch { SelfTest.setArgument(Prefs.textScaleKey, plist: scale); return }
+        #endif
+        defaults.set(scale, forKey: Prefs.textScaleKey)
     }
 }
 

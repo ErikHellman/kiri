@@ -36,6 +36,8 @@ final class ImageViewer: MediaContent {
     /// Frames drawn by the animation, for the self-test.
     private(set) var framesShown = 0
     var magnification: CGFloat { scroll.magnification }
+    /// The picture's view, which takes a drag.
+    var canvasForTests: NSView { canvas }
     #endif
 
     init() {

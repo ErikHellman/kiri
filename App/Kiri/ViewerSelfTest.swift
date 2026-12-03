@@ -21,7 +21,9 @@ extension SelfTest {
     /// The viewers (`MediaViewer`): a PNG, an animated GIF, a zip, a
     /// tar.gz, an SVG and (with `-KiriViewerVideo <file>`) a video open
     /// read-only in their viewers instead of the editor, with what they are
-    /// in the status bar; nothing saves them; ⌘+ zooms a picture; the GIF
+    /// in the status bar; nothing saves them; ⌘+ and a ⌘-scroll zoom a
+    /// picture, a drag moves it (`pictureZoomStage`), ⌘+ an SVG's and a
+    /// video's, and a ⌘-scroll over text changes the text size; the GIF
     /// plays; the archives list their files with their sizes; find has
     /// nothing to find in them; a text file called .png opens as text; and
     /// AVKit and the video player load only when the video opens.
@@ -67,6 +69,7 @@ extension SelfTest {
             report(zoomed && image.magnification > before, "⌘+ zooms a picture (\(before) → \(image.magnification))")
             _ = EditAction.zoomMedia(.actualSize)
             report(abs(image.magnification - 1) < 0.01, "⌘0 shows a picture at its actual size")
+            await pictureZoomStage(image)
         } else {
             report(false, "a picture has the image viewer")
         }
@@ -124,6 +127,7 @@ extension SelfTest {
             await waitFor { tab.markdownPreview?.isReady == true && tab.markdownPreview?.webView.window != nil }
             report(doc.media == nil && !doc.isReadOnly && tab.showsMarkdownPreview && tab.markdownPreview?.webView.window != nil,
                    "an SVG opens on its picture")
+            if let preview = tab.markdownPreview { await svgZoomStage(tab, preview) }
             tab.setMarkdownPreview(false)
             await settle()
             report(tab.container.superview != nil && tab.controller.textView?.string.hasPrefix("<svg") == true,
@@ -137,6 +141,8 @@ extension SelfTest {
         try? Data("not a picture\n".utf8).write(to: fake)
         if let doc = await open(fake), let tab = DocumentWindow.tab(of: doc) {
             report(doc.media == nil && tab.mediaViewer == nil && doc.text == "not a picture\n", "a text file called .png opens as text")
+            await settle(200)
+            await textZoomStage(tab.container)
         } else {
             report(false, "a text file called .png opens")
         }
@@ -154,6 +160,7 @@ extension SelfTest {
                        "a video loads the player and shows in it")
                 report(status(tab).contains(":"), "the status bar says the video's size and length (\(status(tab)))")
                 report(!doc.validateUserInterfaceItem(save), "a video can't be saved")
+                if let window = tab.window { await videoZoomStage(video, in: window) }
             } else {
                 report(false, "a video opens in the video viewer")
             }
