@@ -135,6 +135,16 @@ extension SelfTest {
             await settle(50)
             before = await scale()
         }
+        // In the middle of the page, between its room above and the
+        // larger room below for the status bar.
+        let placed = await pageJSON(web, """
+            const r = document.querySelector('figure.svg-view > img, figure.svg-view > svg').getBoundingClientRect();
+            const page = getComputedStyle(document.getElementById('kiri-page'));
+            const middle = (innerHeight + parseFloat(page.paddingTop) - parseFloat(page.paddingBottom)) / 2;
+            return { dx: r.left + r.width / 2 - innerWidth / 2, dy: r.top + r.height / 2 - middle, width: r.width };
+            """) ?? [:]
+        report(abs(placed["dx"] as? Double ?? 99) < 2 && abs(placed["dy"] as? Double ?? 99) < 2 && placed["width"] as? Double ?? 0 > 0,
+               "an SVG's picture is in the middle of its preview (\(placed))")
         let zoomed = EditAction.zoomMedia(.bigger)
         var bigger = before
         for _ in 0..<20 where bigger == before {
@@ -181,6 +191,8 @@ extension SelfTest {
         let shown = await pageJSON(web, """
             const all = [...document.querySelectorAll('.zoomable.zoomed > .zoom-controls')];
             all.forEach(c => { c.style.opacity = '1'; c.style.transition = 'none'; });
+            // On the paper, as the window shows it (the page itself is clear).
+            document.documentElement.style.background = 'var(--surface)';
             return { controls: all.length, opacity: all.map(c => getComputedStyle(c).opacity).join(' ') };
             """)
         print("SELFTEST info zoom controls shown for the snapshot: \(shown ?? [:])")
