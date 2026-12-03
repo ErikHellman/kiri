@@ -37,6 +37,8 @@ enum MediaZoom { case bigger, smaller, actualSize }
     func stop()
     /// False when it doesn't zoom (the text size changes instead).
     func zoom(_ step: MediaZoom) -> Bool
+    /// A pinch or a ⌘-scroll over it, as `ZoomTarget.zoomGesture` takes it.
+    func zoomGesture(_ event: NSEvent) -> Bool?
 }
 
 /// The read-only viewer of one tab's picture, video or archive, in the
@@ -64,6 +66,7 @@ final class MediaViewer {
         case .archive(let format): content = ArchiveViewer(format: format)
         }
         view = ViewerContainer(content: content.view)
+        view.zoomHandler = { [weak content] event in content?.zoomGesture(event) }
         content.onDetails = { [weak self] details in
             self?.details = details
             self?.publish()
@@ -121,8 +124,8 @@ final class MediaViewer {
 
     private var help: String {
         switch kind {
-        case .image: "Read-only. Zoom with \(keys(.bigger)) and \(keys(.smaller)), \(keys(.actualSize)) for the actual size; double-click to fit."
-        case .video: "Read-only. Space plays and pauses."
+        case .image: "Read-only. Pinch, or scroll with ⌘ held, to zoom (or \(keys(.bigger)) and \(keys(.smaller)), \(keys(.actualSize)) for the actual size); drag to move around; double-click to fit."
+        case .video: "Read-only. Space plays and pauses. Pinch, or scroll with ⌘ held, to zoom; double-click to fit again."
         case .archive: "Read-only: what the archive holds, with each file’s size unpacked."
         }
     }
@@ -137,6 +140,9 @@ final class ViewerContainer: NSView {
     /// Around `content`; a corner radius rounds it.
     var insets = NSEdgeInsets() { didSet { needsLayout = true } }
     private var message: NSView?
+    /// Takes a pinch or a ⌘-scroll over it (`ZoomTarget`); nil leaves it
+    /// to the view around it.
+    var zoomHandler: ((NSEvent) -> Bool?)?
 
     init(content: NSView) {
         self.content = content

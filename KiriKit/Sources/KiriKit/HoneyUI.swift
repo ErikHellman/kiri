@@ -119,9 +119,10 @@ public extension NSColor {
 // MARK: Type
 
 public extension Font {
-    /// Nunito at a text style's Honey size (§4).
-    static func honey(_ style: Font.TextStyle = .body, weight: Font.Weight = .regular) -> Font {
-        .custom("Nunito", size: honeySize(style) * Honey.textScale, relativeTo: style).weight(weight)
+    /// Nunito at a text style's Honey size (§4), `scale` times larger
+    /// (a viewer that follows the editor's text size).
+    static func honey(_ style: Font.TextStyle = .body, weight: Font.Weight = .regular, scale: CGFloat = 1) -> Font {
+        .custom("Nunito", size: honeySize(style) * Honey.textScale * scale, relativeTo: style).weight(weight)
     }
 
     /// Nunito slanted, for a title that is provisional (a preview tab).
@@ -135,8 +136,11 @@ public extension Font {
     }
 
     /// Section labels: 11.5 pt, heavy; pair with `.textCase(.uppercase)` and `.tracking(0.7)`.
-    static var honeySectionLabel: Font {
-        .custom("Nunito", size: 11.5 * Honey.textScale).weight(.heavy)
+    static var honeySectionLabel: Font { honeySectionLabel(scale: 1) }
+
+    /// Section labels, `scale` times larger.
+    static func honeySectionLabel(scale: CGFloat) -> Font {
+        .custom("Nunito", size: 11.5 * Honey.textScale * scale).weight(.heavy)
     }
 
     /// The editor and code font: the platform monospace (SF Mono).

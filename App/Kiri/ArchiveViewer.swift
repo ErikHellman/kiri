@@ -7,7 +7,8 @@ import SwiftUI
 /// is in it). Nothing is unpacked: a zip's list is read from its end, a
 /// tar's by reading it through (`ArchiveReader`), off the main thread, with
 /// how far it has got showing meanwhile. A click opens and closes a folder,
-/// Option-click everything in it too.
+/// Option-click everything in it too. The list is drawn at the editor's
+/// text size (a pinch, a ⌘-scroll, ⌘+ and ⌘− change it).
 final class ArchiveViewer: MediaContent {
     private let format: MediaKind.ArchiveFormat
     private let model: ArchiveModel
@@ -75,6 +76,11 @@ final class ArchiveViewer: MediaContent {
     }
 
     func zoom(_ step: MediaZoom) -> Bool { false }
+
+    func zoomGesture(_ event: NSEvent) -> Bool? {
+        TextZoom.gesture(event)
+        return true
+    }
 
     #if DEBUG || KIRI_SELFTEST
     /// For the self-test.
@@ -161,6 +167,7 @@ nonisolated private extension Result where Failure == any Error {
 
 struct ArchiveView: View {
     let model: ArchiveModel
+    @AppStorage(Prefs.textScaleKey) private var textScale = 1.0
     @Environment(\.honeyAppearance) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -203,7 +210,7 @@ struct ArchiveView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
                         ForEach(model.rows) { row in
-                            ArchiveRow(row: row, expanded: model.expanded.contains(row.id)) { all in
+                            ArchiveRow(row: row, expanded: model.expanded.contains(row.id), scale: scale) { all in
                                 withAnimation(HoneyMotion(appearance, systemReduced: reduce).quick) { model.toggle(row.node, all: all) }
                             }
                         }
@@ -218,6 +225,8 @@ struct ArchiveView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Contents of the archive")
     }
+
+    private var scale: CGFloat { CGFloat(textScale) }
 
     /// Name and Size over the columns, and Expand All and Collapse All.
     private var header: some View {
@@ -238,9 +247,9 @@ struct ArchiveView: View {
                 .help("Collapse All")
                 .accessibilityLabel("Collapse All")
             }
-            Text("Size").frame(width: ArchiveRow.sizeWidth, alignment: .trailing)
+            Text("Size").frame(width: ArchiveRow.sizeWidth * scale, alignment: .trailing)
         }
-        .font(.honeySectionLabel)
+        .font(.honeySectionLabel(scale: scale))
         .textCase(.uppercase)
         .tracking(0.7)
         .foregroundStyle(Color.honeyMuted)
@@ -255,6 +264,8 @@ struct ArchiveView: View {
 private struct ArchiveRow: View {
     let row: ArchiveTree.Row
     let expanded: Bool
+    /// The editor's text size.
+    let scale: CGFloat
     /// Opens or closes a folder; true for everything in it (Option-click).
     let toggle: (Bool) -> Void
     @State private var hovering = false
@@ -267,41 +278,41 @@ private struct ArchiveRow: View {
             Group {
                 if node.isDirectory {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .heavy))
+                        .font(.system(size: 9 * scale, weight: .heavy))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .foregroundStyle(Color.honeyMuted)
                 } else {
                     Color.clear
                 }
             }
-            .frame(width: 10)
+            .frame(width: 10 * scale)
             let icon = node.isDirectory ? nil : node.isLink ? FileIcon(symbol: "arrow.turn.up.right") : FileIcon.forFile(named: node.name)
             Image(systemName: icon?.symbol ?? "folder.fill")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 11 * scale, weight: .semibold))
                 .foregroundStyle(node.isDirectory ? Color.honeyAccentInk : icon?.tint.map { Color.honey($0.token) } ?? Color.honeyMuted)
-                .frame(width: 16)
+                .frame(width: 16 * scale)
             Text(node.name)
-                .font(.honey(.subheadline, weight: node.isDirectory ? .bold : .semibold))
+                .font(.honey(.subheadline, weight: node.isDirectory ? .bold : .semibold, scale: scale))
                 .foregroundStyle(Color.honeyFg.opacity(node.isDirectory ? 1 : 0.85))
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 8)
             if node.isDirectory {
                 Text(MediaText.files(node.fileCount))
-                    .font(.honey(.footnote))
+                    .font(.honey(.footnote, scale: scale))
                     .foregroundStyle(Color.honeyMuted)
                     .lineLimit(1)
             }
             Text(node.isLink ? "link" : ByteCountFormatter.string(fromByteCount: node.size, countStyle: .file))
-                .font(.honey(.subheadline, weight: .semibold))
+                .font(.honey(.subheadline, weight: .semibold, scale: scale))
                 .monospacedDigit()
                 .foregroundStyle(node.isDirectory ? Color.honeyFg : Color.honeyMuted)
                 .lineLimit(1)
-                .frame(width: Self.sizeWidth, alignment: .trailing)
+                .frame(width: Self.sizeWidth * scale, alignment: .trailing)
         }
-        .padding(.leading, 6 + CGFloat(row.depth) * 14)
+        .padding(.leading, 6 + CGFloat(row.depth) * 14 * scale)
         .padding(.trailing, 12)
-        .frame(height: 26)
+        .frame(height: 26 * scale)
         .background {
             if hovering, node.isDirectory { Capsule().fill(Color.honeySurface2.opacity(0.7)) }
         }

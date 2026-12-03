@@ -5,7 +5,8 @@ import KiriKit
 /// A picture (`MediaKind.image`): JPEG, PNG, GIF, WebP, HEIC, TIFF and
 /// whatever else ImageIO reads, on the paper. It opens at its own size,
 /// or smaller to fit the panel, and zooms with a pinch, ⌘+ and ⌘− (⌘0
-/// is the actual size; a double-click fits it again). An animated GIF,
+/// is the actual size; a double-click fits it again), and with a scroll
+/// while ⌘ is held; a drag moves it around. An animated GIF,
 /// PNG or WebP plays (`CGAnimateImageAtURLWithBlock`), while its tab shows.
 ///
 /// The file is read off the main thread; EXIF orientation is applied, and
@@ -35,6 +36,8 @@ final class ImageViewer: MediaContent {
     /// Frames drawn by the animation, for the self-test.
     private(set) var framesShown = 0
     var magnification: CGFloat { scroll.magnification }
+    /// The picture's view, which takes a drag.
+    var canvasForTests: NSView { canvas }
     #endif
 
     init() {
@@ -187,6 +190,20 @@ final class ImageViewer: MediaContent {
         if fitted { fit() }
     }
 
+    /// A pinch or a ⌘-scroll zooms around the pointer, as far as the
+    /// fingers go. (The app's monitor takes both, as it does over text, so
+    /// a pinch never depends on reaching the scroll view.)
+    func zoomGesture(_ event: NSEvent) -> Bool? {
+        guard size != .zero, !awaitingRoom, !ZoomGestures.isMomentum(event) else { return true }
+        let now = scroll.magnification
+        let to = min(scroll.maxMagnification, max(scroll.minMagnification, now * (1 + ZoomGestures.magnification(event))))
+        guard abs(to - now) > 0.0001 else { return true }
+        fitted = false
+        scroll.setMagnification(to, centeredAt: canvas.convert(event.locationInWindow, from: nil))
+        zoomChanged()
+        return true
+    }
+
     func zoom(_ step: MediaZoom) -> Bool {
         guard size != .zero else { return true }
         let now = scroll.magnification
@@ -222,6 +239,8 @@ final class ImageViewer: MediaContent {
     }
 
     private func zoomChanged() {
+        // An open hand where it can be dragged.
+        canvas.window?.invalidateCursorRects(for: canvas)
         // Pixels show as pixels when they are large.
         canvas.layer?.magnificationFilter = scroll.magnification * (window?.backingScaleFactor ?? 2) >= 4 ? .nearest : .linear
         var details: [String] = []
@@ -326,7 +345,32 @@ private final class ImageCanvas: NSView {
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
-        if event.clickCount == 2 { owner?.toggleFit() } else { super.mouseDown(with: event) }
+        if event.clickCount == 2 { owner?.toggleFit() } else if pannable { NSCursor.closedHand.set() }
+    }
+
+    // MARK: Dragging it around
+
+    /// Larger than the panel: a drag moves it.
+    private var pannable: Bool {
+        let shown = visibleRect
+        return shown.width < bounds.width - 0.5 || shown.height < bounds.height - 0.5
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard pannable else { return }
+        // (The drag is in the window's points; the picture is magnified.)
+        let scale = convert(NSSize(width: 1, height: 1), to: nil).width
+        let shown = visibleRect
+        scroll(NSPoint(x: shown.minX - event.deltaX / max(scale, 0.0001), y: shown.minY - event.deltaY / max(scale, 0.0001)))
+        NSCursor.closedHand.set()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        window?.invalidateCursorRects(for: self)
+    }
+
+    override func resetCursorRects() {
+        if pannable { addCursorRect(visibleRect, cursor: .openHand) }
     }
 
     // The arrows and the page keys scroll it.

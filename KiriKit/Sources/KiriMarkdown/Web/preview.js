@@ -224,6 +224,239 @@
     return true;
   };
 
+
+  // MARK: Zooming diagrams and pictures
+
+  // A Mermaid diagram, or an SVG file's picture, zooms and moves by itself,
+  // the page around it as it is: a pinch or a scroll with ⌘ held over it
+  // (the app sends those, `zoomAt`), the + − and percent buttons that show
+  // on hover, and +, −, 0 and the arrows while it has the keyboard. Once
+  // zoomed, a drag or a scroll moves it around, and a double-click (or
+  // the percent, or 0) puts it back. A new rendering of the same document
+  // keeps each diagram's zoom.
+  const zoomableSelector = "figure.mermaid.drawn, figure.svg-view";
+  const zooms = new Map();
+  const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  const isPicture = (figure) => figure.classList.contains("svg-view");
+  const limits = (figure) => (isPicture(figure) ? { min: 0.1, max: 32 } : { min: 0.5, max: 10 });
+  const drawingOf = (figure) => figure.querySelector(":scope > svg, :scope > img");
+  const zoomableAt = (el) => (el instanceof Element ? el.closest(zoomableSelector) : null);
+
+  /** What a figure's zoom is kept by: which diagram it is, and its source. */
+  const keyOf = (figure) => {
+    if (isPicture(figure)) return "picture";
+    const all = Array.from(document.querySelectorAll("figure.mermaid"));
+    return all.indexOf(figure) + "\u0000" + (figure.querySelector(".mermaid-source")?.textContent || "");
+  };
+  const zoomOf = (figure) => zooms.get(keyOf(figure)) || { s: 1, x: 0, y: 0 };
+
+  /** The drawing's box as laid out (before its zoom), in the window. */
+  const laidOut = (figure, drawing, z) => {
+    const r = drawing.getBoundingClientRect();
+    return { left: r.left - z.x, top: r.top - z.y, width: r.width / z.s, height: r.height / z.s };
+  };
+
+  /**
+   * Keeps the drawing where it can be seen: at its size or smaller it
+   * stays in the middle of where it was laid out; larger, it can't leave
+   * a gap at a side of the figure that it could fill.
+   */
+  const placed = (figure, drawing, z) => {
+    const was = zoomOf(figure);
+    const box = laidOut(figure, drawing, was);
+    if (z.s <= 1.0005) {
+      return { s: z.s, x: (box.width - box.width * z.s) / 2, y: (box.height - box.height * z.s) / 2 };
+    }
+    const c = figure.getBoundingClientRect();
+    const axis = (start, size, from, room, offset) => {
+      const lo = Math.min(from, from + room - size), hi = Math.max(from, from + room - size);
+      return clamp(start + offset, lo, hi) - start;
+    };
+    return {
+      s: z.s,
+      x: axis(box.left, box.width * z.s, c.left, c.width, z.x),
+      y: axis(box.top, box.height * z.s, c.top, c.height, z.y),
+    };
+  };
+
+  const setZoom = (figure, z, animate) => {
+    const drawing = drawingOf(figure);
+    if (!drawing) return;
+    const zoomed = Math.abs(z.s - 1) > 0.001;
+    const key = keyOf(figure);
+    if (zoomed) zooms.set(key, z); else zooms.delete(key);
+    figure.classList.toggle("animate", Boolean(animate) && !reducedMotion());
+    figure.classList.toggle("zoomed", zoomed);
+    drawing.style.transform = zoomed ? `translate(${z.x}px, ${z.y}px) scale(${z.s})` : "";
+    const percent = figure.querySelector(":scope > .zoom-controls .zoom-reset");
+    if (percent) percent.textContent = Math.round(z.s * 100) + "%";
+  };
+
+  /** Zooms `figure` by `factor`, keeping the point (cx, cy) of the window where it is. */
+  const zoomAround = (figure, factor, cx, cy, animate) => {
+    const drawing = drawingOf(figure);
+    if (!drawing) return;
+    const z = zoomOf(figure);
+    const { min, max } = limits(figure);
+    const s = clamp(z.s * factor, min, max);
+    if (Math.abs(s - z.s) < 0.0001) return;
+    const box = laidOut(figure, drawing, z);
+    const ux = (cx - box.left - z.x) / z.s, uy = (cy - box.top - z.y) / z.s;
+    setZoom(figure, placed(figure, drawing, { s, x: cx - box.left - ux * s, y: cy - box.top - uy * s }), animate);
+  };
+
+  /** The middle of the part of `figure` in the window. */
+  const middle = (figure) => {
+    const r = figure.getBoundingClientRect();
+    const top = Math.max(r.top, 0), bottom = Math.min(r.bottom, window.innerHeight);
+    return { x: r.left + r.width / 2, y: bottom > top ? (top + bottom) / 2 : r.top + r.height / 2 };
+  };
+
+  /** A step bigger (1), smaller (-1), or back to its size (0). */
+  const stepZoom = (figure, step) => {
+    if (step === 0) {
+      setZoom(figure, { s: 1, x: 0, y: 0 }, true);
+      return;
+    }
+    const m = middle(figure);
+    zoomAround(figure, step > 0 ? 1.25 : 0.8, m.x, m.y, true);
+  };
+
+  /** Moves a zoomed figure's drawing by (dx, dy); false when it isn't zoomed. */
+  const pan = (figure, dx, dy) => {
+    const z = zoomOf(figure);
+    const drawing = drawingOf(figure);
+    if (z.s <= 1.001 || !drawing) return false;
+    setZoom(figure, placed(figure, drawing, { s: z.s, x: z.x + dx, y: z.y + dy }), false);
+    return true;
+  };
+
+  const button = (cls, text, label, step) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = cls;
+    b.textContent = text;
+    b.setAttribute("aria-label", label);
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const figure = zoomableAt(b);
+      if (figure) stepZoom(figure, step);
+    });
+    return b;
+  };
+
+  /** Makes the page's diagrams (and an SVG's picture) zoomable, at the zoom each had. */
+  const prepareZoomables = (root) => {
+    for (const figure of root.querySelectorAll("figure.mermaid, figure.svg-view")) {
+      const can = figure.matches(zoomableSelector) && drawingOf(figure) !== null;
+      figure.classList.toggle("zoomable", can);
+      let controls = figure.querySelector(":scope > .zoom-controls");
+      if (!can) {
+        controls?.remove();
+        figure.removeAttribute("tabindex");
+        continue;
+      }
+      const what = isPicture(figure) ? "Picture" : "Diagram";
+      figure.tabIndex = 0;
+      figure.setAttribute("role", "group");
+      figure.setAttribute("aria-label", what + ": pinch, or press + and −, to zoom; 0 to reset");
+      if (!controls) {
+        controls = document.createElement("div");
+        controls.className = "zoom-controls";
+        controls.setAttribute("role", "toolbar");
+        controls.setAttribute("aria-label", what + " zoom");
+        controls.append(button("zoom-out", "−", "Zoom out", -1),
+                        button("zoom-reset", "100%", "Actual size", 0),
+                        button("zoom-in", "+", "Zoom in", 1));
+        figure.appendChild(controls);
+      }
+      const z = zooms.get(keyOf(figure));
+      if (z) setZoom(figure, z, false);
+    }
+  };
+
+  // A pinch or a ⌘-scroll from the app: the figure under the pointer
+  // when the gesture began keeps it to the end.
+  let gesture = null;
+  let liveTimer = 0;
+  const zoomAt = (x, y, amount, began) => {
+    if (began || gesture === null) {
+      let figure = zoomableAt(document.elementFromPoint(x, y));
+      // An SVG file's picture is the whole page.
+      if (!figure) figure = document.querySelector("figure.svg-view.zoomable");
+      gesture = { figure };
+    }
+    const figure = gesture.figure;
+    if (!figure || !figure.isConnected) return { figure: false };
+    figure.classList.add("live");
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => figure.classList.remove("live"), 200);
+    zoomAround(figure, Math.max(0.05, 1 + amount), x, y, false);
+    return { figure: true, scale: zoomOf(figure).s };
+  };
+
+  // A scroll (without ⌘) over a zoomed figure moves its drawing.
+  document.addEventListener("wheel", (e) => {
+    if (e.metaKey || e.ctrlKey) return;
+    const figure = zoomableAt(e.target);
+    if (!figure) return;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+    if (pan(figure, -e.deltaX * unit, -e.deltaY * unit)) e.preventDefault();
+  }, { passive: false });
+
+  // A drag moves it, once zoomed.
+  let drag = null;
+  document.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || (e.target instanceof Element && e.target.closest(".zoom-controls"))) return;
+    const figure = zoomableAt(e.target);
+    if (!figure || !figure.classList.contains("zoomed")) return;
+    e.preventDefault();
+    figure.focus({ preventScroll: true });
+    drag = { figure, x: e.clientX, y: e.clientY, id: e.pointerId };
+    figure.setPointerCapture(e.pointerId);
+    figure.classList.add("dragging");
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    pan(drag.figure, e.clientX - drag.x, e.clientY - drag.y);
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+  });
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.figure.classList.remove("dragging");
+    drag = null;
+  };
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", endDrag);
+
+  // A double-click puts a zoomed figure back.
+  document.addEventListener("dblclick", (e) => {
+    if (e.target instanceof Element && e.target.closest(".zoom-controls")) return;
+    const figure = zoomableAt(e.target);
+    if (!figure || !figure.classList.contains("zoomed")) return;
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    stepZoom(figure, 0);
+  });
+
+  // The keyboard, on a figure that has it: + and − zoom, 0 puts it back,
+  // the arrows move a zoomed one (and scroll the page otherwise).
+  document.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const figure = e.target instanceof Element && e.target.matches(".zoomable") ? e.target : null;
+    if (!figure) return;
+    const arrows = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] };
+    if (e.key === "+" || e.key === "=") stepZoom(figure, 1);
+    else if (e.key === "-" || e.key === "_") stepZoom(figure, -1);
+    else if (e.key === "0") stepZoom(figure, 0);
+    else if (arrows[e.key] && pan(figure, arrows[e.key][0], arrows[e.key][1])) { /* moved */ }
+    else return;
+    e.preventDefault();
+  });
+
   const waiting = () => document.querySelector("figure.mermaid") !== null && !(window.mermaid && window.DOMPurify);
 
   // MARK: Pictures and media from elsewhere
@@ -272,6 +505,9 @@
     post({ blocked: "remote" });
   });
 
+  /** A page style without its text size. */
+  const colorsOf = (css) => css.replace(/--scale:[^;]*;/, "");
+
   const state = () => Object.assign({ top: topLine(), waiting: waiting() }, external());
 
   window.kiriPreview = {
@@ -288,6 +524,9 @@
     async show(html, style, line, inFolder) {
       const page = document.getElementById("kiri-page");
       const keep = line === null ? topLine() : line;
+      // Only the text size changed (a pinch, many times a second): the
+      // diagrams, drawn in the theme's colors, stay as they are.
+      const recolored = style !== null && colorsOf(style) !== colorsOf(document.getElementById("kiri-style").textContent);
       if (style !== null) document.getElementById("kiri-style").textContent = style;
       if (html !== null) {
         folder = inFolder === undefined ? null : inFolder;
@@ -295,10 +534,12 @@
         page.innerHTML = html;
         addCopyButtons(page);
         restoreTasks(page);
+        prepareZoomables(page);
       }
       scrollToLine(keep);
-      if (window.mermaid && document.querySelector("figure.mermaid")) {
+      if (window.mermaid && document.querySelector("figure.mermaid") && (html !== null || recolored)) {
         await drawMermaid();
+        prepareZoomables(page);
         scrollToLine(keep);
       }
       return state();
@@ -307,8 +548,27 @@
     async redraw(line) {
       const keep = line === null ? topLine() : line;
       await drawMermaid();
+      prepareZoomables(document.getElementById("kiri-page"));
       scrollToLine(keep);
       return state();
+    },
+    /**
+     * A pinch's magnification, or a ⌘-scroll's (`amount`, 0.1 is 10%
+     * larger), at (x, y) in the window; `began` for a gesture's first.
+     * The figure under it zooms: `{figure: true}`; anywhere else nothing
+     * changes here (the app changes the text size).
+     */
+    zoomAt,
+    /** View ▸ Bigger Text (1), Smaller Text (-1) and Actual Size (0) for an SVG file's picture. */
+    zoomPicture(step) {
+      const figure = document.querySelector("figure.svg-view.zoomable");
+      if (figure) stepZoom(figure, step);
+      return figure ? zoomOf(figure).s : null;
+    },
+    /** A figure's zoom (the `n`th zoomable one), for the self-test. */
+    zoomState(n) {
+      const figure = document.querySelectorAll(".zoomable")[n];
+      return figure ? zoomOf(figure) : null;
     },
     topLine,
   };

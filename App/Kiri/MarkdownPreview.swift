@@ -22,6 +22,10 @@ import WebKit
 /// Settings ▸ Privacy): until then the page's policy and `PreviewFiles`
 /// hold them back, and the tab shows a notice with Accept and Deny
 /// (`DocumentTab.previewNotice`).
+///
+/// A pinch, or a scroll with ⌘ held, over a diagram (or an SVG's picture)
+/// zooms it by itself (the page script's `zoomAt`); anywhere else on the
+/// page it changes the text size, which the page follows.
 final class MarkdownPreview: NSObject {
     let webView: PreviewWebView
     private weak var tab: DocumentTab?
@@ -85,6 +89,7 @@ final class MarkdownPreview: NSObject {
         webView.allowsBackForwardNavigationGestures = false
         webView.setAccessibilityLabel("Markdown preview")
         webView.onAppearanceChange = { [weak self] in self?.restyle() }
+        webView.onZoomGesture = { [weak self] event in self?.zoomGesture(event) }
         NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: .honeyThemeDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: UserDefaults.didChangeNotification, object: nil)
@@ -248,6 +253,49 @@ final class MarkdownPreview: NSObject {
             return snapshot.spans(in: 0..<(code as NSString).length)
         }
         return FallbackHighlighter.spans(in: code, language: language)
+    }
+
+    // MARK: Zoom
+
+    /// A pinch or a ⌘-scroll over the page: the page script zooms the
+    /// diagram under the pointer, or, when there is none, says so and the
+    /// text size changes.
+    fileprivate func zoomGesture(_ event: NSEvent) {
+        let pinch = event.type == .magnify
+        if ZoomGestures.isMomentum(event) { return }
+        let phase = event.phase
+        let began = pinch ? phase.contains(.began) || phase.contains(.mayBegin) : phase.contains(.began) || phase == []
+        let amount = ZoomGestures.magnification(event)
+        // (Only a scroll has scrolling deltas: AppKit throws on a pinch's.)
+        let scroll = ZoomGestures.scrollAmount(event)
+        let precise = !pinch && event.hasPreciseScrollingDeltas
+        let textZoom = {
+            if pinch { TextZoom.pinch(amount, phase: phase) } else { TextZoom.scroll(scroll, precise: precise, phase: phase) }
+        }
+        guard shellLoaded, html != nil else { return textZoom() }
+        let point = webView.convert(event.locationInWindow, from: nil)
+        let y = webView.isFlipped ? point.y : webView.bounds.height - point.y
+        webView.callAsyncJavaScript("return kiriPreview.zoomAt(x, y, amount, began)",
+                                    arguments: ["x": Double(point.x), "y": Double(y), "amount": Double(amount), "began": began],
+                                    in: nil, in: .defaultClient) { result in
+            MainActor.assumeIsolated {
+                let answer = (try? result.get()) as? [String: Any]
+                if answer?["figure"] as? Bool != true { textZoom() }
+            }
+        }
+    }
+
+    /// View ▸ Bigger Text (1), Smaller Text (-1) and Actual Size (0) for
+    /// an SVG file's picture.
+    func zoomPicture(_ step: MediaZoom) {
+        let number: Int = switch step {
+        case .bigger: 1
+        case .smaller: -1
+        case .actualSize: 0
+        }
+        guard shellLoaded else { return }
+        webView.callAsyncJavaScript("return kiriPreview.zoomPicture(step)", arguments: ["step": number], in: nil,
+                                    in: .defaultClient) { _ in }
     }
 
     // MARK: Pictures and media from elsewhere
@@ -465,8 +513,15 @@ extension MarkdownPreview: WKNavigationDelegate {
 
 /// The preview's web view: tells the preview when the appearance changes
 /// (light, dark, more contrast), and takes the keyboard to scroll.
-final class PreviewWebView: WKWebView {
+final class PreviewWebView: WKWebView, ZoomTarget {
     var onAppearanceChange: (() -> Void)?
+    /// A pinch or a ⌘-scroll over the page (`ZoomGestures`).
+    var onZoomGesture: ((NSEvent) -> Void)?
+
+    func zoomGesture(_ event: NSEvent) -> Bool? {
+        onZoomGesture?(event)
+        return true
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

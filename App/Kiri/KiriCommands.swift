@@ -453,10 +453,17 @@ enum FileAction {
 /// document's find bar (`FrontEditor`), wherever in that window the
 /// keyboard is.
 enum EditAction {
-    /// View ▸ Bigger Text, Smaller Text and Actual Size zoom the picture in
-    /// the front tab; false when there isn't one.
+    /// View ▸ Bigger Text, Smaller Text and Actual Size zoom the picture or
+    /// the video in the front tab, or an SVG file's picture in its preview;
+    /// false when there isn't one.
     static func zoomMedia(_ step: MediaZoom) -> Bool {
-        FrontEditor.shared.editor?.media?.zoom(step) ?? false
+        if let media = FrontEditor.shared.editor?.media { return media.zoom(step) }
+        if let tab = FrontEditor.shared.tabs?.selectedTab, tab.isSVG, tab.showsMarkdownPreview,
+           let preview = tab.markdownPreview {
+            preview.zoomPicture(step)
+            return true
+        }
+        return false
     }
 
     static func send(_ action: Selector, tag: Int = 0) {
