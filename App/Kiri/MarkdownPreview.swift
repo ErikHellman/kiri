@@ -697,6 +697,7 @@ extension DocumentTab {
             // In the editor's place, not beside it as well: one web view.
             if previewsBeside { window?.tabs.endSplit() }
             showsMarkdownPreview = true
+            container.textView.carets.leave()
             Telemetry.track(isSVG ? "svg_preview" : "markdown_preview")
             let preview = markdownPreview ?? MarkdownPreview(tab: self)
             markdownPreview = preview

@@ -30,6 +30,13 @@ public enum CommentToggle {
     /// - Parameter selection: UTF-16 offsets into `lines`.
     /// - Returns: nil when there is nothing to do (only blank lines).
     public static func toggle(_ lines: String, syntax: CommentSyntax, selection: Range<Int> = 0..<0) -> Result? {
+        guard let result = toggle(lines, syntax: syntax, selections: [selection]) else { return nil }
+        return Result(text: result.text, selection: result.selections[0])
+    }
+
+    /// The same with several selections (or carets) in the lines, each
+    /// staying on its own characters.
+    static func toggle(_ lines: String, syntax: CommentSyntax, selections: [Range<Int>]) -> (text: String, selections: [Range<Int>])? {
         let text = Array(lines.utf16)
         let (open, close): ([UInt16], [UInt16]) = switch syntax {
         case .line(let marker): (Array(marker.utf16), [])
@@ -106,9 +113,12 @@ public enum CommentToggle {
             }
             return position + delta
         }
-        let lower = moved(min(max(selection.lowerBound, 0), text.count), isStart: true)
-        let upper = selection.isEmpty ? lower : max(lower, moved(min(max(selection.upperBound, 0), text.count), isStart: false))
-        return Result(text: String(decoding: out, as: UTF16.self), selection: lower..<upper)
+        let after = selections.map { selection in
+            let lower = moved(min(max(selection.lowerBound, 0), text.count), isStart: true)
+            let upper = selection.isEmpty ? lower : max(lower, moved(min(max(selection.upperBound, 0), text.count), isStart: false))
+            return lower..<upper
+        }
+        return (String(decoding: out, as: UTF16.self), after)
     }
 
     private static let newline: UInt16 = 0x0A, carriageReturn: UInt16 = 0x0D, space: UInt16 = 0x20, tab: UInt16 = 0x09

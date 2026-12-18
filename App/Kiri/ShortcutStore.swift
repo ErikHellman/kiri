@@ -10,6 +10,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case new, newTab, open, openFolder, goToFile, close, closeWindow, closeAll, save, saveAs, revertToSaved
     case find, findAndReplace, findNext, findPrevious, useSelectionForFind, jumpToSelection
     case makeUpperCase, makeLowerCase, capitalize, goToLine
+    case multiLineEditing, addCaretAbove, addCaretBelow
     case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview
     case gitBlame, blameLine
     case gitChanges, nextChange, previousChange, showChange, revertChange
@@ -68,6 +69,9 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .makeLowerCase: Info(title: "Make Lower Case", menu: .edit, submenu: "Transformations")
         case .capitalize: Info(title: "Capitalize", menu: .edit, submenu: "Transformations")
         case .goToLine: Info(title: "Go to Line…", menu: .edit, keywords: "jump number")
+        case .multiLineEditing: Info(title: KiriCommands.multiLineTitle, menu: .edit, keywords: "multiple cursors carets column block select")
+        case .addCaretAbove: Info(title: KiriCommands.addCaretAboveTitle, menu: .edit, keywords: "multiple cursors multi-line column")
+        case .addCaretBelow: Info(title: KiriCommands.addCaretBelowTitle, menu: .edit, keywords: "multiple cursors multi-line column")
         case .palette: Info(title: KiriCommands.paletteTitle, menu: .view, keywords: "commands search")
         case .toggleSidebar: Info(title: "Show / Hide Sidebar", menu: .view, menuTitles: ["Hide Sidebar", "Show Sidebar"], keywords: "folder")
         case .focusSidebar: Info(title: "Focus Sidebar / Editor", menu: .view, menuTitles: ["Focus Sidebar", "Focus Editor"], keywords: "folder")
@@ -129,6 +133,11 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         .useSelectionForFind: KeyCombo("e", .command),
         .jumpToSelection: KeyCombo("j", .command),
         .goToLine: KeyCombo("l", .command),
+        // M for multi-line, with the Control of the other "how this
+        // document behaves" keys; Xcode's and Sublime's keys for a caret more.
+        .multiLineEditing: KeyCombo("m", [.control, .command]),
+        .addCaretAbove: KeyCombo(.up, [.control, .shift]),
+        .addCaretBelow: KeyCombo(.down, [.control, .shift]),
         .palette: KeyCombo("k", .command),
         .toggleSidebar: KeyCombo("s", [.control, .command]),
         .focusSidebar: KeyCombo("e", [.shift, .command]),
@@ -281,6 +290,10 @@ struct FixedKey: Identifiable, Equatable {
                  combos: [KeyCombo(.tab, .control), KeyCombo(.tab, [.shift, .control])]),
         FixedKey(title: "Open to the Side, in the sidebar and the palette", owner: "Kiri", keys: "⌥↩",
                  combos: [KeyCombo(.return, .option)]),
+        FixedKey(title: "Add a Caret Above / Below, in multi-line editing", owner: "Kiri", keys: "⇧↑  ⇧↓",
+                 combos: [KeyCombo(.up, .shift), KeyCombo(.down, .shift)]),
+        // (No key to keep others off: a click.)
+        FixedKey(title: "Add or Remove a Caret", owner: "Kiri", keys: "⌃⇧-click", combos: []),
     ]
 
     /// macOS's items in the menu bar that have a key (Undo, Copy, Quit,

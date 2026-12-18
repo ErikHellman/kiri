@@ -180,6 +180,7 @@ import Observation
             return
         }
         guard let textView else { return }
+        textView.carets.collapse()
         model?.goToLine.cancel(focusEditor: false)
         model?.palette.close(focusEditor: false)
         adoptBoard()

@@ -71,6 +71,7 @@ struct EditorStatusBar: View {
             } else {
                 if items.contains(.language) { language }
                 position
+                if let lines = model.multiLineCount { multiLine(lines) }
                 if items.contains(.indent) { indent }
                 if items.contains(.encoding) { encodingMenu }
                 if items.contains(.lineEnding) { lineEndingMenu }
@@ -144,6 +145,18 @@ struct EditorStatusBar: View {
         .accessibilityLabel("Go to Line")
         .accessibilityValue(StatusText.spokenPosition(line: model.line, lineCount: model.lineCount, column: model.column,
                                                       selected: model.selectedLength))
+    }
+
+    /// Multi-line editing is on, with a caret on that many lines. A press
+    /// turns it off.
+    private func multiLine(_ lines: Int) -> some View {
+        HoneyStatusButton(StatusText.multiLine(lines: lines), tone: .accent, onFocusChange: focusChanged) {
+            model.controller?.textView?.carets.end()
+            model.controller?.focus()
+        }
+        .help(Keys.help("Back to one caret", .multiLineEditing))
+        .accessibilityLabel(StatusText.spokenMultiLine(lines: lines))
+        .accessibilityHint("Turns multi-line editing off")
     }
 
     private var indent: some View {

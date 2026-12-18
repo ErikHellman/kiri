@@ -30,6 +30,9 @@ enum Keys {
     static var makeLowerCase: KeyboardShortcut? { ShortcutStore.shared.shortcut(.makeLowerCase) }
     static var capitalize: KeyboardShortcut? { ShortcutStore.shared.shortcut(.capitalize) }
     static var goToLine: KeyboardShortcut? { ShortcutStore.shared.shortcut(.goToLine) }
+    static var multiLineEditing: KeyboardShortcut? { ShortcutStore.shared.shortcut(.multiLineEditing) }
+    static var addCaretAbove: KeyboardShortcut? { ShortcutStore.shared.shortcut(.addCaretAbove) }
+    static var addCaretBelow: KeyboardShortcut? { ShortcutStore.shared.shortcut(.addCaretBelow) }
     static var palette: KeyboardShortcut? { ShortcutStore.shared.shortcut(.palette) }
     static var toggleSidebar: KeyboardShortcut? { ShortcutStore.shared.shortcut(.toggleSidebar) }
     static var focusSidebar: KeyboardShortcut? { ShortcutStore.shared.shortcut(.focusSidebar) }
@@ -212,6 +215,15 @@ struct ShortcutGroup: Identifiable {
             Item("Shift lines left", Keys.shiftLeft),
             Item("Comment / uncomment lines", Keys.toggleComment),
             Item("Emoji & symbols", "⌃⌘Space"),
+        ]),
+        ShortcutGroup(title: "Multi-line editing", systemImage: "text.line.first.and.arrowtriangle.forward", items: [
+            Item("Turn it on / off", Keys.multiLineEditing),
+            Item("Add a caret on the line above / below", "\(g(Keys.addCaretAbove))  \(g(Keys.addCaretBelow))"),
+            Item("The same, while it is on", "⇧↑  ⇧↓"),
+            Item("Take the last caret back", "The other way"),
+            Item("Add or remove a caret anywhere", "⌃⇧-click"),
+            Item("Type, delete, move and paste at every caret", "As with one"),
+            Item("Back to one caret", "⎋"),
         ]),
         ShortcutGroup(title: "Folder sidebar", systemImage: "sidebar.left", items: [
             Item("Show / hide sidebar", Keys.toggleSidebar),

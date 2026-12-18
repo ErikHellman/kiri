@@ -161,7 +161,7 @@ final class EditorMarks {
     /// puts it. The window server orders by `zPosition` anyway; a picture
     /// rendered from the layer tree (`-KiriEditorSnapshot`) goes by this
     /// order alone.
-    private static func add(_ layer: CALayer, to host: CALayer) {
+    static func add(_ layer: CALayer, to host: CALayer) {
         let index = host.sublayers?.firstIndex { $0.zPosition > layer.zPosition } ?? host.sublayers?.count ?? 0
         host.insertSublayer(layer, at: UInt32(index))
     }

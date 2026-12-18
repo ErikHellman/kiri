@@ -2,6 +2,12 @@ import Testing
 @testable import KiriKit
 
 @Suite struct StatusTextTests {
+    @Test func multiLineSaysHowManyLines() {
+        #expect(StatusText.multiLine(lines: 1) == "Multi-line · 1 line")
+        #expect(StatusText.multiLine(lines: 4) == "Multi-line · 4 lines")
+        #expect(StatusText.spokenMultiLine(lines: 2) == "Multi-line editing, carets on 2 lines")
+    }
+
     @Test func positionShowsLineAndColumn() {
         #expect(StatusText.position(line: 12, column: 5) == "Ln 12, Col 5")
         #expect(StatusText.position(line: 1, column: 1, selected: 0) == "Ln 1, Col 1")

@@ -117,6 +117,23 @@ enum SelfTest {
             }
             return
         }
+        // -KiriMultiCaretTest YES: multi-line editing's checks alone
+        // (`MultiCaretSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriMultiCaretTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the multi-line checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await multiCaretStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE multi-caret")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriPositionTest YES: the kept file positions' checks alone
         // (part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriPositionTest"), !started {
@@ -347,15 +364,20 @@ enum SelfTest {
         // Screenshot helper: -KiriForceCaret YES shows the caret although the
         // window isn't key (a background launch), keeps it from breathing so
         // every capture has it at full strength, and says where it is.
-        // -KiriCaretAt <n> puts it before the document's nth character.
+        // -KiriCaretAt <n> puts it before the document's nth character, and
+        // -KiriCaretsBelow <n> adds as many carets on the lines below it.
         if UserDefaults.standard.bool(forKey: "KiriForceCaret"), let ktv = textView as? KiriTextView {
             KiriTextView.forceCaretActive = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 ktv.window?.makeFirstResponder(ktv)
                 let at = min(UserDefaults.standard.integer(forKey: "KiriCaretAt"), (ktv.string as NSString).length)
                 ktv.setSelectedRange(NSRange(location: at, length: 0))
+                for _ in 0..<UserDefaults.standard.integer(forKey: "KiriCaretsBelow") { ktv.carets.add(.below) }
                 Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
-                    MainActor.assumeIsolated { ktv.effects?.update(animated: false) }
+                    MainActor.assumeIsolated {
+                        ktv.effects?.update(animated: false)
+                        ktv.carets.update()
+                    }
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     guard let rect = ktv.caretRect(), let window = ktv.window else { return }
@@ -2295,6 +2317,7 @@ enum SelfTest {
                         await reopenStage(window)
                         await blameStage(window)
                         await changesStage(window)
+                        await multiCaretStage(window)
                         await manyFiles(window)
                         await crowdedStrip(window)
                         await startHintStage(window)
