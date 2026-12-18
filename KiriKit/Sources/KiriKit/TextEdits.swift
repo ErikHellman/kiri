@@ -37,7 +37,7 @@ public struct TextEdits: Equatable, Sendable {
 
     /// The text with the edits made.
     public func applied(to text: NSString) -> String {
-        let out = NSMutableString(string: text)
+        let out = NSMutableString(string: String(text))
         for edit in edits.reversed() { out.replaceCharacters(in: NSRange(edit.range), with: edit.text) }
         return String(out)
     }
