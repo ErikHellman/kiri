@@ -81,7 +81,6 @@ public struct HoneyTabStrip<ID: Hashable & Sendable>: View {
     let onOptionClick: ((ID) -> Void)?
     let menu: ((ID) -> [[HoneyTabAction]])?
     let scrollOffset: Binding<CGFloat>?
-    @Namespace private var pill
     @FocusState private var focused: ID?
     // periphery:ignore - used as $position
     @State private var position = ScrollPosition(x: 0)
@@ -213,7 +212,7 @@ public struct HoneyTabStrip<ID: Hashable & Sendable>: View {
         HStack(spacing: HoneyTabMetrics.spacing) {
             ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
                 HoneyTabItem(tab: tab, width: index < layout.widths.count ? CGFloat(layout.widths[index]) : 0,
-                             selected: tab.id == selection, pill: pill, closable: onClose != nil,
+                             selected: tab.id == selection, closable: onClose != nil,
                              focused: $focused) {
                     select(tab.id, motion)
                 } close: {
@@ -228,6 +227,24 @@ public struct HoneyTabStrip<ID: Hashable & Sendable>: View {
                 // collapses; with reduced motion they fade.
                 .transition(motion.reduced ? .opacity : AnyTransition(HoneyTabGrow()))
             }
+        }
+        .background(alignment: .leading) { selectionPill(layout) }
+    }
+
+    /// The amber pill behind the selected tab: one view for the whole row,
+    /// placed from the widths the tabs are given, so a new selection moves
+    /// it as the strip's animation moves the tabs, whichever way it goes.
+    ///
+    /// (Not a pill in each tab's background, handed over with
+    /// `matchedGeometryEffect`: that slid only to a tab on the left. A pill
+    /// arriving in a tab after the one it left simply appeared.)
+    @ViewBuilder private func selectionPill(_ layout: TabWidths.Result) -> some View {
+        if let index = tabs.firstIndex(where: { $0.id == selection }), layout.widths.indices.contains(index) {
+            let start = layout.widths[..<index].reduce(0, +) + Double(HoneyTabMetrics.spacing) * Double(index)
+            Capsule().fill(Color.honeyAccentSoft)
+                .frame(width: CGFloat(layout.widths[index]), height: HoneyTabMetrics.height)
+                .offset(x: CGFloat(start))
+                .allowsHitTesting(false)
         }
     }
 
@@ -402,7 +419,6 @@ private struct HoneyTabItem<ID: Hashable & Sendable>: View {
     let tab: HoneyTab<ID>
     let width: CGFloat
     let selected: Bool
-    let pill: Namespace.ID
     let closable: Bool
     let focused: FocusState<ID?>.Binding
     let select: () -> Void
@@ -433,9 +449,9 @@ private struct HoneyTabItem<ID: Hashable & Sendable>: View {
                 .padding(.leading, HoneyTabMetrics.leading)
                 .frame(width: width, height: HoneyTabMetrics.height, alignment: .leading)
                 .background {
+                    // (The selected tab's pill is the strip's: `selectionPill`.)
                     if selected {
-                        Capsule().fill(Color.honeyAccentSoft)
-                            .matchedGeometryEffect(id: "selection", in: pill)
+                        Color.clear
                     } else if tab.beside {
                         // Shown, but the keyboard is on the other side: a
                         // quieter fill than the selection's.
