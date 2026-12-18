@@ -13,6 +13,13 @@ import SwiftUI
 /// keeps its width as the caret moves (`StatusText.Reserve`), and in a panel
 /// too narrow for all of it the indentation goes first, then the save
 /// format, then the language.
+///
+/// Changes move the way the rest of the app does: an item that comes or
+/// goes (multi-line editing, a picture's details in place of the text's)
+/// scales and fades in or out while the capsule takes up or gives back the
+/// width on the Honey spring, and a value that changes rolls its digits
+/// (the position, a count, a zoom) or fades to the new one. With reduced
+/// motion all of it fades; with Motion off it simply changes.
 struct EditorStatusBar: View {
     @Bindable var model: EditorModel
     let document: KiriDocument
@@ -37,8 +44,38 @@ struct EditorStatusBar: View {
     static let bottomPadding: CGFloat = 8
     static let sideMargin: CGFloat = 8
 
+    private var motion: HoneyMotion { HoneyMotion(appearance, systemReduced: reduceMotion) }
+
+    /// An item that comes or goes: scales and fades, or only fades with
+    /// reduced motion (the shortcuts pane's chips).
+    private var arrive: AnyTransition { motion.reduced ? .opacity : .scale(scale: 0.9).combined(with: .opacity) }
+
+    /// A value with digits rolls them to the new one; a fade with reduced
+    /// motion.
+    private var rolling: ContentTransition {
+        reduceMotion || appearance.motion != .full && appearance.motion != .system ? .opacity : .numericText()
+    }
+
+    /// What the bar's layout depends on: the items it shows and the values
+    /// that may take another width. (Not the caret's position, which keeps
+    /// its room.)
+    private struct Arrangement: Equatable {
+        var language: String
+        var multiLine: Int?
+        var indent: String
+        var encoding: String
+        var lineEnding: String
+        var media: String?
+        var large: Bool?
+    }
+
+    private var arrangement: Arrangement {
+        Arrangement(language: model.language.name, multiLine: model.multiLineCount, indent: model.indent.label,
+               encoding: encodingLabel, lineEnding: document.lineEnding.label,
+               media: model.mediaStatus?.text, large: model.largeStatus.map { $0.counting == nil })
+    }
+
     var body: some View {
-        let motion = HoneyMotion(appearance, systemReduced: reduceMotion)
         // At rest while the person types or scrolls (it still takes
         // clicks). Not with reduced motion, and not for someone who asked
         // for more contrast.
@@ -50,6 +87,11 @@ struct EditorStatusBar: View {
             bar([.language, .position], resting)
             bar([.position], resting)
         }
+        // Values that change fade to the new one, unless they roll.
+        .contentTransition(.opacity)
+        // Items that come or go, and values of another width: the capsule
+        // takes up or gives back the room on the spring.
+        .animation(motion.shape, value: arrangement)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.statusRest.barWidth = $0 }
         // The pointer on the bar itself brings it back too (the editor's
         // tracking area sees it coming, 40 pt out).
@@ -63,18 +105,18 @@ struct EditorStatusBar: View {
         HoneyStatusBar(resting: resting) {
             if let media = model.mediaStatus {
                 // A picture, a video or an archive: what it is, and no more.
-                mediaFile(media)
+                mediaFile(media).transition(arrive)
             } else if let large = model.largeStatus {
                 // A large file: where the caret is, and the file itself.
-                position
-                if items.contains(.encoding) { largeFile(large) }
+                position.transition(arrive)
+                if items.contains(.encoding) { largeFile(large).transition(arrive) }
             } else {
-                if items.contains(.language) { language }
-                position
-                if let lines = model.multiLineCount { multiLine(lines) }
-                if items.contains(.indent) { indent }
-                if items.contains(.encoding) { encodingMenu }
-                if items.contains(.lineEnding) { lineEndingMenu }
+                if items.contains(.language) { language.transition(arrive) }
+                position.transition(arrive)
+                if let lines = model.multiLineCount { multiLine(lines).transition(arrive) }
+                if items.contains(.indent) { indent.transition(arrive) }
+                if items.contains(.encoding) { encodingMenu.transition(arrive) }
+                if items.contains(.lineEnding) { lineEndingMenu.transition(arrive) }
             }
         }
     }
@@ -87,6 +129,7 @@ struct EditorStatusBar: View {
         // While counting, room for "100%" so the bar keeps its width.
         let widest = status.counting == nil ? [] : [["Read-only", status.size, "Counting lines 100%"].joined(separator: " · ")]
         return HoneyStatusItem(text, systemImage: "lock", reserving: widest)
+            .contentTransition(rolling)
             .help("Large files open read-only, for reading and searching")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text)
@@ -96,6 +139,7 @@ struct EditorStatusBar: View {
     /// "PNG · 1920 × 1080 · 100% · 2.4 MB".
     private func mediaFile(_ status: MediaStatus) -> some View {
         HoneyStatusItem(status.text, systemImage: status.symbol)
+            .contentTransition(rolling)
             .help(status.help)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(status.text.replacingOccurrences(of: " · ", with: ", "))
@@ -138,9 +182,8 @@ struct EditorStatusBar: View {
             model.goToLine.open()
         }
         // Digits roll to their new values (a fade with Reduce Motion).
-        .contentTransition(reduceMotion || appearance.motion != .full && appearance.motion != .system
-            ? .opacity : .numericText())
-        .animation(HoneyMotion(appearance, systemReduced: reduceMotion).quick, value: text)
+        .contentTransition(rolling)
+        .animation(motion.quick, value: text)
         .help(Keys.help("Go to Line", .goToLine))
         .accessibilityLabel("Go to Line")
         .accessibilityValue(StatusText.spokenPosition(line: model.line, lineCount: model.lineCount, column: model.column,
@@ -154,6 +197,8 @@ struct EditorStatusBar: View {
             model.controller?.textView?.carets.end()
             model.controller?.focus()
         }
+        // "2 lines" to "3 lines": the count rolls.
+        .contentTransition(rolling)
         .help(Keys.help("Back to one caret", .multiLineEditing))
         .accessibilityLabel(StatusText.spokenMultiLine(lines: lines))
         .accessibilityHint("Turns multi-line editing off")
@@ -167,9 +212,13 @@ struct EditorStatusBar: View {
             .accessibilityAddTraits(.isStaticText)
     }
 
+    /// "UTF-8 BOM".
+    private var encodingLabel: String {
+        document.encoding.label + (document.hasBOM && document.encoding.isUnicode ? " BOM" : "")
+    }
+
     private var encodingMenu: some View {
-        let label = document.encoding.label + (document.hasBOM && document.encoding.isUnicode ? " BOM" : "")
-        return HoneyStatusMenu(label, name: "Encoding", showing: highlight(.encoding), onFocusChange: focusChanged) {
+        HoneyStatusMenu(encodingLabel, name: "Encoding", showing: highlight(.encoding), onFocusChange: focusChanged) {
             Picker("Encoding", selection: encoding) {
                 ForEach(TextEncoding.allCases, id: \.self) { Text($0.label).tag($0) }
             }
