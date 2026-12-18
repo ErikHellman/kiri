@@ -19,6 +19,14 @@ public enum StatusText {
         return "\(place), column \(column)"
     }
 
+    /// The multi-line editing item: "Multi-line · 4 lines".
+    public static func multiLine(lines: Int) -> String { "Multi-line · \(lines) line\(lines == 1 ? "" : "s")" }
+
+    /// The same for VoiceOver.
+    public static func spokenMultiLine(lines: Int) -> String {
+        "Multi-line editing, carets on \(lines) line\(lines == 1 ? "" : "s")"
+    }
+
     /// The room the position item keeps, so the bar doesn't change width as
     /// the caret moves: as many digits as the document's last line, its
     /// longest line and its whole length can need. It changes only when one

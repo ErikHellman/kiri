@@ -48,6 +48,11 @@ struct KiriCommands: Commands {
     nonisolated static let showChangeTitle = "Show Change"
     nonisolated static let revertChangeTitle = "Revert Change"
 
+    /// Edit ▸ Multi-Line Editing and the two under it (`EditorCarets`).
+    nonisolated static let multiLineTitle = "Multi-Line Editing"
+    nonisolated static let addCaretAboveTitle = "Add Caret Above"
+    nonisolated static let addCaretBelowTitle = "Add Caret Below"
+
     private var editor: EditorModel? { FrontEditor.shared.editor }
     private var folder: FolderSession? { FrontEditor.shared.folder }
     private var tabs: WindowTabs? { FrontEditor.shared.tabs }
@@ -55,6 +60,8 @@ struct KiriCommands: Commands {
     private var tab: DocumentTab? { tabs?.selectedTab }
     /// The front tab shows a picture, a video or an archive: it has no text.
     private var showsMedia: Bool { editor?.mediaStatus != nil }
+    /// It shows text that can be edited: no large file, and no preview.
+    private var editsText: Bool { editor != nil && !showsMedia && editor?.largeStatus == nil && tab?.showsMarkdownPreview != true }
 
     var body: some Commands {
         // Below About Kiri, where Mac apps keep it. Off in a build that
@@ -197,6 +204,19 @@ struct KiriCommands: Commands {
                 }
                 .keyboardShortcut(Keys.capitalize)
             }
+            // Several carets, a column of them or anywhere, and every key at
+            // each.
+            Divider()
+            Toggle(Self.multiLineTitle, isOn: Binding(get: { editor?.multiLineCount != nil },
+                                                      set: { _ in editor?.controller?.toggleMultiLine() }))
+                .keyboardShortcut(Keys.multiLineEditing)
+                .disabled(!editsText)
+            Button(Self.addCaretAboveTitle) { editor?.controller?.addCaret(.above) }
+                .keyboardShortcut(Keys.addCaretAbove)
+                .disabled(!editsText)
+            Button(Self.addCaretBelowTitle) { editor?.controller?.addCaret(.below) }
+                .keyboardShortcut(Keys.addCaretBelow)
+                .disabled(!editsText)
             Divider()
             Button("Go to Line…") { editor?.goToLine.open() }
                 .keyboardShortcut(Keys.goToLine)

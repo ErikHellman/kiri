@@ -73,10 +73,10 @@ final class EditorEffects {
             let wasHidden = lineLayer.isHidden || lastLineRect == nil
             lineLayer.isHidden = false
             if animated, moved, mode == .full {
-                ease(lineLayer, key: "position", from: lineLayer.position,
+                Self.ease(lineLayer, key: "position", from: lineLayer.position,
                      to: CGPoint(x: lineRect.midX, y: lineRect.midY), duration: Self.lineEase)
             } else if animated, moved || wasHidden {
-                fade(lineLayer, from: 0.35, duration: Self.lineEase)
+                Self.fade(lineLayer, from: 0.35, duration: Self.lineEase)
             }
             lineLayer.frame = lineRect
         } else {
@@ -91,12 +91,13 @@ final class EditorEffects {
                                     scale: textView.window?.backingScaleFactor ?? 2)
             if animated, mode == .full, let last = lastCaretRect, !caretLayer.isHidden,
                hypot(last.midX - r.midX, last.midY - r.midY) > 0.5 {
-                ease(caretLayer, key: "position", from: caretLayer.position, to: CGPoint(x: r.midX, y: r.midY),
+                Self.ease(caretLayer, key: "position", from: caretLayer.position, to: CGPoint(x: r.midX, y: r.midY),
                      duration: Self.caretGlide)
             }
             caretLayer.frame = r
             caretLayer.isHidden = false
-            breathe()
+            breathesFrom = CACurrentMediaTime() + 0.6
+            Self.breathe(caretLayer, from: breathesFrom)
             lastCaretRect = r
         } else {
             caretLayer.isHidden = true
@@ -128,21 +129,25 @@ final class EditorEffects {
         return NSRect(x: left, y: insertion.minY, width: width, height: insertion.height)
     }
 
+    /// When the caret's pulse begins; the other carets of multi-line
+    /// editing go by it too (`CaretLayers`).
+    private(set) var breathesFrom: CFTimeInterval = 0
+
     /// Fully visible right after a move, then a slow, soft pulse instead of
     /// an on/off blink.
-    private func breathe() {
-        caretLayer.removeAnimation(forKey: "breathe")
-        caretLayer.opacity = 1
+    static func breathe(_ layer: CALayer, from begin: CFTimeInterval) {
+        layer.removeAnimation(forKey: "breathe")
+        layer.opacity = 1
         let a = CABasicAnimation(keyPath: "opacity")
         a.fromValue = 1
         a.toValue = 0.25
         a.duration = 0.55
         a.autoreverses = true
         a.repeatCount = .infinity
-        a.beginTime = CACurrentMediaTime() + 0.6
+        a.beginTime = begin
         a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         a.fillMode = .backwards
-        caretLayer.add(a, forKey: "breathe")
+        layer.add(a, forKey: "breathe")
     }
 
     /// A short pulse over the bracket matching the one at the caret.
@@ -178,16 +183,17 @@ final class EditorEffects {
         CATransaction.commit()
     }
 
-    private func ease(_ layer: CALayer, key: String, from: CGPoint, to: CGPoint, duration: Double) {
+    /// `presented`: from where the layer is on screen, also in mid-move.
+    static func ease(_ layer: CALayer, key: String, from: CGPoint, to: CGPoint, duration: Double, presented: Bool = true) {
         let a = CABasicAnimation(keyPath: key)
-        a.fromValue = NSValue(point: layer.presentation()?.position ?? from)
+        a.fromValue = NSValue(point: presented ? layer.presentation()?.position ?? from : from)
         a.toValue = NSValue(point: to)
         a.duration = duration
         a.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
         layer.add(a, forKey: key)
     }
 
-    private func fade(_ layer: CALayer, from: Float, duration: Double) {
+    static func fade(_ layer: CALayer, from: Float, duration: Double) {
         let a = CABasicAnimation(keyPath: "opacity")
         a.fromValue = from
         a.toValue = 1
@@ -218,10 +224,11 @@ extension KiriTextView {
     /// `caretRect()`) is from the insertion point: the right side bearing of
     /// the glyph before it and the left side bearing of the glyph after it.
     /// `.infinity` where nothing is drawn: a line's start or end, white space.
-    func caretInkGaps(at rect: NSRect) -> (before: CGFloat, after: CGFloat) {
+    /// `offset` for another caret than the text view's.
+    func caretInkGaps(at rect: NSRect, offset: Int? = nil) -> (before: CGFloat, after: CGFloat) {
         guard let storage = textStorage, let font else { return (.infinity, .infinity) }
         let text = storage.string as NSString
-        let index = selectedRange().location
+        let index = offset ?? selectedRange().location
         /// The glyph's bearings, nil for white space; a character its font
         /// doesn't draw (emoji, CJK) counts as ink right up to its edges.
         func bearings(_ i: Int) -> (left: CGFloat, right: CGFloat)? {

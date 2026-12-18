@@ -424,6 +424,7 @@ struct PaletteRow: Equatable, Identifiable {
         }
         self.kind = kind
         if !isOpen {
+            controller.textView?.carets.collapse()
             // One bar at a time.
             model.find.close(focusEditor: false)
             inBackground = false

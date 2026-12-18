@@ -9,6 +9,9 @@ import SwiftUI
     var column = 1
     var selectedLength = 0
     var lineCount = 1
+    /// How many lines have a caret while multi-line editing is on
+    /// (`EditorCarets`), nil while it is off.
+    var multiLineCount: Int?
     var language = Language.plainText
     /// The room the status bar keeps for the position, so it doesn't change
     /// width as the caret moves.
@@ -374,6 +377,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         view.onScroll = { [weak self, weak view] in
             self?.highlighter?.visibleRangeChanged()
             view?.textView.marksIfLoaded?.setNeedsUpdate()
+            view?.textView.carets.update()
             // (The card was beside a line that has moved.)
             self?.blame?.hideCard()
             self?.gitChanges?.layoutChanged()
@@ -389,6 +393,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// reads its file again (File ▸ Revert to Saved), which it says here.
     func load(_ document: KiriDocument) {
         guard let textView, let storage = textView.textStorage else { return }
+        // Carets are of the text that goes.
+        textView.carets.leave()
         if let old = self.document, old !== document, old.editor === self { old.editor = nil }
         self.document = document
         document.editor = self
@@ -466,7 +472,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     private var font: NSFont { EditorFont.font(fontFamily, size: Honey.editorFontSize * fontScale) }
 
-    private var textAttributes: [NSAttributedString.Key: Any] {
+    var textAttributes: [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = 1.18
         return [.font: font, .foregroundColor: SyntaxHighlighter.fgColor, .paragraphStyle: paragraph]
@@ -520,6 +526,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
                 gitChanges?.edited()
             }
             highlighter?.lastEdit = editedRange
+            textView?.carets.textEdited(old: old, newLength: editedRange.length)
             model.find.textEdited(old: old, newLength: editedRange.length)
         }
     }
@@ -641,6 +648,16 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     // MARK: Commands
 
+    /// Edit ▸ Multi-Line Editing and Add Caret Above and Below. Nothing
+    /// where no text is edited (a large file, a picture, a preview).
+    func toggleMultiLine() { if canEditSeveralLines { textView?.carets.toggleMode() } }
+    func addCaret(_ step: MultiCaret.Step) { if canEditSeveralLines { textView?.carets.add(step) } }
+
+    private var canEditSeveralLines: Bool {
+        guard let tab else { return false }
+        return tab.largeViewer == nil && tab.mediaViewer == nil && !tab.showsMarkdownPreview
+    }
+
     /// Wraps long lines at the editor's edge, or scrolls sideways.
     func setWrap(_ wrap: Bool) {
         guard let textView, let container = textView.textContainer, let scroll = textView.enclosingScrollView,
@@ -719,6 +736,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// one undoable edit, with the file's own indent (a tab, or its spaces).
     func shiftLines(right: Bool) {
         guard let textView, let storage = textView.textStorage else { return }
+        if textView.carets.shiftLines(right: right, indent: IndentStyle.detect(in: storage.string)) { return }
         let ns = storage.string as NSString
         let sel = textView.selectedRange()
         // A selection that ends at a line start doesn't take that line along.
@@ -774,6 +792,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// the selection stays on the text it was on.
     func toggleComment() {
         guard let textView, let storage = textView.textStorage, let syntax = model.language.comment else { return }
+        if textView.carets.toggleComment(syntax) { return }
         let ns = storage.string as NSString
         let sel = textView.selectedRange()
         // A selection that ends at a line start doesn't take that line along.

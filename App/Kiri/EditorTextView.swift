@@ -24,6 +24,8 @@ final class KiriTextView: NSTextView {
         marksIfLoaded = marks
         return marks
     }
+    /// The carets besides the selection, in multi-line editing.
+    private(set) lazy var carets = EditorCarets(textView: self)
     /// How the editor animates now (`setAnimation`).
     private(set) var animation = EditorAnimation.none
 
@@ -54,7 +56,8 @@ final class KiriTextView: NSTextView {
     }
 
     /// Escape in the editor closes the bar over it, as it does in the bar.
-    /// With none open it does what it always did.
+    /// With none open it goes on up the responders. (Not to `super`:
+    /// NSTextView has no `cancelOperation`, and raises.)
     override func cancelOperation(_ sender: Any?) {
         if let changes = (delegate as? EditorController)?.gitChanges, changes.peek.isShown {
             changes.hidePeek()
@@ -66,11 +69,94 @@ final class KiriTextView: NSTextView {
             model.palette.cancel()
         } else if let model, model.goToLine.isOpen {
             model.goToLine.cancel()
+        } else if carets.isOn {
+            carets.end()
         } else if let model, WhatsNew.shared.shows(in: model) {
             WhatsNew.shared.close()
         } else {
-            super.cancelOperation(sender)
+            nextResponder?.doCommand(by: #selector(cancelOperation(_:)))
         }
+    }
+
+    // MARK: Multi-line editing
+
+    // With several carets a key is done at each of them (`EditorCarets`);
+    // with one, NSTextView does all of it as ever.
+
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        let text = (string as? NSAttributedString)?.string ?? string as? String ?? ""
+        if carets.insert(text, replacing: replacementRange) { return }
+        super.insertText(string, replacementRange: replacementRange)
+    }
+
+    override func doCommand(by selector: Selector) {
+        if carets.perform(selector) { return }
+        super.doCommand(by: selector)
+    }
+
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        let show = { super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange) }
+        if !carets.compose(show) { show() }
+    }
+
+    override func unmarkText() {
+        if !carets.keepComposition() { super.unmarkText() }
+    }
+
+    /// What an input method was composing goes from the text.
+    func clearMarkedText() {
+        super.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        super.unmarkText()
+    }
+
+    override func breakUndoCoalescing() {
+        super.breakUndoCoalescing()
+        carets.breakRun()
+    }
+
+    override func copy(_ sender: Any?) { if !carets.copy() { super.copy(sender) } }
+    override func cut(_ sender: Any?) { if !carets.cut() { super.cut(sender) } }
+    override func paste(_ sender: Any?) { if !carets.paste() { super.paste(sender) } }
+    override func pasteAsPlainText(_ sender: Any?) { if !carets.paste() { super.pasteAsPlainText(sender) } }
+    override func delete(_ sender: Any?) { if !carets.deleteSelections() { super.delete(sender) } }
+    override func uppercaseWord(_ sender: Any?) { if !carets.transform({ $0.uppercased() }) { super.uppercaseWord(sender) } }
+    override func lowercaseWord(_ sender: Any?) { if !carets.transform({ $0.lowercased() }) { super.lowercaseWord(sender) } }
+    override func capitalizeWord(_ sender: Any?) { if !carets.transform({ $0.capitalized }) { super.capitalizeWord(sender) } }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if carets.several != nil, let action = item.action,
+           [#selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:))].contains(action) { return carets.hasSelection }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    /// ⌃⇧-click adds a caret or takes one away, as in Xcode.
+    private func isCaretClick(_ event: NSEvent) -> Bool {
+        event.type == .leftMouseDown && event.modifierFlags.intersection([.control, .shift, .option, .command]) == [.control, .shift]
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if isCaretClick(event) {
+            window?.makeFirstResponder(self)
+            carets.toggle(at: characterIndexForInsertion(at: convert(event.locationInWindow, from: nil)))
+            return
+        }
+        // (Also on the first caret itself, which changes no selection.)
+        carets.collapse()
+        super.mouseDown(with: event)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? { isCaretClick(event) ? nil : super.menu(for: event) }
+
+    #if DEBUG || KIRI_SELFTEST
+    /// The self-test's window isn't key, and its clicks are to count.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { Self.forceCaretActive || super.acceptsFirstMouse(for: event) }
+    #endif
+
+    /// How many letters wide a tab stop is, with the font as it is.
+    var tabColumns: Int {
+        let letter = ("0" as NSString).size(withAttributes: [.font: font ?? .monospacedSystemFont(ofSize: 13, weight: .regular)]).width
+        let stop = (defaultParagraphStyle ?? .default).tabStops.first?.location ?? 28
+        return letter > 0 ? max(1, Int((stop / letter).rounded())) : 4
     }
 
     // MARK: Drops
@@ -132,6 +218,7 @@ final class KiriTextView: NSTextView {
             insertionPointColor = .clear
             effects?.update(animated: false)
         }
+        carets.update()
         needsDisplay = true
     }
 
@@ -169,7 +256,7 @@ final class KiriTextView: NSTextView {
         }
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
             keyObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) {
-                [weak self] _ in MainActor.assumeIsolated { self?.effects?.update(animated: false) }
+                [weak self] _ in MainActor.assumeIsolated { self?.caretsMayHaveMoved() }
             })
         }
     }
@@ -180,20 +267,27 @@ final class KiriTextView: NSTextView {
             model?.find.editorFocusChanged(hasFocus: true)
             model?.palette.editorTookKeyboard()
         }
-        effects?.update(animated: false)
+        caretsMayHaveMoved()
         return ok
     }
 
     override func resignFirstResponder() -> Bool {
         let ok = super.resignFirstResponder()
         if ok { model?.find.editorFocusChanged(hasFocus: false) }
-        DispatchQueue.main.async { [weak self] in self?.effects?.update(animated: false) }
+        DispatchQueue.main.async { [weak self] in self?.caretsMayHaveMoved() }
         return ok
+    }
+
+    /// Draws the carets where they are, after something other than the
+    /// person's typing moved them: at once.
+    private func caretsMayHaveMoved() {
+        effects?.update(animated: false)
+        carets.update()
     }
 
     override func layout() {
         super.layout()
-        effects?.update(animated: false)
+        caretsMayHaveMoved()
         marksIfLoaded?.setNeedsUpdate()
     }
 
@@ -239,6 +333,7 @@ final class KiriTextView: NSTextView {
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        if ranges != selectedRanges { carets.selectionSetOutside(ranges) }
         guard let effects else {
             let old = currentLineRect()
             super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
@@ -263,6 +358,7 @@ final class KiriTextView: NSTextView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         effects?.updateColors()
+        carets.updateColors()
         marksIfLoaded?.updateColors()
         needsDisplay = true
     }
@@ -271,6 +367,7 @@ final class KiriTextView: NSTextView {
     /// rendered text fragments hold the old ones until redrawn.
     func themeDidChange() {
         effects?.updateColors()
+        carets.updateColors()
         marksIfLoaded?.updateColors()
         if let tlm = textLayoutManager { tlm.invalidateLayout(for: tlm.documentRange) }
         needsDisplay = true
@@ -288,6 +385,10 @@ final class LineNumberGutter: NSView {
     }
     var currentLine = 0 {
         didSet { if currentLine != oldValue { needsDisplay = true } }
+    }
+    /// The lines with a caret in multi-line editing: their numbers are honey.
+    var caretLines: Set<Int> = [] {
+        didSet { if caretLines != oldValue { needsDisplay = true } }
     }
     /// How the text differs from its last commit, for the marks.
     var changes: GitChanges? {
@@ -364,9 +465,10 @@ final class LineNumberGutter: NSView {
         if changes?.isEmpty == false { drawChanges(visibleRows(), dirtyRect: dirtyRect) }
         let muted: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.gutter)]
         let current: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.fg)]
+        let withCaret: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.accentInk)]
         textView.forEachVisibleLine(lineIndex: lineIndex) { line, top, _, baseline in
             let s = String(line + 1) as NSString
-            let attrs = line == currentLine ? current : muted
+            let attrs = caretLines.contains(line) ? withCaret : line == currentLine ? current : muted
             let size = s.size(withAttributes: attrs)
             // Align baselines with the text.
             let y = top + baseline - font.ascender
