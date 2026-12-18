@@ -56,8 +56,8 @@ final class KiriTextView: NSTextView {
     }
 
     /// Escape in the editor closes the bar over it, as it does in the bar.
-    /// With none open it goes on up the responders. (Not to `super`:
-    /// NSTextView has no `cancelOperation`, and raises.)
+    /// With none open it does nothing. (NSTextView has no `cancelOperation`
+    /// to call: that raises.)
     override func cancelOperation(_ sender: Any?) {
         if let changes = (delegate as? EditorController)?.gitChanges, changes.peek.isShown {
             changes.hidePeek()
@@ -73,8 +73,6 @@ final class KiriTextView: NSTextView {
             carets.end()
         } else if let model, WhatsNew.shared.shows(in: model) {
             WhatsNew.shared.close()
-        } else {
-            nextResponder?.doCommand(by: #selector(cancelOperation(_:)))
         }
     }
 

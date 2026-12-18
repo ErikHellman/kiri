@@ -328,8 +328,10 @@ final class EditorCarets {
     private func make(_ change: MultiCaret.Change?, _ kind: Kind) -> Bool {
         guard let change, let carets = several, let textView, let text = document?.text else { return false }
         let undo = change.edits.inverse(in: text)
-        // (Saved since: the next key is an edit of the saved file.)
-        if let run, run.kind == kind, controller?.document?.isDocumentEdited == true, run.edits.absorb(change.edits, in: text) {
+        // (Saved since, or a recovery copy written: only a step of its own
+        // tells the document that there is more to keep.)
+        if let run, run.kind == kind, let document = controller?.document, document.isDocumentEdited, document.hasUnautosavedChanges,
+           run.edits.absorb(change.edits, in: text) {
             guard apply(change.edits, leaving: change.carets) else { self.run = nil; return false }
             run.now = change.carets
             return true
