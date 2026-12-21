@@ -8,7 +8,7 @@
 # It builds the app and KiriKit's tests (a minute or two) in its own
 # project, App/KiriPeriphery.xcodeproj, which is generated and not
 # checked in. Before deleting anything it lists, grep for it: what is
-# reached only by name at run time shows up here too (CLAUDE.md).
+# reached only by name at run time shows up here too (AGENTS.md).
 set -eu
 
 cd "$(dirname "$0")/.."

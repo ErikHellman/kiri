@@ -1,6 +1,6 @@
 # Periphery (https://github.com/peripheryapp/periphery), the dead-code
 # finder: scripts/periphery.sh generates the project (App/periphery.yml)
-# and runs `periphery scan` with this. Not a CI gate: see CLAUDE.md.
+# and runs `periphery scan` with this. Not a CI gate: see AGENTS.md.
 project: App/KiriPeriphery.xcodeproj
 schemes:
   - Periphery

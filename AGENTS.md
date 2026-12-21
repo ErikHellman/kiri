@@ -1,5 +1,18 @@
 # Kiri
 
+A native macOS text editor for quick edits (SwiftUI and AppKit, TextKit 2, macOS 26). The README's Layout section lists the folders. `App/`, `KiriKit/` and `site/` each have an AGENTS.md with the rules for that folder.
+
+## What builds where
+
+`KiriKit` and `KiriMarkdown` (in `KiriKit/`) are plain Foundation, so they build and test on Linux: `cd KiriKit && swift test` with Swift 6.2, as CI's `linux` job does. `KiriSyntax` (Tree-sitter) and everything in `App/` need macOS 26 and Xcode 26; with no Mac, CI's `macos` job is the build check. SwiftLint runs anywhere its pinned image runs (`lint` job in `.github/workflows/ci.yml`).
+
+## Changes
+
+- Work on a branch and open a pull request to `main`; `main` takes no direct pushes. CI (`lint`, `linux`, `macos`) must pass.
+- Swift packages are locked to exact commits in `App/Package.resolved` and `KiriKit/Package.resolved`. After a version change in `App/project.yml` or `KiriKit/Package.swift`, run `scripts/packages.sh update` on a Mac and commit both files. Dependabot updates only KiriKit's, so its pull requests fail the `macos` job until `App/Package.resolved` is updated the same way.
+- A change people can see keeps the README in step (Features, Keyboard shortcuts, the Tests list), follows `docs/DESIGN.md` for new UI (and adds to it for a new pattern), and gets a self-test (`App/AGENTS.md`).
+- Comments and docs are plain prose that says what a thing is for and why, as in the code around them.
+
 ## Concurrency
 
 The app targets (Kiri, KiriVideo) default to the main actor (`SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor` in `App/project.yml`), so they need no `@MainActor`. Work that must stay off the main thread (reading files and folders, the large-file index and search, highlighting, find, archives, image decoding, the Markdown render) is marked `nonisolated`, or `@concurrent` for an async function, and so is anything it hands across (tokens, results). Callbacks AppKit or a queue calls (`@Sendable` closures, KVO) are not main-actor: they keep `MainActor.assumeIsolated`. Approachable concurrency stays off, so a `nonisolated async` function runs off the main actor. KiriKit is not main-actor by default: it is plain logic that also builds on Linux.
