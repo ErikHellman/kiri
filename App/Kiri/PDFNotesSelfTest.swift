@@ -104,7 +104,10 @@ extension SelfTest {
                "Escape closes it, and an empty note is gone, with nothing to undo or save")
 
         annotate.press(.note)
-        await click(spot(200, 300, 0, pdf), pdf)
+        let again = spot(200, 300, 0, pdf), under = window.contentView?.superview?.hitTest(again)
+        let ready = pdf.isReady, tool = annotate.tool
+        await click(again, pdf)
+        report(pdf.card != nil, "a second one opens its card too (at \(again) on \(under.map { String(describing: Swift.type(of: $0)) } ?? "nothing"), ready \(ready), then \(pdf.isReady), tool \(String(describing: tool)), then \(String(describing: annotate.tool)))")
         await type("Blåbär", pdf.card?.text)
         await type(" och 🐝\nen rad till", pdf.card?.text)
         report(document.isDocumentEdited && notes(0, pdf).first?.contents == "Blåbär och 🐝\nen rad till" && document.undoManager?.canUndo == false,
@@ -435,7 +438,7 @@ extension SelfTest {
         let content = "BT /F1 16 Tf 40 460 Td (Another app was here.) Tj ET"
         object("<< /Type /Catalog /Pages 2 0 R >>")
         object("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-        object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Contents 4 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 17 0 R 18 0 R 20 0 R 22 0 R] /Resources << /Font << /F1 5 0 R >> >> >>")
+        object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Contents 4 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 17 0 R 18 0 R 20 0 R 22 0 R 23 0 R 25 0 R 27 0 R] /Resources << /Font << /F1 5 0 R >> >> >>")
         object("<< /Length \(content.utf8.count) >>\nstream\n\(content)\nendstream")
         object("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
         // 6: a note with an answer, a state and a window. 7: its window.
@@ -464,6 +467,14 @@ extension SelfTest {
         object("<< /Type /Annot /Subtype /Square /Rect [250 80 350 110] /BS << /W 2 >> /C [0 0 1] /CA 0.4 /F 4 /NM (s1) /AP << /N 21 0 R >> >>")
         look("250 80 350 110", "/G gs 0 0 1 RG 2 w 251 81 98 28 re S", "/ExtGState << /G << /CA 0.4 >> >>")
         object("<< /Type /Annot /Subtype /Square /Rect [250 40 350 70] /BS << /W 2 >> /C [0 0 1] /F 4 /NM (s2) >>")
+        // 23: a text box whose look is stretched to fit. 25: one whose look is
+        // only larger. 27: a note that is stretched.
+        object("<< /Type /Annot /Subtype /FreeText /Rect [40 60 140 110] /F 4 /NM (b5) /DA (0 g /Helv 12 Tf) /Contents (Stretched) /AP << /N 24 0 R >> >>")
+        look("0 0 100 25", "0.8 0.9 1 rg 0 0 100 25 re f")
+        object("<< /Type /Annot /Subtype /FreeText /Rect [40 20 140 50] /F 4 /NM (b6) /DA (0 g /Helv 12 Tf) /Contents (Larger) /AP << /N 26 0 R >> >>")
+        look("0 0 200 60", "0.8 0.9 1 rg 0 0 200 60 re f")
+        object("<< /Type /Annot /Subtype /Text /Rect [200 20 220 40] /C [0 1 0] /F 28 /NM (n6) /Contents (Tall) /AP << /N 28 0 R >> >>")
+        look("0 0 20 30", "0 1 0 rg 0 0 20 30 re f")
         let xref = data.count
         data.append(Data("xref\n0 \(offsets.count + 1)\n0000000000 65535 f \n".utf8))
         for offset in offsets { data.append(Data(String(format: "%010d 00000 n \n", offset).utf8)) }
@@ -525,6 +536,15 @@ extension SelfTest {
         }
         // A color is only for what stays the same but for it.
         let callout = pdf.selectedMark
+        // macOS would write a stretched look anew, in other proportions.
+        for (name, by) in [("b5", 0.0), ("b6", 10.0), ("n6", 0.0)] {
+            await click(point(name), pdf)
+            if name == "n6" { await escape(pdf.card?.text) }
+            let before = named(name)?.bounds ?? .null, selected = pdf.selectedMark?.annotation === named(name)
+            await arrow(124, shift: true, pdf)
+            let across = (named(name)?.bounds.minX ?? 0) - before.minX
+            report(selected && across == by, "\(name): selected, and \(by == 0 ? "not moved: its look is stretched" : "moved: its look is only smaller") (\(across))")
+        }
         for (name, what, can) in [("i1", "a drawing with a look of its own", false), ("s1", "a square that can be seen through", false), ("s2", "a plain square", true)] {
             await click(point(name), pdf)
             annotate.pick(.green)
@@ -565,9 +585,10 @@ extension SelfTest {
         report(pdf2.file.limit != nil && pdf2.card?.text.string == "Is this right?" && pdf2.card?.text.isEditable == false && pdf2.selectedMark == nil,
                "a note in a file that can't be annotated is only read (\(String(describing: pdf2.file.limit)))")
         await escape(pdf2.card?.text)
+        let before = notes(0, pdf2).count
         tab2.model.annotate.press(.note)
         await click(spot(200, 100, 0, pdf2), pdf2)
-        report(notes(0, pdf2).count == 5 && !limited.isDocumentEdited && pdf2.card == nil, "and none can be added (\(notes(0, pdf2).count))")
+        report(before == 6 && notes(0, pdf2).count == before && !limited.isDocumentEdited && pdf2.card == nil, "and none can be added (\(notes(0, pdf2).count))")
         limited.close()
         await settle(150)
     }
