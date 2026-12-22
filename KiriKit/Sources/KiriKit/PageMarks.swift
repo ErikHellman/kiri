@@ -42,15 +42,16 @@ public enum MarkColor: String, CaseIterable, Sendable {
     public var name: String { rawValue.capitalized }
 
     /// 0xRRGGBB, for a mark of `kind`: pale over text, strong for a line.
-    public func value(for kind: MarkKind) -> UInt32 {
-        let mark = switch self {
+    public func value(for kind: MarkKind) -> UInt32 { kind == .highlight ? mark.fill : mark.ink }
+
+    var mark: Honey.Mark {
+        switch self {
         case .yellow: Honey.markYellow
         case .green: Honey.markGreen
         case .blue: Honey.markBlue
         case .pink: Honey.markPink
         case .purple: Honey.markPurple
         }
-        return kind == .highlight ? mark.fill : mark.ink
     }
 
     /// The one of the five a color in a file is, if it is one of them.
@@ -59,24 +60,25 @@ public enum MarkColor: String, CaseIterable, Sendable {
             let parts = [16, 8, 0].map { Double((value >> UInt32($0)) & 0xFF) / 255 }
             return zip(parts, [red, green, blue]).allSatisfy { abs($0 - $1) < 0.012 }
         }
-        guard let color = Self.allCases.first(where: { color in MarkKind.allCases.contains { near(color.value(for: $0)) } }) else { return nil }
+        guard let color = Self.allCases.first(where: { [$0.mark.fill, $0.mark.ink, $0.mark.text].contains(where: near) }) else { return nil }
         self = color
     }
 }
 
 public extension Honey {
-    /// A mark's color over text (`fill`, multiplied into the page) and as a
-    /// line on it (`ink`).
+    /// A mark's color over text (`fill`, multiplied into the page; a note's
+    /// too), as a line on it (`ink`), and of a text box's text (`text`).
     struct Mark: Sendable, Equatable {
         public let fill: UInt32
         public let ink: UInt32
+        public let text: UInt32
     }
 
-    static let markYellow = Mark(fill: 0xFFE066, ink: 0xB97700)
-    static let markGreen = Mark(fill: 0xB9ECA8, ink: 0x2F8A43)
-    static let markBlue = Mark(fill: 0xAEDBFF, ink: 0x1F6FC4)
-    static let markPink = Mark(fill: 0xFFC4DD, ink: 0xD0337A)
-    static let markPurple = Mark(fill: 0xDDCBFF, ink: 0x7B4FD0)
+    static let markYellow = Mark(fill: 0xFFE066, ink: 0xB97700, text: 0x8F5700)
+    static let markGreen = Mark(fill: 0xB9ECA8, ink: 0x2F8A43, text: 0x23713A)
+    static let markBlue = Mark(fill: 0xAEDBFF, ink: 0x1F6FC4, text: 0x1A5FAA)
+    static let markPink = Mark(fill: 0xFFC4DD, ink: 0xD0337A, text: 0xB02565)
+    static let markPurple = Mark(fill: 0xDDCBFF, ink: 0x7B4FD0, text: 0x6A3FC0)
 }
 
 /// Where the corners of a marked line go in the file.
@@ -175,17 +177,21 @@ public struct AnnotationPrint: Sendable, Equatable {
     /// Red, green and blue, 0 to 1; nil when it isn't known or isn't to be
     /// compared.
     public let color: [Double]?
+    /// A note's or a text box's text, or the note on a mark.
+    public let text: String
 
-    public init(subtype: String, rect: CGRect, color: [Double]? = nil) {
+    public init(subtype: String, rect: CGRect, color: [Double]? = nil, text: String? = nil) {
         self.subtype = subtype
         self.rect = rect.standardized
         self.color = color
+        // (Files end lines in three ways, and macOS may write another.)
+        self.text = (text ?? "").replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
     }
 
     /// The same one, written and read again: places are rounded in a file,
     /// and an outline may be counted in or not.
     func matches(_ other: AnnotationPrint) -> Bool {
-        guard subtype == other.subtype else { return false }
+        guard subtype == other.subtype, text == other.text else { return false }
         let near = [(rect.minX, other.rect.minX), (rect.minY, other.rect.minY), (rect.maxX, other.rect.maxX), (rect.maxY, other.rect.maxY)]
             .allSatisfy { abs($0 - $1) <= 2 }
         guard near else { return false }
