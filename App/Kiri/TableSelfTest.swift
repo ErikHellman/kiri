@@ -2,6 +2,7 @@
 // swiftlint:disable force_unwrapping - in a self-test a nil is a failed test, and the crash says where
 import AppKit
 import KiriKit
+import SwiftUI
 
 /// A CSV file as a table (`TablePreview`): `-KiriTableTest YES`, in a launch
 /// with any small file. It makes CSV files of its own in the temporary
@@ -13,8 +14,10 @@ extension SelfTest {
     /// Also, in a launch with a CSV file, for pictures and for measuring:
     /// `-KiriTablePreview YES` shows it as a table and stays, and prints
     /// how long that took; `-KiriTableSort <column>` or `<column>:down`
-    /// sorts by a column (1 is the first), `-KiriTableLine <n>` puts line n
-    /// at the top, `-KiriTableSelect <n>` selects the first n rows, and
+    /// sorts by a column (1 is the first), `-KiriTableFilter <column>:<text>`
+    /// shows the rows that contain the text there, `-KiriTablePanel <column>`
+    /// opens a filter panel, `-KiriTableLine <n>` puts line n at the top,
+    /// `-KiriTableSelect <n>` selects the first n rows, and
     /// `-KiriTableQuit YES` quits after that.
     static func tableFlags(_ textView: NSTextView) -> Bool {
         let defaults = UserDefaults.standard
@@ -47,6 +50,9 @@ extension SelfTest {
             for _ in 0..<20_000 where !done() { try? await Task.sleep(for: .milliseconds(1)) }
         }
         func milliseconds(_ start: ContinuousClock.Instant) -> Int { Int((clock.now - start) / .milliseconds(1)) }
+        if let size = defaults.string(forKey: "KiriWindowSize")?.split(separator: "x").compactMap({ Double($0) }), size.count == 2, let window = tab.window {
+            window.setFrame(NSRect(x: window.frame.minX, y: window.frame.maxY - size[1], width: size[0], height: size[1]), display: true)
+        }
         var start = clock.now
         tab.setTextPreview(true)
         let blocked = milliseconds(start)
@@ -66,6 +72,22 @@ extension SelfTest {
                 preview.table.displayIfNeeded()
                 print("SELFTEST info sorted by column \(column) in \(milliseconds(start)) ms")
             }
+        }
+        let filter = (defaults.string(forKey: "KiriTableFilter") ?? "").split(separator: ":", maxSplits: 1)
+        if filter.count == 2, let column = Int(filter[0]) {
+            start = clock.now
+            preview.setDraft(TableConditionDraft(kind: .contains, first: String(filter[1])), ofColumn: column - 1)
+            await wait { preview.isSettled }
+            preview.table.displayIfNeeded()
+            print("SELFTEST info filtered by column \(column) in \(milliseconds(start)) ms: \(tab.model.tableStatus?.rowsText ?? "-")")
+        }
+        if let column = defaults.string(forKey: "KiriTablePanel").flatMap({ Int($0) }) {
+            start = clock.now
+            preview.table.toggleFilterPanel(ofColumn: column - 1)
+            await wait { preview.table.filterPanel?.isSettled == true }
+            tab.window?.displayIfNeeded()
+            let list = preview.table.filterPanel?.model.list
+            print("SELFTEST info filter panel of column \(column) with \(list?.total ?? -1) values in \(milliseconds(start)) ms")
         }
         if let line = defaults.string(forKey: "KiriTableLine").flatMap({ Int($0) }) { preview.table.scroll(toLine: line) }
         if let count = defaults.string(forKey: "KiriTableSelect").flatMap({ Int($0) }) {
@@ -94,7 +116,7 @@ extension SelfTest {
         return ["people.csv": people, "prices.csv": "Produkt;Pris\nBröd;1.234,50\nMjölk;12,5\nOst;99\n",
                 "long.csv": ((1...30).map { "Column \($0)" }.joined(separator: ",") + "\n") + long.joined(separator: "\n") + "\n",
                 "wide.csv": wide.joined(separator: "\n"), "broken.csv": "a,b\n1,\"open\n2,x\n", "tabs.tsv": "a\tb\n1\t2\n",
-                "notes.md": "# Notes\n\nWords.\n"]
+                "notes.md": "# Notes\n\nWords.\n", "many.csv": "Id\n" + (1...1_500).map { "\($0)\n" }.joined()]
     }
 
     // MARK: The stage
@@ -126,6 +148,8 @@ extension SelfTest {
         if let people = f.tab("people.csv"), let preview = people.tablePreview {
             await sortChecks(f, preview)
             await selectionChecks(f, preview, board)
+            await filterChecks(f, people, preview, board)
+            await filterPanelChecks(f, preview)
             await columnChecks(f, preview)
             await choiceChecks(f, people, preview)
             await leavingChecks(f, people, preview)
@@ -133,6 +157,7 @@ extension SelfTest {
             report(false, "the table of people.csv for the other checks")
         }
         await placeChecks(f)
+        await filterPlaceChecks(f)
         await besideChecks(f)
         await otherFileChecks(f)
         report((UserDefaults.standard.persistentDomain(forName: domain)?.keys.sorted() ?? []) == before,
@@ -175,7 +200,7 @@ extension SelfTest {
     }
 
     private static func headerElement(_ preview: TablePreview, _ column: Int) -> TableColumnElement? {
-        let all = preview.table.header.accessibilityChildren() as? [TableColumnElement] ?? []
+        let all = preview.table.header.accessibilityChildren()?.compactMap { $0 as? TableColumnElement } ?? []
         return all.indices.contains(column) ? all[column] : nil
     }
 
@@ -286,6 +311,192 @@ extension SelfTest {
         report(rows.count == 6 && rows.first?.accessibilityLabel() == "Line 2. Name: Örjan. City: Oslo. Age: 41. Note: two…",
                "VoiceOver reads a row with the names of its columns (\(rows.first?.accessibilityLabel() ?? "-"))")
         body.select([])
+    }
+
+    private static func filterElement(_ preview: TablePreview, _ column: Int) -> TableFilterElement? {
+        let all = preview.table.header.accessibilityChildren()?.compactMap { $0 as? TableFilterElement } ?? []
+        return all.indices.contains(column) ? all[column] : nil
+    }
+
+    /// A click on the filter button of `column`.
+    private static func clickFilter(_ f: SplitFixture, _ preview: TablePreview, _ column: Int) async -> TableFilterPanel? {
+        let header = preview.table.header, button = header.button(ofColumn: column), point = NSPoint(x: button.midX, y: button.midY)
+        header.mouseDown(with: mouse(.leftMouseDown, header, point))
+        header.mouseUp(with: mouse(.leftMouseUp, header, point))
+        _ = await f.wait { preview.isSettled && preview.table.filterPanel?.isSettled != false }
+        await settle(150)
+        return preview.table.filterPanel
+    }
+
+    private static func values(_ panel: TableFilterPanel?) -> [String] {
+        panel?.model.list?.entries.map { "\($0.value.text):\($0.count)" } ?? []
+    }
+
+    /// Rows that pass and rows that don't: by ticks and by a condition.
+    private static func filterChecks(_ f: SplitFixture, _ tab: DocumentTab, _ preview: TablePreview, _ board: NSPasteboard) async {
+        let table = preview.table, body = table.body
+        report(filterElement(preview, 1)?.accessibilityLabel() == "Filter by City" && filterElement(preview, 1)?.accessibilityValue() as? String == "Not filtered",
+               "each column has a filter button, and VoiceOver reads it (\(filterElement(preview, 1)?.accessibilityLabel() ?? "-"))")
+        body.select([0, 4, 5])
+        guard let panel = await clickFilter(f, preview, 1) else { report(false, "a click on the filter button opens the panel"); return }
+        report(panel.column == 1 && preview.sort == nil && panel.model.title == "City", "a click on the filter button opens the panel, and doesn't sort")
+        report(values(panel) == ["Berlin:1", "Lima:1", "Oslo:1", "Rome:2", ":1"], "the panel lists each value once with its rows, the empty cells last (\(values(panel)))")
+        panel.tick(TableValue("Rome"), false)
+        _ = await f.wait { preview.isSettled }
+        report(column(0, preview) == ["Örjan", "anna", "Bo", "Cecilia"] && lineNumbers(preview) == [2, 4, 5, 6],
+               "a value without its tick takes its rows away at once; the others keep their lines (\(column(0, preview)), \(lineNumbers(preview)))")
+        report(tab.model.tableStatus?.rowsText == "4 of 6 rows", "the status bar counts the rows that show (\(tab.model.tableStatus?.rowsText ?? "-"))")
+        report(headerElement(preview, 1)?.accessibilityValue() as? String == "Not sorted, filtered" && filterElement(preview, 1)?.accessibilityValue() as? String == "Filtered",
+               "VoiceOver reads in the header that the column is filtered (\(headerElement(preview, 1)?.accessibilityValue() ?? "-"))")
+        report(body.selection == [0], "a row that still shows stays selected, the others don't (\(body.selection.map { $0 }))")
+        body.selectAll(nil)
+        body.copy(nil)
+        report(board.string(forType: .string)?.contains("item") == false && board.string(forType: .string)?.contains("Cecilia") == true,
+               "Copy takes only rows that show")
+        body.select([])
+        // The other columns' lists follow, and all filters count.
+        let age = await clickFilter(f, preview, 2)
+        report(age?.column == 2 && values(age) == ["-3:1", "7:1", "41:1", "1234:1"], "another column lists the values of the rows that show, numbers in order (\(values(age)))")
+        preview.setDraft(TableConditionDraft(kind: .greaterOrEqual, first: "7"), ofColumn: 2)
+        _ = await f.wait { preview.isSettled }
+        report(column(0, preview) == ["Örjan", "anna", "Bo"] && tab.model.tableStatus?.rowsText == "3 of 6 rows",
+               "a condition on a second column takes more away (\(column(0, preview)))")
+        table.closeFilterPanel()
+        preview.sortClicked(2)
+        _ = await f.wait { preview.isSettled }
+        report(column(2, preview) == ["7", "41", "1234"], "the rows that show are sorted (\(column(2, preview)))")
+        _ = await pressPreview(f)
+        _ = await pressPreview(f)
+        _ = await f.wait { preview.isSettled && preview.table.superview != nil }
+        report(column(2, preview) == ["7", "41", "1234"] && tab.model.tableStatus?.total == 6, "the filters stay when the text was shown in between")
+        // Nothing passes.
+        preview.setDraft(TableConditionDraft(kind: .greater, first: "9999"), ofColumn: 2)
+        _ = await f.wait { preview.isSettled }
+        table.layoutSubtreeIfNeeded()
+        let message = table.subviews.first { $0 is NSHostingView<TableNoRows> }
+        report(preview.content?.rowCount == 0 && (message?.frame.height ?? 0) > 30 && tab.model.tableStatus?.rowsText == "0 of 6 rows",
+               "without a row that passes, the table says so (\(message?.frame ?? .zero), \(tab.model.tableStatus?.rowsText ?? "-"))")
+        preview.clearFilters()
+        _ = await f.wait { preview.isSettled }
+        report(column(2, preview) == ["-3", "7", "9", "41", "1234", ""] && tab.model.tableStatus?.total == nil && !table.subviews.contains { $0 is NSHostingView<TableNoRows> },
+               "Clear Filters brings all rows back, still sorted (\(column(2, preview)))")
+        preview.setSort(nil)
+        _ = await f.wait { preview.isSettled }
+    }
+
+    /// The panel's fields, its keys and what closes it.
+    private static func filterPanelChecks(_ f: SplitFixture, _ preview: TablePreview) async {
+        let table = preview.table, window = f.window
+        func key(_ characters: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags = []) async {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+                                         context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+            if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+            await settle(200)
+        }
+        func type(_ text: String) async {
+            (window.firstResponder as? NSTextView)?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+            _ = await f.wait { table.filterPanel?.isSettled == true && preview.isSettled }
+            await settle(200)
+        }
+        let down = String(UnicodeScalar(NSDownArrowFunctionKey)!), right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        _ = window.makeFirstResponder(table.body)
+        table.body.moveToEndOfParagraph(nil)
+        report(window.firstResponder === table.header && table.header.current == 0, "⌥↓ takes the keyboard to the filter buttons (\(table.header.current))")
+        await key(right, 124, [.function, .numericPad])
+        await key(" ", 49)
+        guard let panel = table.filterPanel, panel.column == 1 else { report(false, "→ and Space open the next column's panel"); return }
+        report(true, "→ and Space open the next column's panel")
+        _ = await f.wait { panel.isSettled }
+        await type("ro")
+        report(panel.model.search == "ro" && values(panel) == ["Rome:2"], "the keyboard starts in the search field, and the list shows what it finds (\(panel.model.search), \(values(panel)))")
+        panel.tickAll(false)
+        _ = await f.wait { preview.isSettled }
+        report(column(0, preview) == ["Örjan", "anna", "Bo", "Cecilia"], "None acts on the values that the search finds (\(column(0, preview)))")
+        await key(down, 125, [.function, .numericPad])
+        await key(" ", 49)
+        _ = await f.wait { preview.isSettled }
+        report(preview.content?.rowCount == 6 && !preview.arrangement.filters.keys.contains(1), "↓ goes to the list, and Space ticks a value (\(preview.content?.rowCount ?? -1) rows)")
+        await key("\u{1B}", 53)
+        report(panel.column == nil && window.firstResponder === table.header, "Escape closes the panel, and the keyboard is back where it was")
+        await key("\u{1B}", 53)
+        report(window.firstResponder === table.body, "and Escape there goes back to the rows")
+        // A condition, typed.
+        _ = await clickFilter(f, preview, 0)
+        panel.model.draft.kind = .startsWith
+        await settle(200)
+        _ = await key("\u{19}", 48, .shift)
+        await type("Ö")
+        let typed = column(0, preview)
+        report(panel.model.draft.first == "Ö" && typed == ["Örjan"], "⇧Tab goes to the field of the condition, which applies as it is typed (\(panel.model.draft.first), \(typed))")
+        panel.model.draft = TableConditionDraft(kind: .less, first: "x")
+        _ = await f.wait { preview.isSettled && preview.content?.rowCount == 6 }
+        report(preview.content?.rowCount == 6 && panel.model.draft.isWrong("x", in: panel.model.format), "a condition without its number filters nothing")
+        // Reopened, it is as it was; a click outside closes it.
+        panel.model.draft = TableConditionDraft(kind: .contains, first: "item")
+        _ = await f.wait { preview.isSettled && preview.content?.rowCount == 2 }
+        panel.clicked(mouse(.leftMouseDown, table, NSPoint(x: table.bounds.maxX - 4, y: table.bounds.maxY - 4)))
+        report(panel.column == nil && window.firstResponder === table.body, "a click outside closes the panel")
+        _ = await clickFilter(f, preview, 0)
+        report(panel.model.draft == TableConditionDraft(kind: .contains, first: "item"), "opened again, the panel has the condition")
+        _ = window.makeFirstResponder(table.body)
+        await settle(200)
+        report(panel.column == nil, "the panel closes when the keyboard goes elsewhere")
+        _ = await clickFilter(f, preview, 0)
+        panel.clear()
+        _ = await f.wait { preview.isSettled }
+        report(preview.content?.rowCount == 6 && panel.model.draft.kind == .none, "Clear Filter takes the column's condition away")
+        panel.sort(ascending: false)
+        _ = await f.wait { preview.isSettled }
+        report(panel.column == nil && column(0, preview).first == "Örjan" && preview.sort == TableSort(column: 0, ascending: false), "Sort Z to A sorts, and closes the panel (\(column(0, preview)))")
+        // First Row Is Header and the separator make other columns.
+        preview.setSort(nil)
+        preview.setDraft(TableConditionDraft(kind: .contains, first: "item"), ofColumn: 0)
+        preview.setHasHeader(false)
+        _ = await f.wait { preview.isSettled }
+        let without = preview.content?.rowCount
+        preview.setHasHeader(true)
+        _ = await f.wait { preview.isSettled }
+        report(without == 7 && preview.content?.rowCount == 6 && preview.arrangement == TableArrangement(), "First Row Is Header takes the filters away (\(without ?? -1), \(preview.content?.rowCount ?? -1) rows)")
+    }
+
+    /// The place in a filtered table, and a column with very many values.
+    private static func filterPlaceChecks(_ f: SplitFixture) async {
+        guard let tab = f.tab("long.csv"), let preview = tab.tablePreview, tab.showsTextPreview else { report(false, "the table of long.csv is still there"); return }
+        let table = preview.table
+        preview.setSort(nil)
+        _ = await f.wait { preview.isSettled }
+        table.scroll(toLine: 200)
+        // r9c1, r19c1 … r399c1: the next after line 200 (r199c1) is itself.
+        func filter(_ text: String) async {
+            preview.setDraft(TableConditionDraft(kind: .contains, first: text), ofColumn: 0)
+            _ = await f.wait { preview.isSettled }
+        }
+        await filter("5c")
+        report(table.topLine == 206, "a filter keeps the place at the next row that shows (line \(table.topLine))")
+        await filter("nothing")
+        report(table.topLine == 200, "a table without rows remembers the place (line \(table.topLine))")
+        preview.clearFilters()
+        _ = await f.wait { preview.isSettled }
+        report(table.topLine == 200, "and without the filters it is back where it was (line \(table.topLine))")
+        await filter("5c")
+        tab.setTextPreview(false)
+        tab.controller.scroll(toTopLine: 99)
+        await settle(200)
+        tab.setTextPreview(true)
+        _ = await shown(f, tab)
+        report(preview.content?.isFiltered == true && table.topLine == 106, "from the text, the table opens at the nearest row that shows (line \(table.topLine))")
+        await f.open("many.csv")
+        guard let many = f.tab("many.csv") else { report(false, "many.csv opens"); return }
+        many.setTextPreview(true)
+        guard await shown(f, many), let ids = many.tablePreview else { report(false, "the table of many.csv shows"); return }
+        let panel = await clickFilter(f, ids, 0)
+        report(panel?.model.list?.entries.count == 1_000 && panel?.model.list?.total == 1_500, "the list shows 1,000 values and says how many there are (\(panel?.model.list?.total ?? -1))")
+        panel?.model.search = "1500"
+        _ = await f.wait { panel?.model.list?.total == 1 }
+        report(values(panel) == ["1500:1"], "and the search reaches the others (\(values(panel)))")
+        many.setTextPreview(false)
+        await settle(150)
+        report(panel?.column == nil && f.window.firstResponder === many.container.textView, "⌃⌘P with the panel open closes it, and the keyboard goes to the text")
     }
 
     /// Columns made wider with their edge, and the text size.
@@ -420,9 +631,15 @@ extension SelfTest {
         let followed = await f.wait { preview.isSettled && preview.content?.rowCount == 4 }
         report(followed && column(1, preview) == ["12,5", "50", "99", "1.234,50"] && preview.sort == TableSort(column: 1),
                "the table follows what is typed, still sorted (\(column(1, preview)))")
+        preview.setDraft(TableConditionDraft(kind: .greater, first: "12,5"), ofColumn: 1)
+        _ = await f.wait { preview.isSettled }
+        type("Glögg;70\nMust;5\n", at: (text.string as NSString).length)
+        _ = await f.wait { preview.isSettled && preview.content?.totalCount == 6 }
+        report(column(1, preview) == ["50", "70", "99", "1.234,50"], "and filtered, with a decimal comma in the condition (\(column(1, preview)))")
         type("Mitt ", at: 0)
         _ = await f.wait { preview.isSettled && preview.content?.names.first == "Mitt Produkt" }
-        report(preview.sort == nil && preview.content?.sort == nil, "another header ends the sort (\(preview.content?.names ?? []))")
+        report(preview.arrangement == TableArrangement() && preview.content?.arrangement == TableArrangement() && preview.content?.rowCount == 6,
+               "another header ends the sort and the filters (\(preview.content?.names ?? []))")
         f.tabs.focus(.right)
         await settle(150)
         report(f.window.firstResponder === preview.table.body, "⌥⌘→ moves the keyboard into the table")

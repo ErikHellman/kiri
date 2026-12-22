@@ -37,8 +37,9 @@ final class TableBody: NSView, NSMenuItemValidation, NSViewToolTipOwner {
         NSAccessibility.post(element: self, notification: .rowCountChanged)
     }
 
-    /// The same rows in another order.
-    func orderChanged(selection new: IndexSet) {
+    /// The same table in another order, or with other rows (`count`).
+    func rowsChanged(selection new: IndexSet, count: Bool) {
+        if count { NSAccessibility.post(element: self, notification: .rowCountChanged) }
         rowElements = [:]
         selection = new
         anchor = new.first ?? 0
@@ -326,6 +327,9 @@ final class TableBody: NSView, NSMenuItemValidation, NSViewToolTipOwner {
         let target = by > 0 ? column + 1 : inside ? column : column - 1
         scrollTo(NSPoint(x: table.edges[min(max(0, target), table.edges.count - 1)], y: clip.minY))
     }
+
+    /// ⌥↓: to the filter buttons in the header.
+    override func moveToEndOfParagraph(_ sender: Any?) { table?.header.takeKeyboard() }
 
     override func moveUp(_ sender: Any?) { move(-1) }
     override func moveDown(_ sender: Any?) { move(1) }

@@ -111,7 +111,7 @@ Rules for dependencies:
 |---|---|
 | Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `CommentToggle`, `TextEdits`, `MultiCaret` |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
-| CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort) |
+| CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
 | Large files and other file kinds | `LargeFile`, `MediaKind`, `Archive` |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
@@ -510,17 +510,23 @@ flowchart LR
     Content --> View["TableView<br/>draws the cells in sight"]
     View -- "click on a header" --> Order["TableOrder.sorted<br/>order of the records"]
     Order --> Content
+    View -- "filter button" --> Panel["TableFilterPanel"]
+    Panel --> Columns["TableColumns<br/>records that pass, value lists"]
+    Columns --> Content
 ```
 
 - `CSVTable` (KiriKit) keeps the bytes of the text and where each record starts. It reads a cell only when something needs it. It finds the separator from the first records.
 - A quote that never closes is plain text. `CSVTable` finds this in linear time, and a notice names the line.
 - `TableNumber` (KiriKit) reads a number with a decimal point or a decimal comma. The decimal sign is the same for all cells of a column.
-- `TableOrder` (KiriKit) sorts the numbers of the records, not the text. The sort is stable. A filter can give it fewer records.
-- `TableContent` is one state of the table and does not change. A sort makes a new one with the same `CSVTable`.
+- `TableOrder` (KiriKit) sorts the numbers of the records, not the text. The sort is stable. It sorts all records.
+- `TableColumn` (KiriKit) reads a column once, on all cores. It keeps each different value once, and a number for each record that names its value. Thus a condition examines each different value one time.
+- `TableColumns` (KiriKit) keeps the columns that a filter or a value list needed. It gives the records that pass all filters, and the value list of a column. A value list uses the filters of the other columns only.
+- `TableContent` is one state of the table and does not change. A sort or a filter makes a new one with the same `CSVTable`. It keeps the sorted order of all records and shows those that pass the filters. Thus a filter does not wait for a sort.
+- `TableFilterPanel` is the card below a filter button. It is a SwiftUI view in the table. `TablePreview` has the filters, and applies each change at once.
 - `TableView` is an `NSScrollView` whose document view (`TableBody`) draws the cells itself. An `NSTableView` with a view for each cell is too slow with hundreds of columns. `TableHeader.swift` has the header and the line numbers. They do not scroll with the rows.
-- `TableBody` and `TableHeader` make their own accessibility elements for rows and column headers.
+- `TableBody` and `TableHeader` make their own accessibility elements for rows, column headers and filter buttons.
 - `EditorModel.tableStatus` has the separator and the number of rows for the status bar.
-- The separator, the header choice, the sort and the column widths belong to the tab. Kiri does not store them, and the file does not change.
+- The separator, the header choice, the sort, the filters and the column widths belong to the tab. Kiri does not store them, and the file does not change.
 
 ## 9. Git blame and git changes
 
@@ -651,7 +657,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Find in long texts | Queue `se.hellsoft.kiri.find` | Matches. A cancel token stops an old search |
 | Line count and search in large files | Queue `se.hellsoft.kiri.large-file` and all cores | Progress and results in steps |
 | Markdown to HTML | Detached task | HTML for the web view |
-| CSV text to a table, sort, and the width of a column | Detached task | A new `TableContent`. A cancel token stops an old one |
+| CSV text to a table, sort, filter, value lists, and the width of a column | Detached task. The filter also uses all cores | A new `TableContent`. A cancel token stops an old one |
 | Git | Subprocess, off the main thread | Parsed result for the tab |
 | Files on a host | ssh subprocesses. `SSHConnection` is an actor, `SFTPClient` has a lock. Detached tasks | `OnMain.run`, which also works while the app quits. An attempt number stops an old answer |
 | Copy of a followed log | The reading thread of the channel writes the file | The size check of `LargeFileViewer` |
@@ -728,6 +734,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Columns of a CSV table | 16,384 | `CSVTable` |
 | Text shown of one cell | 1,000 bytes | `CSVTable` |
 | Rows that give the first column widths | 300 | `TableMeasure` |
+| Values in the list of a filter panel | 1,000. The search reaches all | `TableFilterPanel` |
 | Width of a column: first / after a double-click on its edge | 44 to 360 pt / up to 1,200 pt | `TableMeasure` |
 | A preview beside the text follows after typing stops | 0.15 s | `TextPreview` |
 | Size check of a followed file | 0.25 s | `LargeFileViewer` |
@@ -791,7 +798,7 @@ flowchart TD
 | Change the folder sidebar | `FolderSidebar.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Web/` |
-| Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
+| Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
 | Add a preview of a text | `TextPreview.swift` |
 | Add a setting | `Settings.swift` (`Prefs` and the pane) |
 | Add or change a color | `Honey.swift`, then `scripts/themes/make-themes.py`, then `docs/DESIGN.md` §3 |
