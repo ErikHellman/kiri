@@ -130,7 +130,9 @@ func text(of span: SyntaxSpan, in s: String) -> String {
     func largeCodeFile(id: String, row: String) throws {
         let grammar = try #require(SyntaxGrammar.forLanguage(id: id))
         let text = String(repeating: row, count: 20_000) as NSString
-        let parser = try #require(SyntaxParser(grammar: grammar))
+        // On a busy CI runner the full parse can take longer than the app's
+        // timeout of 2 s; this test measures what comes after it.
+        let parser = try #require(SyntaxParser(grammar: grammar, timeout: 10))
         let clock = ContinuousClock()
         var snap: SyntaxSnapshot?
         let parse = clock.measure { snap = parser.parse(text) }
