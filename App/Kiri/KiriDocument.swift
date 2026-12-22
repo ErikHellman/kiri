@@ -256,15 +256,19 @@ extension UTType {
     }
 
     override nonisolated func read(from url: URL, ofType typeName: String) throws {
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        // (A URL remembers the size it was last asked for, for a moment: the
+        // file may have been emptied since.)
+        var now = url
+        now.removeAllCachedResourceValues()
+        let size = (try? now.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
         let stream = MainActor.assumeIsolated { (NSDocumentController.shared as? KiriDocumentController)?.isStream(url) == true }
         // A PDF that something is writing anew is empty for a moment: what
         // shows stays until there is more (another change, then). With
-        // changes of its own, going back to an empty file, or to one that
-        // can't be read, would only lose them.
+        // changes of its own, going back to an empty file, to one that can't
+        // be read or to one that is no PDF any more would only lose them.
         let showsPDF = MainActor.assumeIsolated { media?.kind == .pdf }
         if showsPDF, MainActor.assumeIsolated({ isDocumentEdited }) {
-            guard size > 0, FileManager.default.isReadableFile(atPath: url.path) else { throw CocoaError(.fileReadCorruptFile) }
+            guard size > 0, Self.mediaKind(of: url) == .pdf else { throw CocoaError(.fileReadCorruptFile) }
         }
         if showsPDF, size == 0 { return }
         // A picture, a video, a PDF or an archive: its viewer, at any size. (A
@@ -461,7 +465,11 @@ extension UTType {
     }
 
     /// The largest PDF (50 MB) that a recovery copy is kept of.
+    #if DEBUG || KIRI_SELFTEST
+    static var largestRecoveredPDF = 50 << 20
+    #else
     private static let largestRecoveredPDF = 50 << 20
+    #endif
 
     // MARK: Where the file is
 

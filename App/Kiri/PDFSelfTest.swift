@@ -21,6 +21,10 @@ extension SelfTest {
             return
         }
         let defaults = UserDefaults.standard
+        if let phase = defaults.string(forKey: "KiriRelaunchTest") {
+            pdfRelaunch(phase, tab, pdf)
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             if let percent = defaults.string(forKey: "KiriZoom").flatMap(Double.init) {
                 pdf.go(to: PagePosition(page: 0, x: 0, y: 0, zoom: percent / 100))
@@ -250,8 +254,9 @@ extension SelfTest {
         await waitFor(1000) { menuItem("Go to Page…") != nil }
         report(menuItem("Go to Page…")?.isEnabled == true && menuItem("Go to Line…") == nil, "Edit ▸ Go to Line is Go to Page")
         report(pdf.pagesForTests.accessibilityLabel() == "PDF, 12 pages", "VoiceOver hears it is a PDF, and its pages")
-        report(document.media?.kind == .pdf && document.isReadOnly && document.text.isEmpty, "a PDF opens as a PDF, read-only")
-        report(!document.validateUserInterfaceItem(save), "a PDF can't be saved")
+        report(document.media?.kind == .pdf && !document.holdsText && document.text.isEmpty, "a PDF opens as a PDF, and holds no text")
+        report(!document.isReadOnly && document.validateUserInterfaceItem(save) && !document.isDocumentEdited,
+               "it can be saved once it is annotated (`-KiriPDFAnnotateTest`)")
         report(pdf.view.window != nil && tab.container.superview == nil, "a PDF shows in its viewer, not the editor")
         report(status(tab).hasPrefix("PDF · Page 1 of 12 · "), "the status bar says the page (\(status(tab)))")
         let view = scroll(pdf)

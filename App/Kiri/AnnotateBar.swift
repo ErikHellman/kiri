@@ -250,8 +250,27 @@ struct AnnotateBar: View {
         Rectangle().fill(Color.honeyLine).frame(width: 1, height: 16).padding(.horizontal, 4).accessibilityHidden(true)
     }
 
+    /// Why the PDF can't be annotated; what can be done goes under it in a
+    /// narrow panel.
     private func explanation(_ limit: AnnotationLimit) -> some View {
-        HStack(alignment: .center, spacing: 8) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                reason(limit).frame(idealWidth: 240, maxWidth: 440)
+                copy(limit)
+                close
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .top, spacing: 8) {
+                    reason(limit)
+                    close
+                }
+                copy(limit)
+            }
+        }
+    }
+
+    private func reason(_ limit: AnnotationLimit) -> some View {
+        HStack(spacing: 8) {
             Image(systemName: "lock")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.honeyMuted)
@@ -261,16 +280,17 @@ struct AnnotateBar: View {
                 .font(.honey(.subheadline, weight: .semibold))
                 .foregroundStyle(Color.honeyFg)
                 .fixedSize(horizontal: false, vertical: true)
-            if limit.offersCopy {
-                Button("Annotate a Copy") { annotate.annotateCopy() }
-                    .buttonStyle(BarButtonStyle(filled: true))
-                    .modifier(BarFocusRing())
-                    .fixedSize()
-                    .help("Open a copy without a valid signature, not saved yet")
-            }
-            close
         }
-        .frame(maxWidth: 620)
+    }
+
+    @ViewBuilder private func copy(_ limit: AnnotationLimit) -> some View {
+        if limit.offersCopy {
+            Button("Annotate a Copy") { annotate.annotateCopy() }
+                .buttonStyle(BarButtonStyle(filled: true))
+                .modifier(BarFocusRing())
+                .fixedSize()
+                .help("Open a copy without a valid signature, not saved yet")
+        }
     }
 }
 

@@ -726,6 +726,8 @@ extension SelfTest {
 ///   one, though there is nothing to bring back).
 /// - `position-quit` / `position-check`: tabs come back scrolled where
 ///   they were (`positionQuit`).
+/// - `pdf-crash` (with a PDF) / `pdf-recover`: the same as `crash` and
+///   `recover` for marks on a PDF (`pdfRelaunch`).
 /// - `idle`: does nothing, for the runner to kill.
 extension SelfTest {
     /// A phase that waits for an editor says so if none ever comes.
@@ -738,7 +740,7 @@ extension SelfTest {
         }
     }
 
-    private static var relaunchStarted = false
+    static var relaunchStarted = false
 
     static func relaunch(_ phase: String, _ textView: NSTextView) {
         guard !isKiriItself else {

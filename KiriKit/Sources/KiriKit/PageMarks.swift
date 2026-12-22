@@ -81,16 +81,29 @@ public extension Honey {
 
 /// Where the corners of a marked line go in the file.
 public enum MarkCorners {
-    /// The corners of `rect`, a line of text in the page's own space, in the
-    /// order annotations have them: the text's top left, top right, bottom
-    /// left and bottom right. `rotation` is the page's (0, 90, 180 or 270,
-    /// clockwise): a page is turned so its text can be read, so the text's
-    /// top is what is up once it is turned. An underline is drawn along the
-    /// last two.
-    public static func points(_ rect: CGRect, rotation: Int) -> [CGPoint] {
+    /// How a line of text lies on its page, before the page itself is
+    /// turned: 0 is as text usually does, 90 with its lines going up, 180
+    /// upside down, 270 going down. `first` and `last` are the middles of
+    /// the line's first and last characters. `rotation` is the page's
+    /// (clockwise): it is what tells a line that is upside down, so that it
+    /// can be read on its page, from one in a script that goes from right to
+    /// left; and what a single character goes by.
+    public static func turn(from first: CGPoint, to last: CGPoint, rotation: Int) -> Int {
+        let x = last.x - first.x, y = last.y - first.y
+        let page = ((rotation % 360) + 360) % 360
+        if abs(x) < 0.5, abs(y) < 0.5 { return page }
+        if abs(y) > abs(x) { return y > 0 ? 90 : 270 }
+        return x < 0 && page == 180 ? 180 : 0
+    }
+
+    /// The corners of `rect`, a line of text in the page's own space that
+    /// lies as `turn` says, in the order annotations have them: the text's
+    /// top left, top right, bottom left and bottom right. An underline is
+    /// drawn along the last two.
+    public static func points(_ rect: CGRect, turn: Int) -> [CGPoint] {
         let a = CGPoint(x: rect.minX, y: rect.minY), b = CGPoint(x: rect.maxX, y: rect.minY)
         let c = CGPoint(x: rect.maxX, y: rect.maxY), d = CGPoint(x: rect.minX, y: rect.maxY)
-        switch ((rotation % 360) + 360) % 360 {
+        switch turn {
         case 90: return [a, d, b, c]
         case 180: return [b, a, c, d]
         case 270: return [c, b, d, a]
@@ -125,7 +138,7 @@ public enum AnnotationLimit: String, CaseIterable, Sendable {
     public var explanation: String {
         switch self {
         case .tooLarge: "This PDF is too large to annotate. Kiri can annotate files up to 256 MB."
-        case .signed: "This PDF is signed, and any change would break the signature. You can annotate a copy, which won’t have a valid signature."
+        case .signed: "This PDF is signed, and any change would break the signature. You can annotate a copy, but it won’t have a valid signature."
         case .encrypted: "This PDF is protected with encryption, which could be lost if Kiri saved it."
         case .restricted: "The author of this PDF doesn’t allow annotations."
         }

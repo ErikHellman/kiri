@@ -26,23 +26,40 @@ struct PageMarksTests {
         #expect(MediaText.annotations(14) == "14 annotations")
     }
 
-    @Test func cornersFollowTheTextOnATurnedPage() {
+    @Test func cornersFollowTheText() {
         let rect = CGRect(x: 10, y: 20, width: 100, height: 12)
         func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: y) }
-        #expect(MarkCorners.points(rect, rotation: 0) == [p(10, 32), p(110, 32), p(10, 20), p(110, 20)])
-        #expect(MarkCorners.points(rect, rotation: 90) == [p(10, 20), p(10, 32), p(110, 20), p(110, 32)])
-        #expect(MarkCorners.points(rect, rotation: 180) == [p(110, 20), p(10, 20), p(110, 32), p(10, 32)])
-        #expect(MarkCorners.points(rect, rotation: 270) == [p(110, 32), p(110, 20), p(10, 32), p(10, 20)])
-        #expect(MarkCorners.points(rect, rotation: -90) == MarkCorners.points(rect, rotation: 270))
-        // Turned with the page, the corners are always top left, top right,
-        // bottom left, bottom right.
-        for rotation in [0, 90, 180, 270] {
-            let angle = -Double(rotation) * .pi / 180
-            let seen = MarkCorners.points(rect, rotation: rotation).map { q in
+        #expect(MarkCorners.points(rect, turn: 0) == [p(10, 32), p(110, 32), p(10, 20), p(110, 20)])
+        #expect(MarkCorners.points(rect, turn: 90) == [p(10, 20), p(10, 32), p(110, 20), p(110, 32)])
+        #expect(MarkCorners.points(rect, turn: 180) == [p(110, 20), p(10, 20), p(110, 32), p(10, 32)])
+        #expect(MarkCorners.points(rect, turn: 270) == [p(110, 32), p(110, 20), p(10, 32), p(10, 20)])
+        // Turned back, they are always top left, top right, bottom left,
+        // bottom right.
+        for turn in [0, 90, 180, 270] {
+            let angle = -Double(turn) * .pi / 180
+            let seen = MarkCorners.points(rect, turn: turn).map { q in
                 p(Double(q.x) * cos(angle) - Double(q.y) * sin(angle), Double(q.x) * sin(angle) + Double(q.y) * cos(angle))
             }
-            #expect(seen[0].x < seen[1].x && seen[2].x < seen[3].x && seen[0].y > seen[2].y && seen[1].y > seen[3].y, "\(rotation)")
+            #expect(seen[0].x < seen[1].x && seen[2].x < seen[3].x && seen[0].y > seen[2].y && seen[1].y > seen[3].y, "\(turn)")
         }
+    }
+
+    @Test func howALineLies() {
+        func turn(_ x: Double, _ y: Double, _ rotation: Int = 0) -> Int {
+            MarkCorners.turn(from: CGPoint(x: 50, y: 50), to: CGPoint(x: 50 + x, y: 50 + y), rotation: rotation)
+        }
+        #expect(turn(100, 1) == 0)
+        #expect(turn(1, 100) == 90)
+        #expect(turn(-1, -100) == 270)
+        // Lying down on a page that is turned.
+        #expect(turn(100, 0, 90) == 0)
+        #expect(turn(0, 100, 90) == 90)
+        // From right to left: another script, or upside down.
+        #expect(turn(-100, 0) == 0)
+        #expect(turn(-100, 0, 180) == 180)
+        // One character lies as the page does.
+        #expect(turn(0, 0, 270) == 270)
+        #expect(turn(0, 0, -90) == 270)
     }
 
     @Test func whatIsLeftAlone() {

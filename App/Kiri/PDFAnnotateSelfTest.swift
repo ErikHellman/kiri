@@ -12,7 +12,8 @@ extension SelfTest {
     /// disk, another window, Save As and Revert. `-KiriPDFAnnotateTest YES`
     /// runs these, in a launch with any small file. The files are made in
     /// the temporary folder; with `-KiriPDFKeep <folder>` what was saved is
-    /// copied there, for another program to check.
+    /// copied there, for another program to check, and `-KiriPDFStage
+    /// <name>` runs one part.
     static func pdfAnnotateStage() async {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kiri-pdf-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -21,14 +22,12 @@ extension SelfTest {
         let before = saved()
         defer { try? FileManager.default.removeItem(at: folder) }
 
-        await markStage(in: folder)
-        await barStage(in: folder)
-        await keptStage(in: folder)
-        await failedSaveStage(in: folder)
-        await limitStage(in: folder)
-        await recoveryStage(in: folder)
-        await diskStage(in: folder)
-        await placesStage(in: folder)
+        let only = UserDefaults.standard.string(forKey: "KiriPDFStage")
+        let stages: [(String, (URL) async -> Void)] = [
+            ("mark", markStage), ("bar", barStage), ("kept", keptStage), ("failed", failedSaveStage), ("limit", limitStage),
+            ("recovery", recoveryStage), ("disk", diskStage), ("places", placesStage)
+        ]
+        for (name, stage) in stages where only == nil || only == name { await stage(folder) }
 
         for document in NSDocumentController.shared.documents where (document.fileURL?.path ?? "").hasPrefix(folder.path) {
             document.updateChangeCount(.changeCleared)
@@ -122,7 +121,7 @@ extension SelfTest {
 
     // MARK: Marks
 
-    private static func markStage(in folder: URL) async {
+    private static func markStage(_ folder: URL) async {
         let url = folder.appendingPathComponent("marks.pdf")
         guard makePDF(at: url, pages: 6), let (document, tab, pdf) = await openPDF(url) else { report(false, "a PDF to mark opens"); return }
         FrontEditor.shared.selfTestMain(tab.window ?? NSWindow())
@@ -262,7 +261,7 @@ extension SelfTest {
 
     // MARK: The bar
 
-    private static func barStage(in folder: URL) async {
+    private static func barStage(_ folder: URL) async {
         let url = folder.appendingPathComponent("bar.pdf")
         guard makePDF(at: url, pages: 2, annotate: annotate), let (document, tab, pdf) = await openPDF(url) else { report(false, "a PDF opens for the bar"); return }
         FrontEditor.shared.selfTestMain(tab.window ?? NSWindow())
@@ -270,12 +269,23 @@ extension SelfTest {
         await waitFor(1000) { menuItem("Annotation Bar")?.isEnabled == true }
         report(menuItem("Annotation Bar")?.isEnabled == true && menuItem("Highlight")?.isEnabled == true, "View has the bar and Format the marks")
         report(menuItem("Highlight")?.keyEquivalent == "h" && menuItem("Highlight")?.keyEquivalentModifierMask == [.control, .command]
-               && menuItem("Underline")?.keyEquivalent == "u" && menuItem("Strikethrough")?.keyEquivalent == "", "with their keys")
+               && menuItem("Underline")?.keyEquivalent == "u" && menuItem("Strikethrough")?.keyEquivalent.isEmpty == true, "with their keys")
         let taken = Dictionary(grouping: ShortcutCommand.allCases.compactMap { ShortcutCommand.defaults[$0] }, by: \.self).filter { $0.value.count > 1 }
         report(taken.isEmpty, "no two commands have the same key (\(taken.keys))")
         annotate.open()
         await settle(300)
         report(annotate.isOpen && annotate.height < 60, "the bar is one row (\(annotate.height))")
+        if let window = tab.window {
+            let frame = window.frame
+            window.setFrame(NSRect(origin: frame.origin, size: NSSize(width: 480, height: frame.height)), display: true)
+            if window.tabs.list.count < 2 { report(false, "a second tab, to show the PDF beside") }
+            window.tabs.openToSide(tab, source: .tab)
+            await settle(500)
+            report(window.tabs.isSplit && annotate.isOpen && annotate.height > 60, "and two in a narrow panel (\(annotate.height))")
+            window.tabs.closeSplit()
+            window.setFrame(frame, display: true)
+            await settle(400)
+        }
         EditAction.find(.show)
         await settle()
         report(tab.model.find.isOpen && !annotate.isOpen, "find takes its place")
@@ -314,7 +324,7 @@ extension SelfTest {
 
     // MARK: What a save leaves alone
 
-    private static func keptStage(in folder: URL) async {
+    private static func keptStage(_ folder: URL) async {
         let url = folder.appendingPathComponent("kept.pdf"), link = folder.appendingPathComponent("link")
         let made = makePDF(at: url, pages: 5) { document in
             annotate(document)
@@ -378,7 +388,7 @@ extension SelfTest {
 
     // MARK: A save that goes wrong
 
-    private static func failedSaveStage(in folder: URL) async {
+    private static func failedSaveStage(_ folder: URL) async {
         let url = folder.appendingPathComponent("failing.pdf")
         guard makePDF(at: url, pages: 3), let (document, tab, pdf) = await openPDF(url), let window = tab.window else { report(false, "a PDF opens for the failed save"); return }
         let original = try? Data(contentsOf: url)
@@ -431,7 +441,7 @@ extension SelfTest {
         return data
     }
 
-    private static func limitStage(in folder: URL) async {
+    private static func limitStage(_ folder: URL) async {
         let signed = folder.appendingPathComponent("signed.pdf"), empty = folder.appendingPathComponent("unsigned.pdf")
         let encrypted = folder.appendingPathComponent("encrypted.pdf"), restricted = folder.appendingPathComponent("restricted.pdf")
         try? signedPDF(signed: true).write(to: signed)
@@ -490,7 +500,7 @@ extension SelfTest {
 
     // MARK: Recovery copies
 
-    private static func recoveryStage(in folder: URL) async {
+    private static func recoveryStage(_ folder: URL) async {
         let url = folder.appendingPathComponent("crashed.pdf")
         guard makePDF(at: url, pages: 3), let (document, tab, pdf) = await openPDF(url) else { report(false, "a PDF opens for the recovery copy"); return }
         let original = try? Data(contentsOf: url)
@@ -521,14 +531,63 @@ extension SelfTest {
         let error = await save(back)
         report(error == nil && written(url, page: 1).count == 1 && !back.isDocumentEdited && !FileManager.default.fileExists(atPath: left.path),
                "and are saved to it, and the copy goes (\(error.map { "\($0)" } ?? "no error"))")
+        // One that is too large has none, and is as unsaved as it was.
+        let largest = KiriDocument.largestRecoveredPDF
+        KiriDocument.largestRecoveredPDF = 100
+        select("apple", page: 0, again)
+        DocumentWindow.tab(of: back)?.model.annotate.press(.highlight)
+        await settle(60)
+        let none = await recoveryCopy(back)
+        KiriDocument.largestRecoveredPDF = largest
+        report(none == nil && back.isDocumentEdited, "a very large PDF gets no recovery copy, and still has changes to save")
+        // Duplicate: the marks come along, and it has a file of its own to get.
+        let twin = try? back.duplicate() as? KiriDocument
+        await waitFor { twin?.pdf?.state == .ready }
+        report(twin?.pdf?.annotationCount == 2 && twin?.fileURL == nil && twin?.isReadOnly == false && written(url).isEmpty,
+               "Duplicate opens a copy with the marks (\(String(describing: twin?.pdf?.annotationCount)), \(twin?.displayName ?? "none"))")
+        twin?.updateChangeCount(.changeCleared)
+        twin?.close()
+        back.updateChangeCount(.changeCleared)
         back.close()
         try? FileManager.default.removeItem(at: left)
         await settle(150)
     }
 
+    /// `-KiriRelaunchTest pdf-crash` marks the PDF, waits for the recovery
+    /// copy that is written by itself and kills the app; `pdf-recover`, with
+    /// no arguments, finds the PDF back with its mark, and saves it.
+    static func pdfRelaunch(_ phase: String, _ tab: DocumentTab, _ pdf: PDFViewer) {
+        guard !isKiriItself, !relaunchStarted else { return }
+        relaunchStarted = true
+        Task { @MainActor in
+            await settle(500)
+            let document = tab.document
+            if phase == "pdf-crash" {
+                select("apple", page: 0, pdf)
+                tab.model.annotate.press(.highlight)
+                await waitFor(12_000) { document.autosavedContentsFileURL != nil }
+                report(document.autosavedContentsFileURL != nil && document.isDocumentEdited, "a marked PDF has a recovery copy, written by itself; now the app is killed")
+                fflush(stdout)
+                kill(getpid(), SIGKILL)
+            }
+            let copy = document.autosavedContentsFileURL
+            let before = document.fileURL.map { written($0).count }
+            report(document.fileURL != nil && document.isDocumentEdited && marks(0, pdf, .highlight).count == 1 && before == 0
+                   && NSDocumentController.shared.documents.count == 1,
+                   "after the crash the PDF is back, edited, with its mark; its file is as it was (\(document.fileURL?.lastPathComponent ?? "none"))")
+            let error = await save(document)
+            report(error == nil && document.fileURL.map { written($0).count } == 1 && copy.map { FileManager.default.fileExists(atPath: $0.path) } == false,
+                   "saved, the file has the mark and the copy is gone")
+            document.close()
+            print("SELFTEST DONE pdf-recover")
+            fflush(stdout)
+            quit()
+        }
+    }
+
     // MARK: Changes on disk, Revert
 
-    private static func diskStage(in folder: URL) async {
+    private static func diskStage(_ folder: URL) async {
         let url = folder.appendingPathComponent("shared.pdf")
         guard makePDF(at: url, pages: 4), let (document, tab, pdf) = await openPDF(url), let window = tab.window else { report(false, "a PDF opens for the changes on disk"); return }
         select("apple", page: 0, pdf)
@@ -578,11 +637,16 @@ extension SelfTest {
         select("apple", page: 0, pdf)
         tab.model.annotate.press(.highlight)
         await settle(60)
-        try? Data().write(to: url)
-        var failed = false
-        do { try document.revert(toContentsOf: url, ofType: document.fileType!) } catch { failed = true }
-        await settle(200)
-        report(failed && marks(0, pdf, .highlight).count == 1 && pdf.isReady && document.media != nil, "Revert to an empty file fails, and keeps the marks")
+        for (data, what) in [(Data(), "an empty file"), (Data("no PDF any more\n".utf8), "a file that is no PDF any more")] {
+            // (With its size asked for just before, which a URL remembers.)
+            _ = try? url.resourceValues(forKeys: [.fileSizeKey])
+            try? data.write(to: url)
+            var failed = false
+            do { try document.revert(toContentsOf: url, ofType: document.fileType!) } catch { failed = true }
+            await settle(200)
+            report(failed && marks(0, pdf, .highlight).count == 1 && pdf.isReady && document.media != nil && document.isDocumentEdited,
+                   "Revert to \(what) fails, and keeps the marks (failed \(failed), edited \(document.isDocumentEdited))")
+        }
         document.updateChangeCount(.changeCleared)
         document.close()
         await settle(150)
@@ -590,7 +654,7 @@ extension SelfTest {
 
     // MARK: Another window, Save As, closing
 
-    private static func placesStage(in folder: URL) async {
+    private static func placesStage(_ folder: URL) async {
         let url = folder.appendingPathComponent("moved.pdf"), other = folder.appendingPathComponent("other.pdf")
         guard makePDF(at: url, pages: 4), let (document, tab, pdf) = await openPDF(url) else { report(false, "a PDF opens for the moves"); return }
         let original = try? Data(contentsOf: url)
