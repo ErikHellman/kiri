@@ -15,6 +15,7 @@ extension SelfTest {
 
     static func remoteStages(_ window: NSWindow) async {
         guard RemoteHosts.testFolder != nil else { report(false, "-KiriRemoteFolder is missing"); quit(); return }
+        if let state = UserDefaults.standard.string(forKey: "KiriRemoteShow") { await show(state, window); return }
         let only = UserDefaults.standard.string(forKey: "KiriRemoteStage")
         let stages: [(String, () async -> Void)] = [
             ("open", remoteOpen), ("save", remoteSave), ("conflict", remoteConflict), ("lost", remoteLost),
@@ -29,6 +30,60 @@ extension SelfTest {
         print("SELFTEST DONE remote")
         fflush(stdout)
         quit()
+    }
+
+    /// -KiriRemoteShow <state>: brings one state up and leaves it, for a
+    /// picture, and prints the number of its window: `hosts` and `panel` (Open
+    /// Remote), `signin`, `hostkey`, `folder`, `sudo`, `refused`, `idle`, `log`.
+    private static func show(_ state: String, _ first: NSWindow) async {
+        var window: NSWindow? = first
+        switch state {
+        case "hosts", "panel":
+            makeTree()
+            let palette = DocumentWindow.front?.tabs.selectedTab?.model.palette
+            palette?.toggleRemote()
+            if state == "panel" {
+                palette?.text = "kiri-second:" + files.path + "/tree/"
+                _ = await wait(8) { (palette?.rows.count ?? 0) > 3 }
+            }
+        case "signin", "hostkey":
+            put("notes.md", "# Notes\n")
+            let doc = await openRemote(place("notes.md", on: state == "signin" ? "kiri-locked" : "kiri-unknown"))
+            _ = await question()
+            window = documentTab(of: doc)?.window
+        case "folder":
+            makeTree()
+            guard let (new, session) = await openFolder(place("tree")) else { return }
+            _ = await wait(8) { session.remote?.phase == .ready }
+            if let src = session.node(at: place("tree/src").url) { session.toggle(src) }
+            put("tree/src/main.swift", "import Foundation\n\n/// Says hello from the host.\nfunc greet(_ name: String) -> String {\n    \"Hello, \\(name)!\"\n}\n\nprint(greet(\"hive\"))\n")
+            SidebarOpen.open(place("tree/src/main.swift").url, keep: true, from: new)
+            window = new
+        case "sudo", "refused":
+            inSecret { try? Data("# Who lives in the hive\nbees = 40000\nqueen = 1\n".utf8).write(to: $0.appendingPathComponent("hive.conf")) }
+            let doc = await openRemote(RemoteLocation(host: "kiri-test", path: folder.path + "/secret/hive.conf")!)
+            _ = await wait(8) { failure(of: doc) != nil }
+            if state == "sudo" {
+                FileManager.default.createFile(atPath: folder.path + "/sudo-free", contents: nil)
+                doc?.remote?.load(elevated: true)
+            }
+            window = documentTab(of: doc)?.window
+        case "idle":
+            let url = place("notes.md").url
+            (NSDocumentController.shared as? KiriDocumentController)?.reopensQuietly(url)
+            let doc = await openRemote(place("notes.md"))
+            window = documentTab(of: doc)?.window
+        case "log":
+            put("bee.log", (1...240_000).map { "2026-12-22 10:\($0 % 60):00 bee \($0) came home with \($0 % 7) loads of pollen" }.joined(separator: "\n"))
+            KiriDocument.largeFileThresholdForTests = 1 << 20
+            let doc = await openRemote(place("bee.log"))
+            _ = await wait(8) { doc?.remote?.isReady == true }
+            window = documentTab(of: doc)?.window
+        default: break
+        }
+        await settle(1500)
+        print("SHOW \(window?.windowNumber ?? 0) \(window?.attachedSheet?.windowNumber ?? 0)")
+        fflush(stdout)
     }
 
     // MARK: Helpers
