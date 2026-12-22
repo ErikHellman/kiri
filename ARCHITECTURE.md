@@ -1,0 +1,618 @@
+# Architecture
+
+This file describes how Kiri is built: its modules, its main objects, its data flows and the rules that keep it fast and safe. It is for people and for coding agents.
+
+**Keep this file up to date.** When a change makes a statement or a diagram here wrong, correct it in the same pull request. See [How to keep this file correct](#how-to-keep-this-file-correct).
+
+Other documents:
+
+| Document | Content |
+|---|---|
+| [README.md](README.md) | What Kiri is, the keyboard shortcuts, the command line, how to build |
+| [docs/FEATURES.md](docs/FEATURES.md) | How each feature behaves for the user |
+| [docs/DESIGN.md](docs/DESIGN.md) | The design language: colors, type, glass, motion, components |
+| [docs/TESTING.md](docs/TESTING.md) | Unit tests, self-tests and their flags |
+| [docs/RELEASING.md](docs/RELEASING.md) | How to sign, notarize and publish a release |
+| [AGENTS.md](AGENTS.md) | Working rules for coding agents, one file for each main folder |
+
+## Contents
+
+1. [Overview](#1-overview)
+2. [Modules and dependencies](#2-modules-and-dependencies)
+3. [Launch](#3-launch)
+4. [Windows, tabs and documents](#4-windows-tabs-and-documents)
+5. [Opening and saving files](#5-opening-and-saving-files)
+6. [The editor](#6-the-editor)
+7. [Read-only viewers and large files](#7-read-only-viewers-and-large-files)
+8. [Markdown and SVG preview](#8-markdown-and-svg-preview)
+9. [Git blame and git changes](#9-git-blame-and-git-changes)
+10. [Folder windows](#10-folder-windows)
+11. [Commands, shortcuts and the palette](#11-commands-shortcuts-and-the-palette)
+12. [The `kiri` command](#12-the-kiri-command)
+13. [Themes, settings and motion](#13-themes-settings-and-motion)
+14. [Telemetry, feedback and updates](#14-telemetry-feedback-and-updates)
+15. [Concurrency](#15-concurrency)
+16. [Stored data](#16-stored-data)
+17. [Security and privacy boundaries](#17-security-and-privacy-boundaries)
+18. [Limits and timings](#18-limits-and-timings)
+19. [Tests, CI and releases](#19-tests-ci-and-releases)
+20. [Where to change what](#20-where-to-change-what)
+
+## 1. Overview
+
+Kiri is a native text editor for macOS 26. It is made for quick edits: open a file, change it, save it. It is not an IDE.
+
+These decisions shape the code:
+
+- **AppKit owns documents, windows and text. SwiftUI draws the chrome.** Documents are `NSDocument` objects. The editor is an `NSTextView` with TextKit 2. The tab strip, the status bar, the find bar, the palette and the settings are SwiftUI views.
+- **The launch must be fast.** Nothing loads at launch unless the first window needs it. The video player is in a separate framework for this reason.
+- **The file changes only when the user saves.** Unsaved text goes to recovery copies in a different folder.
+- **Logic without UI goes into the KiriKit package.** It builds and has tests on Linux too, so CI checks it quickly.
+- **Text stays on a solid surface. Only the chrome is glass.** See [docs/DESIGN.md](docs/DESIGN.md).
+
+![The Kiri main window in light mode](docs/screenshots/01-editor-light.png)
+
+## 2. Modules and dependencies
+
+```mermaid
+flowchart TD
+    subgraph app["Kiri.app (App/)"]
+        Kiri["Kiri<br/>App/Kiri"]
+        Video["KiriVideo.framework<br/>App/KiriVideo"]
+        Script["kiri shell script<br/>App/CLI/kiri"]
+        Notes["Release notes<br/>docs/release-notes"]
+    end
+    subgraph pkg["KiriKit package (KiriKit/)"]
+        KiriKit["KiriKit<br/>models, logic, Honey UI"]
+        KiriSyntax["KiriSyntax<br/>Tree-sitter engine"]
+        KiriMarkdown["KiriMarkdown<br/>Markdown to HTML"]
+    end
+    TS["SwiftTreeSitter<br/>and the grammars"]
+    MD["swift-markdown"]
+    Sparkle["Sparkle<br/>updates"]
+    Vaka["Vaka<br/>crash reports, analytics"]
+    AVKit["AVKit"]
+
+    Kiri --> KiriKit
+    Kiri --> KiriSyntax
+    Kiri --> KiriMarkdown
+    Kiri --> Sparkle
+    Kiri --> Vaka
+    Kiri -. "loads at run time" .-> Video
+    Kiri -. "bundles" .-> Script
+    Kiri -. "bundles" .-> Notes
+    Video --> AVKit
+    KiriSyntax --> KiriKit
+    KiriSyntax --> TS
+    KiriMarkdown --> KiriKit
+    KiriMarkdown --> MD
+```
+
+| Module | Folder | Responsibility | Platform |
+|---|---|---|---|
+| `Kiri` | `App/Kiri` | The app: documents, windows, editor, viewers, commands, settings | macOS 26 |
+| `KiriVideo` | `App/KiriVideo` | The video player view. It is the only code that uses AVKit | macOS 26 |
+| `KiriKit` | `KiriKit/Sources/KiriKit` | Text file model, search, git parsers, layout arithmetic, fallback lexer, Honey tokens and components | macOS and Linux. SwiftUI code is behind `#if canImport(SwiftUI)` |
+| `KiriSyntax` | `KiriKit/Sources/KiriSyntax` | Tree-sitter parsing and highlight queries | macOS. On Linux it builds without Tree-sitter |
+| `KiriMarkdown` | `KiriKit/Sources/KiriMarkdown` | The HTML page of the Markdown preview, front matter, HTML cleaning, Mermaid | macOS and Linux |
+
+Rules for dependencies:
+
+- `KiriKit` does not depend on another module or on a third-party package.
+- The app target links `KiriKit`, `KiriSyntax` and `KiriMarkdown`. It embeds `KiriVideo.framework`, but **does not link it**. CI fails if a binary that loads at launch links `KiriVideo` or `AVKit`.
+- `App/project.yml` (XcodeGen) defines the app project. `Kiri.xcodeproj` and `Info.plist` are generated and are not in git.
+- `App/Package.resolved` and `KiriKit/Package.resolved` lock each package to a commit. `scripts/packages.sh` manages them.
+
+### Files in KiriKit
+
+| Area | Files |
+|---|---|
+| Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `CommentToggle`, `TextEdits`, `MultiCaret` |
+| Search | `TextSearch`, `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
+| Large files and other file kinds | `LargeFile`, `MediaKind`, `Archive` |
+| Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
+| Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText` |
+| Folder and position | `FolderChanges`, `FilePosition`, `FileIcon` |
+| Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes` |
+| Honey design system | `Honey` (tokens), `HoneyThemes` (generated), `HoneyUI`, `HoneyGlass`, `HoneyComponents`, `StyleGallery`, `Fonts/` |
+
+## 3. Launch
+
+```mermaid
+sequenceDiagram
+    participant Main as KiriApp.init
+    participant Del as KiriAppDelegate
+    participant AK as AppKit
+    participant LD as LaunchDocument
+    participant Win as DocumentNSWindow
+
+    Main->>Main: Telemetry.start, register fonts, ThemeController.start
+    AK->>Del: applicationWillFinishLaunching
+    Del->>Del: KiriDocumentController is the shared controller
+    Del->>Del: Install the kiri:// handler, FrontEditor, LastOpened, WhatsNew
+    AK->>AK: Restore windows, open files from Finder
+    AK->>Del: applicationDidFinishLaunching
+    Del->>LD: finishedLaunching
+    Del->>Del: Start Updater and ZoomGestures
+    LD->>LD: Wait for launch and restoration
+    alt A file, a folder or a restored window is open
+        LD-->>AK: Nothing to do
+    else Nothing is open
+        LD->>Win: LastOpened.reopen, or an empty document
+    end
+```
+
+- `KiriApp` (`KiriApp.swift`) is the SwiftUI entry point. Its scenes are only the secondary windows: Settings, Keyboard Shortcuts and Command Line Tool. Debug builds also have the Style Gallery. These scenes do not open at launch.
+- `KiriAppDelegate` creates the AppKit side. Editor windows are not SwiftUI scenes.
+- `LaunchDocument` decides what a launch without a file shows. It acts only after the launch **and** the window restoration are complete.
+- `-KiriLaunchTiming YES` prints the launch times (`LaunchTimer`).
+
+**Rule:** do not add work to the launch path. Load a feature when the user uses it first.
+
+## 4. Windows, tabs and documents
+
+Kiri does not use the system's window tabs. One `NSWindow` holds all its tabs. A file that opens never makes a window, so tiling window managers have nothing to move.
+
+```mermaid
+classDiagram
+    class DocumentNSWindow {
+        NSWindow, tabbing off
+    }
+    class WindowTabs {
+        tabs
+        selected tab
+        beside: tab or preview
+        splitFraction
+    }
+    class DocumentTab {
+        one tab of the strip
+    }
+    class KiriDocument {
+        NSDocument
+        file, encoding, line ending
+        isReadOnly
+    }
+    class EditorModel {
+        observable state for the UI
+    }
+    class EditorController {
+        text view delegate
+        LineIndex
+    }
+    class EditorContainerView {
+        gutters, text view, overlays
+    }
+    class Viewer {
+        LargeFileViewer
+        MediaViewer
+        MarkdownPreview
+    }
+    class FolderSession {
+        root folder, FileNode tree
+    }
+
+    DocumentNSWindow "1" --> "1" WindowTabs
+    WindowTabs "1" --> "1..*" DocumentTab
+    WindowTabs "1" --> "0..1" FolderSession
+    DocumentTab "1" --> "1" KiriDocument
+    DocumentTab "1" --> "1" EditorModel
+    DocumentTab "1" --> "1" EditorController
+    DocumentTab "1" --> "1" EditorContainerView
+    DocumentTab "1" --> "0..1" Viewer
+```
+
+| Type | File | Responsibility |
+|---|---|---|
+| `KiriDocumentController` | `KiriDocument.swift` | Opens documents, keeps the recent files and folders |
+| `DocumentNSWindow` | `DocumentWindow.swift` | The window. It also answers the menu actions for its tabs |
+| `WindowTabs` | `WindowTabs.swift` | The tabs of one window: selection, split, moves, close questions |
+| `DocumentTab` | `WindowTabs.swift` | One document with its own editor, selection, scroll position and find bar |
+| `EditorScreen` | `EditorScreen.swift` | The SwiftUI content of the window: sidebar, top bar, editor panels |
+| `TabEditorSlot` | `EditorPanels.swift` | An AppKit view for one side of the window. It shows the view of the tab on that side |
+| `FrontEditor` | `FrontEditor.swift` | Tells the menus which window, tab, document and folder are in front |
+
+Important points:
+
+- **One window controller for each window.** The controller moves to the document that shows. Because of this, AppKit's title, edited dot, Save command and sheets always use the selected tab.
+- **A window has one or two slots.** The slots have fixed identities. A split shows a second tab, or the preview of the selected tab, in the second slot. `SplitLayout` in KiriKit holds the arithmetic.
+- **A slot shows one view.** It takes the first one that the tab has: large-file viewer, media viewer, Markdown preview, editor.
+- **Undo belongs to the document**, not to the window.
+- **The preview tab** (`PreviewTab.swift`) shows files that the user looks through in the sidebar. An edit, a save, a double-click or Return keeps the tab.
+- **Restoration:** `TabRestoration` stores each tab as a bookmark, a path and a recovery copy, plus the split and the folder. `FrameKeeper` stores the window frame.
+
+New windows come only from: the first launch, `kiri -n`, a folder, Open in New Window, Move Tab to New Window, and a tab that the user drags out of the strip.
+
+## 5. Opening and saving files
+
+```mermaid
+flowchart TD
+    Start["File from Finder, sidebar, palette, kiri command or restoration"] --> Ctl["KiriDocumentController"]
+    Ctl --> Open{"Already open?"}
+    Open -- yes --> Select["Select its tab"]
+    Open -- no --> Stream{"A stream from kiri - ?"}
+    Stream -- yes --> LFV["LargeFileViewer, follows the stream"]
+    Stream -- no --> Kind{"MediaKind.detect<br/>first bytes"}
+    Kind -- "picture, video, archive" --> MV["MediaViewer, read-only"]
+    Kind -- other --> Size{"50 MB or more?"}
+    Size -- yes --> Ask{"Open it read-only?"}
+    Ask -- yes --> LFV2["LargeFileViewer"]
+    Ask -- no --> Stop["Nothing opens"]
+    Size -- no --> TF["TextFile: detect encoding,<br/>BOM and line ending"]
+    TF -- text --> Ed["Editor"]
+    TF -- "binary file" --> Err["Error message"]
+```
+
+- `KiriDocument` reads and writes on the main thread. The size limit of 50 MB keeps this fast enough.
+- `TextFile` (KiriKit) detects the encoding in this order: BOM, UTF-16 without BOM, UTF-8, Windows Latin 1. It also finds the line ending. The editor always uses `\n`. A save writes the original encoding, line ending and BOM again.
+- The file content selects the viewer. The file name does not.
+- An SVG file is text. It opens as a preview, and the user can switch to the text.
+
+### Saving
+
+- `autosavesInPlace` and `preservesVersions` are `false`. **Only a Save command changes the file.**
+- Five seconds after an edit, Kiri writes a recovery copy (`RecoveryCopies`) in `~/Library/Autosave Information`. A save, a revert or a close deletes the copy. After a crash, the next launch opens the document again with its unsaved changes.
+- When another program changes the file, `presentedItemDidChange` reloads it if there are no unsaved changes. If there are unsaved changes, the next Save asks before it overwrites the file.
+- `CloseQuestion` asks about unsaved changes when a tab, a window or the app closes.
+
+## 6. The editor
+
+`EditorView.swift` connects SwiftUI and AppKit. `EditorTextView.swift` holds `KiriTextView`, an `NSTextView` on TextKit 2.
+
+**Rule: never read `layoutManager` on the text view.** AppKit then changes the view to TextKit 1 for the rest of its life. Use `textLayoutManager`.
+
+```mermaid
+flowchart LR
+    Key["Key press"] --> TV["KiriTextView"]
+    TV --> Storage["NSTextStorage<br/>the text"]
+    Storage --> EC["EditorController"]
+    EC --> LI["LineIndex<br/>updated for the edit"]
+    EC --> Doc["KiriDocument.text"]
+    EC --> Model["EditorModel"]
+    Model --> SB["Status bar and menus"]
+    EC --> SH["SyntaxHighlighter"]
+    EC --> Find["FindController"]
+    EC --> Blame["EditorBlame"]
+    EC --> Changes["EditorChanges"]
+    EC --> Carets["EditorCarets"]
+    LI --> Gutter["LineNumberGutter"]
+```
+
+- **The text storage is the source of truth.** `EditorController` copies the text to the document after each edit.
+- `LineIndex` maps offsets to lines. It changes only the lines that an edit touches.
+- `EditorModel` is the observable state that SwiftUI reads. It also owns the find, palette and Go to Line controllers of the tab.
+
+### Overlays
+
+The effects are Core Animation layers above or below the text. They never change the text layout or the text storage.
+
+| Type | Draws |
+|---|---|
+| `EditorEffects` | The gliding caret, the current line, the matching bracket |
+| `EditorMarks` | Find matches, only in the visible area |
+| `CaretLayers` | The extra carets and selections of multi-line editing |
+
+### Multi-line editing
+
+`EditorCarets` keeps the extra carets. The first caret is the normal selection of the text view. `MultiCaret` and `TextEdits` in KiriKit calculate where the carets go and which edits one key makes. One group of edits is one undo step.
+
+### Syntax highlighting
+
+```mermaid
+sequenceDiagram
+    participant EC as EditorController (main)
+    participant SH as SyntaxHighlighter (main)
+    participant Q as Syntax queue (one for each editor)
+    participant TS as SyntaxEngine
+
+    EC->>SH: Edit: range and new length
+    SH->>SH: Increase the text version, keep the edit
+    SH->>Q: Immutable copy of the text and the edits
+    Q->>TS: Load the grammar once, parse incrementally
+    TS-->>Q: SyntaxSnapshot with its version
+    Q-->>SH: Back on the main thread
+    alt The version is still current
+        SH->>SH: Color the visible text and a margin
+    else The text changed in the meantime
+        SH->>Q: Parse again
+    end
+```
+
+- Only one parse runs at a time for each editor. New edits wait and go into the next parse.
+- Only the visible text and a margin around it get colors. A scroll colors more.
+- `FallbackHighlighter` (KiriKit) handles formats without a grammar, such as TOML, INI, XML, SQL and Dockerfile. It also handles files that are too large for Tree-sitter.
+- Offsets in the app are UTF-16 code units. Tree-sitter uses bytes of UTF-16 text, so a byte offset is two times the UTF-16 offset.
+- To add a language, follow the steps in [KiriKit/AGENTS.md](KiriKit/AGENTS.md).
+
+### Find
+
+`FindController` uses `TextSearch` in KiriKit. It searches a short text immediately on the main thread. It searches a longer text on a background queue after a short pause. A new query cancels the old search. The query is the system's shared find text.
+
+## 7. Read-only viewers and large files
+
+`KiriDocument.isReadOnly` is true when the document has a `largeFile` or a `media` value. Nothing can save such a document.
+
+```mermaid
+flowchart LR
+    Doc["KiriDocument"] --> LF["LargeFile<br/>KiriKit"]
+    LF --> LFV["LargeFileViewer<br/>LargeFileView"]
+    LF --> LFS["LargeFileSearch<br/>all cores"]
+    Doc --> MV["MediaViewer"]
+    MV --> IV["ImageViewer<br/>ImageIO"]
+    MV --> VV["VideoViewer"]
+    VV -. "Bundle.load" .-> KV["KiriVideo.framework"]
+    MV --> AV["ArchiveViewer<br/>ArchiveReader"]
+```
+
+**Large files**
+
+- `LargeFile` reads with `pread`. It does not use `mmap`: if another program shortens a mapped file, the app gets `SIGBUS` and stops.
+- It keeps a sparse line index, with one checkpoint for each group of lines. It counts the lines in the background on all cores.
+- `LargeFileView` draws only the visible lines.
+- The viewer checks the file size at a fixed interval. If the file grew, it reads the new part. If the file became shorter, it starts again.
+
+**Videos**
+
+- `VideoPlugin` loads `KiriVideo.framework` when the first video opens. It finds the view with `NSClassFromString("KiriVideoView")` and uses selector names.
+- The app and the framework share no Swift types. If you rename something in `KiriVideoView.swift`, change `VideoViewer.swift` also.
+
+**Archives**
+
+- `ArchiveReader` reads only the list of files: the central directory of a zip, or the headers of a tar. It never unpacks files.
+
+## 8. Markdown and SVG preview
+
+```mermaid
+flowchart LR
+    Text["Editor text"] --> HTML["MarkdownHTML.render<br/>background task"]
+    FM["FrontMatter"] --> HTML
+    RH["RawHTML<br/>cleans raw HTML"] --> HTML
+    Syn["Tree-sitter<br/>colors code blocks"] --> HTML
+    HTML --> Page["WKWebView<br/>page loaded once"]
+    Page -- "kiri-preview: requests" --> PF["PreviewFiles<br/>checks each path"]
+    PF --> Disk["Pictures in the document's folder"]
+    Page -- "diagram in the file" --> Mer["Mermaid and DOMPurify<br/>loaded only then"]
+```
+
+- `MarkdownPreview.swift` owns the web view. `KiriMarkdown` makes the HTML and holds the page's stylesheet and scripts (`Web/`).
+- The page loads once. Later changes replace the content through `kiriPreview.show`, so the scroll position and the zoom stay.
+- Each block has a `data-line` attribute. Kiri uses it to keep the position when the user switches between text and preview.
+- A preview beside its text renders again after a short pause in typing.
+- Section 17 lists the security rules of the preview.
+
+## 9. Git blame and git changes
+
+`GitRunner` starts git as a subprocess. KiriKit parses the output (`GitBlame`) and compares the lines (`GitChanges`).
+
+| | Blame | Changes |
+|---|---|---|
+| Controller | `EditorBlame` | `EditorChanges` |
+| Scope | One tab, off by default | All windows, on by default |
+| Git command | `git blame --porcelain` with the current text | `git cat-file blob HEAD:./<name>` |
+| Runs when | The column shows, typing stops, Kiri becomes active | The file opens, Kiri becomes active |
+| Between runs | Changed lines show as not committed | Kiri compares the committed text with the editor text after each edit |
+
+Rules for `GitRunner`:
+
+- It uses Homebrew's git, or Apple's git if the developer tools are installed. It never causes the macOS dialog that offers to install the tools.
+- It sets `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0` and `core.fsmonitor=false`. Thus git does not write to the repository, ask for a password or start a program that the repository names.
+- Each run has a time limit and can be cancelled.
+
+## 10. Folder windows
+
+```mermaid
+flowchart LR
+    FSEvents --> FW["FolderWatcher"]
+    FW --> FC["FolderChanges<br/>KiriKit"]
+    FC --> FS["FolderSession<br/>FileNode tree"]
+    FC --> FI["FolderIndex<br/>all file paths"]
+    FS --> Side["FolderSidebar"]
+    FI --> SF["SidebarFind"]
+    FI --> Pal["Command palette"]
+```
+
+- `FolderSession` belongs to the window. All tabs of the window use it.
+- `FileNode` reads the content of a folder when the user opens that folder.
+- `FolderIndex` reads all paths in the background for the palette and for find in the sidebar. It skips `.git`, `node_modules`, build folders and similar folders.
+- `FolderWatcher` uses FSEvents. The tree reads only the changed folders again. The index, if it is in use, reads the whole folder again.
+- The palette and the find of the sidebar also refresh the index when they open. The old index stays in use until the new one is ready.
+- `SidebarMenu` has the context menu, New File and Rename.
+
+## 11. Commands, shortcuts and the palette
+
+```mermaid
+flowchart LR
+    SC["ShortcutCommand<br/>all commands"] --> Store["ShortcutStore<br/>user changes"]
+    Store --> Keys["Keys"]
+    Keys --> Menu["KiriCommands<br/>menu bar"]
+    Keys --> Tips["Tooltips"]
+    Keys --> Help["Keyboard Shortcuts window"]
+    Menu --> MC["MenuCommands<br/>reads the menu bar"]
+    MC --> Pal["PaletteController"]
+```
+
+- The menu bar is the list of commands. `MenuCommands` reads the palette's rows from the menus, so a new menu item is in the palette automatically.
+- `ShortcutCommand` names each command that can have a key. `ShortcutStore` stores only the keys that the user changed. `KeyCombo` and `ShortcutTable` in KiriKit parse keys and find conflicts.
+- `PaletteController` has four modes: everything, commands only (`>`), go to line (`:`) and languages.
+- Menu actions go to `FrontEditor` to find the window and the tab in front.
+
+To add a command, follow the steps in [App/AGENTS.md](App/AGENTS.md).
+
+## 12. The `kiri` command
+
+`App/CLI/kiri` is a POSIX shell script in the app bundle. `CLIInstaller` links `/usr/local/bin/kiri` to it.
+
+```mermaid
+sequenceDiagram
+    participant T as Terminal
+    participant S as kiri script
+    participant D as Per-user temporary folder
+    participant K as Kiri (KiriCLI)
+
+    T->>S: kiri -w notes.md:12
+    S->>D: Write the request file
+    S->>K: open kiri://open?id=request.XXXX
+    K->>K: Check the format of the id
+    K->>D: Read and delete the request
+    K->>K: Open the tabs
+    loop Only with -w
+        S->>D: Is the marker file there?
+    end
+    K->>D: Delete the marker when the tabs close
+    S-->>T: Exit
+```
+
+- The URL has only the id of a request. A web page can open a `kiri://` URL, but it cannot write a request file. Thus it cannot make Kiri open a path.
+- `KiriCLI` accepts input files and streams only from the request folder.
+- `kiri -` reads standard input. Short output becomes an untitled document. Longer output becomes a stream that the large-file viewer follows.
+- `CommandLineHelp` in KiriKit has the help text of the app. A test compares it with `kiri --help`.
+
+## 13. Themes, settings and motion
+
+- `Honey.swift` has the design tokens. `HoneyThemes.swift` has the six themes. **`scripts/themes/make-themes.py` generates `HoneyThemes.swift`. Do not edit it by hand.**
+- `ThemeController` watches the two theme preferences and sets `Honey.theme`. `ThemeFade` crossfades the windows. `ThemePreview` shows a theme without a change to the preference.
+- `Prefs` in `Settings.swift` has the names and defaults of the preferences. Views read them with `@AppStorage`.
+- `HoneyMotion` combines the Motion setting with the system's Reduce Motion. Each animation must use it.
+- `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos and diagrams zoom themselves.
+
+## 14. Telemetry, feedback and updates
+
+| Type | Service | Notes |
+|---|---|---|
+| `Telemetry` | Vaka (`https://vaka.fly.dev`) | Crash reports and usage counts, each with its own switch in Settings. A launch with a `-Kiri…` argument sends nothing |
+| `FeedbackWindow` | Vaka | The user's note, plus a screenshot if the user adds it |
+| `Updater` | Sparkle, from GitHub releases | Checks once a day. The feed and the disk image must have a valid signature |
+| `WhatsNew` | None | Shows the bundled release notes once after an update |
+
+**Rule:** never send file names, paths or text. When you add or change an event, update the table in `site/privacy.html` in the same pull request.
+
+## 15. Concurrency
+
+The app targets use Swift 6 with the main actor as the default isolation. Code that runs elsewhere is marked `nonisolated` or `@concurrent`. KiriKit has no default isolation.
+
+| Work | Where it runs | How the result returns |
+|---|---|---|
+| Typing, layout, drawing, reading and writing documents | Main thread | – |
+| Tree-sitter parsing | Queue `se.hellsoft.kiri.syntax`, one for each editor | A snapshot with a version. An old version is not used |
+| Find in long texts | Queue `se.hellsoft.kiri.find` | Matches. A cancel token stops an old search |
+| Line count and search in large files | Queue `se.hellsoft.kiri.large-file` and all cores | Progress and results in steps |
+| Markdown to HTML | Detached task | HTML for the web view |
+| Git | Subprocess, off the main thread | Parsed result for the tab |
+| Folder index | Background task | Paths for the palette and for find |
+| Pictures | Decoded off the main thread | An image for the viewer |
+
+Rules:
+
+- Give background work an immutable copy of the text. Never give it the text storage.
+- When a result returns, check that it still belongs to the current text, file or tab. If it does not, ignore it.
+- Code on a dispatch queue returns with `DispatchQueue.main.async` and `MainActor.assumeIsolated`.
+
+## 16. Stored data
+
+| Data | Location |
+|---|---|
+| Settings (`Prefs`) | `UserDefaults` of `se.hellsoft.kiri` |
+| Changed shortcuts | `UserDefaults`, key `keyboardShortcuts` |
+| Position in each file | `UserDefaults`, key `KiriFilePositions`. The key of an entry is the SHA-256 hash of the path |
+| Last file or folder | `UserDefaults`, key `KiriLastOpened` |
+| Recovery copies | `~/Library/Autosave Information` |
+| Restored windows | The saved state of AppKit |
+| Crash reports that wait | `~/Library/Application Support/<bundle id>/Vaka` |
+| Requests of the `kiri` command | `kiri-cli/` in the per-user temporary folder |
+
+Kiri never writes extra files beside the user's files.
+
+## 17. Security and privacy boundaries
+
+Kiri opens files that the user did not write. Treat their content as untrusted.
+
+| Boundary | Protection |
+|---|---|
+| Markdown preview | The scripts of the file never run. `RawHTML` cleans the HTML. The content security policy starts with `default-src 'none'`. The web view stores nothing |
+| Pictures from other places | Kiri does not load them until the user accepts. The setting has Ask, Always Deny and Always Allow |
+| Files that the preview asks for | `PreviewFiles` serves only pictures (up to 64 MB) and the Nunito font through the `kiri-preview:` scheme. A picture outside the folder needs the user's permission |
+| Links in a preview | A link that opens another app, or a program, asks first |
+| Mermaid diagrams | DOMPurify cleans the result. The page shows it as an image |
+| Git | No file-system monitor, no text conversion programs and no prompts from the repository's configuration. See section 9 |
+| `kiri://` URL | Only the id of a request that the script wrote. See section 12 |
+| Archives | Kiri reads only the list. It does not unpack files |
+| Updates | Signed feed, signed disk image, notarized app |
+| Dependencies | Locked to commits. A moved tag does not change the build |
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## 18. Limits and timings
+
+These values are in the code. Search for the name before you change one, and correct this table.
+
+| Limit | Value | Where |
+|---|---|---|
+| A file opens in the large-file viewer | 50 MB | `KiriDocument` |
+| Tree-sitter limit, then the fallback lexer | 10 MB | `SyntaxHighlighter` |
+| Time limit for one parse | 2 s | `SyntaxEngine` |
+| Find on the main thread | 300,000 UTF-16 units | `FindController` |
+| Marked matches in the visible area | 3,000 | `EditorMarks` |
+| Matches kept for a large file | 1,000,000 | `LargeFileSearch` |
+| Characters shown of one line in a large file | 10,000 | `LargeFile` |
+| Size check of a followed file | 0.25 s | `LargeFileViewer` |
+| Files in the folder index | 20,000 | `FolderIndex` |
+| File positions kept | 500 | `FilePosition` |
+| Recovery copy after an edit | 5 s | `KiriAppDelegate` |
+| Git time limit | 20 s | `GitRunner` |
+| Blame again after typing stops | 0.8 s | `EditorBlame` |
+| Text zoom | 60% to 300% | `TextZoomScale` |
+| Sidebar width | 180 to 400 pt | `SidebarLayout` |
+| Smallest width of an editor beside the sidebar or in a split | 220 pt | `SidebarLayout` |
+
+## 19. Tests, CI and releases
+
+There are two kinds of tests. [docs/TESTING.md](docs/TESTING.md) has the details.
+
+- **Unit tests** in `KiriKit/Tests`. They run with `swift test` on macOS and on Linux.
+- **Self-tests** in `App/Kiri/*SelfTest.swift`. They run inside the real app with a `-Kiri…Test YES` argument. Release builds do not contain them.
+
+```mermaid
+flowchart TD
+    PR["Pull request"] --> CI["ci.yml<br/>lint, linux, macos"]
+    CI --> Main["main"]
+    Main --> Night["nightly.yml<br/>universal Release build"]
+    Main -- "site/ changed" --> Pages["pages.yml<br/>kiri.hellsoft.se"]
+    Main -- "tag vX.Y.Z" --> Prep["release.yml<br/>prepare"]
+    Prep --> Build["build<br/>no secrets"]
+    Build --> Sign["sign<br/>waits for approval"]
+    Sign --> Pub["publish<br/>GitHub release, appcast"]
+    Pub --> Sym["symbols<br/>dSYMs to Vaka"]
+    Pub -. "Sparkle reads the appcast" .-> Users["Installed copies"]
+```
+
+[docs/RELEASING.md](docs/RELEASING.md) describes each step.
+
+## 20. Where to change what
+
+| Task | Start here |
+|---|---|
+| Add a menu command or a key | `Shortcuts.swift`, `ShortcutStore.swift`, `KiriCommands.swift` |
+| Add a language | `KiriKit/Package.swift`, `SyntaxEngine.swift`, `KiriSyntax/Queries`, `Language.swift` |
+| Change how a file opens | `KiriDocument.swift`, `TextFile.swift`, `MediaKind.swift` |
+| Add a read-only viewer | `MediaViewer.swift` (protocol `MediaContent`), `MediaKind.swift` |
+| Change tabs or the split | `WindowTabs.swift`, `EditorPanels.swift`, `TabLayout.swift`, `SplitLayout.swift` |
+| Change the status bar | `StatusBar.swift`, `StatusText.swift` |
+| Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Web/` |
+| Add a setting | `Settings.swift` (`Prefs` and the pane) |
+| Add or change a color | `Honey.swift`, then `scripts/themes/make-themes.py`, then `docs/DESIGN.md` §3 |
+| Change the terminal command | `App/CLI/kiri`, `KiriCLI.swift`, `CommandLineHelp.swift` |
+| Add an analytics event | `Telemetry.swift`, `site/privacy.html` |
+| Change a dependency | `App/project.yml` or `KiriKit/Package.swift`, then `scripts/packages.sh update` |
+
+## How to keep this file correct
+
+Update this file in the same pull request when you:
+
+- add, remove, rename or move a module, a main type or a file that this document names;
+- change a data flow, a diagram, a thread or a queue;
+- change where Kiri stores data, or what it sends;
+- change a limit or a timing in section 18;
+- add a dependency, a CI job or a release step.
+
+Update the root [README.md](README.md) in the same pull request when a change affects what the user sees, a shortcut, the command line or the build.
+
+Write in Simplified Technical English: short sentences, active voice, one term for one thing. Describe the current state, not the history. Do not copy code into this file. Name the type or the file instead.

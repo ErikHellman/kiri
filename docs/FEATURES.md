@@ -1,0 +1,269 @@
+# Features
+
+This file describes how each feature of Kiri behaves. The [README](../README.md) has the short list and the keyboard shortcuts. [DESIGN.md](DESIGN.md) describes how the features look. [ARCHITECTURE.md](../ARCHITECTURE.md) describes how they work in the code.
+
+The keys in this file are the default keys. You can change them in Settings ▸ Shortcuts.
+
+- [Launch](#launch)
+- [Files, encodings and saving](#files-encodings-and-saving)
+- [Tabs and windows](#tabs-and-windows)
+- [Side by side](#side-by-side)
+- [Folder sidebar](#folder-sidebar)
+- [Editing](#editing)
+- [Syntax highlighting](#syntax-highlighting)
+- [Find and replace](#find-and-replace)
+- [Command palette, language picker and Go to Line](#command-palette-language-picker-and-go-to-line)
+- [Git blame](#git-blame)
+- [Git changes](#git-changes)
+- [Markdown preview](#markdown-preview)
+- [Large files and live logs](#large-files-and-live-logs)
+- [Pictures, videos and archives](#pictures-videos-and-archives)
+- [Zoom](#zoom)
+- [Status bar](#status-bar)
+- [Themes and animations](#themes-and-animations)
+- [Settings](#settings)
+- [Updates, feedback and privacy](#updates-feedback-and-privacy)
+
+## Launch
+
+- Kiri shows its first window after about 0.3 s on a Mac with an M-series chip. `-KiriLaunchTiming YES` measures this.
+- If macOS keeps windows when you quit, a window comes back with all its tabs. The macOS setting is System Settings ▸ Desktop & Dock ▸ "Close windows when quitting an application" (off).
+- If macOS does not keep windows, Kiri opens the last folder or file that it showed. This occurs only when you start Kiri without a file: from the Dock, from Finder, or with `kiri` alone. For a folder, the file that was in front opens too. If the file or folder is gone, Kiri shows an empty editor. To turn this off, use Settings ▸ Editor ▸ Reopen at launch.
+- An empty untitled document shows a hint with these lines: Open a file, Open a folder, Everything else (the command palette), and Install the kiri command (until it is installed). Below them are the five most recent files and folders. Each line is a button. The hint goes away when you type.
+
+## Files, encodings and saving
+
+- Kiri opens all text files: plain text, Markdown, JSON, YAML, TOML, XML, CSV, logs and source code.
+- It detects the encoding: UTF-8, UTF-16 or UTF-32 (with or without BOM), or Windows Latin 1. It detects the line endings: LF, CRLF or CR. A save keeps both. You can change them in the status bar or in the Format menu.
+- **Only a save changes the file.** Use ⌘S, the Save button, or File ▸ Save As….
+- The Save button is a small glass circle when there is nothing to save. It becomes an amber Save pill when the document has unsaved changes. The tab then shows a dot.
+- When you close a tab or quit, Kiri asks about unsaved changes.
+- Five seconds after an edit, Kiri writes a recovery copy to `~/Library/Autosave Information`. It never writes one beside your file. After a crash, the next launch opens the document with its unsaved changes. A save, a revert or a close deletes the copy.
+- File ▸ Revert to Saved goes back to the content of the file.
+- If another program changes the file (for example git or a formatter), Kiri loads the new content when the document has no unsaved changes. If it has unsaved changes, Save asks before it overwrites the file.
+- File ▸ Open Recent has the last five files and folders. A folder opens in a folder window.
+- When you open a file again, also after a restart, Kiri shows the same selection and the same top line. Kiri keeps this for the 500 files that you used last. It stores a hash of each path, not the path.
+- **Drag and drop:** files that you drop on a Kiri window open as tabs of that window, in the same order. A folder opens in its own window. Kiri does not have to be the active app. Text that you drop goes into the document.
+
+## Tabs and windows
+
+- Documents open as tabs in one window. The tabs are Kiri's own, not the window tabs of macOS. Thus a file that opens never makes a window, and window managers (AeroSpace, yabai, Rectangle) have nothing to move.
+- Each tab keeps its own selection, scroll position and find bar.
+- Drag a tab out of the strip to give it its own window. Drag it onto the strip of another window to move it there. Window ▸ Move Tab to New Window and Window ▸ Merge All Windows do the same.
+- The selected tab shows its full name. The other names become shorter in the middle ("Greet….swift"). If the tabs do not fit, the strip scrolls, and a menu at its end lists all tabs.
+- The tooltip of a tab is the path of its file. Files with the same name also show their folder ("index.ts · api").
+
+## Side by side
+
+A window can show two tabs next to each other, under one tab strip.
+
+- View ▸ Split Editor (⌘\\) shows the tab that you used before beside this one. ⌘\\ again closes the split. If the window has only one tab, Go to File opens, and you select a file.
+- **Open to the Side** shows a file or a tab on the other side. You can use:
+  - ⌥-click on a file in the sidebar or on a tab;
+  - ⌥↩ in the sidebar or in the palette;
+  - the first item in the context menu of a sidebar file or a tab;
+  - a drag of a tab, or of a file from Finder, onto the left or right side of the editors. A file that you drop in the middle opens as a normal tab.
+- The side with the keyboard has a thin accent edge. The top bar, the window title and the menus apply to that side. To move to the other side, click it, click its tab, or press ⌥⌘← or ⌥⌘→.
+- ⌘W, ⌘1–⌘9 and ⌃⇥ act on the side with the keyboard. ⌃⇥ does not stop at the tab on the other side.
+- Drag the gap between the sides to change their widths. Double-click it to make them equal.
+- View ▸ Swap Sides and Window ▸ Move Tab to Other Side change the order.
+- View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown or SVG file with its preview beside it. The preview follows your typing.
+- If the window is too narrow, it becomes wider. A split window is split again at the next launch.
+
+## Folder sidebar
+
+Open a folder with `kiri <folder>` or File ▸ Open Folder…. Its files show in a sidebar beside the editor.
+
+**Preview tab**
+
+- A click on a file, or Space, shows the file in the preview tab. The title of this tab is slanted. The next file that you click replaces it, so you can look through a folder with only one tab. These files do not go into Open Recent.
+- To keep the tab, edit or save the file, double-click its row or its tab, or press Return on its row.
+- A click on a file that is already open selects its tab.
+
+**Rows**
+
+- Each file has an icon for its type, in the color of its language. Folders are amber.
+- The name of an open file is bold. The name of the file in the preview tab is also slanted. A file with unsaved changes has an amber dot.
+- The context menu has Open in New Window, Reveal in Finder, Copy Path and Copy Relative Path. A file also has Open to the Side and Rename…. A folder and the empty area have New File….
+- You type a new name in the row itself. Return accepts the name and Escape cancels. Kiri refuses a name that exists. The tab of a renamed file changes with it.
+
+**Keyboard**
+
+- If you open a folder together with a file, the keyboard is in the editor. If you open only a folder, the keyboard is in the sidebar.
+- ⌘F in the sidebar finds a file or folder by its name, anywhere in the folder. It also looks in closed folders and opens them for a match.
+- ⌘G and ⇧⌘G (or ↓ and ↑) go to the next and the previous match. Return keeps the keyboard on the match. Escape goes back to the row where you started.
+- The sidebar has its own search text. It is not the text of the editor's find bar.
+
+**Changes and width**
+
+- The sidebar shows files that Finder, git, a build or another editor creates, renames or deletes.
+- Drag the edge to change the width (180 to 400 pt). Double-click the edge for the default width (230 pt). Kiri remembers the width. In a narrow window the sidebar becomes narrower, so that the editor keeps its space.
+
+## Editing
+
+- The editor has line numbers, a current-line highlight and optional line wrapping.
+- Shift Right (⌘]) and Shift Left (⌘[) use the indentation of the file, or a tab if the file has none.
+- Toggle Comment (⌘/) uses the comment style of the language. It is off for formats without comments, such as plain text, JSON and CSV.
+
+**Multi-line editing**
+
+- ⌃⇧↑ and ⌃⇧↓ (Edit ▸ Add Caret Above, Add Caret Below) add a caret in the same column on the line above or below. The opposite key removes the last caret.
+- ⌃⇧-click adds a caret at any position, or removes it.
+- These actions then apply at every caret: type, delete, move, select, copy, paste, Shift Left, Shift Right, Toggle Comment and the case changes. One undo removes a run of typing at all carets.
+- If the text on the clipboard has as many lines as there are carets, each caret gets one line.
+- ⌃⌘M (Edit ▸ Multi-Line Editing) turns the mode on. In this mode ⇧↑ and ⇧↓ also add carets.
+- To go back to one caret, press Esc or ⌃⌘M, or click "Multi-line · 4 lines" in the status bar.
+
+## Syntax highlighting
+
+- Tree-sitter colors Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++ and Zig.
+- A small built-in lexer colors other formats, for example TOML, INI, XML, CSV, SQL, Ruby, Objective-C, Makefile and Dockerfile. It also colors files larger than 10 MB.
+- Kiri colors only the visible text, so large files stay fast.
+
+## Find and replace
+
+- The find bar (⌘F, or ⌥⌘F with replace) floats over the top of the editor. The text does not move down.
+- Matches highlight while you type, with a count ("3 of 12").
+- Options: match case, and regular expressions (ICU syntax, `$1` in the replacement).
+- Replace and Replace All are one undo step each.
+- The search text is the shared find text of macOS. If you press ⌘E in another app, Kiri uses that text.
+- Kiri searches long files in the background.
+
+## Command palette, language picker and Go to Line
+
+**Command palette** (⌘K or ⌘P)
+
+- One field finds a file in the folder of the window, another tab, a recent file or folder, or a command. Type some of its letters: "grsw" finds Greeter.swift and "tc" finds Toggle Comment. The matching letters are marked.
+- The palette reads its commands from the menu bar. Each command shows its menu and its key.
+- Without text, it lists the other tabs, then the recent files, then the commands.
+- ↑ and ↓ select a row. Return opens the file or runs the command. Esc or ⌘K closes the palette.
+- `>` shows only commands. `:` goes to a line.
+- When you select a theme, light or dark, or a language, the window shows it immediately. Return keeps it. Esc or another row restores the previous one.
+- Kiri reads the files of the folder in the background, up to 20,000 files. It ignores `.git`, `node_modules`, build folders and similar folders.
+
+**Language picker** (⌃⌘L, or the language in the status bar)
+
+- It shows only the languages. You can search by name, file extension or file name: "rs" finds Rust, "yml" finds YAML and "Gemfile" finds Ruby.
+- ↑ and ↓ show the language in the document. Return keeps it. Esc restores the previous one.
+
+**Go to Line** (⌘L)
+
+- This is the palette with a colon in the field. `:42` shows line 42 while you type. `:42:7` also sets the column. Return keeps the position. Esc goes back.
+
+## Git blame
+
+Use the button in the top bar, View ▸ Git Blame, or ⌃⌘B. The file must be in a git repository.
+
+- A column left of the line numbers shows who last changed each line: name and email. It applies to the current tab only.
+- Rest the pointer on a name to see a card with the date, the hash and the full message of the commit. ⌥⌃⌘B (View ▸ Show Blame for Line) shows the card for the line of the caret. Escape closes it.
+- Lines that you change show as not committed yet. Kiri runs git again when you stop typing and when you return to Kiri.
+- Kiri runs git for blame only while the column shows. It uses an installed git: from Homebrew, or from Apple's developer tools.
+
+## Git changes
+
+View ▸ Git Changes is on by default. It marks the lines that differ from the last commit, to the right of the line numbers:
+
+| Mark | Meaning |
+|---|---|
+| Green bar | Added lines |
+| Amber bar with round ends | Changed lines |
+| Red wedge between two lines | Deleted lines |
+
+- The marks follow your typing, before you save.
+- Click a mark, or press ⌥⌃⌘C (View ▸ Show Change), to see the committed lines below the change. **Revert** puts them back as one edit that you can undo.
+- ⌃⌥↓ and ⌃⌥↑ go to the next and the previous change. View ▸ Revert Change reverts the change at the caret.
+- Kiri reads the committed file when the file opens and when you return to Kiri. A file that git does not track has no marks.
+
+## Markdown preview
+
+Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃⌘P.
+
+- The preview uses the colors of the theme and the Nunito font.
+- It supports GitHub's tables, task lists, strikethrough and alerts (`> [!NOTE]`). You can tick the boxes of a task list in the preview. This does not change the file.
+- Code blocks have the same colors as in the editor, and a Copy button.
+- Front matter shows as a table at the top: YAML between `---` lines, or TOML between `+++` lines.
+- ```` ```mermaid ```` blocks become diagrams in the colors of the theme. Mermaid is part of the app. It loads only when a file has a diagram.
+- When you switch, Kiri keeps your position in the file.
+
+**Links, pictures and safety**
+
+- Links open in the browser. A link to a text file opens in Kiri. Kiri asks before a link opens another app, a file in another app, or a program.
+- Pictures from the folder of the file load immediately.
+- Pictures and media from the internet, or from outside the folder, do not load until you accept them in a notice at the top. The reason is that a server can see that you opened the file. Settings ▸ Privacy has the options Ask, Always Deny and Always Allow.
+- The scripts in the file never run.
+
+**SVG files** open as a picture, with the same switch to edit the XML text.
+
+## Large files and live logs
+
+- A file of 50 MB or more opens read-only, after a question. The viewer reads only the lines on the screen. Thus a file of many GB opens immediately and scrolls smoothly.
+- The status bar shows the size. Kiri counts the lines in the background.
+- Find searches the whole file on all processor cores, with match case and regular expressions. **Only matching lines** shows only the lines with a match, as `grep` does.
+- You can use Go to Line, select text and copy text as in the editor.
+- Kiri follows a file that grows. If you are at the end, you stay at the end, as with `tail -f`. If the file becomes shorter or a log rotates, the viewer starts again.
+- Output that continues, such as `adb logcat | kiri -`, opens in the same viewer and is followed live.
+
+## Pictures, videos and archives
+
+These files open read-only in place of the editor. Kiri uses the first bytes of a file to find its type, not its name. It does not open other binary files.
+
+- **Pictures** (JPEG, PNG, GIF, WebP, HEIC, TIFF, AVIF, BMP and other formats of macOS) open at their actual size, or smaller to fit. Animated GIF, PNG and WebP files play.
+- **Videos and sounds** (MPEG-4, QuickTime, MPEG and other formats of macOS) play in the system's player. The player loads only when a video opens, so the launch stays fast.
+- **Archives** (zip, also `.jar`, `.apk` and similar; tar; tar.gz) show their files as a tree. Each file shows its unpacked size, and each folder shows its total. Kiri does not unpack anything.
+
+## Zoom
+
+Pinch on the trackpad, or scroll with ⌘.
+
+- **Text** (the editor, a large file, the list of an archive, the page of a Markdown preview): the text size changes in all windows, from 60% to 300%. ⌘+ and ⌘− change it in steps. ⌘0 restores it.
+- **Pictures, videos and SVG pictures** zoom around the pointer. ⌘+, ⌘− and ⌘0 also work. Double-click to fit the picture again. Drag to move a zoomed picture.
+- **Mermaid diagrams** zoom separately from the page. Pinch or ⌘-scroll over the diagram, or use the buttons that appear when the pointer is on it. Drag or scroll to move a zoomed diagram. Double-click it, or click the percentage, to restore it. If the diagram has the keyboard (Tab), use +, −, 0 and the arrow keys.
+
+## Status bar
+
+The status bar floats over the bottom of the text.
+
+- It shows the language, the position of the caret, the indentation, the encoding and the line endings.
+- Click the language for the language picker. Click the position for Go to Line. The encoding and the line endings are menus. The indentation is only a label.
+- A selection shows its length ("Ln 12, Sel 5").
+- The bar fades to about one third while you type or scroll. It returns after one second, or when the pointer comes near. It does not fade with Reduce Motion or Increase Contrast.
+
+## Themes and animations
+
+- Kiri has six color themes: Honey, Matcha, Sakura, Tide, Lavender and Graphite. Each has a light, a dark and a high-contrast version. The Dock icon follows the theme.
+- In Settings, point at a theme to see it in all windows. Click to keep it.
+- A change of the theme, or between light and dark, fades over a quarter of a second.
+- **Typing animations** (on by default): the caret glides, the current line moves smoothly, the matching bracket pulses, and new syntax colors fade in.
+- Kiri follows Reduce Motion, Reduce Transparency and Increase Contrast. With Reduce Motion, items fade but do not move. Motion: Off turns off all animations.
+
+## Settings
+
+Settings (⌘,) has two panes.
+
+**General** (⌘1) has six groups:
+
+| Group | Settings |
+|---|---|
+| Appearance | Theme, light or dark |
+| Editor | Font, text size, wrap lines, reopen at launch |
+| Motion | Motion, typing animations |
+| Updates | Automatic checks, What's new |
+| Privacy | Crash reports, usage analytics, pictures from elsewhere in previews, Send Feedback… |
+| Command line tool | The state of the `kiri` command, and Install… |
+
+You can use each installed monospaced font. The default is SF Mono.
+
+**Shortcuts** (⌘2) lists all menu commands with their keys.
+
+- Search by name, by menu or by key ("⌘K").
+- Click a key, or press Return on its row, then press the new key. ⌫ removes the key, Return restores the default, and Escape cancels.
+- Kiri refuses a key that types text and a key that macOS uses (⌘Q, ⌘Space). If another command has the key, Kiri asks first.
+- A changed key has an amber outline and a reset arrow. Reset All… restores all defaults.
+- The menus, the palette, the tooltips and Help ▸ Keyboard Shortcuts show the new keys immediately.
+
+## Updates, feedback and privacy
+
+- Kiri checks for updates once a day. Kiri ▸ Check for Updates… checks immediately. Kiri verifies the signature of a new version and installs it when you quit.
+- After an update, the first editor shows what changed, one time. You can turn this off in the notice or in Settings ▸ Updates. Help ▸ What's New in Kiri shows it again.
+- Help ▸ Send Feedback… sends an anonymous note. It includes a screenshot only if you turn that on, and you see the screenshot first.
+- Anonymous crash reports and usage counts each have a switch in Settings ▸ Privacy. They never contain file names, paths or text. See [what Kiri collects](https://kiri.hellsoft.se/privacy.html).
