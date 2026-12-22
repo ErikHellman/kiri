@@ -45,7 +45,7 @@ import SwiftUI
     @ObservationIgnored weak var large: LargeFileViewer?
     /// What the status bar says of a large file, while the tab shows one.
     var largeStatus: LargeFileStatus?
-    /// The viewer, when the tab shows a picture, a video, a PDF or an archive.
+    /// The viewer, when the tab shows a picture, a video, a PDF, a document or an archive.
     @ObservationIgnored weak var media: MediaViewer?
     /// What the status bar says of it: the tab shows no text, so it has
     /// no position, language or format either.
@@ -259,7 +259,7 @@ final class TabEditorSlot: NSView {
         }
     }
 
-    /// A picture, a video, a PDF or an archive goes in the editor's place
+    /// A picture, a video, a PDF, a document or an archive goes in the editor's place
     /// (`MediaViewer`), and fades in as a file's text does.
     private func showMedia(_ tab: DocumentTab, _ view: NSView) {
         if self.tab !== tab || view.superview !== self {
