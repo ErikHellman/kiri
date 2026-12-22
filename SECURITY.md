@@ -1,23 +1,31 @@
 # Security
 
-Kiri opens files from anywhere and updates itself, so a hole in it matters. Thank you for telling us about one.
+Kiri opens files from any source and updates itself. A vulnerability in it is therefore serious. Thank you for each report.
 
 ## Reporting a vulnerability
 
-Report it privately: [**Report a vulnerability**](https://github.com/ErikHellman/kiri/security/advisories/new) (the repo's Security tab ▸ Advisories). Only the maintainer sees the report. Please don't open a public issue or pull request for it.
+Report it privately with [**Report a vulnerability**](https://github.com/ErikHellman/kiri/security/advisories/new) (the Security tab of the repository ▸ Advisories). Only the maintainer sees the report. Do not open a public issue or pull request.
 
-It helps to say:
+Include:
 
 - the version of Kiri (Kiri ▸ About Kiri) and of macOS;
-- what an attacker can do, and what the person using Kiri has to do for it to work (open a file, click a link, nothing);
-- the steps, with a file that shows it if there is one.
+- what an attacker can do, and what the user must do for the attack to work (open a file, click a link, or nothing);
+- the steps, and a file that shows the problem if you have one.
 
-A fix goes out as a new version, which Kiri installs by itself, and the advisory is published with it, with your name if you want it there.
+The fix is released as a new version, which Kiri installs automatically. The advisory is published with it. It includes your name if you want this.
 
 ## Supported versions
 
-Only the [latest release](https://github.com/ErikHellman/kiri/releases/latest) gets fixes: Kiri updates itself, so that is the version to be on.
+Only the [latest release](https://github.com/ErikHellman/kiri/releases/latest) gets fixes. Kiri updates itself, so use that version.
 
-## What counts
+## Scope
 
-Anything that lets a file, a link, an update or the `kiri` command do more than it should: run code, read or write files it wasn't asked to, send something off the Mac without being asked, or get a build onto a Mac that the release job didn't make. Crashes on a crafted file count too.
+Report anything that lets a file, a link, an update or the `kiri` command do more than it should. For example:
+
+- it runs code;
+- it reads or writes files that the user did not ask for;
+- it sends data from the Mac without permission;
+- it puts a build on a Mac that the release workflow did not make;
+- it crashes Kiri with a prepared file.
+
+[ARCHITECTURE.md](ARCHITECTURE.md#17-security-and-privacy-boundaries) lists the protections in the code.
