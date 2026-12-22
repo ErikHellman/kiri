@@ -44,6 +44,10 @@ extension PDFFile {
         guard let document, state == .ready, !document.isLocked, limit == nil || copying && limit == .signed else {
             throw SaveError.unavailable
         }
+        // A note or a text box with nothing in it yet isn't for the file.
+        let draft = typing.flatMap { $0.isNew && $0.isBlank ? $0.mark : nil }
+        if let draft { draft.page.removeAnnotation(draft.annotation) }
+        defer { if let draft { draft.page.addAnnotation(draft.annotation) } }
         let files = FileManager.default
         let new = url.deletingLastPathComponent().appendingPathComponent(".kiri-\(UUID().uuidString).pdf")
         defer { try? files.removeItem(at: new) }
@@ -65,6 +69,7 @@ extension PDFFile {
             try files.moveItem(at: new, to: url)
         }
         writtenDigest = digest
+        typing?.isWritten = true
     }
 
     /// The file at `url` opens, without a password, with the pages and each
@@ -98,7 +103,8 @@ extension PDFFile {
            let color = annotation.value(forAnnotationKey: .color) as? NSColor, color.colorSpace.colorSpaceModel == .rgb {
             parts = [color.redComponent, color.greenComponent, color.blueComponent].map(Double.init)
         }
-        return AnnotationPrint(subtype: type, rect: annotation.bounds, color: parts)
+        // (A link's or a form field's isn't the person's text.)
+        return AnnotationPrint(subtype: type, rect: annotation.bounds, color: parts, text: Self.isMark(annotation) ? annotation.contents : nil)
     }
 }
 
@@ -143,7 +149,8 @@ nonisolated enum PDFContents {
             let corners = array(one, "Rect").map(numbers) ?? []
             let rect = corners.count == 4 ? CGRect(x: corners[0], y: corners[1], width: corners[2] - corners[0], height: corners[3] - corners[1]) : .zero
             let color = array(one, "C").map(numbers) ?? []
-            return AnnotationPrint(subtype: subtype, rect: rect, color: color.count == 3 ? color : nil)
+            let text = ["Link", "Widget"].contains(subtype) ? nil : string(one, "Contents")
+            return AnnotationPrint(subtype: subtype, rect: rect, color: color.count == 3 ? color : nil, text: text)
         }
     }
 
@@ -179,17 +186,17 @@ nonisolated enum PDFContents {
         PDFSignature.covers(array(signature, "ByteRange").map { numbers($0).compactMap { Int(exactly: $0) } } ?? [], data)
     }
 
-    private static func dictionary(_ from: CGPDFDictionaryRef, _ key: String) -> CGPDFDictionaryRef? {
+    static func dictionary(_ from: CGPDFDictionaryRef, _ key: String) -> CGPDFDictionaryRef? {
         var found: CGPDFDictionaryRef?
         return CGPDFDictionaryGetDictionary(from, key, &found) ? found : nil
     }
 
-    private static func array(_ from: CGPDFDictionaryRef, _ key: String) -> CGPDFArrayRef? {
+    static func array(_ from: CGPDFDictionaryRef, _ key: String) -> CGPDFArrayRef? {
         var found: CGPDFArrayRef?
         return CGPDFDictionaryGetArray(from, key, &found) ? found : nil
     }
 
-    private static func numbers(_ array: CGPDFArrayRef) -> [Double] {
+    static func numbers(_ array: CGPDFArrayRef) -> [Double] {
         (0..<CGPDFArrayGetCount(array)).compactMap { i in
             var number: CGPDFReal = 0
             return CGPDFArrayGetNumber(array, i, &number) ? Double(number) : nil

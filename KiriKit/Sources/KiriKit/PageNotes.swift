@@ -41,6 +41,12 @@ public extension MarkColor {
         default: value(for: tool.mark ?? .highlight)
         }
     }
+
+    /// Its red, green and blue, 0 to 1.
+    func parts(with tool: AnnotationTool) -> [Double] {
+        let value = value(with: tool)
+        return [16, 8, 0].map { Double((value >> UInt32($0)) & 0xFF) / 255 }
+    }
 }
 
 /// How the text of a text box looks: one font, one size, one color.

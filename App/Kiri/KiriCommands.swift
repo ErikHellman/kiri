@@ -354,14 +354,20 @@ struct KiriCommands: Commands {
             Divider()
             // Marks on a PDF's text: what is selected, or, with nothing
             // selected, what is dragged over next.
-            Button(MarkKind.highlight.name, systemImage: MarkKind.highlight.symbol) { editor?.annotate.press(.highlight) }
+            Button(MarkKind.highlight.name, systemImage: AnnotationTool.highlight.symbol) { editor?.annotate.press(.highlight) }
                 .keyboardShortcut(Keys.highlightText)
                 .disabled(!(editor?.annotate.available ?? false))
-            Button(MarkKind.underline.name, systemImage: MarkKind.underline.symbol) { editor?.annotate.press(.underline) }
+            Button(MarkKind.underline.name, systemImage: AnnotationTool.underline.symbol) { editor?.annotate.press(.underline) }
                 .keyboardShortcut(Keys.underlineText)
                 .disabled(!(editor?.annotate.available ?? false))
-            Button(MarkKind.strikethrough.name, systemImage: MarkKind.strikethrough.symbol) { editor?.annotate.press(.strikethrough) }
+            Button(MarkKind.strikethrough.name, systemImage: AnnotationTool.strikethrough.symbol) { editor?.annotate.press(.strikethrough) }
                 .keyboardShortcut(Keys.strikethroughText)
+                .disabled(!(editor?.annotate.available ?? false))
+            Button(AnnotationTool.note.name, systemImage: AnnotationTool.note.symbol) { editor?.annotate.press(.note) }
+                .keyboardShortcut(Keys.addNote)
+                .disabled(!(editor?.annotate.available ?? false))
+            Button(AnnotationTool.text.name, systemImage: AnnotationTool.text.symbol) { editor?.annotate.press(.text) }
+                .keyboardShortcut(Keys.addTextBox)
                 .disabled(!(editor?.annotate.available ?? false))
         }
 

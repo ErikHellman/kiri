@@ -65,10 +65,10 @@ extension SelfTest {
                   let range = page.string?.range(of: parts[2]) else { continue }
             pdf.pagesForTests.setCurrentSelection(page.selection(for: NSRange(range, in: page.string!)), animate: false)
             annotate.pick(color)
-            annotate.press(kind)
+            annotate.press(AnnotationTool(kind))
         }
         if defaults.bool(forKey: "KiriPDFBar") { annotate.open() }
-        if let tool = defaults.string(forKey: "KiriPDFTool").flatMap(MarkKind.init(rawValue:)) { annotate.press(tool) }
+        if let tool = defaults.string(forKey: "KiriPDFTool").flatMap(AnnotationTool.init(rawValue:)) { annotate.press(tool) }
         if let index = defaults.string(forKey: "KiriPDFSelect").flatMap(Int.init), let page = pdf.pagesForTests.document?.page(at: pdf.currentPage) {
             let marks = page.annotations.filter(PDFFile.isMark)
             if marks.indices.contains(index) { pdf.select(PDFFile.Mark(page: page, annotation: marks[index])) }

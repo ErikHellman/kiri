@@ -34,11 +34,14 @@ nonisolated struct PDFDetails: Sendable {
 }
 
 nonisolated extension PDFContents {
-    /// The details of a page's annotations, in the order of `annotations`
-    /// (PDFKit's); nil when the page has none that need any.
+    static func needsDetails(_ annotation: PDFAnnotation) -> Bool {
+        annotation.type == "Text" || annotation.type == "FreeText" || PDFFile.isMark(annotation) && annotation.contents?.isEmpty == false
+    }
+
+    /// The details of a page's annotations (`annotations` are PDFKit's, and
+    /// `page` the file's own page); none for those that need none.
     static func details(of annotations: [PDFAnnotation], rotation: Int, page: CGPDFPage?) -> [ObjectIdentifier: PDFDetails] {
-        let kinds: Set<String> = ["Text", "FreeText"]
-        let wanted = annotations.filter { kinds.contains($0.type ?? "") || PDFFile.isMark($0) && $0.contents?.isEmpty == false }
+        let wanted = annotations.filter(needsDetails)
         guard !wanted.isEmpty else { return [:] }
         let raw = page?.dictionary.flatMap { array($0, "Annots") }.map(entries) ?? []
         var found: [ObjectIdentifier: PDFDetails] = [:]

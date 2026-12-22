@@ -27,6 +27,11 @@ final class PageOverlay: NSView {
     /// Around the annotation that is selected, line by line.
     private var selectedOutlines: [CALayer] = []
     private var selectedRects: [NSRect] = []
+    /// Where a text box is taken to change its width.
+    private var handles: [CALayer] = []
+    private var handlePoints: [NSPoint] = []
+    /// The text box that is typed in, which the text view shows.
+    private var leftOut: PDFAnnotation?
     /// How large the page shows: the outline is as thin at any size.
     private var scale: CGFloat = 1
 
@@ -48,14 +53,28 @@ final class PageOverlay: NSView {
         notes?.removeFromSuperview()
         notes = nil
         // Only on a page that has some to draw: PDFKit does links itself.
-        let drawn = page.annotations.filter { $0.shouldDisplay && $0.type != "Popup" }
+        let drawn = page.annotations.filter { $0.shouldDisplay && $0.type != "Popup" && $0 !== leftOut }
         let draws = drawn.contains { $0.type != "Link" }
         if page.displaysAnnotations == draws { page.displaysAnnotations = !draws }
         guard draws else { return }
         let highlights = drawn.filter { $0.type == "Highlight" }
         if !highlights.isEmpty { tintNotes = add(highlights, to: tint) }
-        let others = drawn.filter { $0.type != "Highlight" }
+        // (A highlight's own sign that it has a note is over the text.)
+        let others = drawn.filter { $0.type != "Highlight" || !PDFFile.isBlank($0.contents) }
         if !others.isEmpty { notes = add(others, to: self) }
+    }
+
+    /// One is somewhere else: only drawn again.
+    func annotationsMoved() {
+        notes?.needsDisplay = true
+        tintNotes?.needsDisplay = true
+    }
+
+    /// Leaves out the text box that is typed in; nil for none.
+    func leaveOut(_ annotation: PDFAnnotation?) {
+        guard leftOut !== annotation else { return }
+        leftOut = annotation
+        annotationsChanged()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not made from a nib") }
@@ -124,14 +143,16 @@ final class PageOverlay: NSView {
     }
 
     /// Outlines the selected annotation (rects on the page), or nothing.
-    func select(_ rects: [NSRect]) {
-        guard rects != selectedRects else { return }
+    func select(_ rects: [NSRect], handles points: [NSPoint] = []) {
+        guard rects != selectedRects || points != handlePoints else { return }
         selectedRects = rects
+        handlePoints = points
         place()
     }
 
     #if DEBUG || KIRI_SELFTEST
     var selectedForTests: [NSRect] { selectedRects }
+    var handlesForTests: [NSPoint] { handlePoints }
     var marksForTests: (matches: [NSRect], current: [NSRect]) { (matchRects, currentRects) }
     var drawsAnnotationsForTests: (highlights: Int, others: Int) { (tintNotes?.annotations.count ?? 0, notes?.annotations.count ?? 0) }
     #endif
@@ -146,6 +167,14 @@ final class PageOverlay: NSView {
         put(&currentFills, currentRects.map { here($0).insetBy(dx: -1, dy: 0) }, in: under)
         put(&outlines, currentRects.map { here($0).insetBy(dx: -1 - 1.5 / scale, dy: -1.5 / scale) }, in: layer)
         put(&selectedOutlines, selectedRects.map { here($0).insetBy(dx: -4 / scale, dy: -4 / scale) }, in: layer)
+        let radius = 4.5 / scale, out = 4 / scale
+        put(&handles, handlePoints.map { point in
+            // On the outline, which is a little outside the box.
+            let middle = selectedRects.first.map { CGPoint(x: $0.midX, y: $0.midY) } ?? point
+            let dx = abs(point.x - middle.x) > abs(point.y - middle.y) ? (point.x > middle.x ? out : -out) : 0
+            let dy = dx == 0 ? (point.y > middle.y ? out : -out) : 0
+            return here(NSRect(x: point.x + dx - radius, y: point.y + dy - radius, width: 2 * radius, height: 2 * radius))
+        }, in: layer)
         CATransaction.commit()
         updateColors()
     }
@@ -186,6 +215,12 @@ final class PageOverlay: NSView {
             $0.borderWidth = 2 / scale
             $0.cornerRadius = 4 / scale
         }
+        handles.forEach {
+            $0.backgroundColor = .white
+            $0.borderColor = focus
+            $0.borderWidth = 2 / scale
+            $0.cornerRadius = 4.5 / scale
+        }
         CATransaction.commit()
     }
 }
@@ -210,14 +245,40 @@ private final class AnnotationsView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let box = page.bounds(for: .cropBox)
+        let own = CGAffineTransform(translationX: -box.minX, y: -box.minY)
         // An annotation draws itself on the page as it is turned; this view
-        // is turned already.
-        let turned = page.transform(for: .cropBox)
-        context.concatenate(turned.inverted().concatenating(CGAffineTransform(translationX: -box.minX, y: -box.minY)))
+        // is turned already. (Kiri's own draw in the page's space.)
+        let theirs = page.transform(for: .cropBox).inverted().concatenating(own)
         for annotation in annotations {
             context.saveGState()
-            annotation.draw(with: .cropBox, in: context)
+            switch annotation {
+            case let note as NoteAnnotation:
+                context.concatenate(own)
+                note.turn = page.rotation
+                note.drawIcon(in: context)
+            case let box as TextBoxAnnotation:
+                context.concatenate(own)
+                box.draw(with: .cropBox, in: context)
+            case _ where annotation.type == "Highlight":
+                context.concatenate(own)
+                drawSign(of: annotation, in: context)
+            default:
+                context.concatenate(theirs)
+                annotation.draw(with: .cropBox, in: context)
+                context.restoreGState()
+                context.saveGState()
+                context.concatenate(own)
+                drawSign(of: annotation, in: context)
+            }
             context.restoreGState()
         }
+    }
+
+    /// A small sheet at the end of a mark that has a note.
+    private func drawSign(of annotation: PDFAnnotation, in context: CGContext) {
+        guard MarkKind(subtype: annotation.type ?? "") != nil, !PDFFile.isBlank(annotation.contents), let line = PDFViewer.lines(of: annotation).last else { return }
+        let turned = TurnedPage(page), shown = turned.shown(line)
+        let place = turned.kept(CGRect(x: shown.maxX - 4, y: shown.maxY - 4, width: 10, height: 10))
+        NoteAnnotation.drawIcon(in: turned.page(place), turn: page.rotation, color: annotation.value(forAnnotationKey: .color) as? NSColor, context)
     }
 }

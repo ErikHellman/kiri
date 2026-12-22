@@ -55,13 +55,13 @@ nonisolated final class NoteAnnotation: PDFAnnotation, @unchecked Sendable {
 
     /// In the page's space.
     func drawIcon(in context: CGContext) {
-        let color = value(forAnnotationKey: .color) as? NSColor
-        Self.drawIcon(in: bounds, turn: turn, color: color?.usingColorSpace(.sRGB) ?? NSColor(honeyRGB: Honey.markYellow.fill), context)
+        Self.drawIcon(in: bounds, turn: turn, color: value(forAnnotationKey: .color) as? NSColor, context)
     }
 
     /// A sheet with a folded corner and three lines on it, in `color` and a
     /// darker shade of it.
-    private static func drawIcon(in bounds: CGRect, turn: Int, color: NSColor, _ context: CGContext) {
+    static func drawIcon(in bounds: CGRect, turn: Int, color: NSColor?, _ context: CGContext) {
+        let color = color?.usingColorSpace(.sRGB) ?? NSColor(honeyRGB: Honey.markYellow.fill)
         let known = MarkColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent)
         let ink = known.map { NSColor(honeyRGB: $0.value(with: .text)) } ?? color.blended(withFraction: 0.6, of: .black) ?? .black
         let place = TurnedPage(box: bounds, rotation: turn)
@@ -149,7 +149,7 @@ nonisolated struct TextBoxLayout {
 /// place (`PDFFile.replace`), so undoing brings the very same back.
 nonisolated final class TextBoxAnnotation: PDFAnnotation, @unchecked Sendable {
     private(set) var style = TextBoxStyle(color: [0, 0, 0])
-    private(set) var alignment = NSTextAlignment.left
+    private(set) var textAlignment = NSTextAlignment.left
     private var background: NSColor?
     /// The page's, clockwise.
     private var turn = 0
@@ -161,7 +161,7 @@ nonisolated final class TextBoxAnnotation: PDFAnnotation, @unchecked Sendable {
     /// The same as `other` (as `details` has it), to be changed.
     static func copy(of other: PDFAnnotation, _ details: PDFDetails, on page: PDFPage) -> TextBoxAnnotation? {
         if let own = other as? TextBoxAnnotation {
-            let new = make(bounds: own.bounds, text: own.contents ?? "", style: own.style, alignment: own.alignment, background: own.background, turn: own.turn)
+            let new = make(bounds: own.bounds, text: own.contents ?? "", style: own.style, alignment: own.textAlignment, background: own.background, turn: own.turn)
             new.takeIdentity(of: own)
             return new
         }
@@ -179,7 +179,7 @@ nonisolated final class TextBoxAnnotation: PDFAnnotation, @unchecked Sendable {
         // (`color` of a text box is its paper.)
         box.color = background ?? .clear
         box.background = background
-        box.alignment = alignment
+        box.textAlignment = alignment
         box.setValue(alignment == .center ? 1 : alignment == .right ? 2 : 0, forAnnotationKey: PDFAnnotationKey(rawValue: "/Q"))
         box.turn = turn
         if turn != 0 { box.setValue(turn, forAnnotationKey: PDFAnnotationKey(rawValue: "/Rotate")) }
@@ -200,7 +200,7 @@ nonisolated final class TextBoxAnnotation: PDFAnnotation, @unchecked Sendable {
         setValue(style.appearance, forAnnotationKey: .defaultAppearance)
     }
 
-    func layout(width: CGFloat) -> TextBoxLayout { TextBoxLayout(contents ?? "", style, alignment: alignment, width: width) }
+    func layout(width: CGFloat) -> TextBoxLayout { TextBoxLayout(contents ?? "", style, alignment: textAlignment, width: width) }
 
     /// Makes it as high as its text at `width`, from the top left corner it
     /// has (as shown), and keeps it on the page.
@@ -232,7 +232,7 @@ nonisolated final class TextBoxAnnotation: PDFAnnotation, @unchecked Sendable {
 }
 
 /// Has PDFKit read notes as Kiri's class, so they can be colored.
-nonisolated final class PDFItemClasses: NSObject, PDFDocumentDelegate {
+nonisolated final class PDFItemClasses: NSObject, PDFDocumentDelegate, Sendable {
     static let shared = PDFItemClasses()
 
     func `class`(forAnnotationType annotationType: String) -> AnyClass {

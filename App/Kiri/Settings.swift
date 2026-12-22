@@ -22,6 +22,8 @@ enum Prefs {
     static let sidebarWidthKey = "sidebarWidth"
     /// The color of the next mark on a PDF (`MarkColor`), absent for yellow.
     static let markColorKey = "annotationColor"
+    /// The size of the next text box's text, in points, absent for 14.
+    static let textBoxSizeKey = "annotationTextSize"
     /// Anonymous crash and hang reports (`Telemetry`); absent means on.
     static let crashReportsKey = "crashReports"
     /// Anonymous usage analytics (`Telemetry`); absent means on.

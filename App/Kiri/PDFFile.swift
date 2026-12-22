@@ -1,5 +1,5 @@
+import AppKit
 import CryptoKit
-import Foundation
 import KiriKit
 import PDFKit
 
@@ -14,8 +14,10 @@ import PDFKit
 /// A password is only passed on to PDFKit, never kept: a locked file that
 /// changes on disk asks for it again.
 ///
-/// Its annotations are changed here (`add`, `remove`, `recolor`), each an
-/// undoable edit of the document it belongs to, and written by `PDFSaving`.
+/// Its annotations are changed here (`add`, `remove`, `recolor`, `replace`,
+/// `move`), each an undoable edit of the document it belongs to, and written
+/// by `PDFSaving`. The text being typed in a note or a text box is
+/// `PDFTyping`'s.
 final class PDFFile {
     enum State: Equatable {
         /// Being read; the number of pages, once it is known, of a file
@@ -50,14 +52,28 @@ final class PDFFile {
     private(set) var size = 0
     /// Its annotations aren't those that were read or last saved (or were
     /// changed and changed back).
-    private var edited = false
+    var edited = false
     /// The annotations Kiri made or changed: a file that is written has to
     /// have their very colors.
-    private(set) var touched: Set<ObjectIdentifier> = []
+    var touched: Set<ObjectIdentifier> = []
     /// The file as last saved here.
     private var savedDigest: SHA256Digest?
     /// The one that was written last, until the save is through.
     var writtenDigest: SHA256Digest?
+
+    /// The note or text box whose text is being typed (`PDFTyping`).
+    var typing: Typing?
+    /// The typing ended: the card or the text on the page goes.
+    var onTypingEnd: (() -> Void)?
+    /// An annotation took another's place.
+    var onReplace: ((Mark, Mark) -> Void)?
+
+    /// What the file says of annotations, page by page, as it was needed.
+    private var details: [ObjectIdentifier: PDFDetails] = [:]
+    private var detailedPages: Set<ObjectIdentifier> = []
+    private var contents: CGPDFDocument?
+    /// The one the arrow keys moved last, and nothing else since.
+    private var nudged: PDFAnnotation?
 
     private var url: URL?
     private var reading: Token?
@@ -86,6 +102,8 @@ final class PDFFile {
         reading?.cancel()
         reading = nil
         onChange = nil
+        onTypingEnd = nil
+        onReplace = nil
     }
 
     private func read(attempt: Int) {
@@ -163,6 +181,11 @@ final class PDFFile {
 
     private func show(_ opened: OpenedPDF) {
         let replacing = document != nil
+        dropTyping()
+        details = [:]
+        detailedPages = []
+        contents = nil
+        nudged = nil
         locked = nil
         document = opened.document
         text = opened.text
@@ -203,6 +226,24 @@ final class PDFFile {
         !["Link", "Widget", "Popup"].contains(annotation.type ?? "")
     }
 
+    /// What the file says of an annotation; nothing much of one that was
+    /// made here.
+    func details(of annotation: PDFAnnotation, on page: PDFPage) -> PDFDetails {
+        readDetails(of: page)
+        return details[ObjectIdentifier(annotation)] ?? PDFDetails()
+    }
+
+    private func readDetails(of page: PDFPage) {
+        guard let document, detailedPages.insert(ObjectIdentifier(page)).inserted else { return }
+        let theirs = page.annotations.filter { !touched.contains(ObjectIdentifier($0)) }
+        guard theirs.contains(where: PDFContents.needsDetails) else { return }
+        if contents == nil { contents = source?.contents }
+        // (`CGPDFDocument` counts from 1.)
+        let index = document.index(for: page)
+        let raw = index == NSNotFound ? nil : contents?.page(at: index + 1)
+        details.merge(PDFContents.details(of: theirs, rotation: page.rotation, page: raw)) { $1 }
+    }
+
     /// Puts annotations on their pages: one undo step, called `name`.
     func add(_ marks: [Mark], named name: String) {
         change(marks, count: marks.count, named: name, undo: { $0.remove(marks, named: name) }, {
@@ -224,13 +265,94 @@ final class PDFFile {
         })
     }
 
+    /// Gives a note another color. One of another app's is drawn by Kiri
+    /// from then on, in the file too.
+    func recolorNote(_ mark: Mark, to color: NSColor) {
+        guard let note = mark.annotation as? NoteAnnotation else { return }
+        // (One that has no undo step yet is made in that color.)
+        if let typing, typing.isNew, typing.mark.annotation === note {
+            note.color = color
+            show(changesOf: [mark])
+            return
+        }
+        paint(mark, note, color, drawsItself: true)
+    }
+
+    private func paint(_ mark: Mark, _ note: NoteAnnotation, _ color: NSColor?, drawsItself: Bool) {
+        let old = note.value(forAnnotationKey: .color) as? NSColor, was = note.drawsItself
+        change([mark], count: 0, named: "Change Color", undo: { $0.paint(mark, note, old, drawsItself: was) }, {
+            if let color { note.color = color } else { note.removeValue(forAnnotationKey: .color) }
+            note.drawsItself = drawsItself
+            note.turn = mark.page.rotation
+        })
+    }
+
+    /// Puts `new` in the place of `old`, on the same page.
+    func replace(_ old: Mark, with new: Mark, named name: String) {
+        change([old, new], count: 0, named: name, undo: { $0.replace(new, with: old, named: name) }, { swap(old, for: new) })
+    }
+
+    /// That, without a step to undo.
+    func swap(_ old: Mark, for new: Mark) {
+        old.page.removeAnnotation(old.annotation)
+        new.page.addAnnotation(new.annotation)
+        onReplace?(old, new)
+    }
+
+    /// Moves an annotation (which may be there already, following the
+    /// mouse) from `old` to `new`, in the page's space.
+    func move(_ mark: Mark, from old: CGRect, to new: CGRect, named name: String) {
+        change([mark], count: 0, named: name, undo: { $0.move(mark, from: new, to: old, named: name) }, { mark.annotation.bounds = new })
+    }
+
+    /// The arrow keys: moving on in the same go is one step.
+    func nudge(_ mark: Mark, to new: CGRect, named name: String) {
+        if nudged === mark.annotation, canAnnotate, let owner, owner.isDocumentEdited, owner.hasUnautosavedChanges {
+            mark.annotation.bounds = new
+            onMarksChange?([mark.page])
+            return
+        }
+        let old = mark.annotation.bounds
+        change([mark], count: 0, named: name, undo: { file in
+            // (Wherever it went since.)
+            file.move(mark, from: mark.annotation.bounds, to: old, named: name)
+        }, { mark.annotation.bounds = new })
+        nudged = mark.annotation
+    }
+
+    /// Changes the text of a note, or the note on a mark, with the formatted
+    /// text that goes with it.
+    func setText(_ mark: Mark, to text: String?, rich: String?, named name: String) {
+        let old = mark.annotation.contents, oldRich = Self.rich(of: mark.annotation) ?? details[ObjectIdentifier(mark.annotation)]?.rich
+        change([mark], count: 0, named: name, undo: { $0.setText(mark, to: old, rich: oldRich, named: name) }, {
+            put(text, rich: rich, in: mark.annotation)
+        })
+    }
+
+    func put(_ text: String?, rich: String?, in annotation: PDFAnnotation) {
+        annotation.contents = text
+        if let rich { annotation.setValue(rich, forAnnotationKey: Self.richKey) } else { annotation.removeValue(forAnnotationKey: Self.richKey) }
+        details[ObjectIdentifier(annotation)]?.rich = rich
+    }
+
+    private static let richKey = PDFAnnotationKey(rawValue: "/RC")
+
+    private static func rich(of annotation: PDFAnnotation) -> String? { annotation.value(forAnnotationKey: richKey) as? String }
+
     private func change(_ marks: [Mark], count: Int, named name: String, undo: @escaping (PDFFile) -> Void, _ body: () -> Void) {
         guard !marks.isEmpty else { return }
         guard canAnnotate else {
             NSSound.beep()
             return
         }
+        for mark in marks { readDetails(of: mark.page) }
         body()
+        changed(marks, count: count, named: name, undo: undo)
+    }
+
+    /// Something was changed: `undo` changes it back.
+    func changed(_ marks: [Mark], count: Int, named name: String, undo: @escaping (PDFFile) -> Void) {
+        nudged = nil
         annotationCount += count
         edited = true
         for mark in marks { touched.insert(ObjectIdentifier(mark.annotation)) }
@@ -240,6 +362,10 @@ final class PDFFile {
             owner.undoManager?.registerUndo(withTarget: self) { file in MainActor.assumeIsolated { undo(file) } }
             owner.undoManager?.setActionName(name)
         }
+        show(changesOf: marks)
+    }
+
+    func show(changesOf marks: [Mark]) {
         var pages: [PDFPage] = []
         for mark in marks where !pages.contains(mark.page) { pages.append(mark.page) }
         onMarksChange?(pages)
@@ -298,6 +424,14 @@ nonisolated final class OpenedPDF: @unchecked Sendable {
         case data(Data)
         /// Too large to hold in memory.
         case file(URL)
+
+        /// The file's own objects.
+        var contents: CGPDFDocument? {
+            switch self {
+            case .data(let data): CGDataProvider(data: data as CFData).flatMap(CGPDFDocument.init)
+            case .file(let url): CGPDFDocument(url as CFURL)
+            }
+        }
     }
 
     /// What shows already.
@@ -347,10 +481,13 @@ nonisolated final class OpenedPDF: @unchecked Sendable {
     }
 
     fileprivate static func document(_ source: Source) -> PDFDocument? {
-        switch source {
+        let document = switch source {
         case .data(let data): PDFDocument(data: data)
         case .file(let url): PDFDocument(url: url)
         }
+        // (It is asked for as the pages are read.)
+        document?.delegate = PDFItemClasses.shared
+        return document
     }
 
     var isLocked: Bool { document.isLocked }

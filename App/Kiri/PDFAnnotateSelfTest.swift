@@ -297,7 +297,7 @@ extension SelfTest {
         pdf.go(to: PagePosition(page: 0, x: 0, y: 300, zoom: 1))
         await settle(200)
         await click(inWindow(CGPoint(x: square.bounds.midX, y: square.bounds.midY), page: 0, pdf), pdf)
-        report(pdf.selectedMark?.annotation === square && annotate.selected?.kind == nil, "another app's annotation is selected too (\(annotate.selected?.name ?? "none"))")
+        report(pdf.selectedMark?.annotation === square && annotate.selected?.tool == nil, "another app's annotation is selected too (\(annotate.selected?.name ?? "none"))")
         let count = document.pdf?.annotationCount ?? 0
         annotate.deleteSelected()
         await settle(60)
