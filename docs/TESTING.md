@@ -1,0 +1,346 @@
+# Testing
+
+Kiri has two kinds of tests:
+
+- **Unit tests** of the KiriKit package. They are fast and need no window.
+- **Self-tests** in the app. They start the real app and send events through its event loop.
+
+[ARCHITECTURE.md](../ARCHITECTURE.md#19-tests-ci-and-releases) shows where the tests run in CI.
+
+## Unit tests
+
+```sh
+cd KiriKit && swift test
+```
+
+`KiriKitTests` and `KiriMarkdownTests` run on macOS and Linux. `KiriSyntaxTests` runs only on macOS.
+
+| Subject | Test file |
+|---|---|
+| Color tokens, contrast, themes, the Save button's shape | `HoneyTests` |
+| Encodings, line endings, line index, languages, fallback lexer | `DocumentModelTests` |
+| Find and replace | `TextSearchTests` |
+| Toggle Comment | `CommentToggleTests` |
+| Multi-line editing | `MultiCaretTests` |
+| Palette matching | `FuzzyMatchTests` |
+| Language picker search | `LanguageSearchTests` |
+| Key combinations and the shortcut table | `KeyComboTests` |
+| Tab names and widths | `TabLayoutTests` |
+| Split window arithmetic | `SplitLayoutTests` |
+| Sidebar width | `SidebarLayoutTests` |
+| Find in the sidebar | `SidebarSearchTests` |
+| Folder changes from outside Kiri | `FolderChangesTests` |
+| File icons | `FileIconTests` |
+| Large files: index and search | `LargeFileTests` |
+| File kinds and archives | `MediaTests` |
+| Kept file positions | `FilePositionTests` |
+| Git blame parser | `GitBlameTests` |
+| Git changes | `GitChangesTests` |
+| Status bar texts and indentation | `StatusTextTests` |
+| Text zoom | `TextZoomScaleTests` |
+| Release notes | `ReleaseNotesTests` |
+| Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
+| Markdown to HTML | `MarkdownHTMLTests` |
+| Front matter | `FrontMatterTests` |
+| Safety of the preview: links, pictures, raw HTML | `PreviewSafetyTests` |
+| Tree-sitter highlighting | `SyntaxTests` |
+
+The scripts have tests in `scripts/tests`. The `linux` job in CI runs them.
+
+## Self-tests
+
+Debug builds contain the self-tests. A Release build contains them only with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=KIRI_SELFTEST`.
+
+```sh
+Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreState YES
+```
+
+- **The last argument is necessary.** It stops AppKit from restoring your windows and unsaved documents into the test. It also puts the recovery copies of the test in the temporary folder. A launch with a `-Kiri…` flag refuses to run without it.
+- Each check prints `SELFTEST PASS …` or `SELFTEST FAIL …`. The run ends with `SELFTEST DONE`.
+- A self-test does not change your saved preferences, and it sends no telemetry.
+- `<file>` can be any small file, unless the table says something else.
+
+| Flag | Subject |
+|---|---|
+| [`-KiriSelfTest`](#-kiriselftest) | Typing, saving, recovery, revert, `kiri -w` |
+| [`-KiriBehaviorTest`](#-kiribehaviortest) | The main window and its features |
+| [`-KiriPaletteTest`](#parts-of--kiribehaviortest) | Command palette, language picker, Go to Line |
+| [`-KiriSidebarTest`](#parts-of--kiribehaviortest) | Folder sidebar |
+| [`-KiriSettingsTest`](#parts-of--kiribehaviortest) | Settings ▸ General |
+| [`-KiriPositionTest`](#parts-of--kiribehaviortest) | Kept file positions |
+| [`-KiriReopenTest`](#parts-of--kiribehaviortest) | The last file or folder, Open Recent |
+| [`-KiriShortcutsTest`](#-kirishortcutstest) | Settings ▸ Shortcuts |
+| [`-KiriBlameTest`](#-kiriblametest) | Git blame |
+| [`-KiriChangesTest`](#-kirichangestest) | Git changes |
+| [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
+| [`-KiriSplitTest`](#-kirisplittest) | Side by side |
+| [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
+| [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
+| [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
+| [`-KiriFeedbackTest`](#-kirifeedbacktest) | Send Feedback |
+| [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new |
+| [`-KiriPerfTest`](#-kiriperftest) | Cost of typing, scrolling and find. Use a large file |
+| [`-KiriRelaunchTest <phase>`](#-kirirelaunchtest) | What only a second launch shows |
+
+### `-KiriSelfTest`
+
+- Typing through the event loop, the unsaved state, undo, revert, and highlighting after a revert.
+- A save writes the exact bytes. It keeps files of all types in place.
+- Nothing changes the file before a save: not its bytes, its date or its inode, also after an autosave.
+- The recovery copy: Kiri writes it automatically, outside the folder of the file. Save, Revert and close delete it.
+- The close question: Cancel, Don't Save and Save.
+- Revert to Saved, a file that another program changed, Save on an untitled document, and File ▸ Open Recent.
+- `kiri -w` waits through Cancel, Save, Don't Save and a cancelled quit.
+
+### `-KiriBehaviorTest`
+
+- **Focus** at launch.
+- **Find bar:** the Edit ▸ Find keys, the count, next and previous, highlights, Replace and Replace All with undo, and Return, Tab and Escape in the field.
+- **Status bar:** the names of its items, the position button, a width that stays the same when the caret moves, and the fade while you type and scroll.
+- **Save button:** it saves, and its text and shape follow the unsaved changes.
+- **Tabs:** open, select and close. A file that opens makes no window. The strip follows edits, saves and renames.
+- **Menus** act on the window in front: Find, Save, Revert to Saved.
+- **Toggle Comment** (⌘/): comment, uncomment, undo, the selection. It is off for plain text.
+- **Help windows:** Keyboard Shortcuts (⌘?) and Help ▸ Command Line Tool.
+- **Drag and drop** of files, folders and text on the text, the tab strip and the sidebar, also in a window that is not in front.
+- **Theme crossfade:** it starts, a second change replaces it, and it ends, also if the window closes. With reduced motion there is none.
+- **Theme preview** (`ThemePreview`): a theme shows but is not saved.
+- **First-run hint:** only in a new untitled document. It goes away with the first key and does not return after undo. Its lines have names and react to clicks.
+- **Wrapping** of lines.
+- The parts below, and the tests for blame and changes.
+
+### Parts of `-KiriBehaviorTest`
+
+Each of these flags runs one part alone.
+
+**`-KiriPaletteTest`**
+
+- The keys ⌘K, ⌘P and ⌘L. The palette and the find bar are never open together.
+- The rows from the menu bar, and the menu items that the palette leaves out.
+- Typing, the arrows, Return and Escape. After a command the keyboard is in the editor again.
+- Files, tabs and recent files.
+- A theme, an appearance and a language show while they are selected. Nothing is saved.
+- The language picker with ⌃⌘L and from the status bar: all languages, search by name, extension and file name, the preview, Escape and Return. ⌘K changes it into the palette.
+- Go to Line: the preview, Return, Escape, and a deleted colon.
+
+**`-KiriSidebarTest`** (uses its own folder in the temporary folder)
+
+- The preview tab: one tab for many files. The title and the text change together. Each action that keeps the tab. Find and Go to Line across a change. What VoiceOver reads.
+- Find: ⌘F, ⌘G and ⇧⌘G go to the sidebar only when it has the keyboard. A match in a closed folder opens it. The order, and the wrap at the ends. The arrows, Return and Escape in the field.
+- The marks on open, previewed and unsaved files.
+- The position of the keyboard when a folder window opens.
+- The context menus: their items and when they are off, both Copy items, New File…, Rename…, refused names, and Open in New Window. The test never selects Reveal in Finder.
+- The edge: a drag, the limits, a narrow window. The width is remembered but not saved in the preferences.
+- Files that another program creates, renames or deletes.
+
+**`-KiriSettingsTest`**
+
+- The six groups.
+- The theme swatches: a theme shows under the pointer or the keyboard, and the chosen theme comes back. A press selects one. The window closes with the pointer on a swatch.
+- The Font menu has only monospaced families. The open window follows a new font. A missing font becomes SF Mono.
+
+**`-KiriPositionTest`**
+
+- A file opens again at its selection and top line. The key is a hash of the path.
+- `kiri file:12` has priority over the kept position.
+- A tab that never showed does not change the kept position of its file.
+- The preview tab keeps the position of each file.
+
+**`-KiriReopenTest`**
+
+- Kiri notes a folder window as its folder and the file in front. An untitled tab does not change this.
+- Items that are gone are ignored. Reopen at launch can be off.
+- Open Recent lists five items with their symbols. A folder opens in a folder window. The palette does the same.
+
+### `-KiriShortcutsTest`
+
+- Each command is a menu item with the key from the store. The keys that you cannot change belong to macOS.
+- A changed key works immediately and the old key does nothing. This includes commands that had no key, and commands whose key is removed.
+- Help ▸ Keyboard Shortcuts and the tooltips follow.
+- ⌘1 and ⌘2 change the pane. The keyboard is in the search field. Search by name, menu and key. ↑, ↓ and Return.
+- Recording: a free key is accepted. For a key of another command, Kiri asks, and Return moves it. Kiri refuses keys that type text and keys that macOS or Kiri keep. It asks about ⌃A. Escape cancels and does not close the window. ⌘W is recorded and does not close the window. Delete removes the key. Return restores the default.
+- A shared key is marked on both rows, and the conflicts filter shows them. Reset All.
+
+| Picture flag | Effect |
+|---|---|
+| `-KiriSettingsPane shortcuts` | Shows the pane |
+| `-KiriShortcutsQuery <text>` | Fills the search field |
+| `-KiriShortcutsSelect <command>` | Selects a row |
+| `-KiriShortcutsRecord <command>` | Starts to record. Add `-KiriShortcutsPress <key>`, with the key as stored, for example `cmd+g` |
+| `-keyboardShortcuts '{save = "ctrl+cmd+j";}'` | Starts with changed keys |
+
+### `-KiriBlameTest`
+
+The test makes its own repository in the temporary folder. It is also part of `-KiriBehaviorTest`.
+
+- View ▸ Git Blame (⌃⌘B) is available only for a file in a repository, and it is off at first.
+- The column shows the author, email, date and summary of each line. The menu item has a tick, and the button in the top bar has its name.
+- An edited line shows as not committed immediately. An added line moves the lines below it. Git runs again when typing stops. Undo works.
+- The card for the line of the caret (⌥⌃⌘B): the full message and what VoiceOver reads. It opens sideways and then down, or immediately with Motion: Off. Escape closes it.
+- The card for the line under the pointer: the next line shows immediately, and the card goes away with the pointer.
+- Another tab has its own setting. A new file has only uncommitted lines.
+
+| Picture flag | Effect |
+|---|---|
+| `-KiriBlameShow YES` | Turns the column on |
+| `-KiriBlameCard <line>` | Shows the card of a line |
+| `-KiriBlameCardSnapshot <png>` | Draws the card to a file |
+| `-KiriBlameCardSlow <factor>` | Opens the card slower |
+
+### `-KiriChangesTest`
+
+The test makes its own repository in the temporary folder. It is also part of `-KiriBehaviorTest`.
+
+- A committed file has no marks, also with CRLF in the commit. Next Change is then off.
+- Changed, added and deleted lines get their marks while you type.
+- Next Change and Previous Change (⌃⌥↓, ⌃⌥↑) go around all changes.
+- The peek (⌥⌃⌘C): the committed line, the title, the position and what VoiceOver reads. Next Change moves it. Escape or Show Change closes it. A click on a marked row opens it.
+- Revert is one edit with the name Revert Change, and Undo restores it. When all changes are reverted, the text is the committed text.
+- View ▸ Git Changes off and on. There are no marks for an untracked file or a file outside a repository.
+
+`-KiriChangesPeek <line>` opens the peek of a line for a picture.
+
+### `-KiriMultiCaretTest`
+
+- The Edit menu items (⌃⌘M, ⌃⇧↑, ⌃⇧↓), the count in the status bar and the marked line numbers.
+- Carets are added and removed. ⇧↓ adds a caret only in the mode.
+- Letters, Return, Tab, ⌫, ⌦, ⌥⌫ and ⌘⌫ at each caret.
+- A run of typing is one undo. The carets return with undo and redo. An edit after a save marks the document as edited.
+- ⌥← and ⌥→ use the same words as with one caret. A short line keeps the column. Carets that meet become one.
+- Selections, case changes, and Copy, Cut and Paste on a separate pasteboard.
+- A dead key, composed text and the accent menu.
+- ⌃⇧-click, a plain click, Escape, find and Go to Line. A change from another source.
+- Shift Right, Shift Left and Toggle Comment.
+- The drawing with typing animations on, reduced and off.
+- Each side of a split has its own carets. The mode is off in a preview.
+- The cost of a key with 1,000 carets.
+
+For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriCaretAt <n>`.
+
+### `-KiriSplitTest`
+
+- Split Editor and Close Split with their key.
+- The keyboard moves between the sides with a click, ⌥⌘← and ⌥⌘→, and the tab in the strip. The title and the menus follow. The palette of the other side closes.
+- Swap Sides and Move Tab to Other Side. Each editor stays in its slot.
+- ⌃⇥ and ⌘1–⌘9 with a tab on the other side. ⌘W shows the neighbour. The other tab closes. The last tab gets the full window.
+- Open to the Side from ⌥-click, the context menus, ⌥↩ in the palette, and Split Editor with one tab.
+- The preview tab moves to the side with the keyboard. A file that shows already gets the keyboard.
+- Tabs and Finder files that are dropped on a side, the drop zone and the middle third.
+- A narrow window becomes wider. A tab that moves out ends the split. A restored window is split again.
+- Preview to the Side follows typing and can have the keyboard. ⌃⌘P or another tab ends it.
+- The group in the Keyboard Shortcuts window.
+
+### `-KiriMarkdownTest`
+
+The Markdown file must have:
+
+- front matter with `tags`, and a nested map that contains `ErikHellman`;
+- a Swift code block;
+- a picture that is 240 px wide;
+- two correct Mermaid diagrams and a broken one;
+- links to `https://example.com/kiri` and `notes.md`;
+- several screens of text.
+
+The test checks:
+
+- **Switching:** ⌃⌘P, the menu item, and the position in the file in both directions, also after Mermaid draws.
+- **The page:** front matter first, Nunito, colored code with a Copy button, GitHub's table, tasks, alert and strikethrough, a picture from the folder, and a transparent background. Dark mode changes the page and the diagrams.
+- **Task boxes:** a click and Space tick a box only in the page. A new rendering keeps the tick.
+- **Diagrams:** two are drawn, and the broken one shows its error. Each one zooms separately, with a pinch, ⌘-scroll, the buttons and the keyboard. A new rendering keeps the zoom. A double-click and the percentage restore it. A pinch over the text changes the text size.
+- **Safety:** no script of the file runs. Links do not change the page. A link to an app, a folder or another app's kind of link asks first, and Cancel opens nothing. Pictures from the internet and from outside the folder wait for Accept. Deny, Always Deny and Always Allow work.
+- Another language closes the preview.
+
+| Picture flag | Effect |
+|---|---|
+| `-KiriMarkdownPreview YES` | Only shows the preview. Add `-KiriMarkdownLine <n>` for a position |
+| `-KiriMarkdownZoom <percent>` | Zooms the first diagram and shows its buttons |
+| `-KiriMarkdownSnapshot <png>` | Writes the page as WebKit draws it. A window capture of a test launch in the background can miss the page |
+
+### `-KiriViewerTest`
+
+- A PNG, an animated GIF, a zip, a tar.gz and an SVG open in their viewers. The status bar shows their details. Nothing saves them.
+- Zoom: ⌘+, ⌘0, a pinch and ⌘-scroll around the pointer. A drag moves a zoomed picture. The momentum of a scroll does not zoom. The SVG picture is in the middle of its preview.
+- A pinch changes the text size, also from 200%, and does not save it.
+- The GIF plays. A click opens a folder in an archive. Find does not open on a picture.
+- A text file with the name `.png` opens as text.
+- AVKit and the video player do not load until a video opens.
+
+| Flag | Effect |
+|---|---|
+| `-KiriViewerVideo <file>` | Adds a video to the test |
+| `-KiriZoom <percent>` | Zooms a picture for a screenshot |
+
+### `-KiriLargeFileTest`
+
+- A file above the limit opens read-only after the question, and not at all after Cancel. A file below the limit opens in the editor.
+- The viewer counts the lines. Nothing saves the file.
+- Find counts the matches and goes to them. Go to Line works.
+- The viewer follows a file that grows, and starts again when the file becomes shorter.
+
+| Flag | Effect |
+|---|---|
+| `-KiriLargeFileAnswer YES\|NO` | Answers the question "Open it read-only?" |
+| `-KiriFind <word>` | Opens find. Add `-KiriFindCase`, `-KiriFindRegex` or `-KiriFindNext <n>` |
+| `-KiriGoToLine <n>` | Goes to a line |
+
+### `-KiriFeedbackTest`
+
+- Help ▸ Send Feedback… opens the window. The screenshot of the document window is not empty, and it is off until you turn it on.
+- ⌘Return sends only when there is text. A click makes the screenshot larger. Escape and Cancel close the window.
+- A test launch never sends anything.
+
+For a picture, use `-KiriShowFeedback general|crash` with `-KiriFeedbackText <text>`, `-KiriFeedbackScreenshotOn YES`, `-KiriFeedbackPreview YES`, `-KiriFeedbackThanks YES` or `-KiriFeedbackShot <path>`.
+
+### `-KiriWhatsNewTest`
+
+Use it with `-KiriShowWhatsNew <notes file>`.
+
+- The first tab shows the notice in place of the first-run hint, with Close and the "Don't show after updates" box. Other tabs do not show it.
+- Escape closes it. Help ▸ What's New in Kiri shows it again. The first typed character ends it.
+- A document from `kiri -w`.
+
+### `-KiriPerfTest`
+
+It measures the cost of typing, scrolling and the find bar on the open file.
+
+### `-KiriRelaunchTest`
+
+These tests need two launches, one for each phase.
+
+| Phases | Check |
+|---|---|
+| `crash`, then `recover` | Unsaved documents return after `kill -9` |
+| `frame-set`, then `frame-check` | The window keeps its frame |
+| `restore-quit`, then `restore-check` ¹ | A window that was open returns one time |
+| `tabs-quit` (three files), then `tabs-check` | The window returns with its three tabs in order, and the same tab in front |
+| `split-quit` (three files), then `split-check` ¹ | A split window returns with the same sides, keyboard and edge |
+| `position-quit` (three files of 400 lines or more), then `position-check` ¹ | The tabs return at their scroll positions, also a tab that did not show |
+| `empty-check` | With nothing to restore, Kiri starts with one empty document |
+
+¹ Both launches need `-NSQuitAlwaysKeepsWindows YES`.
+
+These tests need the restoration of AppKit, so run them **without** `-ApplePersistenceIgnoreState YES`. For this reason they run only in a copy of the app with a different bundle identifier and name. The saved state of that copy is separate from your Kiri.
+
+### More flags
+
+The code has more flags for pictures and for debugging, such as `-KiriPalette <text>`, `-KiriWindowSize <width>x<height>` and `-KiriStatusShow <item>:hover`. A comment in the code describes each one. To list them:
+
+```sh
+grep -rn 'forKey: "Kiri' App/Kiri
+```
+
+## Launch time
+
+`-KiriLaunchTiming YES` prints the time to the first window. Compare a Release build of `main` with a Release build of your branch, over many runs. See the launch rule in [App/AGENTS.md](../App/AGENTS.md#launch-time).
+
+## Fake logs
+
+Two scripts make logs to test the viewer for large files. They need Python 3.9 or later and no packages.
+
+```sh
+scripts/fake-log.py | kiri -                 # a live stream; --cpu and --rate set the speed
+scripts/fake-log.py -o /tmp/app.log          # append to a file, to follow it
+scripts/fake-logfile.py /tmp/huge.log -s 10G # one large file; --span sets the time range
+```
+
+Both have `-f logcat|server|nginx|json|syslog` and `--help`.

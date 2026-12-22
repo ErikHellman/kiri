@@ -1,7 +1,7 @@
 import Testing
 @testable import KiriKit
 
-/// The contrast promises in docs/DESIGN.md §3 and §12, in every mode and
+/// The contrast promises in docs/DESIGN.md §3, in every mode and
 /// every color theme.
 struct HoneyContrastTests {
     static let modes: [(dark: Bool, hc: Bool)] = [(false, false), (true, false), (false, true), (true, true)]
