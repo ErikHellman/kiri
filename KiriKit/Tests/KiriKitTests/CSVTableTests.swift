@@ -14,6 +14,20 @@ import Testing
         #expect(table.separator == .comma)
     }
 
+    #if canImport(ObjectiveC)
+    /// The string of a text view keeps UTF-16, and is copied in blocks: a
+    /// pair can lie across the end of one.
+    @Test func bytesOfAnNSStringAreThoseOfTheText() {
+        for before in [0, 1, 65_534, 65_535, 65_536] {
+            let text = String(repeating: "a", count: before) + "😀é€ö,\n" + String(repeating: "å", count: 70_000) + "😀"
+            let string = NSMutableString(string: text)
+            #expect(CSVTable.bytes(of: string as String) == Array(text.utf8))
+        }
+        let halves = NSString(characters: [0x61, 0xD83D, 0x62, 0xDE00, 0xD83D], length: 5)
+        #expect(CSVTable.bytes(of: halves as String) == Array("a\u{FFFD}b\u{FFFD}\u{FFFD}".utf8))
+    }
+    #endif
+
     @Test func theLastNewlineStartsNoRecord() {
         #expect(CSVTable("").recordCount == 0)
         #expect(CSVTable("a").recordCount == 1)

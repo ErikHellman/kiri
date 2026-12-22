@@ -61,10 +61,61 @@ public struct CSVTable: Sendable {
 
     /// `text` as the bytes a table is made of.
     public static func bytes(of text: String) -> [UInt8] {
-        // (An NSString of the text view is UTF-16: made UTF-8 in one go,
-        // not character by character.)
-        var text = text
-        return text.withUTF8 { Array($0) }
+        if let bytes = text.utf8.withContiguousStorageIfAvailable({ Array($0) }) { return bytes }
+        // The string of a text view is UTF-16 in pieces, and slow to read
+        // through `String`: copied out in blocks, and made UTF-8 here.
+        let string = text as NSString
+        let length = string.length, block = 1 << 16
+        var units = [UInt16](repeating: 0, count: min(block, length))
+        var out: [UInt8] = []
+        out.reserveCapacity(length + length / 8)
+        // The first half of a pair whose other half is in the next block.
+        var high: UInt16?
+        for start in stride(from: 0, to: length, by: block) {
+            let count = min(block, length - start)
+            units.withUnsafeMutableBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return }
+                string.getCharacters(base, range: NSRange(location: start, length: count))
+            }
+            units.withUnsafeBufferPointer { appendUTF8(of: $0[..<count], to: &out, high: &high) }
+        }
+        if high != nil { out.append(contentsOf: replacement) }
+        return out
+    }
+
+    /// U+FFFD, for half a surrogate pair (as `String` has it).
+    private static let replacement: [UInt8] = [0xEF, 0xBF, 0xBD]
+
+    private static func appendUTF8(of units: Slice<UnsafeBufferPointer<UInt16>>, to out: inout [UInt8], high: inout UInt16?) {
+        for unit in units {
+            if let first = high {
+                high = nil
+                if unit & 0xFC00 == 0xDC00 {
+                    let scalar = 0x10000 + (UInt32(first & 0x3FF) << 10 | UInt32(unit & 0x3FF))
+                    out.append(UInt8(0xF0 | scalar >> 18))
+                    out.append(UInt8(0x80 | scalar >> 12 & 0x3F))
+                    out.append(UInt8(0x80 | scalar >> 6 & 0x3F))
+                    out.append(UInt8(0x80 | scalar & 0x3F))
+                    continue
+                }
+                out.append(contentsOf: replacement)
+            }
+            switch unit {
+            case ..<0x80:
+                out.append(UInt8(truncatingIfNeeded: unit))
+            case ..<0x800:
+                out.append(UInt8(0xC0 | unit >> 6))
+                out.append(UInt8(0x80 | unit & 0x3F))
+            case 0xD800..<0xDC00:
+                high = unit
+            case 0xDC00..<0xE000:
+                out.append(contentsOf: replacement)
+            default:
+                out.append(UInt8(0xE0 | unit >> 12))
+                out.append(UInt8(0x80 | unit >> 6 & 0x3F))
+                out.append(UInt8(0x80 | unit & 0x3F))
+            }
+        }
     }
 
     public init(_ text: String, separator: Separator? = nil) {
