@@ -23,6 +23,9 @@ nonisolated struct PDFDetails: Sendable {
     /// seen through, with a cloudy border or with words on a line: it leaves
     /// those out. (A highlight lets the text through in any case.)
     var takesColor = true
+    /// How a drawing looks, when drawing it again would lose nothing: only
+    /// then can its color and width be changed.
+    var ink: InkLook?
     /// It is an answer to another note, and shows in that one's card.
     var isReply = false
     var replies: [Reply] = []
@@ -40,7 +43,7 @@ nonisolated struct PDFDetails: Sendable {
 nonisolated extension PDFContents {
     static func needsDetails(_ annotation: PDFAnnotation) -> Bool {
         annotation.type == "Text" || annotation.type == "FreeText" || PDFFile.isMark(annotation) && annotation.contents?.isEmpty == false
-            || annotation.type != "Highlight" && PDFViewer.recolored.contains(annotation.type ?? "")
+            || annotation.type == "Ink" || annotation.type != "Highlight" && PDFViewer.recolored.contains(annotation.type ?? "")
     }
 
     /// The details of a page's annotations (`annotations` are PDFKit's, and
@@ -63,7 +66,7 @@ nonisolated extension PDFContents {
             }
             next = i + 1
             owners.append((annotation, raw[i]))
-            found[ObjectIdentifier(annotation)] = details(raw[i], rotation: rotation)
+            found[ObjectIdentifier(annotation)] = details(raw[i], rotation: rotation, page: page)
         }
         for (annotation, entry) in owners where annotation.type == "Text" {
             guard let to = dictionary(entry, "IRT") else { continue }
@@ -83,7 +86,7 @@ nonisolated extension PDFContents {
         AnnotationPrint(subtype: "", rect: .zero, text: a) == AnnotationPrint(subtype: "", rect: .zero, text: b)
     }
 
-    private static func details(_ entry: CGPDFDictionaryRef, rotation: Int) -> PDFDetails {
+    private static func details(_ entry: CGPDFDictionaryRef, rotation: Int, page: CGPDFPage?) -> PDFDetails {
         var details = PDFDetails()
         details.rich = string(entry, "RC")
         let plain = details.rich.map(AnnotationRichText.isPlain) ?? true
@@ -93,6 +96,7 @@ nonisolated extension PDFContents {
         var hasWords: CGPDFBoolean = 0
         _ = CGPDFDictionaryGetBoolean(entry, "Cap", &hasWords)
         if name(entry, "Subtype") != "Highlight", (number(entry, "CA") ?? 1) < 1 || dictionary(entry, "BE") != nil || hasWords != 0 { details.takesColor = false }
+        if name(entry, "Subtype") == "Ink", let page { details.ink = InkReader.look(of: entry, on: page) }
         guard name(entry, "Subtype") == "FreeText" else { return details }
         details.isCallout = name(entry, "IT") == "FreeTextCallout"
         details.style = string(entry, "DA").flatMap(TextBoxStyle.init(appearance:)).flatMap { NSFont(name: $0.font, size: $0.size) == nil ? nil : $0 }
@@ -207,12 +211,12 @@ nonisolated extension PDFContents {
         return String(data: data as Data, encoding: .utf8)
     }
 
-    private static func name(_ from: CGPDFDictionaryRef, _ key: String) -> String? {
+    static func name(_ from: CGPDFDictionaryRef, _ key: String) -> String? {
         var found: UnsafePointer<CChar>?
         return CGPDFDictionaryGetName(from, key, &found) ? found.map { String(cString: $0) } : nil
     }
 
-    private static func number(_ from: CGPDFDictionaryRef, _ key: String) -> Double? {
+    static func number(_ from: CGPDFDictionaryRef, _ key: String) -> Double? {
         var found: CGPDFReal = 0
         return CGPDFDictionaryGetNumber(from, key, &found) ? Double(found) : nil
     }

@@ -28,7 +28,7 @@ extension SelfTest {
             ("mark", markStage), ("bar", barStage), ("kept", keptStage), ("failed", failedSaveStage), ("limit", limitStage),
             ("recovery", recoveryStage), ("disk", diskStage), ("places", placesStage)
         ]
-        for (name, stage) in stages + noteStages where only == nil || only == name { await stage(folder) }
+        for (name, stage) in stages + noteStages + penStages where only == nil || only == name { await stage(folder) }
 
         for document in NSDocumentController.shared.documents where (document.fileURL?.path ?? "").hasPrefix(folder.path) {
             document.updateChangeCount(.changeCleared)

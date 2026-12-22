@@ -363,6 +363,9 @@ struct KiriCommands: Commands {
             Button(MarkKind.strikethrough.name, systemImage: AnnotationTool.strikethrough.symbol) { editor?.annotate.press(.strikethrough) }
                 .keyboardShortcut(Keys.strikethroughText)
                 .disabled(!(editor?.annotate.available ?? false))
+            Button(AnnotationTool.pen.name, systemImage: AnnotationTool.pen.symbol) { editor?.annotate.press(.pen) }
+                .keyboardShortcut(Keys.drawOnPage)
+                .disabled(!(editor?.annotate.available ?? false))
             Button(AnnotationTool.note.name, systemImage: AnnotationTool.note.symbol) { editor?.annotate.press(.note) }
                 .keyboardShortcut(Keys.addNote)
                 .disabled(!(editor?.annotate.available ?? false))

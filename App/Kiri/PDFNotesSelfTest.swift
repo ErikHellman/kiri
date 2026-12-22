@@ -16,7 +16,7 @@ extension SelfTest {
 
     /// A page that is plain, turned right, cropped, turned left and cropped,
     /// and upside down.
-    private static func turnedPDF(_ url: URL) -> Bool {
+    static func turnedPDF(_ url: URL) -> Bool {
         makePDF(at: url, pages: 6) { document in
             let crop = CGRect(x: 30, y: 50, width: 320, height: 420)
             document.page(at: 1)!.rotation = 90

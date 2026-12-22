@@ -32,14 +32,14 @@ import Testing
         for scale in [0.5, 1, 2, 8] {
             let pen = drawn(wavy(700, scale: scale), scale: scale)
             let off = apart(pen.shown, pen.finished) * scale
-            #expect(off < 0.4, "\(off) points of the screen at \(scale)")
+            #expect(off < 0.25, "\(off) points of the screen at \(scale)")
         }
     }
 
     @Test func fewStepsAreLeft() {
         let points = wavy(10_000)
         let pen = drawn(points), finished = pen.finished
-        #expect(finished.steps.count < points.count / 8, "\(finished.steps.count) steps")
+        #expect(finished.steps.count < points.count / 5, "\(finished.steps.count) steps")
         #expect(apart(pen.shown, finished, every: 97) < 0.4)
     }
 

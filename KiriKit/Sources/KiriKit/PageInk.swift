@@ -139,7 +139,7 @@ public struct InkPen: Sendable {
         kept = [start]
         last = start
         spacing = 1.5 / scale
-        tolerance = max(0.01, min(0.3, 0.25 / scale))
+        tolerance = max(0.01, min(0.2, 0.12 / scale))
         unit = scale > 3 ? 0.001 : 0.01
     }
 

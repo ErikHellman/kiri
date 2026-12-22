@@ -65,6 +65,8 @@ final class PDFFile {
     var typing: Typing?
     /// The typing ended: the card or the text on the page goes.
     var onTypingEnd: (() -> Void)?
+    /// A line is being drawn: ends it here, before a save.
+    var finishDrawing: (() -> Void)?
     /// An annotation took another's place.
     var onReplace: ((Mark, Mark) -> Void)?
 
@@ -104,6 +106,7 @@ final class PDFFile {
         onChange = nil
         onTypingEnd = nil
         onReplace = nil
+        finishDrawing = nil
     }
 
     private func read(attempt: Int) {
@@ -286,6 +289,17 @@ final class PDFFile {
         })
     }
 
+    /// Gives a drawing another color or width.
+    func restyle(_ mark: Mark, from old: InkAnnotation.State, to new: InkAnnotation.State, named name: String) {
+        guard let ink = mark.annotation as? InkAnnotation else { return }
+        change([mark], count: 0, named: name, undo: { $0.restyle(mark, from: new, to: old, named: name) }, { ink.take(new) })
+    }
+
+    /// (`bounds` is where it is. A drawing has its points besides.)
+    private static func place(_ annotation: PDFAnnotation, at bounds: CGRect) {
+        if let ink = annotation as? InkAnnotation { ink.place(at: bounds) } else { annotation.bounds = bounds }
+    }
+
     /// Puts `new` in the place of `old`, on the same page.
     func replace(_ old: Mark, with new: Mark, named name: String) {
         change([old, new], count: 0, named: name, undo: { $0.replace(new, with: old, named: name) }, { swap(old, for: new) })
@@ -301,13 +315,15 @@ final class PDFFile {
     /// Moves an annotation (which may be there already, following the
     /// mouse) from `old` to `new`, in the page's space.
     func move(_ mark: Mark, from old: CGRect, to new: CGRect, named name: String) {
-        change([mark], count: 0, named: name, undo: { $0.move(mark, from: new, to: old, named: name) }, { mark.annotation.bounds = new })
+        change([mark], count: 0, named: name, undo: { $0.move(mark, from: new, to: old, named: name) }, {
+            Self.place(mark.annotation, at: new)
+        })
     }
 
     /// The arrow keys: moving on in the same go is one step.
     func nudge(_ mark: Mark, to new: CGRect, named name: String) {
         if nudged === mark.annotation, canAnnotate, let owner, owner.isDocumentEdited, owner.hasUnautosavedChanges {
-            mark.annotation.bounds = new
+            Self.place(mark.annotation, at: new)
             onMarksChange?([mark.page])
             return
         }
@@ -315,7 +331,7 @@ final class PDFFile {
         change([mark], count: 0, named: name, undo: { file in
             // (Wherever it went since.)
             file.move(mark, from: mark.annotation.bounds, to: old, named: name)
-        }, { mark.annotation.bounds = new })
+        }, { Self.place(mark.annotation, at: new) })
         nudged = mark.annotation
     }
 

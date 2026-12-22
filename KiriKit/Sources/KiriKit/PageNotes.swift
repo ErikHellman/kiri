@@ -13,6 +13,9 @@ public enum AnnotationTool: String, CaseIterable, Sendable {
     /// The mark on text that it makes, if it is one.
     public var mark: MarkKind? { MarkKind(rawValue: rawValue) }
 
+    /// What it makes, as an edit is called: "Delete Drawing".
+    public var item: String { self == .pen ? "Drawing" : name }
+
     /// It puts one thing where the next click is, and is off again.
     public var isForOne: Bool { self == .note || self == .text }
 

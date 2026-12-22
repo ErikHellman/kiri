@@ -5,7 +5,7 @@ import PDFKit
 /// Marking the text of a PDF and changing its annotations: a tool on the
 /// selected text, a click that selects an annotation (also one another app
 /// made), its color, and Delete. Notes and text boxes are `PDFWriting` and
-/// `PDFPlacing`. The edits themselves, and undoing them, are
+/// `PDFPlacing`, the pen is `PDFDrawing`. The edits themselves, and undoing them, are
 /// `PDFFile`'s; the page's overlay draws them (`PageOverlay`).
 extension PDFViewer {
     var canAnnotate: Bool { isReady && file.canAnnotate }
@@ -122,13 +122,23 @@ extension PDFViewer {
     /// pressed), and not even Undo brings that back.
     nonisolated static let recolored: Set<String> = ["Highlight", "Underline", "StrikeOut", "Square", "Circle", "Line"]
 
+    /// How far beside a drawing's line a click still takes it, in points of
+    /// the screen.
+    private static let lineReach: CGFloat = 4
+
     /// The annotation at a point of the window: the one on top.
     func annotation(at point: NSPoint) -> PDFFile.Mark? {
         let here = pdfView.convert(point, from: nil)
         guard isReady, let page = pdfView.page(for: here, nearest: false) else { return nil }
         let place = pdfView.convert(here, to: page)
+        let reach = Double(Self.lineReach / pdfView.scaleFactor)
+        /// (Not all of the rectangle a drawing is in: there may be much in it.)
+        func isOver(_ annotation: PDFAnnotation) -> Bool {
+            if let ink = annotation as? InkAnnotation { return ink.isNear(place, reach: reach) }
+            return Self.lines(of: annotation).contains { $0.insetBy(dx: -1, dy: -1).contains(place) }
+        }
         return page.annotations.last { annotation in
-            Self.canChange(annotation) && Self.lines(of: annotation).contains { $0.insetBy(dx: -1, dy: -1).contains(place) }
+            Self.canChange(annotation) && isOver(annotation)
                 // (An answer to a note lies under it, and shows in its card.)
                 && !(annotation.type == "Text" && file.details(of: annotation, on: page).isReply)
         }.map { PDFFile.Mark(page: page, annotation: $0) }
@@ -166,7 +176,7 @@ extension PDFViewer {
     func publishSelected() {
         model?.annotate.select(selectedMark.map { mark in
             AnnotateController.Selected(name: name(of: mark.annotation), tool: tool(for: mark.annotation), color: color(of: mark.annotation),
-                                        takesColor: takesColor(mark), size: selectedStyle?.size)
+                                        takesColor: takesColor(mark), size: selectedStyle?.size, width: inkState(of: mark)?.look.width)
         })
     }
 
@@ -175,6 +185,7 @@ extension PDFViewer {
         // (A note is Kiri's to draw, a text box one to make again.)
         if annotation.type == "Text" { return true }
         if annotation.type == "FreeText" { return canEditBox(mark) }
+        if annotation.type == "Ink" { return inkState(of: mark) != nil }
         return Self.recolored.contains(annotation.type ?? "") && annotation.value(forAnnotationKey: .color) is NSColor
             && file.details(of: annotation, on: mark.page).takesColor
     }
@@ -184,6 +195,7 @@ extension PDFViewer {
         switch annotation.type {
         case "Text": .note
         case "FreeText": .text
+        case "Ink": .pen
         case let type: MarkKind(subtype: type ?? "").map(AnnotationTool.init)
         }
     }
@@ -230,13 +242,17 @@ extension PDFViewer {
             file.recolorNote(mark, to: NSColor(honeyRGB: color.value(with: .note)))
             return
         }
+        if mark.annotation.type == "Ink" {
+            recolorDrawing(mark, to: color)
+            return
+        }
         file.recolor(mark, to: color.nsColor(for: MarkKind(subtype: mark.annotation.type ?? "") ?? .underline), named: "Change Color")
     }
 
     func deleteSelected() {
         finishWriting()
         guard let mark = selectedMark else { return }
-        let name = name(of: mark.annotation), what = tool(for: mark.annotation)?.name
+        let name = name(of: mark.annotation), what = tool(for: mark.annotation)?.item
         deselectAnnotation()
         file.remove([mark] + file.replies(to: mark), named: "Delete \(what ?? "Annotation")")
         announce("\(name) deleted")
@@ -355,7 +371,7 @@ extension PDFViewer {
     }
 
     private func spoken(_ mark: PDFFile.Mark) -> NSAccessibilityElement {
-        let annotation = mark.annotation, isNote = annotation.type == "Text", isBox = annotation.type == "FreeText"
+        let annotation = mark.annotation, isNote = annotation.type == "Text", isBox = annotation.type == "FreeText", isLine = annotation.type == "Ink"
         let element = SpokenMark { [weak self] in
             guard let self else { return false }
             if isNote { return self.open(mark) }
@@ -370,6 +386,7 @@ extension PDFViewer {
             .compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", "))
         element.setAccessibilitySelected(selectedMark?.annotation === mark.annotation)
         element.setAccessibilityHelp(isNote ? "Opens it" : isBox ? "Selects it: Return changes the text, the arrow keys move it"
+                                     : isLine ? "Selects it: the arrow keys move it"
                                      : "Selects it, to change its color or delete it")
         if openTitle(mark) != nil {
             element.setAccessibilityCustomActions([NSAccessibilityCustomAction(name: openTitle(mark) ?? "") { [weak self] in
