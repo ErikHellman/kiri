@@ -1,0 +1,22 @@
+#!/bin/sh
+# kiri-askpass: hands a question of ssh (a password, a passphrase, a
+# one-time code, a host that isn't known yet) to Kiri, which asks the person.
+#
+# Kiri names this script in SSH_ASKPASS when it starts ssh. ssh runs it with
+# the question as its argument and reads the answer from its output; a
+# status other than 0 is "no answer". Kiri listens on a socket that only
+# this account can open (KIRI_ASKPASS_SOCKET) and answers whoever has the
+# token of this launch (KIRI_ASKPASS_TOKEN).
+#
+# To Kiri: the token, what ssh says the question is (SSH_ASKPASS_PROMPT), the
+# question in base64 and the number of the ssh process that asks, a line each.
+# From Kiri: "OK" and the answer, or "NO".
+[ -n "${KIRI_ASKPASS_SOCKET:-}" ] || exit 1
+
+question=$(printf '%s' "${1:-}" | /usr/bin/base64 | /usr/bin/tr -d '\n')
+answer=$(printf '%s\n%s\n%s\n%s\n' "${KIRI_ASKPASS_TOKEN:-}" "${SSH_ASKPASS_PROMPT:-}" "$question" "$PPID" |
+    /usr/bin/nc -U "$KIRI_ASKPASS_SOCKET") || exit 1
+case $answer in
+    OK*) printf '%s\n' "${answer#OK}" ;;
+    *) exit 1 ;;
+esac

@@ -13,6 +13,8 @@ import KiriKit
 ///     wait <marker path>          (optional: delete the marker when the tabs close)
 ///     file <line> <column> <path> (0 for no position; a missing file opens empty)
 ///     folder <path>               (a new window with a file sidebar)
+///     remote <line> <column> <host>:<path> (a file or a folder on a host that ssh reaches:
+///                                  which it is, the host says)
 ///     stdin <path>                (a new untitled tab with this text; the file is deleted)
 ///     stream <path>               (input that goes on, `adb logcat | kiri -`: the file the
 ///                                  script copies it into, followed read-only as it grows;
@@ -52,6 +54,7 @@ enum KiriCLI {
         enum Entry: Equatable {
             case file(URL, line: Int, column: Int)
             case folder(URL)
+            case remote(RemoteLocation, line: Int, column: Int)
             case stdin(URL)
             case stream(URL)
             case untitled
@@ -76,6 +79,11 @@ enum KiriCLI {
                 switch word {
                 case "window": newWindow = rest == "new"
                 case "wait": waitMarker = URL(fileURLWithPath: rest)
+                case "remote":
+                    let (l, r1) = Self.split(rest)
+                    let (c, place) = Self.split(r1)
+                    guard let l = Int(l), let c = Int(c), let location = RemoteLocation(place) else { continue }
+                    entries.append(.remote(location, line: l, column: c))
                 case "folder": entries.append(.folder(URL(fileURLWithPath: rest, isDirectory: true)))
                 case "stdin": entries.append(.stdin(URL(fileURLWithPath: rest)))
                 case "stream": entries.append(.stream(URL(fileURLWithPath: rest)))
@@ -169,7 +177,7 @@ enum KiriCLI {
                queue.contains(where: { if case .folder = $0 { false } else { true } }),
                case .folder(let url) = queue[i] {
                 queue.remove(at: i)
-                folder = FolderSession(root: url)
+                folder = session(for: url)
                 standalone = true
             }
         }
@@ -178,7 +186,7 @@ enum KiriCLI {
             guard !queue.isEmpty else { finish(); return }
             let entry = queue.removeFirst()
             if case .folder(let url) = entry {
-                folder = FolderSession(root: url)
+                folder = session(for: url)
                 standalone = true
                 openUntitled(text: nil)
                 return
@@ -198,8 +206,38 @@ enum KiriCLI {
                 guard KiriCLI.isRequestFile(url, inSubfolder: true) else { run(); return }
                 (NSDocumentController.shared as? KiriDocumentController)?.stream(url)
                 openFile(url, line: 0, column: 0)
+            case .remote(let location, let line, let column): openRemote(location, line: line, column: column)
             case .untitled, .folder: openUntitled(text: nil)
             }
+        }
+
+        /// A file on a host, or a folder: which it is, the host says
+        /// (`KiriDocument.remoteIsFolder`). The next entry doesn't wait for it.
+        private func openRemote(_ location: RemoteLocation, line: Int, column: Int) {
+            placeNext()
+            NSDocumentController.shared.openDocument(withContentsOf: location.url, display: true) { doc, alreadyOpen, _ in
+                MainActor.assumeIsolated {
+                    if alreadyOpen { WindowPlacement.next = nil }
+                    if let doc = doc as? KiriDocument {
+                        if alreadyOpen { self.opened.append(doc) } else { self.opened(doc) }
+                        if line > 0 {
+                            doc.remote?.whenLoaded { [weak doc] in
+                                if let doc { Editors.whenReady(doc) { $0.goTo(line: line, column: max(column, 1)) } }
+                            }
+                        }
+                    }
+                    self.continueAfterPlacement()
+                }
+            }
+        }
+
+        /// The session of a folder. One on a host is read at once, but not
+        /// when a launch brings it back.
+        private func session(for url: URL) -> FolderSession {
+            let session = FolderSession(root: url)
+            let waits = (NSDocumentController.shared as? KiriDocumentController)?.opensQuietly(url) == true
+            if let remote = session.remote, !waits { remote.load() }
+            return session
         }
 
         private func placeNext() {
@@ -346,6 +384,8 @@ final class Waits {
     }
     private struct WeakDocument { weak var doc: NSDocument? }
     private var waits: [Wait] = []
+    /// What `handOver` was told, for a wait that is added only after it.
+    private var handedOver: [(old: WeakDocument, new: WeakDocument)] = []
     private var started = false
 
     func start() {
@@ -365,6 +405,7 @@ final class Waits {
     }
 
     func add(marker: URL, documents: [NSDocument]) {
+        let documents = documents.map { document in handedOver.last { $0.old.doc === document }?.new.doc ?? document }
         waits.append(Wait(marker: marker, documents: documents.map { WeakDocument(doc: $0) }))
         // Not in the middle of a commit message: What's new waits.
         WhatsNew.shared.waiting(on: documents)
@@ -382,6 +423,16 @@ final class Waits {
             let done = w.documents.allSatisfy { d in d.doc.map { doc in !open.contains { $0 === doc } } ?? true }
             if done { Self.remove(w.marker) }
             return done
+        }
+    }
+
+    /// `old` was only there until it was known what to open: `new` is what
+    /// is waited for.
+    func handOver(from old: NSDocument, to new: NSDocument) {
+        handedOver.removeAll { $0.old.doc == nil || $0.new.doc == nil }
+        handedOver.append((WeakDocument(doc: old), WeakDocument(doc: new)))
+        waits = waits.map { wait in
+            Wait(marker: wait.marker, documents: wait.documents.map { $0.doc === old ? WeakDocument(doc: new) : $0 })
         }
     }
 

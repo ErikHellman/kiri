@@ -212,7 +212,7 @@ final class KiriDocumentController: NSDocumentController {
     /// when it closes, as a document is: Open Recent, the command palette
     /// and the Dock's menu reopen it in a folder window.
     func noteFolder(_ url: URL) {
-        noteNewRecentDocumentURL(URL(fileURLWithPath: url.path, isDirectory: true))
+        noteNewRecentDocumentURL(url.remote?.folderURL ?? URL(fileURLWithPath: url.path, isDirectory: true))
     }
 
     /// A recent item that is a folder (Open Recent, the Dock's menu).
@@ -256,6 +256,11 @@ final class KiriDocumentController: NSDocumentController {
 
     override func noteNewRecentDocumentURL(_ url: URL) {
         if glanced.contains(url.standardizedFileURL) { return }
+        if url.remote != nil {
+            RemoteRecents.note(url, before: recentDocumentURLs.first)
+            RecentDocuments.shared.refresh()
+            return
+        }
         #if DEBUG || KIRI_SELFTEST
         selfTestNoted.append(url.standardizedFileURL)
         // A test launch opens temporary files by the dozen: they stay out
@@ -275,7 +280,7 @@ final class KiriDocumentController: NSDocumentController {
     /// A document that closes is noted once more (by AppKit, as it goes),
     /// and one that was only looked at is forgotten after that.
     override func removeDocument(_ document: NSDocument) {
-        let url = document.fileURL
+        let url = (document as? KiriDocument)?.place ?? document.fileURL
         super.removeDocument(document)
         if let url, !glanced.isEmpty { glanced.remove(url.standardizedFileURL) }
     }
@@ -285,6 +290,10 @@ final class KiriDocumentController: NSDocumentController {
     /// files without a window first, and says itself what is kept.)
     override func openDocument(withContentsOf url: URL, display displayDocument: Bool,
                                completionHandler: @escaping (NSDocument?, Bool, (any Error)?) -> Void) {
+        if let location = url.remote, !url.hasDirectoryPath {
+            openRemote(location, display: displayDocument, completionHandler: completionHandler)
+            return
+        }
         // A recent folder (Open Recent, the Dock's menu) opens as Open
         // Folder… does: in a window of its own, with its sidebar.
         if displayDocument, Self.isFolder(url) {
@@ -304,8 +313,38 @@ final class KiriDocumentController: NSDocumentController {
         }
     }
 
+    /// A file on a host: its tab is there at once, and the file comes into
+    /// it. (One that a launch reopens waits until it is asked for.)
+    private func openRemote(_ location: RemoteLocation, display: Bool, completionHandler: (NSDocument?, Bool, (any Error)?) -> Void) {
+        let url = location.url
+        if let open = document(for: url) {
+            if display {
+                PreviewTabs.keep(open)
+                open.showWindows()
+            }
+            completionHandler(open, true, nil)
+            return
+        }
+        let document = KiriDocument(remote: location)
+        let waits = launching.contains(url)
+        if display {
+            addDocument(document)
+            document.makeWindowControllers()
+            document.showWindows()
+        }
+        completionHandler(document, false, nil)
+        if !waits { document.remote?.load() }
+    }
+
+    /// Also finds the document of a file on a host (`RemoteLocation.url`).
+    override func document(for url: URL) -> NSDocument? {
+        guard let location = url.remote else { return super.document(for: url) }
+        return documents.first { ($0 as? KiriDocument)?.remote?.location == location }
+    }
+
     override func clearRecentDocuments(_ sender: Any?) {
         super.clearRecentDocuments(sender)
+        RemoteRecents.clear()
         RecentDocuments.shared.refresh()
     }
 }
@@ -319,9 +358,9 @@ final class KiriDocumentController: NSDocumentController {
     #if DEBUG || KIRI_SELFTEST
     // A test launch starts with none (its own files never go in the
     // list, and the person's aren't shown): `selfTestShow` sets some.
-    private(set) var urls: [URL] = SelfTest.isTestLaunch ? [] : NSDocumentController.shared.recentDocumentURLs
+    private(set) var urls: [URL] = SelfTest.isTestLaunch ? [] : RemoteRecents.merged(with: NSDocumentController.shared.recentDocumentURLs)
     #else
-    private(set) var urls: [URL] = NSDocumentController.shared.recentDocumentURLs
+    private(set) var urls: [URL] = RemoteRecents.merged(with: NSDocumentController.shared.recentDocumentURLs)
     #endif
 
     /// What Open Recent and the hint list.
@@ -331,7 +370,11 @@ final class KiriDocumentController: NSDocumentController {
     /// ("notes.md — a"), as tabs are told apart.
     static func titles(_ urls: [URL]) -> [String] {
         let folders = TabNames.details(titles: urls.map(\.lastPathComponent), paths: urls.map(\.path))
-        return zip(urls, folders).map { url, folder in folder.map { "\(url.lastPathComponent) — \($0)" } ?? url.lastPathComponent }
+        return zip(urls, folders).map { url, folder in
+            // One on a host says which.
+            if let remote = url.remote { return "\(remote.name) — \([remote.hostName, folder].compactMap { $0 }.joined(separator: ", "))" }
+            return folder.map { "\(url.lastPathComponent) — \($0)" } ?? url.lastPathComponent
+        }
     }
 
     /// Opens a recent file in a tab of the front window, or a recent
@@ -348,9 +391,9 @@ final class KiriDocumentController: NSDocumentController {
     func refresh() {
         #if DEBUG || KIRI_SELFTEST
         // (A test launch's own list, which is empty.)
-        if SelfTest.isTestLaunch { if !urls.isEmpty { urls = [] }; return }
+        if SelfTest.isTestLaunch { urls = RemoteRecents.merged(with: []); return }
         #endif
-        let now = NSDocumentController.shared.recentDocumentURLs
+        let now = RemoteRecents.merged(with: NSDocumentController.shared.recentDocumentURLs)
         if now != urls { urls = now }
     }
 

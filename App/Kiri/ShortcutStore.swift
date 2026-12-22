@@ -7,11 +7,12 @@ import SwiftUI
 /// raw value is what the preferences keep, so it never changes.
 enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case settings, installCommandLineTool, checkForUpdates
-    case new, newTab, open, openFolder, goToFile, close, closeWindow, closeAll, save, saveAs, revertToSaved
+    case new, newTab, open, openFolder, openRemote, goToFile, close, closeWindow, closeAll, save, saveAs, revertToSaved
     case find, findAndReplace, findNext, findPrevious, useSelectionForFind, jumpToSelection
     case makeUpperCase, makeLowerCase, capitalize, goToLine
     case multiLineEditing, addCaretAbove, addCaretBelow
     case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview
+    case followFile
     case gitBlame, blameLine
     case annotationBar, highlightText, underlineText, strikethroughText, drawOnPage, addNote, addTextBox
     case gitChanges, nextChange, previousChange, showChange, revertChange
@@ -53,6 +54,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .newTab: Info(title: "New Tab", menu: .file)
         case .open: Info(title: "Open…", menu: .file, keywords: "file")
         case .openFolder: Info(title: "Open Folder…", menu: .file, keywords: "directory project")
+        case .openRemote: Info(title: "Open Remote…", menu: .file, keywords: "ssh sftp host server")
         case .goToFile: Info(title: KiriCommands.goToFileTitle, menu: .file, keywords: "quick open palette")
         case .close: Info(title: "Close", menu: .file, keywords: "tab")
         case .closeWindow: Info(title: "Close Window", menu: .file)
@@ -82,6 +84,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .actualSize: Info(title: "Actual Size", menu: .view, keywords: "zoom reset font size")
         case .wrapLines: Info(title: "Wrap Lines", menu: .view, keywords: "soft wrap")
         case .markdownPreview: Info(title: "Markdown / SVG Preview", menu: .view, menuTitles: ["Markdown Preview", "SVG Preview"], keywords: "render")
+        case .followFile: Info(title: KiriCommands.followFileTitle, menu: .view, keywords: "tail log remote ssh host")
         case .gitBlame: Info(title: KiriCommands.gitBlameTitle, menu: .view, keywords: "git annotate author commit history")
         case .blameLine: Info(title: KiriCommands.blameLineTitle, menu: .view, keywords: "git annotate author commit history")
         case .gitChanges: Info(title: KiriCommands.gitChangesTitle, menu: .view, keywords: "git diff gutter modified added deleted")
@@ -127,6 +130,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         .newTab: KeyCombo("t", .command),
         .open: KeyCombo("o", .command),
         .openFolder: KeyCombo("o", [.shift, .command]),
+        .openRemote: KeyCombo("o", [.option, .command]),
         // The palette too, by the key other editors find a file with.
         .goToFile: KeyCombo("p", .command),
         .close: KeyCombo("w", .command),

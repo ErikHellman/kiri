@@ -43,6 +43,9 @@ targets:
       # The `kiri` command (Contents/Resources/kiri).
       - path: CLI/kiri
         buildPhase: resources
+      # Asks the person for ssh, through Kiri (RemoteAskpass.swift).
+      - path: CLI/kiri-askpass
+        buildPhase: resources
       # What's new (WhatsNew.swift): each version's notes, the files the
       # release workflow publishes too, as Contents/Resources/release-notes.
       - path: ../docs/release-notes
@@ -51,6 +54,9 @@ targets:
     info:
       path: Kiri/Info.plist
       properties:
+        # ssh runs as a part of Kiri, so macOS asks about Kiri when a host is
+        # on the local network.
+        NSLocalNetworkUsageDescription: Kiri connects to the hosts that you open files on over SSH.
         CFBundleDocumentTypes:
           # NSDocumentClass is KiriDocument's Objective-C name (`@objc(KiriDocument)`).
           - CFBundleTypeName: Text Document
@@ -139,13 +145,14 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         COMBINE_HIDPI_IMAGES: YES
     postBuildScripts:
-      - name: Make the kiri command executable
-        # Runs only when the copied script changes (the stamp is its output).
+      - name: Make the kiri command and kiri-askpass executable
+        # Runs only when a copied script changes (the stamp is its output).
         script: |
-          chmod 755 "$SCRIPT_INPUT_FILE_0"
+          chmod 755 "$SCRIPT_INPUT_FILE_0" "$SCRIPT_INPUT_FILE_1"
           touch "$SCRIPT_OUTPUT_FILE_0"
         inputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/kiri
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/kiri-askpass
         outputFiles:
           - $(DERIVED_FILE_DIR)/kiri-executable.stamp
     dependencies:

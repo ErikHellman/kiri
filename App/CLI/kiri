@@ -17,6 +17,7 @@ Opens files and folders in Kiri. With no paths, opens or brings up Kiri.
   kiri src/main.swift:42:5 open at line 42, column 5
   kiri ~/project           open a folder in a new window with a file sidebar
   kiri new.txt             a file that doesn't exist yet opens empty; saving creates it
+  kiri myhost:/etc/hosts   open a file or a folder on a host, over ssh
   git diff | kiri -        open standard input in a new untitled tab
   adb logcat | kiri -      input that goes on is followed live, read-only,
                            until Ctrl+C or the command ends
@@ -72,10 +73,34 @@ abs() {
     esac
 }
 
+# A place on a host, with :line or :line:column after it.
+add_remote() {
+    place=$1
+    line=0
+    col=0
+    if printf '%s' "$place" | grep -Eq '.:[0-9]+:[0-9]+$'; then
+        col=${place##*:}
+        rest=${place%:*}
+        line=${rest##*:}
+        place=${rest%:*}
+    elif printf '%s' "$place" | grep -Eq '.:[0-9]+$'; then
+        line=${place##*:}
+        place=${place%:*}
+    fi
+    add "remote $line $col $place"
+}
+
 add_path() {
     arg=$1
     case $arg in *"$nl"*) die "file names with line breaks aren't supported: $arg" ;; esac
     path=$arg
+    # host:/path or user@host:~/path, unless that is a file's real name (or
+    # there is a folder here whose name ends in the colon).
+    if [ ! -e "$arg" ] && [ ! -d "${arg%%:*}:" ] && printf '%s' "$arg" | grep -Eq '^([^-/:][^/:]*|([^-/:@][^/:@]*@)?\[[0-9A-Fa-f:.]+\]):(/|~$|~/)' &&
+        ! printf '%s' "$arg" | grep -q '^[^:]*://'; then
+        add_remote "$arg"
+        return
+    fi
     line=0
     col=0
     # file:line or file:line:column, unless that is the file's real name.

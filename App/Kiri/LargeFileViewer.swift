@@ -35,6 +35,8 @@ final class LargeFileViewer {
     private var lastCount = 1
     /// The whole file as it opened has been counted.
     private var countedOnce = false
+    /// Told, once, when it has.
+    private var counted: (() -> Void)?
     private var watch: Timer?
     private let queue = DispatchQueue(label: "se.hellsoft.kiri.large-file", qos: .userInitiated)
 
@@ -108,6 +110,9 @@ final class LargeFileViewer {
                     self.linesAdded()
                     self.countedOnce = true
                     self.publish(counting: nil)
+                    let counted = self.counted
+                    self.counted = nil
+                    counted?()
                     // It grew while it was being counted. (The once-a-second
                     // look may have seen the new size already.)
                     if file.currentSize > file.indexedLength { self.count() }
@@ -147,11 +152,35 @@ final class LargeFileViewer {
     private func reopen() {
         counting?.cancel()
         counting = nil
-        guard let url = document?.fileURL, let new = try? LargeFile(url: url) else { return }
+        guard let url = document?.fileURL ?? document?.largeFile?.url, let new = try? LargeFile(url: url) else { return }
+        replace(with: new)
+    }
+
+    private func replace(with new: LargeFile) {
         document?.largeFileReopened(new)
         view.replaceFile(new)
         lastCount = new.lineCount
         model?.find.largeFileReplaced()
         count()
+    }
+
+    /// `then` runs once every line of the file that opened is counted.
+    func whenCounted(_ then: @escaping () -> Void) { if countedOnce { then() } else { counted = then } }
+
+    /// Shows another copy of the same log, one with more of it before what
+    /// is here: at the same lines, counted from the end.
+    func show(_ new: LargeFile) {
+        counting?.cancel()
+        counting = nil
+        countedOnce = false
+        let isAtEnd = view.isAtEnd, count = Double(file.lineCount), place = view.place
+        replace(with: new)
+        whenCounted { [weak self] in
+            guard let self else { return }
+            if isAtEnd { view.moveToEndOfDocument(nil); return }
+            let more = Double(view.file.lineCount) - count
+            func moved(_ p: LargePosition) -> LargePosition { LargePosition(line: max(0, p.line + Int(more)), column: p.column) }
+            view.restore((moved(place.anchor), moved(place.caret), max(0, place.top + more)))
+        }
     }
 }

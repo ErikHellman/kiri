@@ -32,6 +32,14 @@ extension UTType {
     /// Where the document's file is, nil until it has one. Follows Save As
     /// and a move in Finder (`fileURL` itself tells nobody).
     private(set) var location: URL?
+    /// Where the document is and how it is doing there, when it is a file on
+    /// a host (`KiriDocument+Remote.swift`). It has no `fileURL` then.
+    var remote: RemoteFile?
+    /// What the document is told apart by: its file, or its place on a host
+    /// (`RemoteLocation.url`). Nil for an untitled one.
+    var place: URL? { remote?.location.url ?? location }
+    /// The text of a remote file has been here.
+    @ObservationIgnored var remoteWasLoaded = false
     /// The editor that shows this document: a Revert reads the file into
     /// the same document, and the editor has to show it.
     @ObservationIgnored weak var editor: EditorController?
@@ -60,7 +68,7 @@ extension UTType {
     /// `Makefile.make`.
     override nonisolated func fileNameExtension(forType typeName: String, saveOperation: NSDocument.SaveOperationType) -> String? {
         // (The recovery copy of a document that has no name yet is a .txt.)
-        fileURL == nil && saveOperation == .autosaveElsewhereOperation ? MainActor.assumeIsolated { pdf == nil ? "txt" : "pdf" } : nil
+        fileURL == nil && MainActor.assumeIsolated({ remote == nil }) && saveOperation == .autosaveElsewhereOperation ? MainActor.assumeIsolated { pdf == nil ? "txt" : "pdf" } : nil
     }
 
     override init() {
@@ -115,6 +123,33 @@ extension UTType {
     /// The viewer opened the file again (it got shorter on disk).
     func largeFileReopened(_ new: LargeFile) { largeFile = new }
 
+    /// The copy of a file on a host that is followed (`RemoteLog`) shows in
+    /// the viewer of large files, at its end. Nil gives the tab its editor
+    /// back, empty until the text is here.
+    /// - Parameter then: runs once its lines are counted.
+    func showLog(_ new: LargeFile?, then: @escaping () -> Void = {}) {
+        if let new, isLargeFile, let largeViewer {
+            largeViewer.show(new)
+            then()
+            return
+        }
+        largeFile = new
+        file = TextFile()
+        text = ""
+        undoManager?.removeAllActions()
+        super.updateChangeCount(.changeCleared)
+        editor?.load(self)
+        let first = !remoteWasLoaded
+        remoteWasLoaded = true
+        DocumentWindow.tab(of: self)?.documentChangedKind()
+        guard new != nil else { return }
+        largeViewer?.whenCounted { [weak self] in
+            self?.largeViewer?.view.moveToEndOfDocument(nil)
+            then()
+        }
+        if first, let place { NSDocumentController.shared.noteNewRecentDocumentURL(place) }
+    }
+
     // MARK: Pictures, videos, PDFs and archives
 
     /// The file, when it is a picture, a video, a PDF or an archive: shown in
@@ -137,8 +172,9 @@ extension UTType {
     var holdsText: Bool { largeFile == nil && media == nil }
 
     /// Nothing saves the document: a large file, a picture, a video, an
-    /// archive, or a PDF that can't be annotated.
-    var isReadOnly: Bool { !holdsText && !annotatable }
+    /// archive, a PDF that can't be annotated, or a file on a host that
+    /// isn't here yet.
+    var isReadOnly: Bool { !holdsText && !annotatable || remote?.isReady == false }
 
     /// What the file at `url` is, from its first bytes (`MediaKind`), or
     /// nil for a file the editor opens.
@@ -277,6 +313,8 @@ extension UTType {
             MainActor.assumeIsolated { openMedia(MediaFile(url: url, kind: kind, size: size)) }
             return
         }
+        // Unsaved text of a file on a host, from its recovery copy.
+        if fileURL == nil { MainActor.assumeIsolated { recoverRemote(from: url) } }
         // It was one, and is text now.
         let wasMedia = MainActor.assumeIsolated { () -> Bool in
             guard media != nil else { return false }
@@ -344,7 +382,7 @@ extension UTType {
             // its language and rough size, once it has its name.
             if !counted {
                 counted = true
-                DispatchQueue.main.async { Telemetry.fileOpened(language: self.detectedLanguage, bytes: bytes) }
+                if remote == nil { DispatchQueue.main.async { Telemetry.fileOpened(language: self.detectedLanguage, bytes: bytes) } }
             }
         }
     }
@@ -354,7 +392,8 @@ extension UTType {
 
     /// The document becomes `read`: when it opens, and again on Revert,
     /// which AppKit reads into the document that is already open.
-    private func take(_ read: TextFile) {
+    func take(_ read: TextFile) {
+        endTyping()
         file = read
         text = read.text
         encoding = read.encoding
@@ -407,6 +446,7 @@ extension UTType {
             }
             if let data {
                 try data.write(to: url, options: .atomic)
+                MainActor.assumeIsolated { markRecoveryCopy(url) }
                 return
             }
         }
@@ -426,6 +466,7 @@ extension UTType {
         }
         // What is typed so far is part of what is saved, and its undo step ends.
         if saveOperation != .autosaveElsewhereOperation { pdf?.commitTyping() }
+        endTyping()
         super.save(to: url, ofType: typeName, for: saveOperation) { error in
             if error == nil, saveOperation != .autosaveElsewhereOperation {
                 MainActor.assumeIsolated {
@@ -437,6 +478,12 @@ extension UTType {
             completionHandler(error)
         }
     }
+
+    /// What is typed from here on is an undo step of its own. In the step of
+    /// what was typed before a save (or a recovery copy, or a reload) it
+    /// would be no change to AppKit: the document would show as saved, close
+    /// without a question, and have no new recovery copy.
+    func endTyping() { editor?.textView?.breakUndoCoalescing() }
 
     // MARK: Recovery copies
 
@@ -458,6 +505,17 @@ extension UTType {
                 return
             }
         }
+        if let remote, hasUnautosavedChanges {
+            // Text that took sudo to read stays off this Mac's disk.
+            guard !remote.needsSudoToRead else {
+                super.updateChangeCount(.changeAutosaved)
+                completionHandler(nil)
+                return
+            }
+            let copy = autosavedContentsFileURL ?? RecoveryCopies.newURL(for: URL(fileURLWithPath: "/" + remote.location.name))
+            save(to: copy, ofType: UTType.plainText.identifier, for: .autosaveElsewhereOperation, completionHandler: completionHandler)
+            return
+        }
         guard let fileURL, hasUnautosavedChanges else {
             super.autosave(withImplicitCancellability: autosavingIsImplicitlyCancellable, completionHandler: completionHandler)
             return
@@ -465,6 +523,27 @@ extension UTType {
         let copy = autosavedContentsFileURL ?? RecoveryCopies.newURL(for: fileURL)
         save(to: copy, ofType: autosavingFileType ?? fileType ?? UTType.plainText.identifier,
              for: .autosaveElsewhereOperation, completionHandler: completionHandler)
+    }
+
+    /// Save, for a file on a host: the text is sent there (`RemoteFile`).
+    override func save(withDelegate delegate: Any?, didSave didSaveSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
+        guard let remote else {
+            super.save(withDelegate: delegate, didSave: didSaveSelector, contextInfo: contextInfo)
+            return
+        }
+        remote.save { [self] saved in answer(delegate, didSaveSelector, saved, contextInfo) }
+    }
+
+    override func revertToSaved(_ sender: Any?) {
+        if remote == nil { super.revertToSaved(sender) } else { revertRemote() }
+    }
+
+    /// Calls a delegate back as AppKit does: `document(_:didSave:contextInfo:)`,
+    /// `document(_:shouldClose:contextInfo:)`.
+    func answer(_ delegate: Any?, _ selector: Selector?, _ yes: Bool, _ contextInfo: UnsafeMutableRawPointer?) {
+        guard let delegate = delegate as? NSObject, let selector, delegate.responds(to: selector) else { return }
+        typealias Answer = @convention(c) (NSObject, Selector, NSDocument, Bool, UnsafeMutableRawPointer?) -> Void
+        unsafeBitCast(delegate.method(for: selector), to: Answer.self)(delegate, selector, self, yes, contextInfo)
     }
 
     /// The largest PDF (50 MB) that a recovery copy is kept of.
@@ -483,6 +562,9 @@ extension UTType {
             if Thread.isMainThread {
                 MainActor.assumeIsolated {
                     if location != url { location = url }
+                    // Save As, of a file on a host: from now on the document
+                    // is the new file on this Mac.
+                    if url != nil, remote != nil { leaveRemote() }
                     mediaMoved()
                 }
             } else {
@@ -498,7 +580,7 @@ extension UTType {
     var detectedLanguage: Language {
         guard holdsText else { return .plainText }
         let firstLine = file.text.prefix(200).split(separator: "\n", maxSplits: 1).first.map(String.init)
-        return Language.detect(fileName: fileURL?.lastPathComponent, firstLine: firstLine)
+        return Language.detect(fileName: remote?.location.name ?? fileURL?.lastPathComponent, firstLine: firstLine)
     }
 
     // MARK: Changes on disk
@@ -531,7 +613,7 @@ extension UTType {
     /// undoable edit, so the document turns dirty.
     func change<V: Equatable>(_ keyPath: ReferenceWritableKeyPath<KiriDocument, V>, to new: V, actionName: String) {
         let old = self[keyPath: keyPath]
-        guard old != new, holdsText else { return }
+        guard old != new, holdsText, remote?.isReady != false else { return }
         self[keyPath: keyPath] = new
         // Unsaved changes, so no longer a preview.
         PreviewTabs.keep(self)
@@ -551,6 +633,7 @@ extension UTType {
     /// changes before it has been read.)
     override func updateChangeCount(_ change: NSDocument.ChangeType) {
         if isReadOnly, pdf == nil || change != .changeReadOtherContents { return }
+        if [.changeDone, .changeUndone, .changeRedone].contains(change) { remote?.edited() }
         super.updateChangeCount(change)
     }
 
@@ -575,6 +658,12 @@ extension UTType {
     }
 
     // MARK: Tabs and panels
+
+    /// (AppKit names a document after its file, and one on a host has none.)
+    override var displayName: String! {
+        get { remote?.location.name ?? super.displayName }
+        set { super.displayName = newValue }
+    }
 
     /// A document opens as a tab (`DocumentWindow.place`): of the front
     /// window, or of a window of its own when that is asked for. It has a
@@ -608,6 +697,10 @@ extension UTType {
             window.tabs.select(tab)
             window.makeKeyAndOrderFront(nil)
         }
+        if remote != nil, isDocumentEdited {
+            canCloseRemote { [self] close in answer(delegate, shouldCloseSelector, close, contextInfo) }
+            return
+        }
         super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
     }
 
@@ -622,11 +715,7 @@ extension UTType {
                                               contextInfo: contextInfo)
             return
         }
-        if let delegate = delegate as? NSObject, let shouldCloseSelector, delegate.responds(to: shouldCloseSelector) {
-            typealias Answer = @convention(c) (NSObject, Selector, NSDocument, Bool, UnsafeMutableRawPointer?) -> Void
-            let answer = unsafeBitCast(delegate.method(for: shouldCloseSelector), to: Answer.self)
-            answer(delegate, shouldCloseSelector, self, false, contextInfo)
-        }
+        answer(delegate, shouldCloseSelector, false, contextInfo)
         DispatchQueue.main.async { window.performClose(nil) }
     }
 
@@ -636,6 +725,7 @@ extension UTType {
         largeViewer?.stop()
         mediaViewer?.stop()
         closePDF()
+        remote?.close()
         if let fileURL { (NSDocumentController.shared as? KiriDocumentController)?.endStream(fileURL) }
         DocumentWindow.documentWillClose(self)
         super.close()
@@ -675,7 +765,7 @@ extension UTType {
         savePanel.allowsOtherFileTypes = true
         savePanel.isExtensionHidden = false
         savePanel.canSelectHiddenExtension = false
-        savePanel.nameFieldStringValue = fileURL?.lastPathComponent ?? displayName + (pdf == nil ? ".txt" : ".pdf")
+        savePanel.nameFieldStringValue = remote?.location.name ?? fileURL?.lastPathComponent ?? displayName + (pdf == nil ? ".txt" : ".pdf")
         return true
     }
 

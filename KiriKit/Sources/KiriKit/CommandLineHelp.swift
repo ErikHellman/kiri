@@ -46,6 +46,14 @@ public enum CommandLineHelp {
             Example("kiri new.md", "A file that doesn't exist yet opens empty; saving creates it."),
             Example("kiri -n file.txt", "Opens the file in a new window instead of the front one."),
         ]),
+        Section(title: "Open files on another computer", systemImage: "network",
+                intro: "A host and a path open over ssh, with the hosts, keys and settings your ssh already uses. "
+                    + "Kiri asks when a password is needed.",
+                examples: [
+                    Example("kiri myhost:/etc/hosts", "Opens the file on that host. Saving sends it back."),
+                    Example("kiri user@myhost:~/site", "Opens the folder in a new window, with its files in a sidebar."),
+                    Example("kiri myhost:/var/log/syslog:120", "Opens the file at line 120."),
+                ]),
         Section(title: "Pipe into Kiri", systemImage: "arrow.right.to.line",
                 intro: "A - reads standard input. Output that ends within a second opens in a new untitled tab, "
                     + "to edit and save. Output that goes on is followed live in the read-only large-file viewer, "

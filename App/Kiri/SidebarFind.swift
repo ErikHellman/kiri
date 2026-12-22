@@ -219,6 +219,7 @@ import SwiftUI
     private func entry(at url: URL?) -> SidebarSearch.Entry? {
         guard let url, let path = relativePath(url) else { return nil }
         let isFolder = session.visibleRows().first { $0.node.url == url }?.node.isDirectory
+            ?? (session.remote == nil ? nil : found.first { $0.path == path }?.isFolder ?? false)
             ?? ((try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false)
         return SidebarSearch.Entry(path: path, isFolder: isFolder)
     }
@@ -250,6 +251,11 @@ import SwiftUI
     /// Opens the folders above `entry` in the tree, as a click on each
     /// would, and gives its row's URL. Nil if it is no longer there.
     private func reveal(_ entry: SidebarSearch.Entry) -> URL? {
+        if let remote = session.remote {
+            // The folders open as the host answers; the list then goes there.
+            remote.open(downTo: entry.path) { [weak self] in self?.scrollRequest += 1 }
+            return session.root.url.below(entry.path)
+        }
         guard FileManager.default.fileExists(atPath: session.root.url.appendingPathComponent(entry.path).path) else { return nil }
         var node = session.root
         let names = entry.path.split(separator: "/").map(String.init)

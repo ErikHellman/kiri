@@ -212,6 +212,9 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         return max(0, count - Double(bounds.height - topInset - bottomInset) / Double(lineHeight))
     }
 
+    /// The last line shows.
+    var isAtEnd: Bool { topLine >= maxTop() - 0.5 }
+
     var gutterWidth: CGFloat {
         let digits = max(3, String(file.lineCount).count)
         let w = (String(repeating: "8", count: digits) as NSString).size(withAttributes: [.font: gutterFont]).width

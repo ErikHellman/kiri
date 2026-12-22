@@ -9,6 +9,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - [Tabs and windows](#tabs-and-windows)
 - [Side by side](#side-by-side)
 - [Folder sidebar](#folder-sidebar)
+- [Files on a host (SSH)](#files-on-a-host-ssh)
 - [Editing](#editing)
 - [Syntax highlighting](#syntax-highlighting)
 - [Find and replace](#find-and-replace)
@@ -99,6 +100,56 @@ Open a folder with `kiri <folder>` or File ▸ Open Folder…. Its files show in
 
 - The sidebar shows files that Finder, git, a build or another editor creates, renames or deletes.
 - Drag the edge to change the width (180 to 400 pt). Double-click the edge for the default width (230 pt). Kiri remembers the width. In a narrow window the sidebar becomes narrower, so that the editor keeps its space.
+
+## Files on a host (SSH)
+
+Kiri opens files and folders on another computer that you can reach with `ssh`. The host needs only OpenSSH with SFTP, as Linux and macOS have it. Kiri installs nothing there.
+
+**Opening**
+
+- File ▸ Open Remote… (⌥⌘O) opens a panel. It lists the places that you used last and the hosts in `~/.ssh/config`. Select a host to look through its folders, or type `host:/path`. A file opens as a tab, and a folder opens in its own window with a sidebar.
+- In a terminal on your Mac: `kiri myhost:/etc/hosts`, `kiri me@myhost:~/site`, or `kiri myhost:/var/log/syslog:120` for a line.
+- The tab shows the name of the host. Tabs of this Mac and of hosts can share a window.
+- A path that does not exist opens as an empty file. The first save creates it.
+- Pictures, videos, PDFs and archives on a host do not open. Kiri shows a message.
+- Git blame and git changes are not available for files on a host.
+
+**Signing in**
+
+- Kiri uses the `ssh` of macOS, with your configuration, your keys and your agent.
+- If the host needs a password, the passphrase of a key or a one-time code, Kiri asks in a sheet. **Remember in my Keychain** keeps a password or a passphrase. Without it, Kiri forgets them when it quits. Kiri never keeps a one-time code. It also does not keep the answer to the last try that ssh permits (usually the third), because another key can give access after it.
+- Kiri shows the fingerprint of a host that is new to your Mac, and connects only if you accept it. If the key of a known host changed, Kiri does not connect.
+
+**Saving**
+
+- ⌘S sends the text to the host. The file keeps its owner, its permissions and its links. A connection that breaks during a save does not damage the file.
+- Text that you type while Kiri sends a save is not part of that save. It stays unsaved until you press ⌘S again.
+- If the file changed on the host since you opened it, Kiri asks before it overwrites the file. When you return to Kiri, it loads a changed file again if you have no unsaved changes.
+- If the connection is lost, your text stays. Save again when the host is available.
+- Unsaved text survives a crash, as for a file on your Mac.
+
+**sudo**
+
+- If the host does not let you read or write a file, Kiri offers **Open with sudo** or **Save with sudo**. This applies to that file only. The tab then also shows "sudo".
+- Kiri asks for your sudo password if the host needs it. It writes no recovery copy of a file that you opened with sudo.
+
+**Folders**
+
+- The sidebar works as for a folder on your Mac: the preview tab, find, New File… and Rename…. Reveal in Finder is not available.
+- ⌘K finds the files of the folder by name.
+- Kiri does not see changes on the host immediately. It reads the open folders again when you return to Kiri, or with the button at the top of the sidebar. If you use the button and the host is not available, a message tells you why, and the rows stay.
+
+**Logs**
+
+- A file of 50 MB or more opens read-only and shows its last 10 MB. Kiri follows new lines, also after the log rotates. The line numbers count from the start of the part that shows.
+- **Load Whole File** in the status bar copies the complete file to your Mac, with its progress and Cancel. Kiri then continues to follow it.
+- View ▸ Follow File does the same for a smaller file. Select it again to edit the file.
+- If the connection is lost, the text stays, and the status bar has Try Again.
+- The copy on your Mac is private. Kiri deletes it when you close the tab.
+
+**After a restart**
+
+- The tabs and folders of a host come back, but Kiri does not connect and asks no password. Select a tab or press Connect to load it. A file that was open with sudo opens without it.
 
 ## Editing
 

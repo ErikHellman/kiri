@@ -45,16 +45,25 @@ import Observation
     nonisolated private final class Reading: @unchecked Sendable {
         private let lock = NSLock()
         private var cancelled = false
+        /// Of a folder on a host.
+        private var work: Task<Void, Never>?
         var isCancelled: Bool { lock.withLock { cancelled } }
-        func cancel() { lock.withLock { cancelled = true } }
+        var task: Task<Void, Never>? {
+            get { lock.withLock { work } }
+            set { lock.withLock { work = newValue } }
+        }
+        func cancel() {
+            lock.withLock { cancelled = true }
+            task?.cancel()
+        }
     }
 
     init(root: URL) {
-        self.root = root.standardizedFileURL
+        self.root = root.remote?.url ?? root.standardizedFileURL
     }
 
     /// The file at one of `paths`.
-    func url(for path: String) -> URL { root.appendingPathComponent(path).standardizedFileURL }
+    func url(for path: String) -> URL { root.below(path) }
 
     /// Reads the folder again if it has been read before: an index
     /// nobody has asked for is not kept up.
@@ -66,26 +75,47 @@ import Observation
     /// under way is given up for the new one.
     func refresh() {
         reading?.cancel()
+        if let folder = root.remote, !RemoteHosts.host(of: folder).isConnected {
+            // Nothing connects to a host for a search.
+            reading = nil
+            isReading = false
+            return
+        }
         let reading = Reading()
         self.reading = reading
         if !hasRead { isReading = true }
         let root = root
+        if let folder = root.remote {
+            let host = RemoteHosts.host(of: folder)
+            reading.task = Task.detached {
+                let found = try? await RemoteTree.files(under: folder, on: host)
+                let candidates = found?.paths.map { FuzzyCandidate($0, isPath: true) } ?? []
+                OnMain.run {
+                    if let found { self.take(found, candidates, of: reading) } else if self.reading === reading {
+                        self.reading = nil
+                        self.isReading = false
+                    }
+                }
+            }
+            return
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             guard let found = Self.read(root, isCancelled: { reading.isCancelled }) else { return }
             let candidates = found.paths.map { FuzzyCandidate($0, isPath: true) }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard self.reading === reading, !reading.isCancelled else { return }
-                    self.reading = nil
-                    self.hasRead = true
-                    self.isReading = false
-                    self.candidates = candidates
-                    if self.paths != found.paths { self.paths = found.paths }
-                    if self.isCut != found.cut { self.isCut = found.cut }
-                    NotificationCenter.default.post(name: Self.didChange, object: self)
-                }
-            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.take(found, candidates, of: reading) } }
         }
+    }
+
+    /// A reading is in.
+    private func take(_ found: (paths: [String], cut: Bool), _ candidates: [FuzzyCandidate], of reading: Reading) {
+        guard self.reading === reading, !reading.isCancelled else { return }
+        self.reading = nil
+        hasRead = true
+        isReading = false
+        self.candidates = candidates
+        if paths != found.paths { paths = found.paths }
+        if isCut != found.cut { isCut = found.cut }
+        NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 
     /// The files under `root`, a folder at a time from the top, so that a

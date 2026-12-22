@@ -403,6 +403,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         if let old = self.document, old !== document, old.editor === self { old.editor = nil }
         self.document = document
         document.editor = self
+        // (The text of a file on a host may still be on its way.)
+        textView.isEditable = document.remote?.isReady != false
         pendingPosition = nil
         let text = document.text
         // The storage delegate fills the index in from this edit: replacing
@@ -443,7 +445,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         model.goToLine.documentReplaced()
         model.palette.documentReplaced()
         undoManager = document.undoManager
-        setUntitled(document.fileURL == nil)
+        setUntitled(document.place == nil)
         load(document)
         let language = document.detectedLanguage
         if model.language != language { model.language = language }
@@ -549,6 +551,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private func documentEdited(_ range: NSRange) {
         // An edit keeps a preview tab: it is the person's file now.
         PreviewTabs.keep(tab)
+        document?.remote?.edited()
         // An edit made while the Markdown preview shows (a menu command,
         // undo) shows the text it changed.
         if tab?.showsMarkdownPreview == true { tab?.setMarkdownPreview(false) }
@@ -625,7 +628,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// The selection or the scroll changed: the document's position is
     /// noted once they rest (`FilePositions`).
     private func positionChanged() {
-        guard !loading, document?.fileURL != nil else { return }
+        guard !loading, document?.place != nil else { return }
         rememberWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.rememberPosition() }
         rememberWork = work

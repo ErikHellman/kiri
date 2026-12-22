@@ -26,7 +26,7 @@ enum FilePositions {
     /// (the same however it was reached), so the preferences hold no list
     /// of the files opened.
     static func key(for url: URL) -> String {
-        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        let path = url.remote?.description ?? url.standardizedFileURL.resolvingSymlinksInPath().path
         return SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -114,7 +114,7 @@ extension EditorController {
     func rememberPosition() {
         tab?.mediaViewer?.pdf?.rememberPosition()
         // (A large file shows in its own viewer: the editor has nothing of it.)
-        guard document?.holdsText != false, let url = document?.fileURL, let position = currentPosition() else { return }
+        guard document?.holdsText != false, document?.remote?.isReady != false, let url = document?.place, let position = currentPosition() else { return }
         FilePositions.set(position, for: url)
     }
 
@@ -122,7 +122,7 @@ extension EditorController {
     /// selection goes back where it was the last time it was open, now,
     /// and the scroll once the editor has its size (`applyPendingPosition`).
     func restorePosition() {
-        guard document?.holdsText != false, let url = document?.fileURL, let position = FilePositions.position(for: url),
+        guard document?.holdsText != false, document?.remote?.isReady != false, let url = document?.place, let position = FilePositions.position(for: url),
               let textView else { return }
         let index = currentLineIndex
         let sel = position.selection(in: index)

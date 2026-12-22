@@ -16,6 +16,8 @@ struct PaletteRow: Equatable, Identifiable {
         case command(MenuCommand)
         /// The document gets this language (the language picker).
         case language(Language)
+        /// This goes in the field (Open Remote): a host, a folder on it.
+        case remoteText(String)
     }
 
     let action: Action
@@ -38,10 +40,11 @@ struct PaletteRow: Equatable, Identifiable {
     var id: String {
         switch action {
         case .tab(let id): "tab:\(id)"
-        case .file(let url): "file:" + url.path
-        case .folder(let url): "folder:" + url.path
+        case .file(let url): "file:" + (url.remote?.description ?? url.path)
+        case .folder(let url): "folder:" + (url.remote?.description ?? url.path)
         case .command(let command): "command:" + command.id
         case .language(let language): "language:" + language.id
+        case .remoteText(let text): "remote:" + text
         }
     }
 
@@ -50,7 +53,7 @@ struct PaletteRow: Equatable, Identifiable {
     /// apart. Nil where there is nothing shorter to say.
     var shortDetail: String? {
         switch action {
-        case .command, .language: return nil
+        case .command, .language, .remoteText: return nil
         case .tab, .file, .folder:
             guard let slash = detail.lastIndex(of: "/"), detail.index(after: slash) < detail.endIndex else { return nil }
             return "…" + detail[slash...]
@@ -67,6 +70,7 @@ struct PaletteRow: Equatable, Identifiable {
         case .folder: parts.append("folder")
         case .command(let command): if command.isOn { parts.append("checked") }
         case .language: if isCurrent { parts.append("current") }
+        case .remoteText(let text): parts.append(text.hasSuffix(":~/") ? "host" : "folder")
         }
         if !detail.isEmpty, shortcut == nil { parts.append(detail) }
         if let shortcut { parts.append(shortcut.spoken) }
@@ -140,6 +144,8 @@ struct PaletteRow: Equatable, Identifiable {
         /// palette's "Language:" rows do; Return keeps it, Escape puts
         /// back the one before.
         case language
+        /// Open Remote (⌥⌘O): a host, then a path on it (`RemoteBrowser`).
+        case remote
     }
 
     private(set) var kind = Kind.palette
@@ -187,6 +193,12 @@ struct PaletteRow: Equatable, Identifiable {
     /// What the list says in place of rows when nothing matches.
     var emptyMessage: String? {
         guard rows.isEmpty, isOpen, mode != .line else { return nil }
+        if kind == .remote {
+            if let problem = remoteProblem { return problem }
+            if remoteStatus != nil { return nil }
+            return query.isEmpty ? "Type a host, such as user@host. Hosts of your ssh configuration are listed here."
+                : "“\(query)” is not a host name. Type a host, a colon and a path, such as myhost:/etc/hosts."
+        }
         if kind == .language { return "No language matches “\(query)”. Its name or a file extension finds it." }
         if query.isEmpty { return "Nothing to show yet." }
         return mode == .commands ? "No command matches “\(query)”. Fewer letters may find it."
@@ -196,6 +208,28 @@ struct PaletteRow: Equatable, Identifiable {
     /// The folder is being read for the first time: its files are not
     /// in the list yet.
     var isReadingFolder: Bool { isOpen && folder?.isReading == true }
+
+    /// Open Remote: what it waits for, and why there is nothing to list.
+    private(set) var remoteStatus: String?
+    private(set) var remoteProblem: String?
+    @ObservationIgnored private var remote: RemoteBrowser?
+
+    /// ⌥⌘O: opens the Open Remote panel, or closes it.
+    func toggleRemote() {
+        if isOpen, kind == .remote { cancel() } else { open(.remote, with: "") }
+    }
+
+    /// The hosts, or the folder of a host, for what is typed.
+    private func searchRemote(keepingSelection: Bool = false) {
+        guard isOpen, kind == .remote, let remote else { return }
+        let selected = keepingSelection && moved ? selectedRow?.id : nil
+        let hadNone = rows.isEmpty
+        rows = remote.rows(for: text)
+        remoteStatus = remote.status
+        remoteProblem = remote.problem
+        selection = selected.flatMap { id in rows.firstIndex { $0.id == id } } ?? 0
+        if !keepingSelection || hadNone { announce(rowsChanged: true) }
+    }
 
     /// The most rows that are matched and shown for a query.
     static let rowLimit = 60
@@ -431,6 +465,13 @@ struct PaletteRow: Equatable, Identifiable {
             show(nil)
         }
         self.kind = kind
+        remote?.close()
+        remote = nil
+        if kind == .remote {
+            let browser = RemoteBrowser(window: controller.textView?.window)
+            browser.changed = { [weak self] in self?.searchRemote(keepingSelection: true) }
+            remote = browser
+        }
         if !isOpen {
             controller.textView?.carets.collapse()
             // One bar at a time.
@@ -454,7 +495,10 @@ struct PaletteRow: Equatable, Identifiable {
             toSide = false
             watchOption()
             model.overlayChanged()
-            Telemetry.track("palette_open", ["kind": kind == .language ? "language" : prefill == ":" ? "go_to_line" : "palette"])
+            // (Nothing about hosts is counted, not even that there are any.)
+            if kind != .remote {
+                Telemetry.track("palette_open", ["kind": kind == .language ? "language" : prefill == ":" ? "go_to_line" : "palette"])
+            }
         }
         if text != prefill { text = prefill } else { textChanged() }
         focusRequest += 1
@@ -500,6 +544,10 @@ struct PaletteRow: Equatable, Identifiable {
         stopWatchingOption()
         moved = false
         show(nil)
+        remote?.close()
+        remote = nil
+        remoteStatus = nil
+        remoteProblem = nil
         // (`kind` stays as it was while the panel fades out: each opening says which.)
         gathered = false
         mainObservers.forEach(NotificationCenter.default.removeObserver)
@@ -551,21 +599,25 @@ struct PaletteRow: Equatable, Identifiable {
         /// A file's path as it is shown: from the folder for a file in
         /// it, from the home folder (~) otherwise.
         func shown(_ url: URL) -> String {
+            if let remote = url.remote {
+                guard let base = session?.root.url.remote, base.host == remote.host, remote.path.hasPrefix(base.path + "/") else { return remote.description }
+                return String(remote.path.dropFirst(base.path.count + 1))
+            }
             let path = url.standardizedFileURL.path
             if let root, path.hasPrefix(root + "/") { return String(path.dropFirst(root.count + 1)) }
             return TabNames.abbreviatingHome(path, home: home)
         }
         let windowTabs = FrontEditor.shared.tabs(in: window)
         tabs = (windowTabs?.items ?? []).filter { $0.id != windowTabs?.selected }.map { item in
-            let url = item.path.map { URL(fileURLWithPath: $0).standardizedFileURL }
+            let url = item.url?.standardizedFileURL
             return (item.id, url.map(shown) ?? item.title, url)
         }
         tabCandidates = tabs.map { FuzzyCandidate($0.path, isPath: $0.url != nil) }
         // A recent file that is in a tab already is listed as the tab,
         // and the file this window shows is not somewhere to go.
-        let current = (NSDocumentController.shared.document(for: window)?.fileURL).map { $0.standardizedFileURL }
+        let current = ((NSDocumentController.shared.document(for: window) as? KiriDocument)?.place).map { $0.standardizedFileURL }
         // (Nor is the window's own folder.)
-        let here = session.map { URL(fileURLWithPath: $0.root.url.path, isDirectory: true).standardizedFileURL }
+        let here = session.map { $0.root.url.remote == nil ? URL(fileURLWithPath: $0.root.url.path, isDirectory: true).standardizedFileURL : $0.root.url }
         let open = Set(tabs.compactMap(\.url) + [current, here].compactMap { $0 })
         recents = RecentDocuments.shared.urls.map(\.standardizedFileURL).filter { !open.contains($0) }.map { ($0, shown($0)) }
         recentCandidates = recents.map { FuzzyCandidate($0.path, isPath: true) }
@@ -635,6 +687,14 @@ struct PaletteRow: Equatable, Identifiable {
             close()
             return
         }
+        // A host or a folder on it: the panel stays, and lists what is there.
+        if case .remoteText(let next) = row.action {
+            remote?.forgetFailures()
+            if text == next { searchRemote() } else { text = next }
+            focusRequest += 1
+            placeCaret()
+            return
+        }
         #if DEBUG || KIRI_SELFTEST
         if Self.selfTestRunsFirst { perform(row); close(); return }
         #endif
@@ -668,6 +728,8 @@ struct PaletteRow: Equatable, Identifiable {
             MenuCommands.perform(command)
         case .language(let language):
             setLanguage(language)
+        case .remoteText:
+            break
         }
     }
 
@@ -687,6 +749,8 @@ struct PaletteRow: Equatable, Identifiable {
         moved = false
         if kind == .language {
             searchLanguages()
+        } else if kind == .remote {
+            searchRemote()
         } else if mode == .line {
             // From the first colon on, where the editor was is kept to go back to.
             goToLine.begin()

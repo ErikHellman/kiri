@@ -38,6 +38,8 @@ struct KiriCommands: Commands {
     nonisolated static let closeSplitTitle = "Close Split"
     nonisolated static let previewToSideTitle = "Preview to the Side"
     nonisolated static let moveToOtherSideTitle = "Move Tab to Other Side"
+    /// View ▸ Follow File (`RemoteLog`).
+    nonisolated static let followFileTitle = "Follow File"
     /// View ▸ Git Blame and Show Blame for Line (`EditorBlame`).
     nonisolated static let gitBlameTitle = "Git Blame"
     nonisolated static let blameLineTitle = "Show Blame for Line"
@@ -125,6 +127,9 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.open)
             Button("Open Folder…") { FolderSessions.openFolderPanel() }
                 .keyboardShortcut(Keys.openFolder)
+            // A file or folder on a host that ssh reaches.
+            Button("Open Remote…") { RemoteOpen.showPanel() }
+                .keyboardShortcut(Keys.openRemote)
             // The command palette, which finds a file anywhere in the
             // window's folder, a tab or a recent file by a few letters.
             Button(Self.goToFileTitle) { editor?.palette.open() }
@@ -165,7 +170,7 @@ struct KiriCommands: Commands {
             // Back to the file as it was last saved; the document asks first.
             Button("Revert to Saved", systemImage: "arrow.counterclockwise") { document?.revertToSaved(nil) }
                 .keyboardShortcut(Keys.revertToSaved)
-                .disabled(document?.location == nil || tabs?.dirty != true)
+                .disabled(document?.place == nil || tabs?.dirty != true)
         }
 
         // Edit: Find and Transformations, written out instead of taken from
@@ -253,6 +258,11 @@ struct KiriCommands: Commands {
                                                      set: { tab?.setMarkdownPreview($0) }))
                 .keyboardShortcut(Keys.markdownPreview)
                 .disabled(!(tab?.canPreviewMarkdown ?? false))
+            // A file on a host as it grows, read-only.
+            Toggle(Self.followFileTitle, isOn: Binding(get: { document?.remote?.log != nil },
+                                                       set: { document?.remote?.setFollowing($0) }))
+                .keyboardShortcut(Keys.followFile)
+                .disabled(!(document?.remote?.canFollow ?? false))
             // Who last changed each line, for a file in a git repository
             // (the top bar's button), and the caret's line's commit.
             Toggle(Self.gitBlameTitle, isOn: Binding(get: { editor?.showsBlame ?? false },

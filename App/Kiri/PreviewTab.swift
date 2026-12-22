@@ -27,7 +27,7 @@ enum PreviewTabs {
     static func keep(_ tab: DocumentTab?) {
         guard let tab else { return }
         unmark(tab)
-        (NSDocumentController.shared as? KiriDocumentController)?.kept(tab.document.fileURL)
+        (NSDocumentController.shared as? KiriDocumentController)?.kept(tab.document.place)
     }
 
     /// `tab` is not the preview tab any more, whatever becomes of the
@@ -119,6 +119,7 @@ enum SidebarOpen {
                 window.tabs.select(shown)
             }
             window.makeKeyAndOrderFront(nil)
+            shown.document.remote?.connectIfIdle()
             if toSide == nil { place(in: window) }
             done?(window)
         }
@@ -200,7 +201,7 @@ enum SidebarOpen {
             }
         }
         if let tab = (window as? DocumentNSWindow)?.tabs.selectedTab,
-           tab.document.fileURL == nil, !tab.document.isDocumentEdited, tab.document.text.isEmpty {
+           tab.document.place == nil, !tab.document.isDocumentEdited, tab.document.text.isEmpty {
             return tab
         }
         return nil

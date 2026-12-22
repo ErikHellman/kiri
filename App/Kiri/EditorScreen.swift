@@ -39,8 +39,8 @@ private struct TabScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Where the document's file is: nil until it is saved, and it follows
-    /// Save As and a move in Finder.
-    private var fileURL: URL? { document.location }
+    /// Save As and a move in Finder. A file on a host has its place there.
+    private var fileURL: URL? { document.place }
 
     /// The least the editors keep beside the sidebar: one editor's
     /// minimum, or two and their gap.

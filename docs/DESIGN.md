@@ -273,6 +273,7 @@ Call `Honey.registerFonts()` one time at launch.
 - **Narrow panels:** the indentation goes first, then the encoding and the line endings, then the language.
 - **Multi-line editing** adds an item after the position, in all widths: "Multi-line · 4 lines", as an `accent-soft` pill. A click goes back to one caret.
 - **Viewers:** for a picture, a video or an archive, the bar shows only what the file is ("PNG · 1920 × 1080 · 100% · 2.4 MB"). For a large file it shows the position, "Read-only", the size and the progress of the line count.
+- **A file on a host that Kiri follows** shows "Read-only · Last 10 MB of 3.7 GB · Following". An `accent-soft` pill after it has the action: Load Whole File, Cancel or Try Again.
 - **Items that you can press** show a `surface-2` capsule, 24 pt high, on hover and on keyboard focus. With a solid bar the capsule is `surface-3`. The keyboard also gets the 2 pt `focus` ring. Menus and the language show a small chevron. The space for the chevron is always there, so the bar keeps its width. The language is an `accent-soft` pill with `accent-ink` text.
 - **A steady width:** the position keeps space for the widest text that the document can show, at least "Ln 88, Sel 888", with tabular digits. The length of a selection replaces the column ("Ln 12, Sel 5"). The indentation keeps space for "Spaces: 8".
 - **Changes animate:** an item that comes or goes scales (from 90%) and fades, and the capsule changes its width with the spring. A number rolls its digits to the new value. Other values fade. With reduced motion there are only fades. With Motion: Off the change is immediate.
@@ -483,7 +484,15 @@ They never move the text down. The editor scrolls so that the target is in the f
   - Each row has a `FileIcon` and up to four extensions. The language of the document has an `accent-ink` tick at the end.
   - Without text, Plain Text is first and the others follow by name. With text, a full name, extension or file name comes first ("rs" gives Rust). Then the letters are scored (`LanguageSearch`).
   - The arrows show the language in the document. Return keeps it. Escape restores the previous one. ⌘K changes the panel into the palette.
+- **Open Remote** (⌥⌘O) is the same panel with a `network` icon. It lists hosts and recent places, and then the folders and files of the host. The first row of a folder is "Open this folder". Return on a host or a folder goes into it, and the panel stays open.
 - **Previews:** the arrows show a theme, an appearance or a language in the app while its row is selected. The first result shows nothing until an arrow is pressed, so that typing "gr" does not turn the windows Graphite. Themes and appearances show in all windows with the crossfade. A language shows after 120 ms. Only Return writes the setting. If the palette closes in another way, or its window goes to the back, the previous choice returns.
+
+### Files on a host
+
+- **The tab** has the name of the host after the title, in the style of a folder name ("hosts · myhost"). A file with sudo adds "sudo".
+- **The header of the sidebar** has the name of the host after the name of the folder, and a refresh button.
+- **While there is no text,** the paper shows one group in the center (`RemotePanel`): a symbol, a title in Nunito 800, one sentence in `fg-muted`, and one or two buttons. The states are not connected (Connect), connecting (Cancel) and failed (Try Again, Open with sudo). The progress shows only after 0.3 s, so a fast host shows none.
+- **A question of ssh** is a sheet (`RemoteQuestionSheet`): a symbol, a title, one sentence, one field and the Remember box. The fingerprint of a new host is monospaced, in a `surface-2` box. Escape cancels. Return connects, but it does not accept the key of a new host.
 
 ### Git blame
 
