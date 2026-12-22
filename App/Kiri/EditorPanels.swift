@@ -288,11 +288,10 @@ private struct PanelNotice<Buttons: View>: View {
         .padding(.leading, 16)
         .padding(.trailing, 12)
         .padding(.vertical, 8)
-        .background(Color.honeyAccentSoft)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.honeyLine).frame(height: 1) }
         // The panel's own top corners.
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: Honey.Radius.panel.value,
-                                          topTrailingRadius: Honey.Radius.panel.value, style: .continuous))
+        .background(Color.honeyAccentSoft, in: UnevenRoundedRectangle(topLeadingRadius: Honey.Radius.panel.value,
+                                                                      topTrailingRadius: Honey.Radius.panel.value, style: .continuous))
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.honeyLine).frame(height: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
@@ -318,10 +317,9 @@ private struct TableNoticeBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(Color.honeyAccentSoft)
         // The panel's own top corners.
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: Honey.Radius.panel.value,
-                                          topTrailingRadius: Honey.Radius.panel.value, style: .continuous))
+        .background(Color.honeyAccentSoft, in: UnevenRoundedRectangle(topLeadingRadius: Honey.Radius.panel.value,
+                                                                      topTrailingRadius: Honey.Radius.panel.value, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

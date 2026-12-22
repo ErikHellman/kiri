@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import KiriKit
+import SwiftUI
 
 /// The table of a CSV tab (`TablePreview`): the rows in a scroll view, with
 /// the header over them (`TableHeader`) and the line numbers to their left
@@ -17,9 +18,10 @@ final class TableView: NSView, ZoomTarget {
     weak var owner: TablePreview?
 
     private(set) var content: TableContent?
-    /// The sort asked for: the header shows it at once, the rows once they
-    /// are sorted (`content.sort`).
-    private(set) var sort: TableSort?
+    /// The sort and the filters asked for: the header shows them at once,
+    /// the rows once that is done (`content.arrangement`).
+    private(set) var asked = TableArrangement()
+    var sort: TableSort? { asked.sort }
 
     /// Room for the status bar that floats over the last rows.
     static let statusRoom: CGFloat = 44
@@ -51,29 +53,116 @@ final class TableView: NSView, ZoomTarget {
     // MARK: Content
 
     /// Another text, or the same one read another way. The place stays.
-    func show(_ new: TableContent, sort: TableSort?) {
+    func show(_ new: TableContent, asked: TableArrangement) {
         content = new
-        self.sort = sort
+        self.asked = asked
+        place = nil
         updateEdges()
         needsLayout = true
         layoutSubtreeIfNeeded()
         body.contentChanged()
+        showNoRows()
+        filterPanel?.contentChanged()
         redraw()
     }
 
-    /// The same table in another order. The place stays, and what is
-    /// selected stays selected.
-    func reorder(_ new: TableContent) {
-        let selected = content.map { old in IndexSet(body.selection.map { old.record(ofRow: $0) }) } ?? []
+    /// The same table with another sort or other filters. What is selected
+    /// and still shows stays selected. After a sort the place stays as far
+    /// from the top; after a filter its row stays, or the nearest one.
+    func rearrange(_ new: TableContent) {
+        guard let old = content else { return }
+        let selected = IndexSet(body.selection.map { old.record(ofRow: $0) })
+        let filters = old.arrangement.filters != new.arrangement.filters
+        let kept = filters ? placeToKeep(in: old) : nil
         content = new
-        body.orderChanged(selection: selected.isEmpty ? [] : new.rows(ofRecords: selected))
+        if filters {
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        body.rowsChanged(selection: selected.isEmpty ? [] : new.rows(ofRecords: selected), count: filters)
+        if let kept {
+            let clip = scroll.contentView.bounds
+            scrollTo(y: CGFloat(new.row(ofRecord: kept.record)) * style.rowHeight + kept.offset, x: clip.minX)
+            place = Place(record: kept.record, offset: kept.offset, y: scroll.contentView.bounds.minY)
+        } else {
+            place = nil
+        }
+        showNoRows()
         redraw()
     }
 
-    func setSort(_ new: TableSort?) {
-        sort = new
+    /// The record at the top before the first filter of a row of them, and
+    /// where the rows came to rest for it. Until the person scrolls, each
+    /// filter starts from there, and without a filter it is back at the top.
+    private struct Place {
+        var record: Int
+        var offset: CGFloat
+        var y: CGFloat
+    }
+    private var place: Place?
+
+    private func placeToKeep(in old: TableContent) -> Place {
+        let y = scroll.contentView.bounds.minY
+        if let place, old.rowCount == 0 || abs(place.y - y) < 0.5 { return place }
+        let row = topRow
+        return Place(record: old.rowCount == 0 ? 0 : old.record(ofRow: row), offset: y - CGFloat(row) * style.rowHeight, y: y)
+    }
+
+    func setAsked(_ new: TableArrangement) {
+        let old = asked
+        asked = new
         header.needsDisplay = true
-        header.sortChanged()
+        if old.sort != new.sort { header.sortChanged() }
+    }
+
+    /// Said by VoiceOver, once the changes stop for a moment.
+    func announceSoon(_ text: String) {
+        announcing?.invalidate()
+        announcing = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.announce(text) }
+        }
+    }
+    private var announcing: Timer?
+
+    func announce(_ text: String) {
+        guard let window else { return }
+        NSAccessibility.post(element: window, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+
+    // MARK: Filters
+
+    /// Made the first time that it opens.
+    private(set) var filterPanel: TableFilterPanel?
+
+    /// Opens the filter panel of `column`, or closes it if it is that one.
+    func toggleFilterPanel(ofColumn column: Int) {
+        let panel = filterPanel ?? TableFilterPanel(table: self)
+        filterPanel = panel
+        if panel.column == column { panel.close() } else { panel.open(column) }
+    }
+
+    func closeFilterPanel() { filterPanel?.close() }
+
+    /// Says why the table is empty when no row passes the filters.
+    private var noRows: NSHostingView<TableNoRows>?
+
+    private func showNoRows() {
+        guard let content, content.isFiltered, content.rowCount == 0 else {
+            noRows?.removeFromSuperview()
+            noRows = nil
+            return
+        }
+        guard noRows == nil else { return }
+        let view = NSHostingView(rootView: TableNoRows { [weak self] in self?.owner?.clearFilters() })
+        addSubview(view, positioned: .below, relativeTo: header)
+        noRows = view
+        needsLayout = true
+    }
+
+    override func viewWillMove(toWindow new: NSWindow?) {
+        super.viewWillMove(toWindow: new)
+        if new == nil { closeFilterPanel() }
     }
 
     private func redraw() {
@@ -207,6 +296,11 @@ final class TableView: NSView, ZoomTarget {
         let size = NSSize(width: max(edges.last ?? 0, clip.width),
                           height: max(CGFloat(content?.rowCount ?? 0) * style.rowHeight, clip.height - insets.bottom))
         if body.frame.size != size { body.setFrameSize(size) }
+        if let noRows {
+            let size = noRows.fittingSize
+            noRows.frame = NSRect(x: bounds.midX - size.width / 2, y: frame.minY + max(16, (frame.height - insets.bottom - size.height) / 2),
+                                  width: size.width, height: size.height)
+        }
         scrolled()
     }
 
@@ -220,6 +314,7 @@ final class TableView: NSView, ZoomTarget {
 
     @objc private func scrolled() {
         header.scrolled()
+        filterPanel?.place()
         numbers.needsDisplay = true
         body.updateToolTipsSoon()
     }
@@ -230,12 +325,14 @@ final class TableView: NSView, ZoomTarget {
         return min(max(0, Int((scroll.contentView.bounds.minY / style.rowHeight).rounded())), content.rowCount - 1)
     }
 
-    /// The line of the file at the top (1-based). At the very top of an
-    /// unsorted table that is the header's.
+    /// The line of the file at the top (1-based). At the very top of a
+    /// table in the order of the file that is the header's.
     var topLine: Int {
-        guard let content, content.rowCount > 0 else { return 1 }
+        guard let content else { return 1 }
+        // (No row passes the filters: where the table was before them.)
+        guard content.rowCount > 0 else { return place.map { content.table.line(ofRecord: $0.record) + 1 } ?? 1 }
         let row = topRow
-        return row == 0 && content.sort == nil ? 1 : content.line(ofRow: row)
+        return row == 0 && content.record(ofRow: 0) == content.firstRecord && content.arrangement.sort == nil ? 1 : content.line(ofRow: row)
     }
 
     /// Puts the row that has `line` of the file (1-based) at the top.
@@ -245,9 +342,22 @@ final class TableView: NSView, ZoomTarget {
         scrollTo(row: content.row(ofRecord: content.table.record(atLine: line - 1)), x: scroll.contentView.bounds.minX)
     }
 
-    func scrollTo(row: Int, x: CGFloat) {
+    func scrollTo(row: Int, x: CGFloat) { scrollTo(y: CGFloat(row) * style.rowHeight, x: x) }
+
+    /// Brings `column` in sight.
+    func reveal(column: Int) {
+        let clip = scroll.contentView.bounds
+        guard edges.indices.contains(column + 1) else { return }
+        if edges[column] < clip.minX || width(ofColumn: column) > clip.width {
+            scrollTo(y: clip.minY, x: edges[column])
+        } else if edges[column + 1] > clip.maxX {
+            scrollTo(y: clip.minY, x: edges[column + 1] - clip.width)
+        }
+    }
+
+    private func scrollTo(y: CGFloat, x: CGFloat) {
         let clip = scroll.contentView
-        let wanted = NSRect(origin: NSPoint(x: x, y: CGFloat(row) * style.rowHeight), size: clip.bounds.size)
+        let wanted = NSRect(origin: NSPoint(x: x, y: y), size: clip.bounds.size)
         clip.scroll(to: clip.constrainBoundsRect(wanted).origin)
         scroll.reflectScrolledClipView(clip)
     }

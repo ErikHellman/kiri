@@ -127,6 +127,13 @@ struct EditorStatusBar: View {
                 if items.contains(.language) { language.transition(arrive) }
                 if items.contains(.encoding) { separatorMenu(table).transition(arrive) }
                 tableRows(table).transition(arrive)
+                if table.total != nil {
+                    HoneyStatusButton("Clear Filters", tone: .accent, onFocusChange: focusChanged) {
+                        model.controller?.tab?.tablePreview?.clearFilters()
+                    }
+                    .help("Show all rows")
+                    .transition(arrive)
+                }
             } else {
                 if items.contains(.language) { language.transition(arrive) }
                 position.transition(arrive)
@@ -152,7 +159,7 @@ struct EditorStatusBar: View {
         .help("What separates the cells, and whether the first row is the header")
     }
 
-    /// "1,204 rows".
+    /// "1,204 rows", or "499 of 1,204 rows" while a filter is on.
     private func tableRows(_ status: TableStatus) -> some View {
         HoneyStatusItem(status.rowsText, systemImage: "tablecells")
             .contentTransition(rolling)

@@ -29,6 +29,7 @@ cd KiriKit && swift test
 | Multi-line editing | `MultiCaretTests` |
 | CSV: records, cells, quotes, the separator, copied text; and speed | `CSVTableTests` |
 | CSV: numbers, and the sort | `TableOrderTests` |
+| CSV: conditions, value lists, and the rows that pass the filters | `TableFilterTests` |
 | Palette matching | `FuzzyMatchTests` |
 | Language picker search | `LanguageSearchTests` |
 | Key combinations and the shortcut table | `KeyComboTests` |
@@ -284,11 +285,13 @@ The test makes its own CSV files in the temporary folder and opens them in a fol
 - **Content:** the header, rows with too few and too many cells, line numbers after a cell with two lines, and the status bar.
 - **Sort:** ascending, descending and the order of the file, with numbers, text and empty cells. Equal rows keep their order. The sort stays after a switch to the text. VoiceOver reads it, and can press a header.
 - **Selection:** click, ⇧-click, ⌘-click, arrow keys and Select All. The same rows stay selected after a sort. Copy, Copy Cell, the context menu and the tooltip.
+- **Filters:** the filter button, the value list and its counts, ticks, conditions, All and None with a search, the count in the status bar, Clear Filters, and a table without rows. A filter works with a sort, with the selection, with Copy and after a switch to the text.
+- **Filter panel:** the keyboard, Escape, a click outside, and what VoiceOver reads. A column with 1,500 values shows 1,000, and the search finds the others.
 - **Columns:** a drag on an edge, a double-click on it, and the text size.
 - **Separator and header:** both choices, and the file does not change.
 - **Back to the text:** Find, Go to Line, Undo and another language.
-- **Position:** in both directions, also in a sorted table. The header follows the horizontal scroll.
-- **Side by side:** the table follows the typing and stays sorted. A changed header ends the sort.
+- **Position:** in both directions, also in a sorted or filtered table. When the filters go, the table returns to its position. The header follows the horizontal scroll.
+- **Side by side:** the table follows the typing and stays sorted and filtered. A changed header ends the sort and the filters.
 - **Other files:** the preview tab goes to another CSV file and to a Markdown file. A quote that never closes shows the notice. A table with 3,000 columns shows in less than one second.
 
 These flags show the table of the file for a picture or a measurement. They print the times.
@@ -297,6 +300,8 @@ These flags show the table of the file for a picture or a measurement. They prin
 |---|---|
 | `-KiriTablePreview YES` | Shows the table |
 | `-KiriTableSort <column>` | Sorts by a column. 1 is the first. `<column>:down` sorts descending |
+| `-KiriTableFilter <column>:<text>` | Shows the rows with this text in the column |
+| `-KiriTablePanel <column>` | Opens the filter panel of the column |
 | `-KiriTableLine <n>` | Scrolls to a line of the file |
 | `-KiriTableSelect <n>` | Selects the first rows |
 | `-KiriTableQuit YES` | Quits after that |
