@@ -1,0 +1,164 @@
+import Foundation
+
+/// A file on a host as it was read or saved last: what tells whether it has
+/// changed since.
+public struct RemoteVersion: Equatable, Sendable {
+    /// Nil for a file that is not there yet.
+    public var attributes: SFTPAttributes?
+    /// The bytes of a small file (`comparedLimit`): the time of a change is
+    /// kept in whole seconds only, so for these the contents decide.
+    public var contents: Data?
+
+    public static let comparedLimit = 1 << 20
+
+    public init(attributes: SFTPAttributes?, contents: Data? = nil) {
+        self.attributes = attributes
+        self.contents = contents.flatMap { $0.count <= Self.comparedLimit ? $0 : nil }
+    }
+
+    /// A file that is made with the first save.
+    public static let missing = RemoteVersion(attributes: nil)
+    public var exists: Bool { attributes != nil }
+}
+
+/// Why a save on a host didn't happen, beyond what `SFTPError` says.
+public enum RemoteSaveError: Error, Equatable, Sendable {
+    /// The file is another one than the text was made from.
+    case changedOnHost
+    /// The host has all the new text in the file `copy`, but the file itself
+    /// was not written to its end. Nothing is lost, and the file may be cut.
+    case incomplete(copy: String, reason: String)
+}
+
+/// Reading and saving a file on a host.
+public enum RemoteFiles {
+    /// Whether the file at `path` differs from `version`.
+    public static func hasChanged(_ path: String, since version: RemoteVersion, on client: SFTPClient) async throws -> Bool {
+        let now: SFTPAttributes
+        do { now = try await client.stat(path) } catch SFTPError.noSuchFile { return version.exists }
+        guard let then = version.attributes else { return true }
+        guard now.size == then.size else { return true }
+        guard let contents = version.contents else { return now.modified != then.modified }
+        return try await client.contents(of: path, limit: max(contents.count, 1) * 2) != contents
+    }
+
+    /// Writes `data` to the file at `path`, in two steps: into a new file
+    /// beside it first, which the host then copies into the file itself. A
+    /// line that breaks while the text is sent leaves the file as it was,
+    /// and the file keeps its owner, its permissions and its links (a file
+    /// that is renamed into its place would not).
+    ///
+    /// - Parameters:
+    ///   - version: what the file was when it was read; if it is no longer
+    ///     that, `changedOnHost` is thrown. Nil writes over it whatever it is.
+    ///   - copy: copies one file into another with a command, for a host
+    ///     whose SFTP server can't.
+    /// - Returns: the file as it is now.
+    public static func save(_ data: Data, to path: String, replacing version: RemoteVersion?, on client: SFTPClient,
+                            copy: (_ from: String, _ to: String) async throws -> Void) async throws -> RemoteVersion {
+        var exists = true
+        do {
+            guard try await client.stat(path).kind == .file else { throw SFTPError.failure("It is not a file.") }
+        } catch SFTPError.noSuchFile { exists = false }
+        // (A file that is gone is made again: there is nothing to write over.)
+        if let version, exists, try await hasChanged(path, since: version, on: client) { throw RemoteSaveError.changedOnHost }
+
+        if exists {
+            // Whether it may be written is asked before anything is sent.
+            try await client.close(try await client.open(path, .write))
+            try await replace(path, with: data, on: client, copy: copy)
+        } else {
+            let handle = try await client.open(path, [.write, .create, .exclusive])
+            do {
+                try await client.write(data, to: handle)
+                try await client.close(handle)
+            } catch {
+                // Half a new file is of no use to anyone.
+                try? await client.close(handle)
+                try? await client.remove(path)
+                throw error
+            }
+        }
+        let now = try await client.stat(path)
+        guard now.size == nil || now.size == UInt64(data.count) else {
+            throw SFTPError.failure("The file on the host does not have the size of the text that was saved.")
+        }
+        return RemoteVersion(attributes: now, contents: data)
+    }
+
+    private static func replace(_ path: String, with data: Data, on client: SFTPClient,
+                                copy: (String, String) async throws -> Void) async throws {
+        let (temporary, handle) = try await makeTemporary(beside: path, on: client)
+        do {
+            try await client.write(data, to: handle)
+            try await client.close(handle)
+        } catch {
+            try? await client.close(handle)
+            try? await client.remove(temporary)
+            throw error
+        }
+        do {
+            if client.copiesData {
+                let source = try await client.open(temporary, .read)
+                let target = try await client.open(path, [.write, .truncate])
+                try await client.copyData(from: source, to: target)
+                try await client.close(target)
+                try? await client.close(source)
+            } else {
+                do {
+                    try await copy(temporary, path)
+                } catch SFTPError.closed(let end) where client.isClosed {
+                    throw SFTPError.closed(end)
+                } catch {
+                    // A host that runs no commands: the text once more, into the file.
+                    let target = try await client.open(path, [.write, .truncate])
+                    try await client.write(data, to: target)
+                    try await client.close(target)
+                }
+            }
+            guard try await client.stat(path).size ?? UInt64(data.count) == UInt64(data.count) else {
+                throw SFTPError.failure("The host did not write all of the file.")
+            }
+        } catch {
+            // The file may have been emptied already: the text stays beside it.
+            throw RemoteSaveError.incomplete(copy: temporary, reason: Self.describe(error))
+        }
+        try? await client.remove(temporary)
+    }
+
+    /// A new file that only the account can read, in the folder of `path`,
+    /// or in /tmp when that folder can't be written to.
+    private static func makeTemporary(beside path: String, on client: SFTPClient) async throws -> (String, SFTPClient.Handle) {
+        let folder = path.lastIndex(of: "/").map { String(path[...$0]) } ?? "/"
+        let name = ".kiri-" + (0..<12).map { _ in String("abcdefghijklmnopqrstuvwxyz0123456789".randomElement() ?? "x") }.joined()
+        do {
+            let beside = folder + name
+            return (beside, try await client.open(beside, [.write, .create, .exclusive], mode: 0o600))
+        } catch SFTPError.closed(let end) {
+            throw SFTPError.closed(end)
+        } catch {
+            let away = "/tmp/" + name
+            return (away, try await client.open(away, [.write, .create, .exclusive], mode: 0o600))
+        }
+    }
+
+    /// The error in words, for a sentence of Kiri's to go before.
+    public static func describe(_ error: Error) -> String {
+        switch error {
+        case SFTPError.noSuchFile: return "There is no such file or folder on the host."
+        case SFTPError.permissionDenied: return "The host does not permit it."
+        case SFTPError.unsupported: return "The host’s SFTP server does not support it."
+        case SFTPError.failure(let text) where !text.isEmpty && text != "Failure": return SSHPrompt.cleaned(text)
+        case SFTPError.failure: return "The host refused, and gave no reason."
+        case SFTPError.badMessage: return "The host sent something that is not SFTP."
+        case SFTPError.tooLarge: return "It is too large."
+        case SFTPError.closed(let end):
+            if case .other(let text) = SSHFailure(end), !text.isEmpty { return text }
+            return "The connection to the host was lost."
+        case RemoteSaveError.changedOnHost: return "The file has changed on the host."
+        case RemoteSaveError.incomplete(let copy, let reason):
+            return reason + " The whole text is on the host in \(copy)."
+        default: return error.localizedDescription
+        }
+    }
+}
