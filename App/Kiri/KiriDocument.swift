@@ -393,6 +393,7 @@ extension UTType {
     /// The document becomes `read`: when it opens, and again on Revert,
     /// which AppKit reads into the document that is already open.
     func take(_ read: TextFile) {
+        endTyping()
         file = read
         text = read.text
         encoding = read.encoding
@@ -465,6 +466,7 @@ extension UTType {
         }
         // What is typed so far is part of what is saved, and its undo step ends.
         if saveOperation != .autosaveElsewhereOperation { pdf?.commitTyping() }
+        endTyping()
         super.save(to: url, ofType: typeName, for: saveOperation) { error in
             if error == nil, saveOperation != .autosaveElsewhereOperation {
                 MainActor.assumeIsolated {
@@ -476,6 +478,12 @@ extension UTType {
             completionHandler(error)
         }
     }
+
+    /// What is typed from here on is an undo step of its own. In the step of
+    /// what was typed before a save (or a recovery copy, or a reload) it
+    /// would be no change to AppKit: the document would show as saved, close
+    /// without a question, and have no new recovery copy.
+    func endTyping() { editor?.textView?.breakUndoCoalescing() }
 
     // MARK: Recovery copies
 
@@ -717,7 +725,7 @@ extension UTType {
         largeViewer?.stop()
         mediaViewer?.stop()
         closePDF()
-        remote?.stopLog()
+        remote?.close()
         if let fileURL { (NSDocumentController.shared as? KiriDocumentController)?.endStream(fileURL) }
         DocumentWindow.documentWillClose(self)
         super.close()

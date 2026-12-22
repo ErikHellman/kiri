@@ -551,6 +551,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private func documentEdited(_ range: NSRange) {
         // An edit keeps a preview tab: it is the person's file now.
         PreviewTabs.keep(tab)
+        document?.remote?.edited()
         // An edit made while the Markdown preview shows (a menu command,
         // undo) shows the text it changed.
         if tab?.showsMarkdownPreview == true { tab?.setMarkdownPreview(false) }

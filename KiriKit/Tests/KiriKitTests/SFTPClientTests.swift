@@ -168,6 +168,53 @@ struct SFTPProtocolTests {
         await #expect(throws: SFTPError.badMessage) { try await client.stat("/y") }
     }
 
+    @Test("The file is not emptied before the host copies the new text into it")
+    func savesWithoutEmptying() async throws {
+        let log = Log()
+        let text = Data("short".utf8)
+        let channel = ScriptedChannel { kind, id, body, channel in
+            switch kind {
+            case 1: channel.reply(.version, 3) {
+                $0.string("copy-data")
+                $0.string("1")
+            }
+            case SFTPKind.stat.rawValue: channel.reply(.attributes, id) {
+                // (Longer than the new text, until it is cut.)
+                $0.byte32(1)
+                $0.byte64(log.has("size 5") ? 5 : 100)
+            }
+            case SFTPKind.open.rawValue:
+                var reader = SFTPReader(body)
+                let path = (try? reader.string()).map { String(decoding: $0, as: UTF8.self) } ?? ""
+                let flags = SFTPOpenFlags(rawValue: (try? reader.byte32()) ?? 0)
+                if path == "/x" { log.add(flags.contains(.truncate) ? "open and empty" : "open") }
+                channel.reply(.handle, id) { $0.string(path) }
+            case SFTPKind.extended.rawValue:
+                log.add("copy")
+                channel.status(id, 0)
+            case SFTPKind.fsetstat.rawValue:
+                var reader = SFTPReader(body)
+                _ = try? reader.string()
+                log.add("size \((try? reader.attributes())?.size ?? 0)")
+                channel.status(id, 0)
+            default: channel.status(id, 0)
+            }
+        }
+        let client = try await SFTPClient.start(on: channel)
+        _ = try await RemoteFiles.save(text, to: "/x", replacing: nil, on: client) { _, _ in }
+        // (The first is the question whether it may be written.)
+        #expect(log.lines == ["open", "open", "copy", "size 5"])
+    }
+
+    /// What a server was asked, in order.
+    private final class Log: @unchecked Sendable {
+        private let lock = NSLock()
+        private var all: [String] = []
+        var lines: [String] { lock.withLock { all } }
+        func add(_ line: String) { lock.withLock { all.append(line) } }
+        func has(_ line: String) -> Bool { lines.contains(line) }
+    }
+
     @Test("Names that lead out of the folder are left out")
     func names() async throws {
         let channel = ScriptedChannel { kind, id, _, channel in

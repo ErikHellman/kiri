@@ -127,6 +127,19 @@ extension SelfTest {
         await settle()
     }
 
+    /// Types as a person does, where the caret is: with keys, so that what is
+    /// typed joins the undo step of what was typed before.
+    private static func typeInText(_ text: String, _ window: NSWindow) async {
+        for character in text {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                            windowNumber: window.windowNumber, context: nil, characters: String(character),
+                                            charactersIgnoringModifiers: String(character), isARepeat: false, keyCode: 0) { NSApp.postEvent(e, atStart: false) }
+            }
+        }
+        await settle(200)
+    }
+
     private static func failure(of doc: KiriDocument?) -> RemoteFile.Failure? {
         if case .failed(let failure)? = doc?.remote?.phase { failure } else { nil }
     }
@@ -231,6 +244,23 @@ extension SelfTest {
         report(answers == [true] && doc?.isDocumentEdited == false && onHost("run.sh")?.hasPrefix("ba# edited") == true,
                "what is typed while a save is on its way is saved too (\(answers), \(onHost("run.sh")?.prefix(4) ?? ""))")
 
+        // Typed on at the caret after a save: a change of its own, though it
+        // would join the undo step of what was typed before.
+        func typedOnAfterASave(_ what: String) async {
+            guard let doc, let view = editorText(of: doc), let window = view.window else { report(false, what); return }
+            show(doc)
+            window.makeFirstResponder(view)
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            await typeInText("cd", window)
+            doc.save(nil)
+            _ = await wait { !doc.isDocumentEdited }
+            await typeInText("ef", window)
+            report(view.string.hasPrefix("cdef") && doc.isDocumentEdited, "\(what) (\(view.string.prefix(4)), edited \(doc.isDocumentEdited))")
+            doc.save(nil)
+            _ = await wait { !doc.isDocumentEdited }
+        }
+        await typedOnAfterASave("what is typed on after a save is an unsaved change")
+
         // Save As: a file on this Mac from here on.
         let local = FileManager.default.temporaryDirectory.appendingPathComponent("kiri-remote-as-\(getpid()).sh")
         defer { try? FileManager.default.removeItem(at: local) }
@@ -241,6 +271,7 @@ extension SelfTest {
         let detail = documentTab(of: doc)?.window?.tabs.tabs.first { $0.id == documentTab(of: doc)?.id }
         report(error == nil && doc?.remote == nil && doc?.fileURL == local && detail?.detail == nil && doc?.displayName?.hasPrefix("kiri-remote-as-") == true,
                "Save As makes it a file on this Mac (\(doc?.displayName ?? "none"), \(detail?.detail ?? "no host"))")
+        await typedOnAfterASave("and so it is in a file on this Mac")
         await drop(doc)
     }
 
@@ -279,6 +310,15 @@ extension SelfTest {
         RemoteHosts.checkForChanges()
         await settle(500)
         report(editorText(of: doc)?.string == "mine from the host\n", "an edited one is left alone")
+        doc.remote?.reload()
+        _ = await wait { !doc.isDocumentEdited }
+        // Typed between the question to the host and its answer.
+        put("conf.txt", "once more from the host\n")
+        RemoteHosts.checkForChanges()
+        editorText(of: doc)?.insertText("quick ", replacementRange: NSRange(location: 0, length: 0))
+        await settle(700)
+        report(editorText(of: doc)?.string == "quick again from the host\n", "what is typed while the host is asked stays (\(editorText(of: doc)?.string ?? "none"))")
+        put("conf.txt", "again from the host\n")
         doc.remote?.reload()
         _ = await wait { !doc.isDocumentEdited }
         doc.undoManager?.removeAllActions()
@@ -345,6 +385,31 @@ extension SelfTest {
         report(copy.flatMap { try? String(contentsOf: $0, encoding: .utf8) } == "unsaved one\n" && onHost("recover.txt") == "one\n" && doc.isDocumentEdited,
                "unsaved text has a recovery copy on this Mac (\(copy?.lastPathComponent ?? "none"))")
         guard let copy else { await drop(doc); return }
+        if let view = editorText(of: doc), let window = view.window {
+            // Typed on at the caret: the next copy has that too.
+            show(doc)
+            window.makeFirstResponder(view)
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            await typeInText("ab", window)
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in doc.autosave(withImplicitCancellability: false) { _ in c.resume() } }
+            await typeInText("cd", window)
+            report(doc.hasUnautosavedChanges, "what is typed on after a recovery copy gets into the next one")
+            view.insertText("", replacementRange: NSRange(location: 0, length: 4))
+            await settle(200)
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in doc.autosave(withImplicitCancellability: false) { _ in c.resume() } }
+        }
+        // Reverted: what was discarded is not to come back.
+        let other = await openReady("recover.txt", on: "kiri-second")
+        await insert("discarded ", in: other)
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            if let other { other.autosave(withImplicitCancellability: false) { _ in c.resume() } } else { c.resume() }
+        }
+        let discarded = other?.autosavedContentsFileURL
+        other?.remote?.reload()
+        _ = await wait { other?.isDocumentEdited == false }
+        await settle(200)
+        report(discarded.map { !FileManager.default.fileExists(atPath: $0.path) } == true && other?.autosavedContentsFileURL == nil, "Revert deletes the recovery copy")
+        await drop(other)
         // As after a crash: the document is gone, its copy isn't.
         let kept = copy.deletingLastPathComponent().appendingPathComponent("kept-\(getpid()).txt")
         try? FileManager.default.copyItem(at: copy, to: kept)
@@ -540,6 +605,14 @@ extension SelfTest {
         let second = await openRemote(place("password.txt"))
         asked = await question()
         report(asked?.prompt?.kind == .code, "the next time only the code is asked for")
+        // A host asks for both again, and doesn't say which was wrong.
+        answer("000000")
+        asked = await question()
+        await settle(200)
+        report(asked?.canBeRemembered == true && asked?.again == false && RemoteSecrets.inKeychain(key) == "honey", "a wrong code doesn't take the password from the Keychain")
+        answer("honey")
+        asked = await question()
+        report(asked?.prompt?.kind == .code, "and the code is asked for again")
         answer(nil)
         let idle = await wait(8) { second?.remote?.phase == .idle }
         report(idle && RemoteSecrets.inKeychain(key) == "honey", "Cancel at the code keeps the password")
@@ -634,6 +707,15 @@ extension SelfTest {
     }
 
     private static func remoteFolder() async {
+        // Its window closes while the host is asked: the answer is nobody's.
+        makeTree()
+        var closing: FolderSession? = FolderSession(root: place("tree").url)
+        weak let left = closing
+        closing?.remote?.load()
+        closing = nil
+        let freed = await wait { left == nil }
+        report(freed, "a folder that closes while it is read is let go")
+
         makeTree()
         let location = place("tree")
         guard let (window, session) = await openFolder(location), let remote = session.remote else { report(false, "a folder on a host opens a folder window"); return }

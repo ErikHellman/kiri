@@ -394,6 +394,14 @@ public final class SFTPClient: @unchecked Sendable {
         })
     }
 
+    /// Cuts the file (or makes it longer) to `size` bytes.
+    public func setSize(_ handle: Handle, _ size: Int) async throws {
+        try expectOK(try await request(.fsetstat) {
+            $0.string(handle.id)
+            $0.attributes(size: UInt64(size))
+        })
+    }
+
     /// What is in the folder at `path`, without "." and "..". A link has
     /// the attributes of what it leads to, so a link to a folder is one; a
     /// link that leads nowhere stays a link.

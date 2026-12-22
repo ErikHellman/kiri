@@ -94,8 +94,9 @@ add_path() {
     arg=$1
     case $arg in *"$nl"*) die "file names with line breaks aren't supported: $arg" ;; esac
     path=$arg
-    # host:/path or user@host:~/path, unless that is a file's real name.
-    if [ ! -e "$arg" ] && printf '%s' "$arg" | grep -Eq '^([^-/:][^/:]*|([^-/:@][^/:@]*@)?\[[0-9A-Fa-f:.]+\]):(/|~$|~/)' &&
+    # host:/path or user@host:~/path, unless that is a file's real name (or
+    # there is a folder here whose name ends in the colon).
+    if [ ! -e "$arg" ] && [ ! -d "${arg%%:*}:" ] && printf '%s' "$arg" | grep -Eq '^([^-/:][^/:]*|([^-/:@][^/:@]*@)?\[[0-9A-Fa-f:.]+\]):(/|~$|~/)' &&
         ! printf '%s' "$arg" | grep -q '^[^:]*://'; then
         add_remote "$arg"
         return

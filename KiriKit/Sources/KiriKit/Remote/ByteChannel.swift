@@ -258,14 +258,18 @@ public final class MarkedChannel: ByteChannel, @unchecked Sendable {
 
     /// (With the lock held: events keep their order.)
     private func deliver(_ event: ChannelEvent) {
-        if let handler { handler(event) } else { held.append(event) }
+        guard let handler else { held.append(event); return }
+        handler(event)
+        // (The handler may hold this channel, and with it the pipes.)
+        if case .ended = event { self.handler = nil }
     }
 
     public func start(_ handler: @escaping @Sendable (ChannelEvent) -> Void) {
         lock.withLock {
             self.handler = handler
-            for event in held { handler(event) }
-            held = []
+            let held = held
+            self.held = []
+            for event in held { deliver(event) }
         }
     }
 

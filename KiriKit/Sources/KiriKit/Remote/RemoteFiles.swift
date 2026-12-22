@@ -100,8 +100,11 @@ public enum RemoteFiles {
         do {
             if client.copiesData {
                 let source = try await client.open(temporary, .read)
-                let target = try await client.open(path, [.write, .truncate])
+                // (Not emptied first: a line that breaks right then would
+                // leave nothing. What is over at the end goes after.)
+                let target = try await client.open(path, .write)
                 try await client.copyData(from: source, to: target)
+                try await client.setSize(target, data.count)
                 try await client.close(target)
                 try? await client.close(source)
             } else {

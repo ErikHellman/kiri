@@ -255,6 +255,7 @@ flowchart TD
 
 - `autosavesInPlace` and `preservesVersions` are `false`. **Only a Save command changes the file.**
 - Five seconds after an edit, Kiri writes a recovery copy (`RecoveryCopies`) in `~/Library/Autosave Information`. A save, a revert or a close deletes the copy. After a crash, the next launch opens the document again with its unsaved changes.
+- Each save, recovery copy and reload ends the undo step of the typing (`KiriDocument.endTyping`). Without this, AppKit does not count the next typed characters as a change.
 - When another program changes the file, `presentedItemDidChange` reloads it if there are no unsaved changes. If there are unsaved changes, the next Save asks before it overwrites the file.
 - `KiriDocument` has two properties for this. `holdsText` is true for text in the editor. `isReadOnly` is true if nothing can save the document. A PDF that can be annotated holds no text, but it is not read-only.
 - A PDF is saved in a different way. See [section 7](#7-viewers-and-large-files).
@@ -303,6 +304,7 @@ flowchart TD
     Copy --> Check["Check the size,<br/>delete .kiri-xxxx"]
 ```
 
+- The host copies over the old text and then cuts the file to the new length. Thus the file is never empty during the copy. A host without the SFTP extension `copy-data` does the copy with `cat`, which empties the file first.
 - A connection that breaks while Kiri sends the text does not change the file. If the copy on the host fails, `.kiri-xxxx` stays, and the message names it.
 - Kiri never renames a file over the original. Thus the owner, the group, the permissions and the links stay.
 - For a file of up to 1 MB Kiri compares the content before a save. For a larger file it compares the size and the time.

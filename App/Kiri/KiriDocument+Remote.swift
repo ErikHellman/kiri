@@ -36,6 +36,8 @@ extension KiriDocument {
         if !first { editor?.restorePosition() }
         undoManager?.removeAllActions()
         updateChangeCount(.changeCleared)
+        // (What was discarded is not to come back after a crash.)
+        if !first { dropRecoveryCopy() }
         DocumentWindow.tab(of: self)?.remoteTextArrived(first: first)
         if first, let place { NSDocumentController.shared.noteNewRecentDocumentURL(place) }
     }

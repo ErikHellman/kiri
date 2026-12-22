@@ -26,7 +26,7 @@ public enum SFTPError: Error, Equatable, Sendable {
 
 /// The numbers of the messages.
 enum SFTPKind: UInt8 {
-    case initialize = 1, version = 2, open = 3, close = 4, read = 5, write = 6, fstat = 8
+    case initialize = 1, version = 2, open = 3, close = 4, read = 5, write = 6, fstat = 8, fsetstat = 10
     case opendir = 11, readdir = 12, remove = 13
     case realpath = 16, stat = 17, rename = 18
     case status = 101, handle = 102, data = 103, name = 104, attributes = 105
@@ -48,17 +48,13 @@ public struct SFTPOpenFlags: OptionSet, Sendable {
 /// What the host says of a file.
 public struct SFTPAttributes: Equatable, Sendable {
     public var size: UInt64?
-    public var owner: UInt32?
-    public var group: UInt32?
     /// The file's kind and its permissions, as `st_mode`.
     public var mode: UInt32?
     /// Seconds since 1970.
     public var modified: UInt32?
 
-    public init(size: UInt64? = nil, owner: UInt32? = nil, group: UInt32? = nil, mode: UInt32? = nil, modified: UInt32? = nil) {
+    public init(size: UInt64? = nil, mode: UInt32? = nil, modified: UInt32? = nil) {
         self.size = size
-        self.owner = owner
-        self.group = group
         self.mode = mode
         self.modified = modified
     }
@@ -110,10 +106,16 @@ struct SFTPWriter {
 
     mutating func string(_ value: String) { string(Array(value.utf8)) }
 
-    /// Only the permissions are ever sent.
+    /// Only the permissions, for a file that is made.
     mutating func attributes(mode: UInt32?) {
         byte32(mode == nil ? 0 : 0x4)
         if let mode { byte32(mode & 0o7777) }
+    }
+
+    /// Only the size.
+    mutating func attributes(size: UInt64) {
+        byte32(0x1)
+        byte64(size)
     }
 
     /// The message with its length before it.
@@ -163,8 +165,8 @@ struct SFTPReader {
         var out = SFTPAttributes()
         if flags & 0x1 != 0 { out.size = try byte64() }
         if flags & 0x2 != 0 {
-            out.owner = try byte32()
-            out.group = try byte32()
+            // The numbers of the owner and the group.
+            _ = try byte64()
         }
         if flags & 0x4 != 0 { out.mode = try byte32() }
         if flags & 0x8 != 0 {

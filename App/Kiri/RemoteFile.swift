@@ -123,6 +123,12 @@ import KiriKit
         phase = .idle
     }
 
+    /// The tab closed: what the host still answers is for nobody.
+    func close() {
+        attempt += 1
+        stopLog()
+    }
+
     /// What is at a location.
     nonisolated enum Contents: Sendable {
         case text(TextFile, RemoteVersion, RemoteLocation)
@@ -339,7 +345,7 @@ import KiriKit
         guard isReady, !isChecking, !isSaving, let document, !document.isDocumentEdited, document.holdsText,
               let version, host.isConnected else { return }
         isChecking = true
-        let host = host, path = location.path, isElevated = isElevated
+        let host = host, path = location.path, isElevated = isElevated, edits = edits
         Task.detached {
             let now: SFTPAttributes?
             do {
@@ -349,14 +355,14 @@ import KiriKit
                 self.isChecking = false
                 // (A file that is gone stays as it is in the editor.)
                 guard let now, now.size != version.attributes?.size || now.modified != version.attributes?.modified else { return }
-                self.reload(onlyUnedited: true)
+                if self.edits == edits { self.reload(onlyUnedited: true) }
             }
         }
     }
 
     /// Reads the file again, into the document that shows it.
     func reload(onlyUnedited: Bool = false) {
-        guard isReady, !isSaving else { return }
+        guard isReady, !isSaving, !onlyUnedited || document?.isDocumentEdited == false else { return }
         attempt += 1
         let attempt = attempt, edits = edits
         let host = host, location = location, isElevated = isElevated, limit = KiriDocument.largeFileThreshold
@@ -364,7 +370,7 @@ import KiriKit
             let result: Result<Contents, Error>
             do { result = .success(try await Self.read(location, on: try await host.files(elevated: isElevated), limit: limit)) } catch { result = .failure(error) }
             OnMain.run {
-                guard self.attempt == attempt, !self.isSaving, !onlyUnedited || self.edits == edits else { return }
+                guard self.attempt == attempt, !self.isSaving, !onlyUnedited || (self.edits == edits && self.document?.isDocumentEdited == false) else { return }
                 if case .success = result {
                     self.finishLoading(result)
                 } else if case .failure(let error) = result, !onlyUnedited, !(error is RemoteCancelled) {
@@ -376,7 +382,8 @@ import KiriKit
 
     // MARK: Saving
 
-    /// The document changed.
+    /// The document changed: its text (at once, before AppKit counts it) or
+    /// its save format.
     func edited() { edits += 1 }
 
     /// Sends the text to the host. `done` hears whether the host has all
@@ -399,6 +406,7 @@ import KiriKit
     nonisolated private struct Token: @unchecked Sendable { let value: Any }
 
     private func send(_ document: KiriDocument, replacing version: RemoteVersion?) {
+        document.endTyping()
         let data: Data
         do { data = try document.data(ofType: "") } catch {
             finish(false)

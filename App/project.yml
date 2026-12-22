@@ -54,6 +54,9 @@ targets:
     info:
       path: Kiri/Info.plist
       properties:
+        # ssh runs as a part of Kiri, so macOS asks about Kiri when a host is
+        # on the local network.
+        NSLocalNetworkUsageDescription: Kiri connects to the hosts that you open files on over SSH.
         CFBundleDocumentTypes:
           # NSDocumentClass is KiriDocument's Objective-C name (`@objc(KiriDocument)`).
           - CFBundleTypeName: Text Document

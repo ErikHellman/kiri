@@ -103,16 +103,18 @@ for arg in "$@"; do
 done
 if [ ! -S "${socket:-}" ]; then
   tries=0
+  # (After a wrong code both are asked for again, as PAM does.)
   while :; do
     answer=$("$SSH_ASKPASS" "bee@hive's password: ") || { echo "bee@hive: Permission denied (publickey,password)." >&2; exit 255; }
     echo password >> "$here/asked.log"
-    [ "$answer" = honey ] && break
+    if [ "$answer" = honey ]; then
+      answer=$("$SSH_ASKPASS" "(bee@hive) Verification code: ") || exit 255
+      echo code >> "$here/asked.log"
+      [ "$answer" = 123456 ] && break
+    fi
     tries=$((tries + 1))
     if [ $tries = 3 ]; then echo "bee@hive: Permission denied (publickey,password)." >&2; exit 255; fi
   done
-  answer=$("$SSH_ASKPASS" "(bee@hive) Verification code: ") || exit 255
-  echo code >> "$here/asked.log"
-  [ "$answer" = 123456 ] || { echo "bee@hive: Permission denied (keyboard-interactive)." >&2; exit 255; }
 fi
 exec /usr/bin/ssh "$@"
 SSH

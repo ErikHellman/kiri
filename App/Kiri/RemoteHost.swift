@@ -31,6 +31,10 @@ nonisolated struct RemoteCancelled: Error {}
     @ObservationIgnored private var asked: Set<RemoteSecrets.Key> = []
     /// Answers that are kept once the host has taken them.
     @ObservationIgnored private var given: [RemoteSecrets.Key: (secret: String, remember: Bool)] = [:]
+    /// A one-time code was asked for after the password.
+    @ObservationIgnored private var askedForCode = false
+    /// The questions of a try that is over are being taken away.
+    @ObservationIgnored private var isEnding = false
     @ObservationIgnored nonisolated private let cancelled = RemoteFlag()
 
     fileprivate init(name: String, launcher: SSHCommand) {
@@ -102,10 +106,14 @@ nonisolated struct RemoteCancelled: Error {}
         if connected { for (key, answer) in given { RemoteSecrets.keep(answer.secret, for: key, inKeychain: answer.remember) } }
         given = [:]
         asked = []
-        cancelled.clear()
+        askedForCode = false
         if notice != nil { notice = nil }
-        // Whatever ssh still asks, nobody waits for.
+        // Whatever ssh still asks, nobody waits for. (That is no Cancel of
+        // the person's: a connection that is there stays.)
+        isEnding = true
         RemoteQuestions.shared.drop(from: self)
+        isEnding = false
+        cancelled.clear()
     }
 
     /// The person gives up connecting.
@@ -129,7 +137,7 @@ nonisolated struct RemoteCancelled: Error {}
             return
         }
         ask(prompt, key: RemoteSecrets.Key(prompt, host: name)) { [weak self] answer in
-            if answer == nil { self?.cancel() }
+            if answer == nil, let self, !isEnding { cancel() }
             reply(answer)
         }
     }
@@ -148,8 +156,20 @@ nonisolated struct RemoteCancelled: Error {}
                 reply(answer)
             })
         }
-        guard let key else { askPerson(again: false); return }
+        guard let key else {
+            if prompt?.kind == .code { askedForCode = true }
+            askPerson(again: false)
+            return
+        }
+        let codeCameAfter = askedForCode
+        askedForCode = false
         guard asked.insert(key).inserted else {
+            // A host that asks for both again doesn't say which was wrong:
+            // most often it is the code, so a password that is kept stays.
+            if codeCameAfter {
+                askPerson(again: false)
+                return
+            }
             RemoteSecrets.forget(key)
             given[key] = nil
             askPerson(again: true)

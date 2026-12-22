@@ -32,6 +32,8 @@ extension RemoteLocation {
 
     private(set) var phase = Phase.idle
     let location: RemoteLocation
+    /// (It owns the tree. Work under way holds on to it, too: its window can
+    /// close before the host answers.)
     @ObservationIgnored private unowned let session: FolderSession
     /// What waits for a folder that is being read.
     @ObservationIgnored private var waiting: [URL: [() -> Void]] = [:]
@@ -87,7 +89,7 @@ extension RemoteLocation {
         waiting[node.url, default: []] += then.map { [$0] } ?? []
         guard !isRead else { return }
         node.isReading = true
-        let host = host, hidden = FileNode.hidden
+        let host = host, hidden = FileNode.hidden, session = session
         Task.detached {
             let result: Result<[(url: URL, isFolder: Bool)], Error>
             do {
@@ -96,7 +98,7 @@ extension RemoteLocation {
                 result = .success(try await client.list(at.path).filter { !hidden.contains($0.name) }.sorted(by: RemoteBrowser.order)
                     .compactMap { entry in folder.child(entry.name).map { ($0.url, entry.attributes.kind == .folder) } })
             } catch { result = .failure(error) }
-            OnMain.run { self.finish(node, result) }
+            OnMain.run { withExtendedLifetime(session) { self.finish(node, result) } }
         }
     }
 
@@ -145,14 +147,13 @@ extension RemoteLocation {
 
     /// Every file under the folder, for the palette and the sidebar's find
     /// (`FolderIndex`): with `find` on the host, or when that can't be had
-    /// (or finds more than is kept), over SFTP from the top.
+    /// (or prints too much), over SFTP from the top.
     nonisolated static func files(under folder: RemoteLocation, on host: RemoteHost) async throws -> (paths: [String], cut: Bool) {
         let client = try await host.files()
         let root = try await RemoteFile.resolved(folder, on: client).path
         let skipped = FolderIndex.skippedFolders, skippedFiles = FolderIndex.skippedFiles, most = 8 << 20
         if let output = try? await host.connection.run(RemoteScripts.files(under: root, skipping: skipped), limit: most), output.count < most {
-            let found = RemoteScripts.paths(in: output, limit: FolderIndex.limit, skipping: skippedFiles)
-            if !found.cut { return found }
+            return RemoteScripts.paths(in: output, limit: FolderIndex.limit, skipping: skippedFiles)
         }
         try Task.checkCancellation()
         return try await RemoteScripts.walk(root, on: client, limit: FolderIndex.limit, skipping: skipped, files: skippedFiles)
@@ -176,7 +177,7 @@ extension RemoteLocation {
         }
         guard let folder, let new = folder.child(name) else { return }
         isNaming = true
-        let host = host, source = old
+        let host = host, source = old, session = session
         Task.detached {
             var problem: String?
             do {
@@ -192,7 +193,7 @@ extension RemoteLocation {
                 }
             } catch is RemoteCancelled { problem = "Kiri is not connected to \(host.shortName)." } catch { problem = RemoteFiles.describe(error) }
             let answer = problem
-            OnMain.run { self.committed(edit, new, from: source, problem: answer, in: window) }
+            OnMain.run { withExtendedLifetime(session) { self.committed(edit, new, from: source, problem: answer, in: window) } }
         }
     }
 

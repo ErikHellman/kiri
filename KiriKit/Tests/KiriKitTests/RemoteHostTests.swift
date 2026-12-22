@@ -43,7 +43,7 @@ private final class TestServer: Sendable {
     var sudoCalls: Int { ((try? String(contentsOf: folder.appendingPathComponent("sudo.log"), encoding: .utf8)) ?? "").split(separator: "\n").count }
 }
 
-private func noCopy(_ from: String, _ to: String) async throws { throw SFTPError.failure("not asked for") }
+private func noCopy(_: String, _: String) async throws { throw SFTPError.failure("not asked for") }
 
 @Suite("Files on a host, over a real ssh", .enabled(if: TestServer.isAvailable), .serialized)
 struct RemoteHostTests {
@@ -141,6 +141,19 @@ struct RemoteHostTests {
             _ = try await RemoteFiles.save(Data("two".utf8), to: server.path("closed/new"), replacing: .missing, on: client, copy: noCopy)
         }
         #expect(server.read("closed/locked") == "one")
+    }
+
+    @Test("A script that has ended keeps no files open")
+    func closesItsPipes() async throws {
+        func open() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0 }
+        let server = try TestServer()
+        let connection = server.connection()
+        _ = try await connection.run("true")
+        let before = open()
+        for _ in 0..<60 { _ = try await connection.run("true") }
+        try await Task.sleep(for: .milliseconds(200))
+        // (Other tests run at the same time, with files of their own.)
+        #expect(open() - before < 50)
     }
 
     @Test func scripts() async throws {
