@@ -146,6 +146,8 @@ extension SelfTest {
                "it is an edit, with its name in Undo, and in the status bar (\(status(tab)))")
         let overlay = pdf.overlaysForTests.first { $0.page === page(0, pdf) }?.drawsAnnotationsForTests
         report(overlay?.highlights == 1 && !page(0, pdf).displaysAnnotations, "it is drawn over the page (\(String(describing: overlay)))")
+        let paint = pdf.overlay(of: page(0, pdf))?.colorForTests(at: CGPoint(x: expected.midX, y: expected.midY), under: true)
+        report(MarkColor(annotation: mark) == .yellow && paint.map { $0.redComponent > 0.8 && $0.blueComponent < 0.7 } == true, "in its color, under the text (\(String(describing: paint)))")
         report((try? Data(contentsOf: url)) == original, "and the file is untouched until it is saved")
         await undo(document)
         report(marks(0, pdf, .highlight).isEmpty && !document.isDocumentEdited && !status(tab).contains("annotation"),

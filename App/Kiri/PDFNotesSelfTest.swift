@@ -96,6 +96,7 @@ extension SelfTest {
         report(notes(0, pdf).count == 1 && near(note?.bounds ?? .null, CGRect(x: 188, y: 288, width: 24, height: 24), 2) && annotate.tool == nil,
                "a click puts one there, and the tool is off again (\(note?.bounds ?? .null))")
         report(note?.userName == nil && note is NoteAnnotation, "with nobody's name")
+        report(pdf.overlay(of: page(0, pdf))?.colorForTests(at: CGPoint(x: note?.bounds.midX ?? 0, y: (note?.bounds.minY ?? 0) + 4), under: false) != nil, "and its icon is drawn")
         report(pdf.card != nil && window.firstResponder === pdf.card?.text, "its card is open and has the keyboard")
         report(!document.isDocumentEdited && !(document.undoManager?.canUndo ?? true), "an empty one is no change yet")
         await escape(pdf.card?.text)
@@ -188,6 +189,8 @@ extension SelfTest {
         report(pdf.card != nil && annotate.tool == nil, "Note with a mark selected opens a card for it")
         await type("Vilken sort?", pdf.card?.text)
         await escape(pdf.card?.text)
+        let sign = pdf.overlay(of: page(0, pdf))?.colorForTests(at: CGPoint(x: apple.bounds.maxX, y: apple.bounds.maxY), under: false)
+        report(sign != nil, "which has a small sign of its note")
         report(apple.contents == "Vilken sort?" && action(document) == "Add Note" && notes(0, pdf).count == 1, "the note is on the mark (\(action(document)))")
         await click(spot(330, 60, 0, pdf), pdf)
         await click(onApple, pdf)
@@ -256,8 +259,11 @@ extension SelfTest {
         report(typed == after && laid == typed, "the lines break the same typed and drawn (\(typed), \(laid))")
         report(action(document) == "Add Text Box" && annotate.selected?.name == "Pink text box" && pdf.selectedMark?.annotation === box,
                "one step, Add Text Box, and it is selected (\(action(document)), \(annotate.selected?.name ?? "none"))")
+        report(window.tabs.items.contains { $0.title == "boxes.pdf" && $0.dirty }, "its tab has the dot of unsaved changes")
         await undo(document)
+        await settle(60)
         report(boxes(0, pdf).isEmpty && !document.isDocumentEdited, "which one Undo takes away")
+        report(!window.tabs.items.contains(where: \.dirty), "with the dot")
         await redo(document)
         report(boxes(0, pdf).first?.contents == text, "and Redo brings back")
 

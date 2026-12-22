@@ -58,7 +58,7 @@ final class PageOverlay: NSView {
         if page.displaysAnnotations == draws { page.displaysAnnotations = !draws }
         guard draws else { return }
         let highlights = drawn.filter { $0.type == "Highlight" }
-        if !highlights.isEmpty { tintNotes = add(highlights, to: tint) }
+        if !highlights.isEmpty { tintNotes = add(highlights, to: tint, isTint: true) }
         // (A highlight's own sign that it has a note is over the text.)
         let others = drawn.filter { $0.type != "Highlight" || !PDFFile.isBlank($0.contents) }
         if !others.isEmpty { notes = add(others, to: self) }
@@ -79,8 +79,8 @@ final class PageOverlay: NSView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not made from a nib") }
 
-    private func add(_ annotations: [PDFAnnotation], to host: NSView) -> AnnotationsView {
-        let view = AnnotationsView(page: page, annotations: annotations)
+    private func add(_ annotations: [PDFAnnotation], to host: NSView, isTint: Bool = false) -> AnnotationsView {
+        let view = AnnotationsView(page: page, annotations: annotations, isTint: isTint)
         view.frame = host.bounds
         view.autoresizingMask = [.width, .height]
         host.addSubview(view)
@@ -154,6 +154,15 @@ final class PageOverlay: NSView {
     var selectedForTests: [NSRect] { selectedRects }
     var handlesForTests: [NSPoint] { handlePoints }
     var marksForTests: (matches: [NSRect], current: [NSRect]) { (matchRects, currentRects) }
+    /// The color drawn at a point of the page, in the layer under the text
+    /// or over it; nil for none.
+    func colorForTests(at point: CGPoint, under: Bool) -> NSColor? {
+        guard let view: NSView = under ? tintNotes : notes, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: image)
+        let box = page.bounds(for: .cropBox), across = CGFloat(image.pixelsWide) / box.width, up = CGFloat(image.pixelsHigh) / box.height
+        let color = image.colorAt(x: Int((point.x - box.minX) * across), y: Int((box.maxY - point.y) * up))
+        return color.flatMap { $0.alphaComponent > 0.05 ? $0 : nil }
+    }
     var drawsAnnotationsForTests: (highlights: Int, others: Int) { (tintNotes?.annotations.count ?? 0, notes?.annotations.count ?? 0) }
     #endif
 
@@ -229,9 +238,13 @@ final class PageOverlay: NSView {
 private final class AnnotationsView: NSView {
     private let page: PDFPage
     let annotations: [PDFAnnotation]
+    /// Under the text, where the highlights' color is. (Over it, a
+    /// highlight only has the sign of its note.)
+    private let isTint: Bool
 
-    init(page: PDFPage, annotations: [PDFAnnotation]) {
+    init(page: PDFPage, annotations: [PDFAnnotation], isTint: Bool) {
         self.page = page
+        self.isTint = isTint
         self.annotations = annotations
         super.init(frame: .zero)
         wantsLayer = true
@@ -259,12 +272,13 @@ private final class AnnotationsView: NSView {
             case let box as TextBoxAnnotation:
                 context.concatenate(own)
                 box.draw(with: .cropBox, in: context)
-            case _ where annotation.type == "Highlight":
+            case _ where annotation.type == "Highlight" && !isTint:
                 context.concatenate(own)
                 drawSign(of: annotation, in: context)
             default:
                 context.concatenate(theirs)
                 annotation.draw(with: .cropBox, in: context)
+                guard !isTint else { break }
                 context.restoreGState()
                 context.saveGState()
                 context.concatenate(own)

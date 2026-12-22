@@ -177,8 +177,17 @@ extension PDFViewer {
                 // (It came back: a menu, a sheet, the answers under the text.)
                 if let keys = view.window?.firstResponder as? NSView, keys === view || self.card.map(keys.isDescendant) == true { return }
                 self.finishWriting()
+                Self.endStep()
             }
         }
+    }
+
+    /// Has an edit made outside of an event count at once: an undo step
+    /// ends with the event it is made in, or else with the next one.
+    static func endStep() {
+        guard let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                             context: nil, subtype: 0, data1: 0, data2: 0) else { return }
+        NSApp.postEvent(event, atStart: false)
     }
 }
 
