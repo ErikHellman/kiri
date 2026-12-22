@@ -37,11 +37,13 @@ nonisolated enum RemoteFolder {
 /// host that Kiri gave to ssh alone.
 nonisolated final class RemoteAskpass: Sendable {
     /// A question: the token of the host it is for, what ssh says it is
-    /// (`SSH_ASKPASS_PROMPT`) and its text.
+    /// (`SSH_ASKPASS_PROMPT`), its text, and the ssh process that asks: a
+    /// jump host has one of its own.
     struct Question: Sendable {
         let token: String
         let hint: String
         let text: String
+        let process: Int
     }
 
     /// Gives the answer; nil for none.
@@ -123,17 +125,17 @@ nonisolated final class RemoteAskpass: Sendable {
         }
     }
 
-    /// The three lines of `kiri-askpass`.
+    /// The four lines of `kiri-askpass`.
     private static func read(_ peer: Int32) -> Question? {
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 4096)
-        while data.count(where: { $0 == 0x0A }) < 3 {
+        while data.count(where: { $0 == 0x0A }) < 4 {
             let count = Darwin.read(peer, &buffer, buffer.count)
             guard count > 0, data.count < limit else { return nil }
             data.append(contentsOf: buffer[..<count])
         }
         let lines = String(decoding: data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        guard let text = Data(base64Encoded: lines[2]) else { return nil }
-        return Question(token: lines[0], hint: lines[1], text: String(decoding: text, as: UTF8.self))
+        guard let text = Data(base64Encoded: lines[2]), let process = Int(lines[3]) else { return nil }
+        return Question(token: lines[0], hint: lines[1], text: String(decoding: text, as: UTF8.self), process: process)
     }
 }

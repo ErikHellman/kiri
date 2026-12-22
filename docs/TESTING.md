@@ -370,13 +370,13 @@ scripts/test-remote.sh <path of Kiri.app> folder   # one stage
 | Stage | Check |
 |---|---|
 | `open` | A file opens with its host in the tab. Encoding, a new file, a folder, a missing host, pictures and other files that Kiri refuses |
-| `save` | The bytes, the permissions and the links after a save. A save while you type |
+| `save` | The bytes, the permissions and the links after a save. Text that you type during a save, a second ⌘S during a save, and a second save that fails |
 | `conflict` | A file that changed on the host: overwrite, reload and cancel |
 | `lost` | The connection breaks before and during a save. Try again |
 | `recovery` | The recovery copy, and the document that opens from it |
 | `close` | The close question for a tab |
 | `restore` | A restored tab does not connect until it is selected |
-| `signin` | A passphrase, a wrong one, Cancel, Remember, a new host and a changed host key |
+| `signin` | A passphrase, a wrong one, Cancel, Remember, a jump host with the same key, a new host and a changed host key |
 | `panel` | Open Remote: hosts, folders, typing a path, recent places |
 | `cli` | Requests of `kiri host:/path` |
 | `folder` | The sidebar: reading, create, rename, find, the palette, a lost connection |

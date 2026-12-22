@@ -9,7 +9,9 @@
 # `start` makes the folder with:
 #   ssh_config     for `ssh -F`. Hosts: kiri-test, kiri-second (the same
 #                  server under another name), kiri-locked (its key has the
-#                  passphrase "honey comb"), kiri-unknown (its host key is not
+#                  passphrase "honey comb"), kiri-behind (by way of
+#                  kiri-locked, with the same key), kiri-once (ssh asks once
+#                  for a secret), kiri-behind-once (by way of it), kiri-unknown (its host key is not
 #                  known yet), kiri-changed (its host key is another one than
 #                  before), kiri-nobody (nothing listens there)
 #   files/         a folder for the test's files
@@ -103,12 +105,13 @@ for arg in "$@"; do
 done
 if [ ! -S "${socket:-}" ]; then
   tries=0
+  # (exec: as with ssh, the parent of each askpass is this one process.)
   # (After a wrong code both are asked for again, as PAM does.)
   while :; do
-    answer=$("$SSH_ASKPASS" "bee@hive's password: ") || { echo "bee@hive: Permission denied (publickey,password)." >&2; exit 255; }
+    answer=$(exec "$SSH_ASKPASS" "bee@hive's password: ") || { echo "bee@hive: Permission denied (publickey,password)." >&2; exit 255; }
     echo password >> "$here/asked.log"
     if [ "$answer" = honey ]; then
-      answer=$("$SSH_ASKPASS" "(bee@hive) Verification code: ") || exit 255
+      answer=$(exec "$SSH_ASKPASS" "(bee@hive) Verification code: ") || exit 255
       echo code >> "$here/asked.log"
       [ "$answer" = 123456 ] && break
     fi
@@ -153,8 +156,15 @@ done
 echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 "$folder/host_key.pub")" > "$folder/known_hosts"
 echo "[127.0.0.1]:$port $(cut -d' ' -f1,2 "$folder/other_key.pub")" > "$folder/known_hosts_changed"
 cat > "$folder/ssh_config" <<CONFIG
-Host kiri-locked
+Host kiri-locked kiri-behind
   IdentityFile "$folder/locked_key"
+# (Reached through kiri-locked: two ssh ask for the passphrase of one key.)
+Host kiri-behind
+  ProxyJump kiri-locked
+Host kiri-once
+  NumberOfPasswordPrompts 1
+Host kiri-behind-once
+  ProxyJump bee@kiri-once:22
 Host kiri-unknown
   UserKnownHostsFile "$folder/known_hosts_new"
   StrictHostKeyChecking ask
@@ -162,7 +172,7 @@ Host kiri-changed
   UserKnownHostsFile "$folder/known_hosts_changed"
 Host kiri-nobody
   Port 1
-Host kiri-test kiri-second kiri-locked kiri-unknown kiri-changed kiri-nobody
+Host kiri-test kiri-second kiri-locked kiri-behind kiri-once kiri-behind-once kiri-unknown kiri-changed kiri-nobody
   HostName 127.0.0.1
   Port $port
   User $(id -un)

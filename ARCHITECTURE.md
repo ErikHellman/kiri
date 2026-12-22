@@ -288,7 +288,7 @@ flowchart LR
 - **One connection for each host:** `RemoteHost` belongs to `RemoteHosts`. ssh shares one connection (`ControlMaster`) between the SFTP session and the scripts. The control socket is Kiri's own, in a private folder. When Kiri quits, it closes the connection.
 - **Phases:** `RemoteFile.phase` is idle, connecting, loading, ready or failed. Until it is ready, `RemotePanel` shows in place of the editor.
 - **Launch:** a restored tab or folder is idle. It connects when the user selects it or presses Connect.
-- **Questions of ssh:** ssh starts `kiri-askpass` for a password, a passphrase, a code or the key of a new host. The script sends the text to `RemoteAskpass` through a socket. `RemoteQuestions` shows one sheet at a time.
+- **Questions of ssh:** ssh starts `kiri-askpass` for a password, a passphrase, a code or the key of a new host. The script sends the text to `RemoteAskpass` through a socket. `RemoteQuestions` shows one sheet at a time. The script also sends the process number of the ssh that asks. With a jump host, more than one ssh can ask for the same secret. Kiri gives each of them the same answer. An answer was wrong only if the same ssh asks again.
 - **Changes on the host:** nothing tells Kiri about them. `RemoteHosts` checks the open files when Kiri becomes active, and only over a connection that is open.
 
 **Saving on a host** (`RemoteFiles.save`)
@@ -305,6 +305,7 @@ flowchart TD
 ```
 
 - The host copies over the old text and then cuts the file to the new length. Thus the file is never empty during the copy. A host without the SFTP extension `copy-data` does the copy with `cat`, which empties the file first.
+- A save sends the text as it was at ⌘S. Text that you type during the save stays unsaved. A second ⌘S during a save sends the text of that moment next. If the tab closes, `RemoteFile` sends until the host has all of the text.
 - A connection that breaks while Kiri sends the text does not change the file. If the copy on the host fails, `.kiri-xxxx` stays, and the message names it. The next save that works deletes it.
 - A file that is longer than the saved text is saved if it starts with that text: a program added to it during the save. Kiri then treats the addition as a change on the host.
 - Kiri keeps `..` in a path. `RemoteFiles.resolve` asks the host where it leads, because the folder before it can be a link.
@@ -657,7 +658,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Git | No file-system monitor, no text conversion programs and no prompts from the repository's configuration. See section 9 |
 | Hosts | ssh of macOS checks the key of the host. Kiri shows the fingerprint of a new host and refuses a changed key. A host name cannot start with `-`, and `--` comes before it. Each path in a script is quoted. Agent, X11 and port forwarding are off. Kiri never writes to `~/.ssh/config` |
 | Text from a host | SFTP messages have a size limit. Kiri ignores text that the shell of the host prints first. Control characters are removed from messages |
-| Passwords for hosts and sudo | In memory until Kiri quits, or in the Keychain with Remember. Kiri keeps a password or a passphrase only when it is sure that ssh or sudo accepted it. ssh asks again for a wrong one, up to `NumberOfPasswordPrompts` (`ssh -G`). Thus Kiri does not keep the answer to the last try. It never keeps a one-time code. `kiri-askpass` reaches Kiri only through a socket in a private folder |
+| Passwords for hosts and sudo | In memory until Kiri quits, or in the Keychain with Remember. Kiri keeps a password or a passphrase only when it is sure that ssh or sudo accepted it. ssh asks again for a wrong one, up to `NumberOfPasswordPrompts` (`ssh -G`). If there are jump hosts (`ProxyJump`), the smallest number counts. Thus Kiri does not keep the answer to the last try. It never keeps a one-time code. `kiri-askpass` reaches Kiri only through a socket in a private folder |
 | Files opened with sudo | No recovery copy. The copy of a followed log is in a private folder and Kiri deletes it when the tab closes |
 | `kiri://` URL | Only the id of a request that the script wrote. See section 12 |
 | Archives | Kiri reads only the list. It does not unpack files |

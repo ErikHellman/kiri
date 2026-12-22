@@ -56,7 +56,20 @@ import KiriKit
     /// Counts the document's edits, and those the last save had.
     @ObservationIgnored private var edits = 0
     @ObservationIgnored private var savedEdits = 0
-    @ObservationIgnored private var saves: [(Bool) -> Void] = []
+    /// Who waits for a save. The host has what they asked for once it has the
+    /// text as of `edits`; for a tab that closes, all that is in the editor.
+    private struct Save {
+        let edits: Int
+        let closes: Bool
+        let done: (Bool) -> Void
+    }
+    @ObservationIgnored private var saves: [Save] = []
+    /// The text of the last ⌘S while another save was on its way.
+    @ObservationIgnored private var next: Taken?
+    /// What the host has already of a document that is being saved again.
+    /// AppKit can't be told of two saves that overlap: the later one says it
+    /// for both, unless it fails.
+    @ObservationIgnored private var untold: Token?
     @ObservationIgnored private var isChecking = false
 
     /// The file is followed as it grows, read-only (`RemoteLog`).
@@ -382,41 +395,77 @@ import KiriKit
     /// its save format.
     func edited() { edits += 1 }
 
-    /// Sends the text to the host. `done` hears whether the host has all
-    /// that is in the editor now; what stopped it, the person has been told.
-    func save(_ done: @escaping (Bool) -> Void) {
+    /// Sends the text to the host. `done` hears whether the host has it;
+    /// what stopped it, the person has been told. What is typed while it is
+    /// on its way is not sent, but stays unsaved: the person may be in the
+    /// middle of a word.
+    /// - Parameter closing: the tab closes after it, so what is typed
+    ///   meanwhile is sent too.
+    func save(closing: Bool = false, _ done: @escaping (Bool) -> Void) {
         guard isReady, let document, document.holdsText else { done(false); return }
-        saves.append(done)
-        guard !isSaving else { return }
-        send(document, replacing: version)
+        do {
+            let text = try take(document)
+            saves.append(Save(edits: text.edits, closes: closing, done: done))
+            if isSaving { next = text } else { send(text, of: document, replacing: version) }
+        } catch {
+            done(false)
+            document.presentRemoteError(error)
+        }
     }
 
     /// Everything that is in the editor is on its way already.
-    var isSavingEverything: Bool { isSaving && edits == savedEdits }
+    var isSavingEverything: Bool { isSaving && edits == next?.edits ?? savedEdits }
 
-    /// `done` hears how the save that is on its way ends.
-    func whenSaved(_ done: @escaping (Bool) -> Void) { if isSaving { saves.append(done) } else { done(true) } }
+    /// For a tab that closes: `done` hears how the save that is on its way ends.
+    func whenSaved(_ done: @escaping (Bool) -> Void) {
+        if isSaving { saves.append(Save(edits: edits, closes: true, done: done)) } else { done(true) }
+    }
+
+    #if DEBUG || KIRI_SELFTEST
+    /// Makes each save take longer, for what happens during one.
+    static var selfTestDelay: Duration?
+    #endif
 
     /// What `changeCountToken` gives: AppKit's own, which is only carried
     /// past the save and given back on the main thread.
     nonisolated private struct Token: @unchecked Sendable { let value: Any }
 
-    private func send(_ document: KiriDocument, replacing version: RemoteVersion?) {
-        document.endTyping()
+    /// The document's text as it was when a save was asked for.
+    private struct Taken {
         let data: Data
-        do { data = try document.data(ofType: "") } catch {
+        let token: Token
+        let edits: Int
+    }
+
+    private func take(_ document: KiriDocument) throws -> Taken {
+        document.endTyping()
+        return Taken(data: try document.data(ofType: ""), token: Token(value: document.changeCountToken(for: .saveOperation)), edits: edits)
+    }
+
+    /// Sends the text as it is now.
+    private func send(_ document: KiriDocument, replacing version: RemoteVersion?) {
+        do { send(try take(document), of: document, replacing: version) } catch {
             finish(false)
             document.presentRemoteError(error)
-            return
         }
+    }
+
+    private func send(_ text: Taken, of document: KiriDocument, replacing version: RemoteVersion?) {
         isSaving = true
-        savedEdits = edits
+        savedEdits = text.edits
+        next = nil
         self.host.window = DocumentWindow.window(of: document) ?? self.host.window
         // Answers to a load that is still under way are of no use now.
         attempt += 1
-        let token = Token(value: document.changeCountToken(for: .saveOperation))
+        let data = text.data, token = text.token
+        #if DEBUG || KIRI_SELFTEST
+        let delay = Self.selfTestDelay
+        #endif
         let host = host, path = location.path, isElevated = isElevated, leftovers = leftovers
         Task.detached {
+            #if DEBUG || KIRI_SELFTEST
+            if let delay { try? await Task.sleep(for: delay) }
+            #endif
             let result: Result<RemoteVersion, Error>
             do {
                 result = .success(try await Self.save(data, to: path, replacing: version, on: host, elevated: isElevated, leftovers: leftovers))
@@ -455,9 +504,15 @@ import KiriKit
             let isNew = isNew
             self.version = version
             leftovers = []
-            document.remoteSaved(token.value, isNew: isNew)
-            // More was typed, and saved, while the text was on its way.
-            if edits != savedEdits, !saves.isEmpty { again(document) } else { finish(true) }
+            // Saved again while the text was on its way: that is sent next.
+            let next = saves.contains(where: \.closes) ? nil : next
+            untold = next == nil ? nil : token
+            document.remoteSaved(next == nil ? token.value : nil, isNew: isNew)
+            let sent = savedEdits, isAll = edits == sent
+            let served = saves.filter { $0.closes ? isAll : $0.edits <= sent }
+            saves.removeAll { $0.closes ? isAll : $0.edits <= sent }
+            if let next { send(next, of: document, replacing: version) } else if !saves.isEmpty { again(document) }
+            for save in served { save.done(true) }
         case .failure(let error):
             if error is RemoteCancelled { finish(false); return }
             ask(about: error, document, offersSudo: offersSudo)
@@ -469,7 +524,10 @@ import KiriKit
     private func finish(_ saved: Bool) {
         let saves = saves
         self.saves = []
-        for done in saves { done(saved) }
+        next = nil
+        if let untold { document?.updateChangeCount(withToken: untold.value, for: .saveOperation) }
+        untold = nil
+        for save in saves { save.done(saved) }
     }
 
     /// The save failed: what the person can do about it.

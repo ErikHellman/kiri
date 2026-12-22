@@ -8,8 +8,14 @@ private final class TestServer: Sendable {
     let command: SSHCommand
     private static let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../../scripts/test-sshd.sh").standardizedFileURL
+    #if os(Linux)
+    /// Foundation there does not say when ssh has ended, and starts it with
+    /// SIGTERM blocked: the tests would wait for ever. (Kiri runs ssh on macOS only.)
+    static let isAvailable = false
+    #else
     static let isAvailable = FileManager.default.isExecutableFile(atPath: "/usr/sbin/sshd")
         && FileManager.default.isExecutableFile(atPath: script.path) && getuid() != 0
+    #endif
 
     init(sftpArguments: [String] = []) throws {
         // (A short path: the sockets of the shared connections are in it.)
@@ -165,8 +171,14 @@ struct RemoteHostTests {
     func passwordTries() async throws {
         let server = try TestServer()
         #expect(await server.connection().passwordTries() == 3)
+        // A jump host may have a number of its own: the smallest counts.
+        #expect(await server.connection("kiri-behind").passwordTries() == 3)
+        #expect(await server.connection("kiri-once").passwordTries() == 1)
+        #expect(await server.connection("kiri-behind-once").passwordTries() == 1)
         #expect(SSHCommand.passwordTries(in: "port 22\nnumberofpasswordprompts 1\n") == 1)
         #expect(SSHCommand.passwordTries(in: "port 22\n") == nil)
+        #expect(SSHCommand.jumpHosts(in: "port 22\nproxyjump bee@a:22,ssh://b,[::1]:5\n") == ["ssh://bee@a:22", "ssh://b", "ssh://[::1]:5"])
+        #expect(SSHCommand.jumpHosts(in: "port 22\nproxyjump none\n").isEmpty)
     }
 
     @Test func conflictsAndNewFiles() async throws {

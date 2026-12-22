@@ -27,9 +27,16 @@ nonisolated struct RemoteCancelled: Error {}
     /// The window that asked for the host last: its questions show there.
     @ObservationIgnored weak var window: DocumentNSWindow?
 
-    /// What this try to connect has asked so far (`RemoteAskpass`), and how often.
-    @ObservationIgnored private var asked: [RemoteSecrets.Key: Int] = [:]
-    /// What the person answered last to each, and to which time of asking.
+    /// What a process of ssh has asked for. (With a jump host there are
+    /// several, and they may ask for the same.)
+    private struct Asked: Hashable {
+        let key: RemoteSecrets.Key
+        let process: Int
+    }
+    /// How often each was asked for in this try to connect (`RemoteAskpass`).
+    @ObservationIgnored private var asked: [Asked: Int] = [:]
+    /// What the person answered last to each, and to which time of asking by
+    /// the process that got the answer last.
     @ObservationIgnored private var given: [RemoteSecrets.Key: (answer: Answer, time: Int)] = [:]
     /// A one-time code was asked for after the password.
     @ObservationIgnored private var askedForCode = false
@@ -158,7 +165,7 @@ nonisolated struct RemoteCancelled: Error {}
     // MARK: Questions
 
     /// ssh asks something (`RemoteAskpass`). A secret that is known is
-    /// given without a word, once: when ssh asks again, it was wrong.
+    /// given without a word, once: when the same ssh asks again, it was wrong.
     fileprivate func answer(_ question: RemoteAskpass.Question, reply: @escaping RemoteAskpass.Reply) {
         guard !cancelled.isSet else { reply(nil); return }
         let prompt = SSHPrompt(question.text, hint: question.hint)
@@ -167,7 +174,7 @@ nonisolated struct RemoteCancelled: Error {}
             reply(nil)
             return
         }
-        ask(prompt, key: RemoteSecrets.Key(prompt, host: name)) { [weak self] answer in
+        ask(prompt, key: RemoteSecrets.Key(prompt, host: name), process: question.process) { [weak self] answer in
             if answer == nil, let self, !isEnding { cancel() }
             reply(answer)
         }
@@ -191,8 +198,8 @@ nonisolated struct RemoteCancelled: Error {}
         }
     }
 
-    private func ask(_ prompt: SSHPrompt, key: RemoteSecrets.Key?, reply: @escaping @MainActor @Sendable (String?) -> Void) {
-        let time = key.map { (asked[$0] ?? 0) + 1 } ?? 1
+    private func ask(_ prompt: SSHPrompt, key: RemoteSecrets.Key?, process: Int, reply: @escaping @MainActor @Sendable (String?) -> Void) {
+        let time = key.map { (asked[Asked(key: $0, process: process)] ?? 0) + 1 } ?? 1
         func askPerson(again: Bool) {
             RemoteQuestions.shared.ask(RemoteQuestion(host: self, prompt: prompt, again: again) { [weak self] answer, remember in
                 if let key, let answer { self?.given[key] = (Answer(secret: answer, remember: remember), time) }
@@ -206,7 +213,7 @@ nonisolated struct RemoteCancelled: Error {}
         }
         let codeCameAfter = askedForCode
         askedForCode = false
-        asked[key] = time
+        asked[Asked(key: key, process: process)] = time
         guard time == 1 else {
             given[key] = nil
             // A host that asks for both again doesn't say which was wrong:
@@ -217,6 +224,12 @@ nonisolated struct RemoteCancelled: Error {}
             }
             RemoteSecrets.forget(key)
             askPerson(again: true)
+            return
+        }
+        // Typed for another ssh of this try, a jump host's.
+        if let typed = given[key] {
+            given[key] = (typed.answer, time)
+            reply(typed.answer.secret)
             return
         }
         RemoteSecrets.find(key) { secret in

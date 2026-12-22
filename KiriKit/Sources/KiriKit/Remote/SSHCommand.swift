@@ -66,8 +66,23 @@ public struct SSHCommand: Sendable {
     }
 
     /// `NumberOfPasswordPrompts` of the person's configuration, which `ssh -G`
-    /// prints without connecting.
+    /// prints without connecting. Each jump host on the way (`ProxyJump`) has
+    /// a number of its own, and the smallest counts.
     public func passwordTries(on host: String) async -> Int? {
+        var smallest = Int.max
+        var seen: Set<String> = []
+        var hosts = [host]
+        while let next = hosts.popLast() {
+            guard seen.insert(next).inserted else { continue }
+            let configuration = await configuration(of: next)
+            guard let tries = Self.passwordTries(in: configuration) else { return nil }
+            smallest = min(smallest, tries)
+            hosts += Self.jumpHosts(in: configuration)
+        }
+        return smallest
+    }
+
+    private func configuration(of host: String) async -> String {
         let channel = ProcessChannel(executable: executable, arguments: options + ["-G", "--", host], environment: environment)
         let output = await withCheckedContinuation { (c: CheckedContinuation<Data, Never>) in
             let collected = Output()
@@ -80,7 +95,7 @@ public struct SSHCommand: Sendable {
             }
             channel.closeInput()
         }
-        return Self.passwordTries(in: String(decoding: output, as: UTF8.self))
+        return String(decoding: output, as: UTF8.self)
     }
 
     /// (The events of a channel come one at a time.)
@@ -92,6 +107,16 @@ public struct SSHCommand: Sendable {
             if words.count == 2, words[0] == "numberofpasswordprompts" { return Int(words[1]) }
         }
         return nil
+    }
+
+    /// The hosts of `ProxyJump`, in the form that ssh takes as its host.
+    static func jumpHosts(in configuration: String) -> [String] {
+        for line in configuration.split(whereSeparator: \.isNewline) {
+            let words = line.split(separator: " ")
+            guard words.count == 2, words[0] == "proxyjump", words[1] != "none" else { continue }
+            return words[1].split(separator: ",").map { $0.hasPrefix("ssh://") ? String($0) : "ssh://" + $0 }
+        }
+        return []
     }
 
     /// Ends the shared connection to `host`, and with it everything on it.

@@ -123,6 +123,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 **Saving**
 
 - ⌘S sends the text to the host. The file keeps its owner, its permissions and its links. A connection that breaks during a save does not damage the file.
+- Text that you type while Kiri sends a save is not part of that save. It stays unsaved until you press ⌘S again.
 - If the file changed on the host since you opened it, Kiri asks before it overwrites the file. When you return to Kiri, it loads a changed file again if you have no unsaved changes.
 - If the connection is lost, your text stays. Save again when the host is available.
 - Unsaved text survives a crash, as for a file on your Mac.

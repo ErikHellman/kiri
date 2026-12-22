@@ -241,8 +241,63 @@ extension SelfTest {
         doc?.remote?.save { answers.append($0) }
         await insert("b", in: doc)
         _ = await wait { !answers.isEmpty }
-        report(answers == [true] && doc?.isDocumentEdited == false && onHost("run.sh")?.hasPrefix("ba# edited") == true,
-               "what is typed while a save is on its way is saved too (\(answers), \(onHost("run.sh")?.prefix(4) ?? ""))")
+        await settle(500)
+        report(answers == [true] && doc?.isDocumentEdited == true && onHost("run.sh")?.hasPrefix("a# edited") == true,
+               "what is typed while a save is on its way is not sent, and is unsaved (\(answers), \(onHost("run.sh")?.prefix(4) ?? ""))")
+        // ⌘S again before the first is done.
+        RemoteFile.selfTestDelay = .milliseconds(500)
+        answers = []
+        doc?.remote?.save { answers.append($0) }
+        await insert("c", in: doc)
+        doc?.remote?.save { answers.append($0) }
+        await insert("d", in: doc)
+        _ = await wait { answers.count == 2 }
+        await settle(500)
+        report(answers == [true, true] && doc?.isDocumentEdited == true && onHost("run.sh")?.hasPrefix("cba# edited") == true,
+               "a second ⌘S sends what was typed before it (\(answers), \(onHost("run.sh")?.prefix(5) ?? ""))")
+        answers = []
+        doc?.remote?.save { answers.append($0) }
+        await insert("-", in: doc)
+        doc?.remote?.save { answers.append($0) }
+        _ = await wait { answers.count == 2 }
+        await settle(300)
+        report(answers == [true, true] && doc?.isDocumentEdited == false && onHost("run.sh")?.hasPrefix("-dcba# edited") == true,
+               "after it, with nothing typed since, nothing is unsaved (\(onHost("run.sh")?.prefix(6) ?? ""), edited \(doc?.isDocumentEdited == true))")
+        // The second fails: the host has the first text, and undoing to it
+        // (and no further) leaves nothing unsaved.
+        answers = []
+        await insert("1", in: doc)
+        doc?.remote?.save {
+            answers.append($0)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path)
+        }
+        await insert("2", in: doc)
+        doc?.remote?.save { answers.append($0) }
+        _ = await wait { answers.count == 2 || documentTab(of: doc)?.window?.attachedSheet != nil }
+        let failed = documentTab(of: doc)?.window?.attachedSheet != nil
+        if failed, let window = documentTab(of: doc)?.window { await press("Cancel", on: window) }
+        await settle(200)
+        let after = doc?.isDocumentEdited
+        doc?.undoManager?.undo()
+        await settle()
+        let undone = doc?.isDocumentEdited
+        doc?.undoManager?.undo()
+        await settle()
+        report(failed && after == true && undone == false && doc?.isDocumentEdited == true && answers == [true, false],
+               "when the second fails, what the first saved is still known (\(failed), \(String(describing: after)), \(String(describing: undone)), \(answers))")
+        try? FileManager.default.setAttributes([.posixPermissions: 0o751], ofItemAtPath: url.path)
+        doc?.undoManager?.redo()
+        await settle()
+
+        // Save, from the question of a tab that closes.
+        answers = []
+        doc?.remote?.save(closing: true) { answers.append($0) }
+        await insert("e", in: doc)
+        _ = await wait { !answers.isEmpty }
+        report(answers == [true] && doc?.isDocumentEdited == false && onHost("run.sh")?.hasPrefix("e1-dcba# edited") == true,
+               "a tab that closes waits until the host has everything (\(answers), \(onHost("run.sh")?.prefix(7) ?? ""))")
+
+        RemoteFile.selfTestDelay = nil
 
         // Typed on at the caret after a save: a change of its own, though it
         // would join the undo step of what was typed before.
@@ -552,6 +607,35 @@ extension SelfTest {
         let idle = await wait(8) { third?.remote?.phase == .idle }
         report(idle && RemoteQuestions.shared.current == nil, "Cancel gives up, with the tab still there (\(String(describing: third?.remote?.phase)))")
         await drop(third)
+
+        // By way of another host with the same key: two ssh ask, one after
+        // the other, and the person is asked once.
+        await again(third)
+        let behind = await openRemote(place("locked.txt", on: "kiri-behind"))
+        _ = await question()
+        answer("wrong")
+        asked = await question()
+        let askedAgain = asked?.again == true
+        answer("honey comb", remember: true)
+        await settle(100)
+        ready = await wait(8) { behind?.remote?.isReady == true || RemoteQuestions.shared.current != nil }
+        report(askedAgain && behind?.remote?.isReady == true && RemoteQuestions.shared.current == nil,
+               "behind a jump host with the same key the passphrase is asked for once (\(RemoteQuestions.shared.current?.wrong ?? "no question"))")
+        if RemoteQuestions.shared.current != nil { answer(nil) }
+        let keptOnce = await wait { RemoteSecrets.inKeychain(key) == "honey comb" }
+        let behindHost = behind!.remote!.host
+        await drop(behind)
+        await behindHost.connection.disconnect()
+        _ = await wait { !behindHost.isConnected }
+        RemoteSecrets.selfTestForgetMemory()
+        let behindAgain = await openRemote(place("locked.txt", on: "kiri-behind"))
+        ready = await wait(8) { behindAgain?.remote?.isReady == true || RemoteQuestions.shared.current != nil }
+        report(keptOnce && behindAgain?.remote?.isReady == true && RemoteSecrets.inKeychain(key) == "honey comb", "it is kept, and the next time nothing is asked")
+        if RemoteQuestions.shared.current != nil { answer(nil) }
+        await drop(behindAgain)
+        await behindHost.connection.disconnect()
+        RemoteSecrets.forget(key)
+        _ = await wait { RemoteSecrets.inKeychain(key) == nil }
 
         // Wrong each time: ssh goes on to the next key, which gets in.
         await again(third)

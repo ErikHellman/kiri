@@ -78,9 +78,10 @@ extension KiriDocument {
     // MARK: Saving
 
     /// The host has the text of the save that `token` was taken for.
+    /// (Nil when a later text is being sent already.)
     /// - Parameter isNew: the save made the file.
-    func remoteSaved(_ token: Any, isNew: Bool) {
-        updateChangeCount(withToken: token, for: .saveOperation)
+    func remoteSaved(_ token: Any?, isNew: Bool) {
+        if let token { updateChangeCount(withToken: token, for: .saveOperation) }
         if !isDocumentEdited { dropRecoveryCopy() }
         PreviewTabs.keep(self)
         remoteLooksChanged()
@@ -138,7 +139,7 @@ extension KiriDocument {
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.beginSheetModal(for: window) { response in
             switch response {
-            case .alertFirstButtonReturn: remote.save(answer)
+            case .alertFirstButtonReturn: remote.save(closing: true, answer)
             case .alertSecondButtonReturn: answer(true)
             default: answer(false)
             }
