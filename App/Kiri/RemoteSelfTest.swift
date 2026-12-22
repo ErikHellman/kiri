@@ -1089,6 +1089,148 @@ extension SelfTest {
         if sheet != nil { await press("OK", on: back) }
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: files.path + "/tree/locked")
         for doc in back.tabs.list.map(\.document) { await drop(doc) }
+        await remoteExpansion()
+    }
+
+    /// The folder window of `location` closes, its host is let go, and it is
+    /// back as after a relaunch.
+    private static func relaunchFolder(_ window: DocumentNSWindow, _ location: RemoteLocation) async -> (window: DocumentNSWindow, session: FolderSession)? {
+        let host = RemoteHosts.host(of: location)
+        for doc in window.tabs.list.map(\.document) { await drop(doc) }
+        _ = await wait { FolderSessions.session(for: window) == nil }
+        await host.connection.disconnect()
+        _ = await wait { !host.isConnected }
+        RemoteSecrets.selfTestForgetMemory()
+        LastOpened.open(LastOpened.Item(folder: location.folderURL))
+        func found() -> DocumentNSWindow? { DocumentWindow.all.first { FolderSessions.session(for: $0)?.root.url == location.url } }
+        _ = await wait { found() != nil }
+        await settle(400)
+        guard let back = found(), let session = FolderSessions.session(for: back) else { return nil }
+        return (back, session)
+    }
+
+    /// The folders that were open open again (`FolderExpansion`).
+    private static func remoteExpansion() async {
+        makeTree()
+        defer {
+            RemoteTree.selfTestDelay = nil
+            setPort(false)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: files.path + "/tree/locked")
+        }
+        let many = (10..<22).map { "many\($0)" }
+        for name in many {
+            try? FileManager.default.createDirectory(at: files.appendingPathComponent("tree/" + name), withIntermediateDirectories: true)
+            put("tree/\(name)/in-\(name).txt", "in\n")
+        }
+        let location = place("tree")
+        guard let (window, session) = await openFolder(location), let host = session.remote?.host else { report(false, "a folder for its open folders"); return }
+        _ = await wait(8) { session.remote?.phase == .ready }
+        for path in many + ["src", "docs", "locked", "src/deep", "src/deep/er"] {
+            _ = await wait { session.node(at: location.child(path)!.url) != nil }
+            if let node = session.node(at: location.child(path)!.url) { session.toggle(node) }
+        }
+        _ = await wait(8) { names(session).contains("needle.txt") && names(session).filter { $0.hasPrefix("in-") }.count == 12 }
+        // Closed with what is open in it.
+        if let deep = session.node(at: location.child("src/deep")!.url) { session.toggle(deep) }
+        let all = ["docs", "locked"] + many + ["src", "src/deep/er"]
+        guard var (back, again) = await relaunchFolder(window, location), var tree = again.remote else { report(false, "the folder is back"); return }
+        report(FolderExpansion.selfTestSaved(location.url) == all, "the open folders of a host are saved (\(FolderExpansion.selfTestSaved(location.url)))")
+        report(tree.phase == .idle && !host.isConnected && again.expanded.isEmpty, "after a relaunch nothing is read, and there is no connection (\(tree.phase))")
+
+        // One window that never connected has nothing to say.
+        guard let next = await relaunchFolder(back, location), next.session.remote != nil else { report(false, "the folder is back again"); return }
+        (back, again) = next
+        tree = again.remote!
+        report(FolderExpansion.selfTestSaved(location.url) == all, "a window that never connected leaves what is saved as it was")
+
+        // Gone meanwhile, and one the host refuses.
+        try? FileManager.default.removeItem(at: files.appendingPathComponent("tree/many21"))
+        FolderExpansion.selfTestMostReads = 0
+        RemoteTree.selfTestDelay = .milliseconds(250)
+        back.makeKeyAndOrderFront(nil)
+        await wakeAccessibility()
+        tree.load()
+        _ = await wait(8) { tree.phase == .ready }
+        report(again.expanded.isEmpty && names(again).contains("many10") && !names(again).contains("many21"), "once connected, the folder itself shows at once (\(again.expanded.count) open)")
+        var readingLines = 0, unread = 0
+        let open = await wait(8) {
+            readingLines += accessibilityElements(of: back).filter { $0.name == "Reading…" || $0.value == "Reading…" }.count
+            unread += again.visibleRows().filter { again.expanded.contains($0.node.url) && !$0.node.hasRead }.count
+            return again.expanded.count == 13 && again.expansion.pending == ["locked", "src/deep/er"]
+        }
+        let most = FolderExpansion.selfTestMostReads
+        report(open && readingLines == 0 && unread == 0, "then its open folders open, each with its rows (\(again.expanded.count) open, waiting \(again.expansion.pending.sorted()), “Reading…” seen \(readingLines) times)")
+        report(most == 8, "no more than 8 are read at a time (\(most))")
+        if back.occlusionState.contains(.visible) || UserDefaults.standard.bool(forKey: "KiriAssumeDrawn") {
+            let rows = sidebarRows(of: back)
+            report(rows.prefix(3) == ["docs ▾", "locked ▸", "many10 ▾"] && rows.contains("  in-many20.txt") && rows.contains("src ▾") && rows.contains("  deep ▸"),
+                   "and they are on screen (\(rows))")
+        } else {
+            print("SELFTEST SKIP the rows of the open folders on a host (the window is covered or the screen locked: SwiftUI isn't updating it)")
+        }
+        RemoteTree.selfTestDelay = nil
+        if let locked = again.node(at: location.child("locked")!.url) {
+            again.toggle(locked)
+            _ = await wait { !locked.isReading }
+            report(locked.problem != nil && again.expanded.contains(locked.url), "one that the host refuses stays closed, and says why when it is opened (\(locked.problem ?? "nothing"))")
+            again.toggle(locked)
+        }
+        if let deep = again.node(at: location.child("src/deep")!.url) { again.toggle(deep) }
+        let inner = await wait { names(again).contains("needle.txt") }
+        report(inner && again.expansion.pending.isEmpty, "a folder in a closed one opens with it (\(again.expansion.pending.sorted()))")
+
+        // The connection is lost after the folder itself was read.
+        guard let lost = await relaunchFolder(back, location), lost.session.remote != nil else { report(false, "the folder is back for a lost connection"); return }
+        (back, again) = lost
+        tree = again.remote!
+        let kept = FolderExpansion.selfTestSaved(location.url)
+        report(!kept.contains("locked") && !kept.contains("many21") && kept.contains("src/deep"), "what was closed or is gone is not saved (\(kept))")
+        tree.load()
+        RemoteTree.selfTestDelay = .milliseconds(600)
+        _ = await wait(8) { tree.phase == .ready }
+        setPort(true)
+        await host.connection.disconnect()
+        await settle(1500)
+        report(again.expanded.isEmpty && again.expansion.pending == Set(kept) && again.visibleRows().allSatisfy { $0.node.problem == nil },
+               "when the connection is lost, the folders stay closed and are kept (\(again.expanded.count) open, \(again.expansion.pending.count) waiting)")
+        setPort(false)
+        RemoteTree.selfTestDelay = nil
+        again.refresh()
+        let after = await wait(8) { again.expanded.count == kept.count && again.expansion.pending.isEmpty }
+        report(after && names(again).contains("needle.txt"), "they open when the folder is read again (\(again.expanded.count) of \(kept.count))")
+        for doc in back.tabs.list.map(\.document) { await drop(doc) }
+        await remoteExpansionCancel()
+    }
+
+    /// Cancel at the question of a host, while the folders are being read.
+    private static func remoteExpansionCancel() async {
+        let location = place("tree", on: "kiri-locked")
+        FolderExpansion.selfTestSave(["src", "docs", "src/deep"], for: location.url)
+        guard let (window, _) = await openFolder(location), await question() != nil else { report(false, "a host that asks, for a folder"); return }
+        answer(nil)
+        guard let (back, session) = await relaunchFolder(window, location), let tree = session.remote else { report(false, "the folder of a host that asks is back"); return }
+        report(FolderExpansion.selfTestSaved(location.url) == ["docs", "src", "src/deep"], "Cancel before anything was read changes nothing that is saved")
+        RemoteTree.selfTestDelay = .milliseconds(500)
+        tree.load()
+        _ = await question()
+        answer("honey comb")
+        _ = await wait(8) { tree.phase == .ready }
+        RemoteSecrets.selfTestForgetMemory()
+        await tree.host.connection.disconnect()
+        let asked = await question() != nil
+        answer(nil)
+        await settle(1500)
+        report(asked && session.expanded.isEmpty && session.expansion.pending == ["docs", "src", "src/deep"] && RemoteQuestions.shared.current == nil,
+               "Cancel leaves the folders closed and kept, and nothing asks again (asked \(asked), \(session.expanded.count) open, \(session.expansion.pending.sorted()) waiting, question \(RemoteQuestions.shared.current != nil))")
+        RemoteTree.selfTestDelay = nil
+        session.refresh()
+        _ = await question()
+        answer("honey comb")
+        let open = await wait(8) { session.expanded.count == 3 }
+        report(open && names(session).contains("main.swift"), "they open once the person signs in (\(session.expanded.count) open)")
+        RemoteSecrets.selfTestForgetMemory()
+        for doc in back.tabs.list.map(\.document) { await drop(doc) }
+        await tree.host.connection.disconnect()
     }
 
     // MARK: sudo
