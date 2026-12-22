@@ -424,6 +424,8 @@ extension UTType {
             completionHandler(CocoaError(.userCancelled))
             return
         }
+        // What is typed so far is part of what is saved, and its undo step ends.
+        if saveOperation != .autosaveElsewhereOperation { pdf?.commitTyping() }
         super.save(to: url, ofType: typeName, for: saveOperation) { error in
             if error == nil, saveOperation != .autosaveElsewhereOperation {
                 MainActor.assumeIsolated {
@@ -450,6 +452,7 @@ extension UTType {
             // A large PDF has none: it would be written whole, every few
             // seconds of annotating.
             guard pdf.size <= Self.largestRecoveredPDF else {
+                pdf.typing?.isWritten = true
                 super.updateChangeCount(.changeAutosaved)
                 completionHandler(nil)
                 return
@@ -549,6 +552,18 @@ extension UTType {
     override func updateChangeCount(_ change: NSDocument.ChangeType) {
         if isReadOnly, pdf == nil || change != .changeReadOtherContents { return }
         super.updateChangeCount(change)
+    }
+
+    /// Text that is being typed on a PDF's page is a change as soon as it is
+    /// typed, though its undo step comes when the typing ends.
+    override var isDocumentEdited: Bool { super.isDocumentEdited || pdf?.hasTypedText == true }
+    override var hasUnautosavedChanges: Bool { super.hasUnautosavedChanges || pdf?.typing?.isWritten == false && pdf?.hasTypedText == true }
+
+    /// Something was typed on a PDF's page.
+    func typedOnPage() {
+        PreviewTabs.keep(self)
+        scheduleAutosaving()
+        DocumentWindow.tab(of: self)?.window?.tabs.setNeedsRefresh()
     }
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {

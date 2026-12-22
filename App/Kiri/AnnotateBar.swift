@@ -2,33 +2,41 @@ import AppKit
 import KiriKit
 import SwiftUI
 
-/// Marking a PDF's text, for one tab: the bar (`AnnotateBar`), the tool that
+/// Annotating a PDF, for one tab: the bar (`AnnotateBar`), the tool that
 /// is on, the color, and what the bar shows of the annotation that is
-/// selected. The viewer does the work (`PDFMarking`).
+/// selected. The viewer does the work (`PDFMarking`, `PDFWriting`).
 ///
-/// A tool marks the text that is selected. With none, it stays on, and what
-/// is then dragged over is marked, until it is turned off or the bar closes.
+/// A tool for text marks what is selected. With nothing selected, it stays
+/// on, and what is then dragged over is marked, until it is turned off or
+/// the bar closes. Note and Text Box put one on the page, where the next
+/// click is, and are off again: that click would otherwise be followed by
+/// one more item for each click that only closes it.
 @Observable final class AnnotateController {
     @ObservationIgnored weak var model: EditorModel?
 
     /// What the bar needs to know of the annotation that is selected.
     struct Selected: Equatable {
-        /// "Yellow highlight", "Note".
+        /// "Yellow highlight", "Blue text box".
         var name: String
-        /// Nil for one that isn't a mark on text.
-        var kind: MarkKind?
+        /// The tool that makes such a one; nil for a shape, a stamp.
+        var tool: AnnotationTool?
         /// Nil when it is none of the five.
         var color: MarkColor?
         /// Its color can be changed.
         var takesColor: Bool
+        /// Of a text box whose text size can be changed.
+        var size: Double?
     }
 
     /// The bar shows.
     private(set) var isOpen = false
-    /// What is dragged over is marked with this.
-    private(set) var tool: MarkKind?
+    /// What is dragged over is marked with this, or put where the next
+    /// click is.
+    private(set) var tool: AnnotationTool?
     /// The next mark's color: the last one picked, in any window.
     private(set) var color = AnnotateController.lastColor
+    /// The next text box's size, in points: the last one picked.
+    private(set) var textSize = AnnotateController.lastSize
     /// The tab shows a PDF's pages.
     private(set) var available = false
     /// Why they can't be annotated, if they can't.
@@ -43,6 +51,13 @@ import SwiftUI
         UserDefaults.standard.string(forKey: Prefs.markColorKey).flatMap(MarkColor.init) ?? .yellow
     }
 
+    private static var lastSize: Double {
+        let size = UserDefaults.standard.double(forKey: Prefs.textBoxSizeKey)
+        return TextBoxStyle.sizes.contains(size) ? size : TextBoxStyle.usualSize
+    }
+
+    var textStyle: TextBoxStyle { TextBoxStyle(size: textSize, color: color.parts(with: .text)) }
+
     // MARK: The bar
 
     func toggle() { if isOpen { close() } else { open() } }
@@ -54,6 +69,7 @@ import SwiftUI
         model.goToLine.cancel()
         model.palette.close()
         color = Self.lastColor
+        textSize = Self.lastSize
         isOpen = true
         model.overlayChanged()
     }
@@ -87,7 +103,7 @@ import SwiftUI
     // MARK: What is pressed
 
     /// A tool's button, menu item or key.
-    func press(_ kind: MarkKind) {
+    func press(_ pressed: AnnotationTool) {
         guard available, let pdf else {
             NSSound.beep()
             return
@@ -97,16 +113,26 @@ import SwiftUI
             open()
             return
         }
-        if pdf.hasTextSelection {
+        if let kind = pressed.mark, pdf.hasTextSelection {
             _ = pdf.mark(kind, color)
-        } else if isOpen, tool == kind {
+        } else if pressed == .note, let selected, selected.tool?.mark != nil, let mark = pdf.selectedMark {
+            // The note on that mark.
+            pdf.open(mark)
+        } else if isOpen, tool == pressed {
             tool = nil
         } else {
             open()
-            tool = kind
+            tool = pressed
+            pdf.finishWriting()
             pdf.deselectAnnotation()
+            if pressed.mark == nil { pdf.pdfView.clearSelection() }
+            // (A click on a page, and Escape, are the pages' to hear.)
+            model?.controller?.focus()
         }
     }
+
+    /// Note and Text Box are for one.
+    func toolUsed() { tool = nil }
 
     /// A color's button: the selected annotation's, and the next mark's.
     func pick(_ color: MarkColor) {
@@ -116,6 +142,27 @@ import SwiftUI
         if SelfTest.isTestLaunch { SelfTest.setArgument(Prefs.markColorKey, color.rawValue); return }
         #endif
         UserDefaults.standard.set(color.rawValue, forKey: Prefs.markColorKey)
+    }
+
+    /// The size of the text box that is selected, or of the next one.
+    var shownSize: Double { selected?.size ?? textSize }
+
+    /// The next of the sizes, or the one before; nil at the end of them.
+    func nextSize(larger: Bool) -> Double? {
+        larger ? TextBoxStyle.sizes.first { $0 > shownSize + 0.01 } : TextBoxStyle.sizes.last { $0 < shownSize - 0.01 }
+    }
+
+    func changeSize(larger: Bool) {
+        guard let size = nextSize(larger: larger) else { return }
+        textSize = size
+        if var style = pdf?.selectedStyle {
+            style.size = size
+            pdf?.restyleSelected(style, named: "Change Text Size")
+        }
+        #if DEBUG || KIRI_SELFTEST
+        if SelfTest.isTestLaunch { SelfTest.setArgument(Prefs.textBoxSizeKey, "\(size)"); return }
+        #endif
+        UserDefaults.standard.set(size, forKey: Prefs.textBoxSizeKey)
     }
 
     func deleteSelected() { pdf?.deleteSelected() }
@@ -147,8 +194,8 @@ import SwiftUI
 }
 
 /// The annotation bar: glass over the top of a PDF's pages, one row of the
-/// tools, the five colors, Delete while an annotation is selected, and
-/// Close; two rows in a narrow panel. For a PDF that can't be annotated, it
+/// tools, the five colors, the text size for a text box, Delete while an
+/// annotation is selected, and Close; two rows in a narrow panel. For a PDF that can't be annotated, it
 /// says why.
 struct AnnotateBar: View {
     let annotate: AnnotateController
@@ -168,6 +215,7 @@ struct AnnotateBar: View {
                         tools
                         divider
                         colors
+                        size
                         delete
                         divider
                         close
@@ -180,6 +228,7 @@ struct AnnotateBar: View {
                         }
                         HStack(spacing: 2) {
                             colors
+                            size
                             delete
                         }
                     }
@@ -198,25 +247,26 @@ struct AnnotateBar: View {
     }
 
     private var tools: some View {
-        ForEach(MarkKind.allCases, id: \.self) { kind in
-            let on = annotate.tool == kind
-            Button { annotate.press(kind) } label: { Label(kind.name, systemImage: kind.symbol) }
+        ForEach(AnnotationTool.allCases, id: \.self) { tool in
+            let on = annotate.tool == tool
+            Button { annotate.press(tool) } label: { Label(tool.name, systemImage: tool.symbol) }
                 .buttonStyle(BarButtonStyle(isOn: on))
                 .modifier(BarFocusRing())
-                .help(Keys.help(on ? "Stop marking" : "\(kind.name): the selected text, or what you drag over", kind.command))
+                .help(Keys.help(on ? "Stop" : tool.help(markSelected: annotate.selected?.tool?.mark != nil), tool.command))
                 .accessibilityValue(on ? "on" : "off")
                 .accessibilityAddTraits(on ? .isSelected : [])
         }
     }
 
-    /// Each as it will look: pale for a highlight, strong for a line.
+    /// Each as it will look: pale for a highlight and a note, strong for a
+    /// line, darker for text.
     private var colors: some View {
-        let kind = annotate.selected.map { $0.kind ?? .underline } ?? annotate.tool ?? .highlight
+        let tool = annotate.selected.map { $0.tool ?? .underline } ?? annotate.tool ?? .highlight
         let shown = annotate.selected.map(\.color) ?? annotate.color
         return ForEach(MarkColor.allCases, id: \.self) { color in
             let on = shown == color
             Button { annotate.pick(color) } label: {
-                Circle().fill(Color(nsColor: color.nsColor(for: kind)))
+                Circle().fill(Color(nsColor: color.nsColor(with: tool)))
                     .overlay { Circle().strokeBorder(Color.honeyFg.opacity(0.35), lineWidth: 1) }
                     .frame(width: 14, height: 14)
             }
@@ -227,6 +277,34 @@ struct AnnotateBar: View {
             .accessibilityLabel(color.name)
             .accessibilityAddTraits(on ? .isSelected : [])
         }
+    }
+
+    /// Smaller, the size, larger: for a text box.
+    @ViewBuilder private var size: some View {
+        if annotate.selected?.size != nil || annotate.selected == nil && annotate.tool == .text {
+            let shown = "\(annotate.shownSize.formatted()) pt"
+            HStack(spacing: 2) {
+                sizeButton("Smaller Text", "textformat.size.smaller", larger: false)
+                Text(annotate.shownSize.formatted())
+                    .font(.honey(.subheadline, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.honeyFg)
+                    .frame(minWidth: 20)
+                    .accessibilityLabel("Text size")
+                    .accessibilityValue(shown)
+                sizeButton("Larger Text", "textformat.size.larger", larger: true)
+            }
+            .padding(.leading, 6)
+            .transition(.opacity)
+        }
+    }
+
+    private func sizeButton(_ title: String, _ symbol: String, larger: Bool) -> some View {
+        Button { annotate.changeSize(larger: larger) } label: { Label(title, systemImage: symbol) }
+            .buttonStyle(BarButtonStyle())
+            .modifier(BarFocusRing())
+            .disabled(annotate.nextSize(larger: larger) == nil)
+            .help(title)
     }
 
     @ViewBuilder private var delete: some View {
@@ -294,12 +372,14 @@ struct AnnotateBar: View {
     }
 }
 
-extension MarkKind {
+extension AnnotationTool {
     var symbol: String {
         switch self {
         case .highlight: "highlighter"
         case .underline: "underline"
         case .strikethrough: "strikethrough"
+        case .note: "note.text"
+        case .text: "character.textbox"
         }
     }
 
@@ -308,14 +388,21 @@ extension MarkKind {
         case .highlight: .highlightText
         case .underline: .underlineText
         case .strikethrough: .strikethroughText
+        case .note: .addNote
+        case .text: .addTextBox
+        }
+    }
+
+    func help(markSelected: Bool) -> String {
+        switch self {
+        case .note: markSelected ? "Note: on the selected mark" : "Note: where you click"
+        case .text: "Text Box: where you click, or as wide as you drag"
+        default: "\(name): the selected text, or what you drag over"
         }
     }
 }
 
 extension MarkColor {
-    func nsColor(for kind: MarkKind) -> NSColor {
-        let value = value(for: kind)
-        return NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
-                       blue: CGFloat(value & 0xFF) / 255, alpha: 1)
-    }
+    func nsColor(for kind: MarkKind) -> NSColor { NSColor(honeyRGB: value(for: kind)) }
+    func nsColor(with tool: AnnotationTool) -> NSColor { NSColor(honeyRGB: value(with: tool)) }
 }

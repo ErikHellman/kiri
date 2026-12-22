@@ -108,7 +108,7 @@ Rules for dependencies:
 | Area | Files |
 |---|---|
 | Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `CommentToggle`, `TextEdits`, `MultiCaret` |
-| Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF) |
+| Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PDFFontLengths` (a repair of what macOS writes) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
 | Large files and other file kinds | `LargeFile`, `MediaKind`, `Archive` |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
@@ -370,7 +370,12 @@ flowchart LR
 - Find uses a second `PDFDocument` with the same bytes (`PDFPageText`). It never touches the one on the screen.
 - `PageOverlay` draws find's matches and the annotations of the file over each page. PDFKit draws annotations at the size of the page and enlarges them, so they are not sharp. Highlights and matches multiply into the page.
 - `PDFMarking.swift` marks the selected text, and selects an annotation with a click. `AnnotateController` holds the tool, the color and the state of the annotation bar (`AnnotateBar`).
-- `PDFFile` makes each change of an annotation (`add`, `remove`, `recolor`) and registers it with the undo manager of the document. When Kiri reads the file again, it removes these undo steps, because they belong to the old `PDFDocument`.
+- `PDFPlacing.swift` handles the mouse and the arrow keys on notes and text boxes. `PDFWriting.swift` opens the note card (`NoteCard`) and the text view over a text box. Places are those of the page as it shows (`TurnedPage` in KiriKit), so turned and cropped pages need no code of their own.
+- `NoteAnnotation` and `TextBoxAnnotation` (`PDFItems.swift`) draw themselves, on the overlay and into the file. The text view, the overlay and the file use the same layout (`TextBoxLayout`), so the lines break at the same words. Kiri reads the notes of a file as `NoteAnnotation`.
+- A text box is never changed in place. Kiri puts a new one in its place (`PDFFile.replace`), so Undo brings back the original with all that the file says about it.
+- `PDFTyping.swift` keeps the text that the user types. The annotation has the text after each key, so a save and a recovery copy have it too. The undo step comes when the typing ends or with ⌘S. Until then `KiriDocument` reports the change itself (`isDocumentEdited`, `hasUnautosavedChanges`).
+- PDFKit does not tell about formatted text, replies, borders and callouts. `PDFDetails.swift` reads them with Core Graphics, for one page when it is needed.
+- `PDFFile` makes each change of an annotation (`add`, `remove`, `recolor`, `move`, `setText`, `replace`) and registers it with the undo manager of the document. When Kiri reads the file again, it removes these undo steps, because they belong to the old `PDFDocument`.
 - PDFKit writes the name of the Mac user into a new annotation. Kiri removes it.
 - PDFKit loads at launch without Kiri, because macOS loads it for the text view. Thus the viewer is part of the app and not a framework, as the video player is.
 
@@ -386,7 +391,8 @@ flowchart TD
     Check -- yes --> Swap["The new file replaces the original"]
 ```
 
-- PDFKit always writes the complete file. The check compares the annotations of each page with the document in memory: type, position, and the color of each annotation that Kiri changed.
+- PDFKit always writes the complete file. The check compares the annotations of each page with the document in memory: type, position, text, and the color of each annotation that Kiri changed.
+- macOS writes the fonts of new text without their length, and a strict reader then reports a damaged file. Kiri adds the lengths before the check (`PDFFontLengths`).
 - The check reads the page tree of the new file with Core Graphics. PDFKit needs seconds to find the pages of a file with thousands of pages.
 - `AnnotationLimit` (KiriKit) names the PDFs that Kiri never changes. A file over 256 MB is one of them, because Kiri reads its pages from the file itself.
 - A signature counts only if its byte range still fits the file (`PDFSignature`). "Annotate a Copy" writes a copy with PDFKit, so the signature in the copy is not valid.

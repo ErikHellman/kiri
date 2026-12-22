@@ -12,6 +12,9 @@ extension SelfTest {
     /// tries a password. `-KiriPDFMark "highlight yellow apple; underline
     /// blue pear"` marks words on the page that shows, `-KiriPDFBar YES`
     /// opens the annotation bar, `-KiriPDFTool <kind>` turns a tool on,
+    /// `-KiriPDFWrite "note blue 100 200 words; text pink 60 300 words"` puts
+    /// notes and text boxes on it (from its bottom left corner), the last of
+    /// them still being typed unless `-KiriPDFWritten YES`,
     /// `-KiriPDFSelect <n>` selects the page's nth annotation, and
     /// `-KiriPDFSaveTo <path>` saves as another file and says how long it took.
     static func pdfShown(_ tab: DocumentTab) {
@@ -65,10 +68,23 @@ extension SelfTest {
                   let range = page.string?.range(of: parts[2]) else { continue }
             pdf.pagesForTests.setCurrentSelection(page.selection(for: NSRange(range, in: page.string!)), animate: false)
             annotate.pick(color)
-            annotate.press(kind)
+            annotate.press(AnnotationTool(kind))
         }
         if defaults.bool(forKey: "KiriPDFBar") { annotate.open() }
-        if let tool = defaults.string(forKey: "KiriPDFTool").flatMap(MarkKind.init(rawValue:)) { annotate.press(tool) }
+        for item in defaults.string(forKey: "KiriPDFWrite")?.components(separatedBy: "; ") ?? [] {
+            let parts = item.split(separator: " ", maxSplits: 4).map(String.init)
+            guard parts.count == 5, let tool = AnnotationTool(rawValue: parts[0]), let color = MarkColor(rawValue: parts[1]),
+                  let x = Double(parts[2]), let y = Double(parts[3]), let page = pdf.pagesForTests.document?.page(at: pdf.currentPage) else { continue }
+            pdf.finishWriting()
+            pdf.deselectAnnotation()
+            annotate.pick(color)
+            let place = CGPoint(x: x, y: y)
+            if tool == .note { pdf.addNote(at: TurnedPage(page).page(place), on: page) } else { pdf.addTextBox(from: place, to: place, on: page) }
+            (pdf.card?.text ?? pdf.boxText)?.insertText(parts[4], replacementRange: NSRange(location: 0, length: 0))
+        }
+        if defaults.bool(forKey: "KiriPDFWritten") { pdf.finishWriting(focusPages: true) }
+        PDFViewer.endStep()
+        if let tool = defaults.string(forKey: "KiriPDFTool").flatMap(AnnotationTool.init(rawValue:)) { annotate.press(tool) }
         if let index = defaults.string(forKey: "KiriPDFSelect").flatMap(Int.init), let page = pdf.pagesForTests.document?.page(at: pdf.currentPage) {
             let marks = page.annotations.filter(PDFFile.isMark)
             if marks.indices.contains(index) { pdf.select(PDFFile.Mark(page: page, annotation: marks[index])) }

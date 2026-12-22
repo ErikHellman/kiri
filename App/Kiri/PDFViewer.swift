@@ -19,6 +19,8 @@ final class PDFViewer: NSObject, MediaContent {
     private(set) weak var model: EditorModel?
     let pdfView = PagesView()
     private let root: ViewerContainer
+    /// What the note card is a part of.
+    var container: NSView { root }
     var onDetails: (([String]) -> Void)?
 
     private var url: URL?
@@ -41,7 +43,7 @@ final class PDFViewer: NSObject, MediaContent {
     private var remembering: DispatchWorkItem?
     private var observers: [any NSObjectProtocol] = []
     /// What floats over the top of the panel (the find bar).
-    private var topRoom: CGFloat = 0
+    private(set) var topRoom: CGFloat = 0
     /// Showing in place of the pages.
     private var password: PasswordModel?
     private var waiting: DispatchWorkItem?
@@ -52,6 +54,11 @@ final class PDFViewer: NSObject, MediaContent {
     private var currentMatch: Range<Int>?
     /// The annotation that is selected.
     var selectedMark: PDFFile.Mark?
+    /// The open card of a note (`PDFWriting`), and what it is the card of.
+    var card: NoteCard?
+    var cardMark: PDFFile.Mark?
+    /// The text of a text box, while it is typed.
+    var boxText: PageTextView?
 
     init(file: PDFFile, model: EditorModel) {
         self.file = file
@@ -89,6 +96,8 @@ final class PDFViewer: NSObject, MediaContent {
         self.url = url
         file.onChange = { [weak self] in self?.fileChanged() }
         file.onMarksChange = { [weak self] in self?.marksChanged(on: $0) }
+        file.onTypingEnd = { [weak self] in self?.closeWriting() }
+        file.onReplace = { [weak self] in self?.replaced($0, with: $1) }
         fileChanged()
     }
 
@@ -96,11 +105,14 @@ final class PDFViewer: NSObject, MediaContent {
     func moved(to url: URL) { self.url = url }
 
     func stop() {
+        finishWriting()
         rememberPosition()
         remembering?.cancel()
         waiting?.cancel()
         file.onChange = nil
         file.onMarksChange = nil
+        file.onTypingEnd = nil
+        file.onReplace = nil
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         pdfView.stop()
@@ -205,6 +217,8 @@ final class PDFViewer: NSObject, MediaContent {
     private(set) var refusedForTests = 0
     var pagesForTests: PagesView { pdfView }
     var overlaysForTests: [PageOverlay] { Array(overlays.values) }
+    /// How many times text was typed on a page.
+    var writtenForTests = 0
     #endif
 
     // MARK: Pages
@@ -359,6 +373,7 @@ final class PDFViewer: NSObject, MediaContent {
 
     /// It scrolled: by the person, or because Kiri did.
     fileprivate func scrolled() {
+        placeWriting()
         guard !scrolling, pending == nil, isReady, hasRoom else { return }
         pinned = nil
         notePlace()
@@ -394,6 +409,7 @@ final class PDFViewer: NSObject, MediaContent {
     /// The panel changed size: the width fits again, at the same place.
     fileprivate func panelResized() {
         guard isReady else { return }
+        defer { placeWriting() }
         if pending != nil {
             goToPending()
             pageChanged()
@@ -411,6 +427,7 @@ final class PDFViewer: NSObject, MediaContent {
     func setTopObstruction(_ height: CGFloat) {
         guard topRoom != height else { return }
         topRoom = height
+        defer { placeWriting() }
         guard isReady, pending == nil, let scroll = pdfView.scroll else { return }
         // What shows stays put; the head of the file comes out from under it.
         let page = pinned
@@ -447,6 +464,7 @@ final class PDFViewer: NSObject, MediaContent {
         pdfView.scaleFactor = scale
         scrolling = false
         for overlay in overlays.values { overlay.show(at: scale) }
+        placeWriting()
     }
 
     /// Zooms to `scale` with `point` (among the pages) staying where it is.
@@ -549,7 +567,7 @@ final class PDFViewer: NSObject, MediaContent {
         reveal(selection.bounds(for: page), on: page)
     }
 
-    private func reveal(_ rect: NSRect, on page: PDFPage) {
+    func reveal(_ rect: NSRect, on page: PDFPage) {
         guard let scroll = pdfView.scroll, let pages = pdfView.documentView else { return }
         let target = pages.convert(pdfView.convert(rect, from: page), from: pdfView)
         let scale = pdfView.scaleFactor, inset = scroll.contentInsets
@@ -667,13 +685,16 @@ extension PDFViewer: PDFPageOverlayViewProvider {
         overlay.show(at: pdfView.scaleFactor)
         overlays[key] = overlay
         mark(overlay)
-        if let selectedMark, selectedMark.page === page { overlay.select(Self.lines(of: selectedMark.annotation)) }
+        if boxText != nil, let typing = file.typing, typing.mark.page === page { overlay.leaveOut(typing.shown.annotation) }
+        if let selectedMark, selectedMark.page === page { DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.refreshSelection() } } }
         return overlay
     }
 
     func pdfView(_ pdfView: PDFView, willEndDisplayingOverlayView overlayView: NSView, for page: PDFPage) {
         overlays[ObjectIdentifier(page)] = nil
     }
+
+    var overlaysShown: [PageOverlay] { Array(overlays.values) }
 
     /// What is drawn over a page near what shows.
     func overlay(of page: PDFPage) -> PageOverlay? { overlays[ObjectIdentifier(page)] }
@@ -750,11 +771,13 @@ final class PagesView: PDFView, NSMenuItemValidation {
     /// Clicks on the pages are this view's own: it knows where they may go.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
+        if let hit, let text = viewer?.boxText, hit.isDescendant(of: text) { return hit }
         if let hit, let documentView, hit.isDescendant(of: documentView) { return self }
         return hit
     }
 
     override func mouseDown(with event: NSEvent) {
+        if viewer?.takeMouse(event) == true { return }
         window?.makeFirstResponder(self)
         let area = areaOfInterest(for: convert(event.locationInWindow, from: nil))
         // Forms show, and aren't filled in.
@@ -782,6 +805,10 @@ final class PagesView: PDFView, NSMenuItemValidation {
         guard let point = pressed else { return }
         pressed = nil
         viewer?.clicked(at: point)
+    }
+
+    override func setCursorFor(_ area: PDFAreaOfInterest) {
+        if let window, let cursor = viewer?.cursor(at: window.mouseLocationOutsideOfEventStream) { cursor.set() } else { super.setCursorFor(area) }
     }
 
     override func perform(_ action: PDFAction) { viewer?.follow(action) }
@@ -874,6 +901,14 @@ final class PagesView: PDFView, NSMenuItemValidation {
         switch event.keyCode {
         // Escape; Delete and Forward Delete.
         case 53: cancelOperation(nil)
+        // Return.
+        case 36, 76: if let viewer, let mark = viewer.selectedMark, viewer.open(mark) { return } else { super.keyDown(with: event) }
+        // The arrows: left, right, down, up.
+        case 123...126:
+            let far = event.modifierFlags.contains(.shift) ? PDFViewer.largeStep : PDFViewer.step
+            let to = [123: CGVector(dx: -far, dy: 0), 124: CGVector(dx: far, dy: 0), 125: CGVector(dx: 0, dy: -far)][event.keyCode] ?? CGVector(dx: 0, dy: far)
+            let plain = event.modifierFlags.isDisjoint(with: [.command, .option, .control])
+            if !plain || viewer?.nudge(x: to.dx, y: to.dy) != true { super.keyDown(with: event) }
         case 51, 117: if viewer?.selectedMark != nil { viewer?.deleteSelected() } else { super.keyDown(with: event) }
         default: super.keyDown(with: event)
         }
@@ -887,6 +922,8 @@ final class PagesView: PDFView, NSMenuItemValidation {
             model.palette.cancel()
         } else if model.goToLine.isOpen {
             model.goToLine.cancel()
+        } else if viewer?.isWriting == true {
+            viewer?.finishWriting(focusPages: true)
         } else if viewer?.selectedMark != nil {
             viewer?.deselectAnnotation()
         } else if model.annotate.isOpen {

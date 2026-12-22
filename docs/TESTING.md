@@ -22,6 +22,8 @@ cd KiriKit && swift test
 | Find and replace | `TextSearchTests` |
 | Find in a PDF | `PageSearchTests` |
 | Marks on a PDF: colors, corners, limits, signatures, the check of a saved file | `PageMarksTests` |
+| Notes and text boxes on a PDF: the style in the file, formatted text, places on turned and cropped pages | `PageNotesTests` |
+| The font lengths that macOS leaves out of a PDF | `PDFFontLengthsTests` |
 | Toggle Comment | `CommentToggleTests` |
 | Multi-line editing | `MultiCaretTests` |
 | Palette matching | `FuzzyMatchTests` |
@@ -79,7 +81,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
 | [`-KiriPDFTest`](#-kiripdftest) | PDFs |
-| [`-KiriPDFAnnotateTest`](#-kiripdfannotatetest) | Marks on a PDF, and saving it |
+| [`-KiriPDFAnnotateTest`](#-kiripdfannotatetest) | Marks, notes and text boxes on a PDF, and saving it |
 | [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
 | [`-KiriFeedbackTest`](#-kirifeedbacktest) | Send Feedback |
 | [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new |
@@ -304,10 +306,16 @@ The test makes its own PDFs in the temporary folder.
 - **Recovery copy:** it opens again on the correct file. A very large PDF gets none. Duplicate.
 - **Changes on disk:** with and without unsaved marks. Save asks first. Revert, also to an empty file and to a file that is not a PDF.
 - **Other places:** another window, Save As, and the close question.
+- **Notes:** the card, its place near the edges, long text, color, a move, the note of a mark, save and open again.
+- **Text boxes:** by a click and by a drag, the same line breaks while typed and drawn, size, color, width, the arrow keys, the foot of the page, save and open again.
+- **Turned and cropped pages:** each kind is where the mouse was, moves in the direction of the key, and stays on the page.
+- **Other apps' notes and text boxes:** replies, formatted text, a callout, a border, a locked note, a file that Kiri does not annotate.
+- **Saving while text is typed:** ⌘S, the recovery copy, Undo after the save, and the close question.
+- **Around a card:** scroll and zoom, find, VoiceOver, a narrow panel at the side, and another window.
 
 | Flag | Effect |
 |---|---|
-| `-KiriPDFStage <name>` | Runs one part: `mark`, `bar`, `kept`, `failed`, `limit`, `recovery`, `disk` or `places` |
+| `-KiriPDFStage <name>` | Runs one part: `mark`, `bar`, `kept`, `failed`, `limit`, `recovery`, `disk`, `places`, `notes`, `boxes`, `turned`, `others`, `typing` or `around` |
 | `-KiriPDFKeep <folder>` | Copies the saved PDFs there, to check them with another program |
 
 These flags prepare a screenshot of a PDF:
@@ -317,6 +325,8 @@ These flags prepare a screenshot of a PDF:
 | `-KiriPDFMark "highlight yellow word; underline blue other"` | Marks words on the current page |
 | `-KiriPDFBar YES` | Opens the annotation bar |
 | `-KiriPDFTool <kind>` | Turns a tool on |
+| `-KiriPDFWrite "note blue 380 560 words; text pink 60 300 words"` | Puts notes and text boxes on the current page, in points from its bottom left corner. The last one stays open |
+| `-KiriPDFWritten YES` | Closes the last one too |
 | `-KiriPDFSelect <n>` | Selects an annotation of the page. The first one is 0 |
 | `-KiriPDFSaveTo <path>` | Saves as another file and prints the time |
 
@@ -360,7 +370,7 @@ These tests need two launches, one for each phase.
 | Phases | Check |
 |---|---|
 | `crash`, then `recover` | Unsaved documents return after `kill -9` |
-| `pdf-crash` (with a PDF that contains "apple"), then `pdf-recover` | Unsaved marks on a PDF return after `kill -9` |
+| `pdf-crash` (with a PDF that contains "apple"), then `pdf-recover` | Unsaved marks on a PDF, and the text of an open note, return after `kill -9` |
 | `frame-set`, then `frame-check` | The window keeps its frame |
 | `restore-quit`, then `restore-check` ¹ | A window that was open returns one time |
 | `tabs-quit` (three files), then `tabs-check` | The window returns with its three tabs in order, and the same tab in front |

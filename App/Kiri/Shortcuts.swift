@@ -48,6 +48,8 @@ enum Keys {
     static var highlightText: KeyboardShortcut? { ShortcutStore.shared.shortcut(.highlightText) }
     static var underlineText: KeyboardShortcut? { ShortcutStore.shared.shortcut(.underlineText) }
     static var strikethroughText: KeyboardShortcut? { ShortcutStore.shared.shortcut(.strikethroughText) }
+    static var addNote: KeyboardShortcut? { ShortcutStore.shared.shortcut(.addNote) }
+    static var addTextBox: KeyboardShortcut? { ShortcutStore.shared.shortcut(.addTextBox) }
     static var gitChanges: KeyboardShortcut? { ShortcutStore.shared.shortcut(.gitChanges) }
     static var nextChange: KeyboardShortcut? { ShortcutStore.shared.shortcut(.nextChange) }
     static var previousChange: KeyboardShortcut? { ShortcutStore.shared.shortcut(.previousChange) }
@@ -277,9 +279,13 @@ struct ShortcutGroup: Identifiable {
         ShortcutGroup(title: "PDFs", systemImage: "doc.richtext", items: [
             Item("Highlight the selected text, or the tool on / off", Keys.highlightText),
             Item("Underline it, or the tool on / off", Keys.underlineText),
+            Item("Note: on the selected mark, or where you click", Keys.addNote),
+            Item("Text box: where you click, or as wide as you drag", Keys.addTextBox),
+            Item("Open the selected note, or edit the text box", "↩"),
+            Item("Move a note or a text box / ten times as far", "←  →  ↑  ↓  / ⇧"),
             Item("Annotation bar", Keys.annotationBar),
             Item("Delete the selected annotation", "⌫"),
-            Item("Let go of the annotation, then close the bar", "⎋"),
+            Item("Stop typing, let go of the annotation, then close the bar", "⎋"),
         ]),
         ShortcutGroup(title: "Moving around", systemImage: "arrow.up.and.down.text.horizontal", items: [
             Item("Go to line (or line:column), or to a PDF’s page", Keys.goToLine),

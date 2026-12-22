@@ -9,7 +9,8 @@ extension SelfTest {
     /// selection and by drag, their colors, Delete, undo and redo, the bar
     /// and its keys, saving and what a save leaves alone, a save that goes
     /// wrong, files that can't be annotated, recovery copies, changes on
-    /// disk, another window, Save As and Revert. `-KiriPDFAnnotateTest YES`
+    /// disk, another window, Save As and Revert; and notes and text boxes
+    /// (`PDFNotesSelfTest.swift`). `-KiriPDFAnnotateTest YES`
     /// runs these, in a launch with any small file. The files are made in
     /// the temporary folder; with `-KiriPDFKeep <folder>` what was saved is
     /// copied there, for another program to check, and `-KiriPDFStage
@@ -27,7 +28,7 @@ extension SelfTest {
             ("mark", markStage), ("bar", barStage), ("kept", keptStage), ("failed", failedSaveStage), ("limit", limitStage),
             ("recovery", recoveryStage), ("disk", diskStage), ("places", placesStage)
         ]
-        for (name, stage) in stages where only == nil || only == name { await stage(folder) }
+        for (name, stage) in stages + noteStages where only == nil || only == name { await stage(folder) }
 
         for document in NSDocumentController.shared.documents where (document.fileURL?.path ?? "").hasPrefix(folder.path) {
             document.updateChangeCount(.changeCleared)
@@ -37,7 +38,7 @@ extension SelfTest {
         report(saved() == before, "no preference was added")
     }
 
-    private static func keep(_ url: URL, as name: String) {
+    static func keep(_ url: URL, as name: String) {
         guard let folder = UserDefaults.standard.string(forKey: "KiriPDFKeep") else { return }
         let to = URL(fileURLWithPath: folder).appendingPathComponent(name)
         try? FileManager.default.removeItem(at: to)
@@ -46,36 +47,36 @@ extension SelfTest {
 
     // MARK: Helpers
 
-    private static func page(_ index: Int, _ pdf: PDFViewer) -> PDFPage { pdf.pagesForTests.document!.page(at: index)! }
+    static func page(_ index: Int, _ pdf: PDFViewer) -> PDFPage { pdf.pagesForTests.document!.page(at: index)! }
 
-    private static func marks(_ index: Int, _ pdf: PDFViewer, _ kind: MarkKind) -> [PDFAnnotation] {
+    static func marks(_ index: Int, _ pdf: PDFViewer, _ kind: MarkKind) -> [PDFAnnotation] {
         page(index, pdf).annotations.filter { $0.type == kind.subtype }
     }
 
     /// The marks in a file, read by PDFKit from the disk.
-    private static func written(_ url: URL, page: Int = 0) -> [PDFAnnotation] {
+    static func written(_ url: URL, page: Int = 0) -> [PDFAnnotation] {
         PDFDocument(url: url)?.page(at: page)?.annotations.filter(PDFFile.isMark) ?? []
     }
 
     /// Selects `text`, first of its page.
-    private static func select(_ text: String, page index: Int, _ pdf: PDFViewer) {
+    static func select(_ text: String, page index: Int, _ pdf: PDFViewer) {
         let page = page(index, pdf)
         let range = (page.string! as NSString).range(of: text)
         pdf.pagesForTests.setCurrentSelection(page.selection(for: range), animate: false)
     }
 
-    private static func undo(_ document: KiriDocument) async {
+    static func undo(_ document: KiriDocument) async {
         document.undoManager?.undo()
         await settle(60)
     }
 
-    private static func redo(_ document: KiriDocument) async {
+    static func redo(_ document: KiriDocument) async {
         document.undoManager?.redo()
         await settle(60)
     }
 
     /// Drags over a line of a page, as the mouse does.
-    private static func drag(from: CGPoint, to: CGPoint, page: Int, _ pdf: PDFViewer) async {
+    static func drag(from: CGPoint, to: CGPoint, page: Int, _ pdf: PDFViewer) async {
         guard let window = pdf.view.window else { return }
         let start = inWindow(from, page: page, pdf), end = inWindow(to, page: page, pdf)
         func event(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
@@ -97,20 +98,20 @@ extension SelfTest {
     }
 
     @discardableResult
-    private static func save(_ document: KiriDocument, to url: URL? = nil, for operation: NSDocument.SaveOperationType = .saveOperation) async -> Error? {
+    static func save(_ document: KiriDocument, to url: URL? = nil, for operation: NSDocument.SaveOperationType = .saveOperation) async -> Error? {
         await withCheckedContinuation { (done: CheckedContinuation<Error?, Never>) in
             document.save(to: url ?? document.fileURL!, ofType: document.fileType!, for: operation) { done.resume(returning: $0) }
         }
     }
 
-    private static func recoveryCopy(_ document: KiriDocument) async -> URL? {
+    static func recoveryCopy(_ document: KiriDocument) async -> URL? {
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             document.autosave(withImplicitCancellability: false) { _ in done.resume() }
         }
         return document.autosavedContentsFileURL
     }
 
-    private static func key(_ code: UInt16, _ characters: String, _ pdf: PDFViewer) async {
+    static func key(_ code: UInt16, _ characters: String, _ pdf: PDFViewer) async {
         guard let window = pdf.view.window else { return }
         window.makeFirstResponder(pdf.pagesForTests)
         pdf.pagesForTests.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
@@ -145,6 +146,8 @@ extension SelfTest {
                "it is an edit, with its name in Undo, and in the status bar (\(status(tab)))")
         let overlay = pdf.overlaysForTests.first { $0.page === page(0, pdf) }?.drawsAnnotationsForTests
         report(overlay?.highlights == 1 && !page(0, pdf).displaysAnnotations, "it is drawn over the page (\(String(describing: overlay)))")
+        let paint = pdf.overlay(of: page(0, pdf))?.colorForTests(at: CGPoint(x: expected.midX, y: expected.midY), under: true)
+        report(MarkColor(annotation: mark) == .yellow && paint.map { $0.redComponent > 0.8 && $0.blueComponent < 0.7 } == true, "in its color, under the text (\(String(describing: paint)))")
         report((try? Data(contentsOf: url)) == original, "and the file is untouched until it is saved")
         await undo(document)
         report(marks(0, pdf, .highlight).isEmpty && !document.isDocumentEdited && !status(tab).contains("annotation"),
@@ -297,7 +300,7 @@ extension SelfTest {
         pdf.go(to: PagePosition(page: 0, x: 0, y: 300, zoom: 1))
         await settle(200)
         await click(inWindow(CGPoint(x: square.bounds.midX, y: square.bounds.midY), page: 0, pdf), pdf)
-        report(pdf.selectedMark?.annotation === square && annotate.selected?.kind == nil, "another app's annotation is selected too (\(annotate.selected?.name ?? "none"))")
+        report(pdf.selectedMark?.annotation === square && annotate.selected?.tool == nil, "another app's annotation is selected too (\(annotate.selected?.name ?? "none"))")
         let count = document.pdf?.annotationCount ?? 0
         annotate.deleteSelected()
         await settle(60)
@@ -565,19 +568,27 @@ extension SelfTest {
             if phase == "pdf-crash" {
                 select("apple", page: 0, pdf)
                 tab.model.annotate.press(.highlight)
+                // A note that is still being written.
+                tab.model.annotate.press(.note)
+                let size = TurnedPage(page(0, pdf)).size
+                await click(spot(size.width / 2, size.height - 150, 0, pdf), pdf)
+                pdf.card?.text.insertText("Half a thou", replacementRange: NSRange(location: 0, length: 0))
                 await waitFor(12_000) { document.autosavedContentsFileURL != nil }
-                report(document.autosavedContentsFileURL != nil && document.isDocumentEdited, "a marked PDF has a recovery copy, written by itself; now the app is killed")
+                report(document.autosavedContentsFileURL != nil && document.isDocumentEdited && notes(0, pdf).map(\.contents) == ["Half a thou"] && pdf.card != nil,
+                       "a marked PDF with an open note has a recovery copy, written by itself; now the app is killed")
                 fflush(stdout)
                 kill(getpid(), SIGKILL)
             }
             let copy = document.autosavedContentsFileURL
             let before = document.fileURL.map { written($0).count }
             report(document.fileURL != nil && document.isDocumentEdited && marks(0, pdf, .highlight).count == 1 && before == 0
+                   && notes(0, pdf).map(\.contents) == ["Half a thou"]
                    && NSDocumentController.shared.documents.count == 1,
-                   "after the crash the PDF is back, edited, with its mark; its file is as it was (\(document.fileURL?.lastPathComponent ?? "none"))")
+                   "after the crash the PDF is back, edited, with its mark and the text of the open note; its file is as it was (\(document.fileURL?.lastPathComponent ?? "none"))")
             let error = await save(document)
-            report(error == nil && document.fileURL.map { written($0).count } == 1 && copy.map { FileManager.default.fileExists(atPath: $0.path) } == false,
-                   "saved, the file has the mark and the copy is gone")
+            report(error == nil && document.fileURL.map { Set(written($0).compactMap(\.type)) }?.isSuperset(of: ["Highlight", "Text"]) == true
+                   && copy.map { FileManager.default.fileExists(atPath: $0.path) } == false,
+                   "saved, the file has both and the copy is gone")
             document.close()
             print("SELFTEST DONE pdf-recover")
             fflush(stdout)
