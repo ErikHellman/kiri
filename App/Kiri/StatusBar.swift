@@ -67,12 +67,14 @@ struct EditorStatusBar: View {
         var lineEnding: String
         var media: String?
         var large: Bool?
+        var log: [String]?
     }
 
     private var arrangement: Arrangement {
         Arrangement(language: model.language.name, multiLine: model.multiLineCount, indent: model.indent.label,
                encoding: encodingLabel, lineEnding: document.lineEnding.label,
-               media: model.mediaStatus?.text, large: model.largeStatus.map { $0.counting == nil })
+               media: model.mediaStatus?.text, large: model.largeStatus.map { $0.counting == nil },
+               log: log.map { [logState($0), logAction($0)?.title ?? ""] })
     }
 
     var body: some View {
@@ -109,7 +111,16 @@ struct EditorStatusBar: View {
             } else if let large = model.largeStatus {
                 // A large file: where the caret is, and the file itself.
                 position.transition(arrive)
-                if items.contains(.encoding) { largeFile(large).transition(arrive) }
+                if let log {
+                    if items.contains(.encoding) { followed(log, large).transition(arrive) }
+                    if let action = logAction(log) {
+                        HoneyStatusButton(action.title, tone: .accent, onFocusChange: focusChanged, action: action.run)
+                            .help(action.help)
+                            .transition(arrive)
+                    }
+                } else if items.contains(.encoding) {
+                    largeFile(large).transition(arrive)
+                }
             } else {
                 if items.contains(.language) { language.transition(arrive) }
                 position.transition(arrive)
@@ -134,6 +145,38 @@ struct EditorStatusBar: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text)
             .accessibilityAddTraits(.isStaticText)
+    }
+
+    /// The file on a host that this tab follows.
+    private var log: RemoteLog? { document.remote?.log }
+
+    private func logState(_ log: RemoteLog) -> String {
+        if log.progress != nil { return "Loading" }
+        return if case .lost = log.state { "Not connected" } else { "Following" }
+    }
+
+    /// "Read-only · Last 10 MB of 3.7 GB · Following".
+    private func followed(_ log: RemoteLog, _ status: LargeFileStatus) -> some View {
+        let total = ByteCountFormatter.string(fromByteCount: Int64(log.size), countStyle: .file)
+        let size = log.isWhole ? status.size : "Last \(status.size) of \(total)"
+        func text(_ percent: Int?) -> String { ["Read-only", size, percent.map { "Loading \($0)%" } ?? logState(log)].joined(separator: " · ") }
+        let now = text(log.progress.map { Int($0 * 100) })
+        var help = "The file shows as it grows on \(document.remote?.host.shortName ?? "the host")"
+        if case .lost(let why) = log.state { help = why }
+        return HoneyStatusItem(now, systemImage: "lock", reserving: log.progress == nil ? [] : [text(100)])
+            .contentTransition(rolling)
+            .help(help)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(now)
+            .accessibilityAddTraits(.isStaticText)
+    }
+
+    /// What can be done about a log: load all of it, give that up, or
+    /// connect again.
+    private func logAction(_ log: RemoteLog) -> (title: String, help: String, run: () -> Void)? {
+        if log.progress != nil { return ("Cancel", "Stop loading, and keep the end of the file", { log.giveUp() }) }
+        if case .lost = log.state { return ("Try Again", "Connect to the host and follow the file again", { log.startAgain() }) }
+        return log.isWhole ? nil : ("Load Whole File", "Copy all of the file to this Mac, and go on following it", { log.start(whole: true) })
     }
 
     /// "PNG · 1920 × 1080 · 100% · 2.4 MB", "PDF · Page 3 of 12 · 2.4 MB".

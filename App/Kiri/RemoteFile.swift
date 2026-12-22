@@ -56,6 +56,9 @@ import KiriKit
     @ObservationIgnored private var saves: [(Bool) -> Void] = []
     @ObservationIgnored private var isChecking = false
 
+    /// The file is followed as it grows, read-only (`RemoteLog`).
+    private(set) var log: RemoteLog?
+
     var host: RemoteHost { RemoteHosts.host(of: location) }
     var isReady: Bool { phase == .ready }
 
@@ -116,6 +119,7 @@ import KiriKit
         guard phase == .connecting || phase == .loading else { return }
         attempt += 1
         if phase == .connecting { host.cancel() }
+        stopLog()
         phase = .idle
     }
 
@@ -152,14 +156,25 @@ import KiriKit
         }
         // (Before all of it is fetched. A video can be of any size.)
         let size = Int(clamping: attributes.size ?? 0)
-        if size > MediaKind.headLength { try refuseMedia(location, head: try await client.head(of: path, count: MediaKind.headLength)) }
-        if size >= limit { return .large(attributes, location) }
+        if size > MediaKind.headLength || size >= limit {
+            let head = try await client.head(of: path, count: size >= limit ? 64 << 10 : MediaKind.headLength)
+            try refuseMedia(location, head: head.prefix(MediaKind.headLength))
+            if size >= limit {
+                // (As a large file on this Mac: bytes that are no text.)
+                if head.contains(0) { throw notText(location) }
+                return .large(attributes, location)
+            }
+        }
         let data = try await client.contents(of: path, limit: max(limit, 1 << 20))
         try refuseMedia(location, head: data.prefix(MediaKind.headLength))
         guard let text = try? TextFile(data: data) else {
-            throw Refusal(title: "“\(location.name)” is not text", text: "Kiri could not read it in any encoding it knows.")
+            throw notText(location)
         }
         return .text(text, RemoteVersion(attributes: attributes, contents: data), location)
+    }
+
+    nonisolated private static func notText(_ location: RemoteLocation) -> Refusal {
+        Refusal(title: "“\(location.name)” is not text", text: "Kiri could not read it in any encoding it knows.")
     }
 
     nonisolated private static func refuseMedia(_ location: RemoteLocation, head: Data) throws {
@@ -191,16 +206,12 @@ import KiriKit
             let wasReady = document.remoteWasLoaded
             phase = .ready
             document.takeRemote(text)
-            if !wasReady {
-                let loaded = loaded
-                self.loaded = []
-                for then in loaded { then() }
-            }
+            if !wasReady { tellLoaded() }
         case .success(.folder(let location)):
             document.remoteIsFolder(location)
         case .success(.large(let attributes, let location)):
             if self.location != location { self.location = location }
-            document.remoteIsLarge(attributes)
+            follow(size: Int(clamping: attributes.size ?? 0))
         case .failure(is RemoteCancelled):
             isElevated = needsSudoToRead
             phase = .idle
@@ -210,6 +221,12 @@ import KiriKit
             isElevated = needsSudoToRead
             phase = .failed(failure)
         }
+    }
+
+    private func tellLoaded() {
+        let loaded = loaded
+        self.loaded = []
+        for then in loaded { then() }
     }
 
     private func failure(for error: Error, offersSudo: Bool) -> Failure {
@@ -248,6 +265,69 @@ import KiriKit
     func moved(to new: RemoteLocation) {
         location = new
         document?.remoteLooksChanged()
+    }
+
+    // MARK: Following
+
+    /// View ▸ Follow File can be used. A file too large for the editor is
+    /// always followed.
+    var canFollow: Bool { isReady && !isNew && log.map { $0.size < KiriDocument.largeFileThreshold } ?? true }
+
+    /// View ▸ Follow File: shows the file read-only as it grows, or, back
+    /// again, its text in the editor.
+    func setFollowing(_ on: Bool) {
+        guard canFollow, !isSaving, let document, on != (log != nil) else { return }
+        guard on else {
+            stopLog()
+            document.showLog(nil)
+            // (Its text opens anew.)
+            document.remoteWasLoaded = false
+            phase = .idle
+            load()
+            return
+        }
+        if document.isDocumentEdited {
+            tell("Save “\(location.name)” before you follow it", text: "A file that is followed shows read-only, as it is on \(host.shortName).")
+            return
+        }
+        document.editor?.rememberPosition()
+        phase = .loading
+        attempt += 1
+        follow(size: Int(clamping: version?.attributes?.size ?? 0))
+    }
+
+    /// Opens the file as a log. It shows once the end of it is here.
+    private func follow(size: Int) {
+        stopLog()
+        let log = RemoteLog(location, on: host, elevated: isElevated, size: size)
+        self.log = log
+        log.show = { [weak self] file in self?.show(file) }
+        log.failed = { [weak self] error in
+            guard let self, self.log === log else { return }
+            if case .opening = log.state {
+                stopLog()
+                finishLoading(.failure(error))
+            } else if !(error is RemoteCancelled) {
+                let failure = failure(for: error, offersSudo: false)
+                tell(failure.title, text: failure.text)
+            }
+        }
+        log.start()
+    }
+
+    /// The copy that is here now shows, in place of the text or the copy before.
+    private func show(_ file: LargeFile) {
+        guard let document else { return }
+        let first = phase != .ready
+        if isElevated { needsSudoToRead = true }
+        if first, document.remoteIsOpenAlready() { return }
+        phase = .ready
+        document.showLog(file) { [weak self] in if first { self?.tellLoaded() } }
+    }
+
+    func stopLog() {
+        log?.stop()
+        log = nil
     }
 
     // MARK: Changes on the host
@@ -435,11 +515,13 @@ import KiriKit
         return text.hasSuffix(".") ? text : text + "."
     }
 
-    private func tell(_ title: String, _ error: Error) {
+    private func tell(_ title: String, _ error: Error) { tell(title, text: Self.reason(error)) }
+
+    private func tell(_ title: String, text: String) {
         guard let window = document?.windowForSheet else { return }
         let alert = NSAlert()
         alert.messageText = title
-        alert.informativeText = Self.reason(error)
+        alert.informativeText = text
         alert.beginSheetModal(for: window)
     }
 }

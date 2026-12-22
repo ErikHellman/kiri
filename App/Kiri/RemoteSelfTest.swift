@@ -19,7 +19,7 @@ extension SelfTest {
         let stages: [(String, () async -> Void)] = [
             ("open", remoteOpen), ("save", remoteSave), ("conflict", remoteConflict), ("lost", remoteLost),
             ("recovery", remoteRecovery), ("close", remoteClose), ("restore", remoteRestore), ("signin", remoteSignIn),
-            ("panel", remotePanel), ("cli", remoteCommandLine), ("folder", remoteFolder), ("folder-restore", remoteFolderRestore), ("sudo", remoteSudo),
+            ("panel", remotePanel), ("cli", remoteCommandLine), ("folder", remoteFolder), ("folder-restore", remoteFolderRestore), ("sudo", remoteSudo), ("log", remoteLog),
         ]
         for (name, stage) in stages where only == nil || only == name { await stage() }
         if only == "password" { await remotePassword() }
@@ -849,6 +849,166 @@ extension SelfTest {
         report(free && RemoteQuestions.shared.current == nil, "a sudo that needs no password asks for none (\(String(describing: again?.remote?.phase)))")
         try? FileManager.default.removeItem(atPath: folder.path + "/sudo-free")
         await drop(again)
+    }
+
+    // MARK: Logs
+
+    private static var copies: [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: RemoteCopy.folder.path)) ?? []).filter { $0.hasPrefix("log-\(getpid())-") }
+    }
+
+    /// Adds to a log on the host, as what writes it does.
+    private static func append(_ text: String, to url: URL) {
+        guard let handle = try? FileHandle(forWritingTo: url) else { return }
+        defer { try? handle.close() }
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: Data(text.utf8))
+    }
+
+    private static func lastLine(of viewer: LargeFileViewer?) -> String? {
+        guard let file = viewer?.file else { return nil }
+        // (The one before the empty line that a last line break makes.)
+        return file.lines(max(0, file.lineCount - 2)..<max(1, file.lineCount - 1)).first
+    }
+
+    private static func remoteLog() async {
+        // 60 MB: 1 000 000 lines of 60 bytes.
+        let url = files.appendingPathComponent("big.log")
+        let count = 1_000_000
+        var text = Data(capacity: count * 60)
+        for i in 1...count { text.append(Data((String(format: "%08d ", i) + String(repeating: "x", count: 50) + "\n").utf8)) }
+        try? text.write(to: url)
+        func line(_ i: Int) -> String { String(format: "%08d ", i) + String(repeating: "x", count: 50) }
+        let location = place("big.log")
+        let doc = await openRemote(location)
+        let ready = await wait(10) { doc?.remote?.isReady == true && doc?.largeViewer?.file.isIndexed == true }
+        await settle(300)
+        guard let doc, let remote = doc.remote, let log = remote.log, let viewer = doc.largeViewer else {
+            report(false, "a large file on a host opens in the viewer (\(String(describing: doc?.remote?.phase)))"); return
+        }
+        let shown = viewer.file.lineCount - 1
+        report(ready && !log.isWhole && log.state == .following && viewer.file.size <= RemoteLog.part && viewer.file.size > RemoteLog.part - 100,
+               "a file of 60 MB shows its last 10 MB (\(viewer.file.size) bytes, \(shown) lines)")
+        report(viewer.file.lines(0..<1).first == line(count - shown + 1) && lastLine(of: viewer) == line(count), "from the start of a line to the end (\(viewer.file.lines(0..<1).first?.prefix(8) ?? "none"))")
+        report(viewer.view.isAtEnd && doc.isReadOnly && editorText(of: doc)?.string.isEmpty == true, "it opens at its end, read-only")
+        let attributes = copies.first.flatMap { try? FileManager.default.attributesOfItem(atPath: RemoteCopy.folder.path + "/" + $0) }
+        let folderMode = (try? FileManager.default.attributesOfItem(atPath: RemoteCopy.folder.path))?[.posixPermissions] as? Int
+        report(copies.count == 1 && attributes?[.posixPermissions] as? Int == 0o600 && folderMode == 0o700, "what is here of it only this account can read (\(copies.count))")
+
+        append("a new line\n", to: url)
+        var followed = await wait(5) { lastLine(of: viewer) == "a new line" }
+        await settle(200)
+        report(followed && viewer.view.isAtEnd, "a line that is added shows, and the view stays at the end")
+
+        // Rotated by renaming, then written anew.
+        try? FileManager.default.moveItem(at: url, to: files.appendingPathComponent("big.log.1"))
+        put("big.log", "after the rotation\n")
+        followed = await wait(8) { lastLine(of: viewer) == "after the rotation" }
+        report(followed, "a rotated log is followed to its new file (\(lastLine(of: viewer)?.prefix(24) ?? "none"))")
+        try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.moveItem(at: files.appendingPathComponent("big.log.1"), to: url)
+        _ = await wait(8) { lastLine(of: viewer) == "a new line" }
+
+        // All of it.
+        // (A line of the file that is there now, not of one before the rotation.)
+        let mark = viewer.file.lineCount - 5000
+        viewer.view.goTo(line: mark, column: 0)
+        let at = viewer.file.lines(mark..<(mark + 1)).first
+        log.start(whole: true)
+        report(log.progress != nil, "Load Whole File says how far it is")
+        log.giveUp()
+        await settle(300)
+        report(log.progress == nil && !log.isWhole && log.state == .following && copies.count == 1, "Cancel keeps the end of the file, still followed (\(copies.count))")
+        log.start(whole: true)
+        let whole = await wait(30) { log.isWhole && doc.largeViewer?.file.isIndexed == true }
+        await settle(500)
+        report(whole && doc.largeViewer === viewer && viewer.file.lines(0..<1).first == line(1) && viewer.file.size >= count * 60, "Load Whole File loads all of it (\(viewer.file.size) bytes)")
+        let place = viewer.view.place
+        report(at != nil && viewer.file.lines(place.caret.line..<(place.caret.line + 1)).first == at, "the caret stays on its line (\(place.caret.line + 1))")
+        report(copies.count == 1, "the copy before is deleted (\(copies.count))")
+        append("one more\n", to: url)
+        followed = await wait(5) { lastLine(of: viewer) == "one more" }
+        report(followed, "it goes on following")
+
+        // The connection goes.
+        await remote.host.connection.disconnect()
+        let lost = await wait(5) { if case .lost = log.state { true } else { false } }
+        report(lost && lastLine(of: viewer) == "one more", "without the connection what is here stays, and the bar says so (\(log.state))")
+        append("meanwhile\n", to: url)
+        log.startAgain()
+        followed = await wait(30) { log.state == .following && lastLine(of: viewer) == "meanwhile" }
+        report(followed && log.isWhole, "Try Again connects, and has what came meanwhile")
+        await drop(doc)
+        await settle(300)
+        report(copies.isEmpty, "closing the tab deletes the copy (\(copies))")
+        try? FileManager.default.removeItem(at: url)
+        await remoteFollow()
+    }
+
+    /// View ▸ Follow File, of a file that the editor shows too; and what is no log.
+    private static func remoteFollow() async {
+        let url = put("small.log", "one\ntwo\n")
+        let doc = await openReady("small.log")
+        guard let doc, let remote = doc.remote else { report(false, "a small log"); return }
+        await insert("x", in: doc)
+        remote.setFollowing(true)
+        let window = documentTab(of: doc)?.window
+        let sheet = await self.sheet(on: window!)
+        report(remote.log == nil && texts(in: sheet?.contentView).contains("Save “small.log” before you follow it"), "a file with unsaved changes is not followed, and says why")
+        await press("OK", on: window!)
+        doc.undoManager?.undo()
+        remote.reload()
+        _ = await wait { !doc.isDocumentEdited }
+        remote.setFollowing(true)
+        var ready = await wait(8) { remote.isReady && doc.largeViewer != nil }
+        await settle(300)
+        report(ready && remote.log?.isWhole == true && doc.isReadOnly && doc.largeViewer?.file.lineCount == 3, "Follow File shows a small file read-only, all of it (\(doc.largeViewer?.file.lineCount ?? 0) lines)")
+        append("three\n", to: url)
+        let followed = await wait(5) { lastLine(of: doc.largeViewer) == "three" }
+        report(followed, "and follows it")
+        remote.setFollowing(false)
+        ready = await wait(8) { remote.isReady && doc.largeViewer == nil }
+        await settle(200)
+        report(ready && editorText(of: doc)?.string == "one\ntwo\nthree\n" && editorText(of: doc)?.isEditable == true && copies.isEmpty, "off again, its text is in the editor (\(copies.count))")
+        await insert("zero\n", in: doc)
+        doc.save(nil)
+        let saved = await wait { onHost("small.log")?.hasPrefix("zero\none") == true && !doc.isDocumentEdited }
+        report(saved, "and saves")
+        await drop(doc)
+
+        // Line 3 of the part that is here, by name.
+        KiriDocument.largeFileThresholdForTests = 4
+        KiriCLI.open(KiriCLI.Request(entries: [.remote(place("small.log"), line: 3, column: 1)]))
+        func log() -> KiriDocument? { NSDocumentController.shared.document(for: place("small.log").url) as? KiriDocument }
+        _ = await wait(8) { log()?.remote?.isReady == true }
+        await settle(400)
+        report(log()?.remote?.log != nil && log()?.remote?.canFollow == false && log()?.largeViewer?.view.place.caret.line == 2,
+               "kiri host:/log:3 goes to a line of the part that is here (\((log()?.largeViewer?.view.place.caret.line ?? -1) + 1))")
+        await drop(log())
+        try? Data([1, 2, 0, 4, 5, 6, 7, 8, 9]).write(to: files.appendingPathComponent("binary.bin"))
+        let binary = await openRemote(place("binary.bin"))
+        _ = await wait(8) { failure(of: binary) != nil }
+        report(failure(of: binary)?.title == "“binary.bin” is not text", "a large file that is no text is refused (\(failure(of: binary)?.title ?? "none"))")
+        await drop(binary)
+
+        // With sudo.
+        inSecret { try? Data("secret one\n".utf8).write(to: $0.appendingPathComponent("secure.log")) }
+        let secret = await openRemote(RemoteLocation(host: "kiri-test", path: folder.path + "/secret/secure.log")!)
+        _ = await wait(8) { failure(of: secret) != nil }
+        FileManager.default.createFile(atPath: folder.path + "/sudo-free", contents: nil)
+        secret?.remote?.load(elevated: true)
+        ready = await wait(8) { secret?.remote?.isReady == true }
+        await settle(300)
+        report(ready && lastLine(of: secret?.largeViewer) == "secret one", "a log that needs sudo is followed with it (\(String(describing: secret?.remote?.phase)))")
+        await drop(secret)
+        try? FileManager.default.removeItem(atPath: folder.path + "/sudo-free")
+        KiriDocument.largeFileThresholdForTests = nil
+
+        // Left behind by a Kiri that is gone. (No process has this number.)
+        let left = RemoteCopy.folder.appendingPathComponent("log-99999999-left")
+        try? Data("x".utf8).write(to: left)
+        RemoteCopy.clean()
+        report(!FileManager.default.fileExists(atPath: left.path) && copies.isEmpty, "copies that a crash left are deleted")
     }
 
     /// Quits with unsaved text: the question, Save, and the host has the

@@ -30,14 +30,7 @@ extension KiriDocument {
     func takeRemote(_ text: TextFile) {
         let first = !remoteWasLoaded
         remoteWasLoaded = true
-        if first, let remote, let other = NSDocumentController.shared.documents.first(where: {
-            $0 !== self && ($0 as? KiriDocument)?.remote?.location == remote.location
-        }) {
-            // It was asked for by another path ("~/x"), and is open already.
-            close()
-            other.showWindows()
-            return
-        }
+        if first, remoteIsOpenAlready() { return }
         if !first { editor?.rememberPosition() }
         take(text)
         if !first { editor?.restorePosition() }
@@ -45,6 +38,17 @@ extension KiriDocument {
         updateChangeCount(.changeCleared)
         DocumentWindow.tab(of: self)?.remoteTextArrived(first: first)
         if first, let place { NSDocumentController.shared.noteNewRecentDocumentURL(place) }
+    }
+
+    /// It was asked for by another path ("~/x"), and is open already: the tab
+    /// that has it shows, and this one closes.
+    func remoteIsOpenAlready() -> Bool {
+        guard let remote, let other = NSDocumentController.shared.documents.first(where: {
+            $0 !== self && ($0 as? KiriDocument)?.remote?.location == remote.location
+        }) else { return false }
+        close()
+        other.showWindows()
+        return true
     }
 
     /// What was asked for is a folder: a window shows it in its sidebar.
@@ -67,8 +71,6 @@ extension KiriDocument {
         }
         session.remote?.load()
     }
-
-    func remoteIsLarge(_ attributes: SFTPAttributes) {}
 
     // MARK: Saving
 

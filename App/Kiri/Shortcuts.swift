@@ -43,6 +43,7 @@ enum Keys {
     static var actualSize: KeyboardShortcut? { ShortcutStore.shared.shortcut(.actualSize) }
     static var wrapLines: KeyboardShortcut? { ShortcutStore.shared.shortcut(.wrapLines) }
     static var markdownPreview: KeyboardShortcut? { ShortcutStore.shared.shortcut(.markdownPreview) }
+    static var followFile: KeyboardShortcut? { ShortcutStore.shared.shortcut(.followFile) }
     static var gitBlame: KeyboardShortcut? { ShortcutStore.shared.shortcut(.gitBlame) }
     static var blameLine: KeyboardShortcut? { ShortcutStore.shared.shortcut(.blameLine) }
     static var annotationBar: KeyboardShortcut? { ShortcutStore.shared.shortcut(.annotationBar) }

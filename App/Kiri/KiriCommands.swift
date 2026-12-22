@@ -38,6 +38,8 @@ struct KiriCommands: Commands {
     nonisolated static let closeSplitTitle = "Close Split"
     nonisolated static let previewToSideTitle = "Preview to the Side"
     nonisolated static let moveToOtherSideTitle = "Move Tab to Other Side"
+    /// View ▸ Follow File (`RemoteLog`).
+    nonisolated static let followFileTitle = "Follow File"
     /// View ▸ Git Blame and Show Blame for Line (`EditorBlame`).
     nonisolated static let gitBlameTitle = "Git Blame"
     nonisolated static let blameLineTitle = "Show Blame for Line"
@@ -256,6 +258,11 @@ struct KiriCommands: Commands {
                                                      set: { tab?.setMarkdownPreview($0) }))
                 .keyboardShortcut(Keys.markdownPreview)
                 .disabled(!(tab?.canPreviewMarkdown ?? false))
+            // A file on a host as it grows, read-only.
+            Toggle(Self.followFileTitle, isOn: Binding(get: { document?.remote?.log != nil },
+                                                       set: { document?.remote?.setFollowing($0) }))
+                .keyboardShortcut(Keys.followFile)
+                .disabled(!(document?.remote?.canFollow ?? false))
             // Who last changed each line, for a file in a git repository
             // (the top bar's button), and the caret's line's commit.
             Toggle(Self.gitBlameTitle, isOn: Binding(get: { editor?.showsBlame ?? false },

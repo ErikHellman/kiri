@@ -123,6 +123,33 @@ extension UTType {
     /// The viewer opened the file again (it got shorter on disk).
     func largeFileReopened(_ new: LargeFile) { largeFile = new }
 
+    /// The copy of a file on a host that is followed (`RemoteLog`) shows in
+    /// the viewer of large files, at its end. Nil gives the tab its editor
+    /// back, empty until the text is here.
+    /// - Parameter then: runs once its lines are counted.
+    func showLog(_ new: LargeFile?, then: @escaping () -> Void = {}) {
+        if let new, isLargeFile, let largeViewer {
+            largeViewer.show(new)
+            then()
+            return
+        }
+        largeFile = new
+        file = TextFile()
+        text = ""
+        undoManager?.removeAllActions()
+        super.updateChangeCount(.changeCleared)
+        editor?.load(self)
+        let first = !remoteWasLoaded
+        remoteWasLoaded = true
+        DocumentWindow.tab(of: self)?.documentChangedKind()
+        guard new != nil else { return }
+        largeViewer?.whenCounted { [weak self] in
+            self?.largeViewer?.view.moveToEndOfDocument(nil)
+            then()
+        }
+        if first, let place { NSDocumentController.shared.noteNewRecentDocumentURL(place) }
+    }
+
     // MARK: Pictures, videos, PDFs and archives
 
     /// The file, when it is a picture, a video, a PDF or an archive: shown in
@@ -690,6 +717,7 @@ extension UTType {
         largeViewer?.stop()
         mediaViewer?.stop()
         closePDF()
+        remote?.stopLog()
         if let fileURL { (NSDocumentController.shared as? KiriDocumentController)?.endStream(fileURL) }
         DocumentWindow.documentWillClose(self)
         super.close()

@@ -202,6 +202,7 @@ enum RemoteHosts {
     private static func start() {
         guard !started else { return }
         started = true
+        Task.detached(priority: .utility) { RemoteCopy.clean() }
         askpass = try? RemoteAskpass { question, reply in
             OnMain.run {
                 guard let host = hosts.values.first(where: { $0.token == question.token }) else { reply(nil); return }
@@ -211,6 +212,7 @@ enum RemoteHosts {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 askpass?.stop()
+                RemoteCopy.clean(own: true)
                 for name in hosts.keys { launcher.disconnect(name) }
             }
         }

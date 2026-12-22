@@ -495,7 +495,10 @@ struct PaletteRow: Equatable, Identifiable {
             toSide = false
             watchOption()
             model.overlayChanged()
-            Telemetry.track("palette_open", ["kind": kind == .language ? "language" : kind == .remote ? "remote" : prefill == ":" ? "go_to_line" : "palette"])
+            // (Nothing about hosts is counted, not even that there are any.)
+            if kind != .remote {
+                Telemetry.track("palette_open", ["kind": kind == .language ? "language" : prefill == ":" ? "go_to_line" : "palette"])
+            }
         }
         if text != prefill { text = prefill } else { textChanged() }
         focusRequest += 1

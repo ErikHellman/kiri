@@ -12,6 +12,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case makeUpperCase, makeLowerCase, capitalize, goToLine
     case multiLineEditing, addCaretAbove, addCaretBelow
     case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview
+    case followFile
     case gitBlame, blameLine
     case annotationBar, highlightText, underlineText, strikethroughText, addNote, addTextBox
     case gitChanges, nextChange, previousChange, showChange, revertChange
@@ -83,6 +84,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .actualSize: Info(title: "Actual Size", menu: .view, keywords: "zoom reset font size")
         case .wrapLines: Info(title: "Wrap Lines", menu: .view, keywords: "soft wrap")
         case .markdownPreview: Info(title: "Markdown / SVG Preview", menu: .view, menuTitles: ["Markdown Preview", "SVG Preview"], keywords: "render")
+        case .followFile: Info(title: KiriCommands.followFileTitle, menu: .view, keywords: "tail log remote ssh host")
         case .gitBlame: Info(title: KiriCommands.gitBlameTitle, menu: .view, keywords: "git annotate author commit history")
         case .blameLine: Info(title: KiriCommands.blameLineTitle, menu: .view, keywords: "git annotate author commit history")
         case .gitChanges: Info(title: KiriCommands.gitChangesTitle, menu: .view, keywords: "git diff gutter modified added deleted")
