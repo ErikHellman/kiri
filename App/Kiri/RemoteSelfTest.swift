@@ -1123,6 +1123,19 @@ extension SelfTest {
             put("tree/\(name)/in-\(name).txt", "in\n")
         }
         let location = place("tree")
+        // A window that closes while they are being read: no more are (which
+        // could connect to the host again).
+        FolderExpansion.selfTestSave(["src", "src/deep", "src/deep/er"], for: location.url)
+        RemoteTree.selfTestDelay = .milliseconds(300)
+        guard let (closing, left) = await openFolder(location) else { report(false, "a folder to close"); return }
+        _ = await wait(8) { left.expanded.count == 1 }
+        for doc in closing.tabs.list.map(\.document) { await drop(doc) }
+        await settle(1200)
+        report(left.expansion.pending.contains("src/deep/er"),
+               "a window that closes meanwhile reads no more folders (\(left.expanded.count) open, \(left.expansion.pending.sorted()))")
+        RemoteTree.selfTestDelay = nil
+        FolderExpansion.selfTestSave([], for: location.url)
+
         guard let (window, session) = await openFolder(location), let host = session.remote?.host else { report(false, "a folder for its open folders"); return }
         _ = await wait(8) { session.remote?.phase == .ready }
         for path in many + ["src", "docs", "locked", "src/deep", "src/deep/er"] {

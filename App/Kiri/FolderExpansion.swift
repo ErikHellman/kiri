@@ -50,6 +50,7 @@ final class FolderExpansion {
     /// The saved list was used, which counts for how long it is kept.
     private var isUsed = false
     private var saveRequest = 0
+    private var isClosed = false
 
     /// Reads of a host at a time.
     static let mostReads = 8
@@ -99,6 +100,13 @@ final class FolderExpansion {
     func didNotOpen(_ url: URL) {
         isPaused = true
         if let path = path(of: url) { pending.insert(path) }
+    }
+
+    /// The window closes: its open folders are saved, and no more are read.
+    /// (On a host, that could connect again for a window nobody has.)
+    func close() {
+        save()
+        isClosed = true
     }
 
     /// Something changed in `folder` (nil: anywhere), which the tree has not
@@ -152,7 +160,7 @@ final class FolderExpansion {
     private var openPaths: Set<String> { Set(session.expanded.compactMap(path(of:))) }
 
     private func openPending() {
-        guard state == .loaded, !pending.isEmpty else { return }
+        guard state == .loaded, !pending.isEmpty, !isClosed else { return }
         if let remote = session.remote { openPending(on: remote) } else { openPendingOnDisk() }
     }
 
@@ -212,7 +220,7 @@ final class FolderExpansion {
             held = []
             for change in changes { session.changed(change.folders, root: change.root) }
         }
-        openPendingOnDisk()
+        openPending()
     }
 
     private func openPending(on tree: RemoteTree) {

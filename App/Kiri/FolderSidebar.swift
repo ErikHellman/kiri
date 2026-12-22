@@ -291,7 +291,7 @@ enum FolderSessions {
             let id = ObjectIdentifier(window)
             MainActor.assumeIsolated {
                 if let session = byWindow.removeValue(forKey: id)?.session {
-                    session.expansion.save()
+                    session.expansion.close()
                     (NSDocumentController.shared as? KiriDocumentController)?.noteFolder(session.root.url)
                 }
             }
