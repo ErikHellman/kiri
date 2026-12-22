@@ -448,7 +448,8 @@ struct TableFilterView: View {
     }
 
     private func kinds(_ kinds: [TableConditionDraft.Kind]) -> some View {
-        Picker("Condition", selection: Binding(get: { model.draft.kind }, set: pick)) {
+        // (`set: pick` crashes the compiler of Xcode 26.6.)
+        Picker("Condition", selection: Binding(get: { model.draft.kind }, set: { pick($0) })) {
             ForEach(kinds, id: \.self) { Text($0.title).tag($0) }
         }
         .pickerStyle(.inline)
