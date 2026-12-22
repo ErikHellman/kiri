@@ -21,7 +21,7 @@ Other documents:
 2. [Modules and dependencies](#2-modules-and-dependencies)
 3. [Launch](#3-launch)
 4. [Windows, tabs and documents](#4-windows-tabs-and-documents)
-5. [Opening and saving files](#5-opening-and-saving-files)
+5. [Opening and saving files](#5-opening-and-saving-files), also [on a host](#files-on-a-host)
 6. [The editor](#6-the-editor)
 7. [Viewers and large files](#7-viewers-and-large-files)
 8. [Markdown and SVG preview](#8-markdown-and-svg-preview)
@@ -60,6 +60,7 @@ flowchart TD
         Kiri["Kiri<br/>App/Kiri"]
         Video["KiriVideo.framework<br/>App/KiriVideo"]
         Script["kiri shell script<br/>App/CLI/kiri"]
+        Askpass["kiri-askpass<br/>App/CLI/kiri-askpass"]
         Notes["Release notes<br/>docs/release-notes"]
     end
     subgraph pkg["KiriKit package (KiriKit/)"]
@@ -80,6 +81,7 @@ flowchart TD
     Kiri --> Vaka
     Kiri -. "loads at run time" .-> Video
     Kiri -. "bundles" .-> Script
+    Kiri -. "bundles" .-> Askpass
     Kiri -. "bundles" .-> Notes
     Video --> AVKit
     KiriSyntax --> KiriKit
@@ -92,7 +94,7 @@ flowchart TD
 |---|---|---|---|
 | `Kiri` | `App/Kiri` | The app: documents, windows, editor, viewers, commands, settings | macOS 26 |
 | `KiriVideo` | `App/KiriVideo` | The video player view. It is the only code that uses AVKit | macOS 26 |
-| `KiriKit` | `KiriKit/Sources/KiriKit` | Text file model, search, git parsers, layout arithmetic, fallback lexer, Honey tokens and components | macOS and Linux. SwiftUI code is behind `#if canImport(SwiftUI)` |
+| `KiriKit` | `KiriKit/Sources/KiriKit` | Text file model, search, git parsers, SFTP and ssh, layout arithmetic, fallback lexer, Honey tokens and components | macOS and Linux. SwiftUI code is behind `#if canImport(SwiftUI)` |
 | `KiriSyntax` | `KiriKit/Sources/KiriSyntax` | Tree-sitter parsing and highlight queries | macOS. On Linux it builds without Tree-sitter |
 | `KiriMarkdown` | `KiriKit/Sources/KiriMarkdown` | The HTML page of the Markdown preview, front matter, HTML cleaning, Mermaid | macOS and Linux |
 
@@ -112,6 +114,7 @@ Rules for dependencies:
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
 | Large files and other file kinds | `LargeFile`, `MediaKind`, `Archive` |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
+| Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText` |
 | Folder and position | `FolderChanges`, `FilePosition`, `FileIcon` |
 | Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes` |
@@ -243,7 +246,7 @@ flowchart TD
     TF -- "binary file" --> Err["Error message"]
 ```
 
-- `KiriDocument` reads and writes on the main thread. The size limit of 50 MB keeps this fast enough.
+- `KiriDocument` reads and writes files of this Mac on the main thread. The size limit of 50 MB keeps this fast enough.
 - `TextFile` (KiriKit) detects the encoding in this order: BOM, UTF-16 without BOM, UTF-8, Windows Latin 1. It also finds the line ending. The editor always uses `\n`. A save writes the original encoding, line ending and BOM again.
 - The file content selects the viewer. The file name does not. A PDF can have other bytes before its header, so `MediaKind` also accepts a header later in the first 512 bytes, but only with a second sign that the file is not text.
 - An SVG file is text. It opens as a preview, and the user can switch to the text.
@@ -256,6 +259,61 @@ flowchart TD
 - `KiriDocument` has two properties for this. `holdsText` is true for text in the editor. `isReadOnly` is true if nothing can save the document. A PDF that can be annotated holds no text, but it is not read-only.
 - A PDF is saved in a different way. See [section 7](#7-viewers-and-large-files).
 - `CloseQuestion` asks about unsaved changes when a tab, a window or the app closes.
+
+### Files on a host
+
+Kiri opens files and folders on a host over SSH. It starts `/usr/bin/ssh` as a subprocess, so the configuration, the keys and the agent of the user apply. Kiri speaks SFTP version 3 over the input and output of ssh. Nothing is installed on the host.
+
+```mermaid
+flowchart LR
+    Doc["KiriDocument<br/>no fileURL"] --> RF["RemoteFile<br/>one open file"]
+    FS["FolderSession"] --> RT["RemoteTree<br/>one open folder"]
+    Pal["PaletteController"] --> RB["RemoteBrowser<br/>Open Remote panel"]
+    RF --> RL["RemoteLog<br/>a file that is followed"]
+    RL --> RC["RemoteCopy<br/>private temporary file"]
+    RC --> LFV["LargeFileViewer"]
+    RF --> RH["RemoteHost<br/>one for each host"]
+    RT --> RH
+    RB --> RH
+    RH --> SC["SSHConnection<br/>KiriKit"]
+    SC --> SSH["ssh subprocesses"]
+    SSH -- "SSH_ASKPASS" --> AP["kiri-askpass"]
+    AP -- "socket" --> RA["RemoteAskpass"]
+    RA --> Q["RemoteQuestions<br/>sheet"]
+    Q --> Sec["RemoteSecrets<br/>memory, Keychain"]
+```
+
+- **Identity:** a file on a host has the URL `kiri-remote://host/path` (`RemoteLocation.url`). Only Kiri uses it, inside the app and in its saved state. Kiri does not register this scheme with macOS. The document has no `fileURL`, because AppKit reads and writes that itself. Use `KiriDocument.place` for the URL of a document on this Mac or on a host.
+- **One connection for each host:** `RemoteHost` belongs to `RemoteHosts`. ssh shares one connection (`ControlMaster`) between the SFTP session and the scripts. The control socket is Kiri's own, in a private folder. When Kiri quits, it closes the connection.
+- **Phases:** `RemoteFile.phase` is idle, connecting, loading, ready or failed. Until it is ready, `RemotePanel` shows in place of the editor.
+- **Launch:** a restored tab or folder is idle. It connects when the user selects it or presses Connect.
+- **Questions of ssh:** ssh starts `kiri-askpass` for a password, a passphrase, a code or the key of a new host. The script sends the text to `RemoteAskpass` through a socket. `RemoteQuestions` shows one sheet at a time.
+- **Changes on the host:** nothing tells Kiri about them. `RemoteHosts` checks the open files when Kiri becomes active, and only over a connection that is open.
+
+**Saving on a host** (`RemoteFiles.save`)
+
+```mermaid
+flowchart TD
+    S["Save"] --> C{"Is the file on the host<br/>the one that Kiri read?"}
+    C -- no --> Ask["Ask: overwrite, reload or cancel"]
+    C -- yes --> W{"Can it be written?"}
+    W -- no --> Sudo["Error. Offers sudo<br/>if the host has it"]
+    W -- yes --> T["Send the text to a new file<br/>.kiri-xxxx beside it"]
+    T --> Copy["The host copies it<br/>into the original file"]
+    Copy --> Check["Check the size,<br/>delete .kiri-xxxx"]
+```
+
+- A connection that breaks while Kiri sends the text does not change the file. If the copy on the host fails, `.kiri-xxxx` stays, and the message names it.
+- Kiri never renames a file over the original. Thus the owner, the group, the permissions and the links stay.
+- For a file of up to 1 MB Kiri compares the content before a save. For a larger file it compares the size and the time.
+- **sudo:** `SSHConnection.elevatedFiles` starts the SFTP server of the host with `sudo`, on a channel of its own. The password goes through the input of ssh, never through the arguments. Only the file that the user selects uses this channel.
+- **A document that closes or quits** waits for the save. Code that must run while the app quits never waits for the main actor. It uses `Task.detached` and `OnMain.run`.
+
+**Logs on a host** (`RemoteLog`)
+
+- For a file of 50 MB or more, `tail -c … -F` on the host sends the last 10 MB and then each new line. `RemoteCopy` writes this to a private temporary file, and `LargeFileViewer` follows that file.
+- Load Whole File starts a second copy from the first byte. When it is complete, it replaces the first copy in the viewer.
+- Kiri deletes the copy when the tab closes and when Kiri quits. After a crash, the next use of a host deletes what is left.
 
 ## 6. The editor
 
@@ -459,6 +517,7 @@ flowchart LR
 - `FolderWatcher` uses FSEvents. The tree reads only the changed folders again. The index, if it is in use, reads the whole folder again.
 - The palette and the find of the sidebar also refresh the index when they open. The old index stays in use until the new one is ready.
 - `SidebarMenu` has the context menu, New File and Rename.
+- **A folder on a host** uses the same session, tree and index. `RemoteTree` reads the folders over SFTP. `FolderIndex` runs `find` on the host, or reads each folder over SFTP if the host runs no commands. There is no `FolderWatcher`: the tree reads its open folders again when Kiri becomes active, after a change that Kiri makes, and with the refresh button.
 
 ## 11. Commands, shortcuts and the palette
 
@@ -475,7 +534,7 @@ flowchart LR
 
 - The menu bar is the list of commands. `MenuCommands` reads the palette's rows from the menus, so a new menu item is in the palette automatically.
 - `ShortcutCommand` names each command that can have a key. `ShortcutStore` stores only the keys that the user changed. `KeyCombo` and `ShortcutTable` in KiriKit parse keys and find conflicts.
-- `PaletteController` has four modes: everything, commands only (`>`), go to line (`:`) and languages.
+- `PaletteController` has five modes: everything, commands only (`>`), go to line (`:`), languages, and places on a host (Open Remote, with `RemoteBrowser`).
 - Menu actions go to `FrontEditor` to find the window and the tab in front.
 
 To add a command, follow the steps in [App/AGENTS.md](App/AGENTS.md).
@@ -506,6 +565,7 @@ sequenceDiagram
 
 - The URL has only the id of a request. A web page can open a `kiri://` URL, but it cannot write a request file. Thus it cannot make Kiri open a path.
 - `KiriCLI` accepts input files and streams only from the request folder.
+- `kiri host:/path` writes a line with the word `remote`. A file on this Mac with that exact name has priority.
 - `kiri -` reads standard input. Short output becomes an untitled document. Longer output becomes a stream that the large-file viewer follows.
 - `CommandLineHelp` in KiriKit has the help text of the app. A test compares it with `kiri --help`.
 
@@ -526,7 +586,7 @@ sequenceDiagram
 | `Updater` | Sparkle, from GitHub releases | Checks once a day. The feed and the disk image must have a valid signature |
 | `WhatsNew` | None | Shows the bundled release notes once after an update |
 
-**Rule:** never send file names, paths or text. When you add or change an event, update the table in `site/privacy.html` in the same pull request.
+**Rule:** never send file names, paths, host names or text. Kiri does not count files or folders on hosts. When you add or change an event, update the table in `site/privacy.html` in the same pull request.
 
 ## 15. Concurrency
 
@@ -540,6 +600,9 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Line count and search in large files | Queue `se.hellsoft.kiri.large-file` and all cores | Progress and results in steps |
 | Markdown to HTML | Detached task | HTML for the web view |
 | Git | Subprocess, off the main thread | Parsed result for the tab |
+| Files on a host | ssh subprocesses. `SSHConnection` is an actor, `SFTPClient` has a lock. Detached tasks | `OnMain.run`, which also works while the app quits. An attempt number stops an old answer |
+| Copy of a followed log | The reading thread of the channel writes the file | The size check of `LargeFileViewer` |
+| Keychain | Queue `se.hellsoft.kiri.keychain` | `OnMain.run` |
 | Folder index | Background task | Paths for the palette and for find |
 | Pictures | Decoded off the main thread | An image for the viewer |
 | Reading and unlocking a PDF | Queue `se.hellsoft.kiri.pdf`, one for each file | The open document. A cancel token stops an old reading |
@@ -562,8 +625,13 @@ Rules:
 | Restored windows | The saved state of AppKit |
 | Crash reports that wait | `~/Library/Application Support/<bundle id>/Vaka` |
 | Requests of the `kiri` command | `kiri-cli/` in the per-user temporary folder |
+| Recent files and folders on hosts | `UserDefaults`, key `KiriRemoteRecents` |
+| Place of a recovery copy whose file is on a host | The extended attribute `se.hellsoft.kiri.remote` of the copy |
+| Passwords and passphrases with Remember | The Keychain of the user, service `se.hellsoft.kiri.ssh` |
+| Sockets for ssh and `kiri-askpass` | A private folder (0700) in the per-user temporary folder, while Kiri runs |
+| Copies of followed logs from hosts | `kiri-logs/` (0700, files 0600) in the per-user temporary folder, while the tab is open |
 
-Kiri never writes extra files beside the user's files.
+Kiri never writes extra files beside the user's files on this Mac. On a host, a save uses the temporary file `.kiri-xxxx` beside the file and then deletes it.
 
 ## 17. Security and privacy boundaries
 
@@ -578,6 +646,10 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
 | Mermaid diagrams | DOMPurify cleans the result. The page shows it as an image |
 | Git | No file-system monitor, no text conversion programs and no prompts from the repository's configuration. See section 9 |
+| Hosts | ssh of macOS checks the key of the host. Kiri shows the fingerprint of a new host and refuses a changed key. A host name cannot start with `-`, and `--` comes before it. Each path in a script is quoted. Agent, X11 and port forwarding are off. Kiri never writes to `~/.ssh/config` |
+| Text from a host | SFTP messages have a size limit. Kiri ignores text that the shell of the host prints first. Control characters are removed from messages |
+| Passwords for hosts and sudo | In memory until Kiri quits, or in the Keychain with Remember. Kiri keeps a password only after it worked, and never keeps a one-time code. `kiri-askpass` reaches Kiri only through a socket in a private folder |
+| Files opened with sudo | No recovery copy. The copy of a followed log is in a private folder and Kiri deletes it when the tab closes |
 | `kiri://` URL | Only the id of a request that the script wrote. See section 12 |
 | Archives | Kiri reads only the list. It does not unpack files |
 | Updates | Signed feed, signed disk image, notarized app |
@@ -607,6 +679,14 @@ These values are in the code. Search for the name before you change one, and cor
 | File positions kept | 500 | `FilePosition` |
 | Recovery copy after an edit | 5 s | `KiriAppDelegate` |
 | Git time limit | 20 s | `GitRunner` |
+| Part of a log on a host that shows first | 10 MB | `RemoteLog` |
+| Free disk space that must stay after Load Whole File | 500 MB | `RemoteCopy` |
+| A lost connection to a host is known after | 10 to 15 s | `SSHCommand` |
+| The shared connection stays after its last use | 60 s | `SSHCommand` |
+| Content comparison before a save on a host | 1 MB | `RemoteVersion` |
+| Output of `find` on a host, then SFTP | 8 MB | `RemoteTree` |
+| Time for sudo to answer | 20 s | `SSHConnection` |
+| Recent places on hosts | 20 | `RemoteRecents` |
 | Blame again after typing stops | 0.8 s | `EditorBlame` |
 | Text zoom | 60% to 300% | `TextZoomScale` |
 | Sidebar width | 180 to 400 pt | `SidebarLayout` |
@@ -649,6 +729,7 @@ flowchart TD
 | Add a setting | `Settings.swift` (`Prefs` and the pane) |
 | Add or change a color | `Honey.swift`, then `scripts/themes/make-themes.py`, then `docs/DESIGN.md` §3 |
 | Change the terminal command | `App/CLI/kiri`, `KiriCLI.swift`, `CommandLineHelp.swift` |
+| Change files on a host | `RemoteFile.swift`, `RemoteHost.swift`, `RemoteTree.swift`, `RemoteLog.swift`, `KiriKit/Sources/KiriKit/Remote/` |
 | Add an analytics event | `Telemetry.swift`, `site/privacy.html` |
 | Change a dependency | `App/project.yml` or `KiriKit/Package.swift`, then `scripts/packages.sh update` |
 

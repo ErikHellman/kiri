@@ -32,6 +32,7 @@ Kiri is a native text editor for macOS 26. It is made for quick edits: open a fi
 - **Explicit save.** Only a save changes your file. Unsaved text survives a crash.
 - **Large files and live logs.** A log of many GB opens immediately, read-only. Kiri can search it and follow it while it grows.
 - **Pictures, videos and archives**, read-only.
+- **Files on other computers.** Open, edit and save files and folders over SSH, with the hosts and keys that your `ssh` already uses. Follow a live log. Save with sudo when the host asks for it.
 - **PDFs** with find, Go to Page and links. Mark the text, add notes and text boxes, and save them in the file.
 
 **Windows**
@@ -68,6 +69,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⌘N or ⌘T | New tab |
 | ⌘O | Open a file, as a tab |
 | ⇧⌘O | Open a folder, in a new window with a sidebar |
+| ⌥⌘O | Open a file or folder on a host, over SSH |
 | ⌘S / ⇧⌘S | Save / Save As |
 | ⌘W / ⇧⌘W / ⌥⌘W | Close the tab / the window / all |
 | ⇧⌘] / ⇧⌘[ (or ⌃⇥ / ⌃⇧⇥) | Next / previous tab |
@@ -157,6 +159,8 @@ kiri                        # open Kiri
 kiri notes.md todo.txt      # open files as tabs in the front window
 kiri src/main.swift:42:5    # open at line 42, column 5 (or only :42)
 kiri ~/project              # open a folder in a new window with a sidebar
+kiri myhost:/etc/hosts      # open a file on a host over SSH; ~/ is your home folder there
+kiri me@myhost:~/site       # open a folder on a host, in a new window with a sidebar
 kiri new.md                 # a file that does not exist opens empty, and a save creates it
 kiri -n file.txt            # open in a new window
 kiri -w file.txt            # wait until the tab is closed
@@ -225,7 +229,7 @@ cd KiriKit && swift test
 
 | Folder | Content |
 |---|---|
-| `App/` | The macOS app (`Kiri/`), the video player framework (`KiriVideo/`), the `kiri` script (`CLI/`) and the XcodeGen spec |
+| `App/` | The macOS app (`Kiri/`), the video player framework (`KiriVideo/`), the `kiri` and `kiri-askpass` scripts (`CLI/`) and the XcodeGen spec |
 | `KiriKit/` | A Swift package with the logic and the design system: `KiriKit`, `KiriSyntax` and `KiriMarkdown` |
 | `docs/` | Documentation, screenshots, promotional graphics and the release notes |
 | `scripts/` | Build, release, icon, theme and test-data scripts |

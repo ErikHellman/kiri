@@ -38,6 +38,9 @@ cd KiriKit && swift test
 | Large files: index and search | `LargeFileTests` |
 | File kinds and archives | `MediaTests` |
 | Kept file positions, and pages of PDFs | `FilePositionTests` |
+| Files on a host: SFTP messages, and a server that answers incorrectly or slowly | `SFTPClientTests` |
+| Files on a host: places, quoting, questions of ssh, names in `ssh_config`, scripts | `RemoteTextTests` |
+| Files on a host: reading, saving, conflicts, the shared connection, sudo, following a file. They start `scripts/test-sshd.sh` | `RemoteHostTests` |
 | Git blame parser | `GitBlameTests` |
 | Git changes | `GitChangesTests` |
 | Status bar texts and indentation | `StatusTextTests` |
@@ -83,6 +86,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriPDFTest`](#-kiripdftest) | PDFs |
 | [`-KiriPDFAnnotateTest`](#-kiripdfannotatetest) | Marks, notes and text boxes on a PDF, and saving it |
 | [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
+| [`-KiriRemoteTest`](#-kiriremotetest) | Files, folders and logs on a host. Use `scripts/test-remote.sh` |
 | [`-KiriFeedbackTest`](#-kirifeedbacktest) | Send Feedback |
 | [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new |
 | [`-KiriPerfTest`](#-kiriperftest) | Cost of typing, scrolling and find. Use a large file |
@@ -342,6 +346,43 @@ These flags prepare a screenshot of a PDF:
 | `-KiriLargeFileAnswer YES\|NO` | Answers the question "Open it read-only?" |
 | `-KiriFind <word>` | Opens find. Add `-KiriFindCase`, `-KiriFindRegex` or `-KiriFindNext <n>` |
 | `-KiriGoToLine <n>` | Goes to a line |
+
+### `-KiriRemoteTest`
+
+This test needs an SSH server. A script starts one, runs the test and stops the server:
+
+```sh
+scripts/test-remote.sh <path of Kiri.app>          # all stages
+scripts/test-remote.sh <path of Kiri.app> folder   # one stage
+```
+
+`scripts/test-sshd.sh` runs `/usr/sbin/sshd` as your user, on 127.0.0.1 and a high port, with its own keys and configuration in a temporary folder. It does not read or change `~/.ssh`, and it does not need Remote Login. This server cannot check a password. Thus a script that replaces ssh asks for passwords and codes, and a script that replaces sudo has its own password. The test uses its own Keychain service and deletes it.
+
+| Stage | Check |
+|---|---|
+| `open` | A file opens with its host in the tab. Encoding, a new file, a folder, a missing host, pictures and other files that Kiri refuses |
+| `save` | The bytes, the permissions and the links after a save. A save while you type |
+| `conflict` | A file that changed on the host: overwrite, reload and cancel |
+| `lost` | The connection breaks before and during a save. Try again |
+| `recovery` | The recovery copy, and the document that opens from it |
+| `close` | The close question for a tab |
+| `restore` | A restored tab does not connect until it is selected |
+| `signin` | A passphrase, a wrong one, Cancel, Remember, a new host and a changed host key |
+| `panel` | Open Remote: hosts, folders, typing a path, recent places |
+| `cli` | Requests of `kiri host:/path` |
+| `folder` | The sidebar: reading, create, rename, find, the palette, a lost connection |
+| `folder-restore` | A restored folder window does not connect by itself |
+| `sudo` | Open and save with sudo, a wrong password, Cancel |
+| `log` | The last 10 MB, new lines, rotation, Load Whole File, Follow File, a lost connection, the private copy |
+| `password` | Passwords and one-time codes. It needs a launch of its own |
+| `quit` | Quit with unsaved text on a host. It needs a launch of its own |
+
+| Flag | Effect |
+|---|---|
+| `-KiriRemoteFolder <folder>` | The folder of `scripts/test-sshd.sh`. Kiri then uses only the configuration in it |
+| `-KiriRemoteStage <stage>` | Runs one stage |
+| `-KiriRemoteSSH <program>` | Starts this program in place of ssh |
+| `-KiriRemoteShow <state>` | Shows one state for a picture and prints the number of its window: `hosts`, `panel`, `signin`, `hostkey`, `folder`, `sudo`, `refused`, `idle` or `log` |
 
 ### `-KiriFeedbackTest`
 

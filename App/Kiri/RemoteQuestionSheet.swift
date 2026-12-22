@@ -177,7 +177,9 @@ struct RemoteQuestionView: View {
                     .keyboardShortcut(.cancelAction)
                 Button(question.isHostKey && question.prompt?.kind == .hostKey(fingerprint: nil) ? "Allow" : "Connect") { submit() }
                     .buttonStyle(.honeyProminent)
-                    .keyboardShortcut(.defaultAction)
+                    // (Not for the key of a new host: a Return held a little
+                    // too long in the Open Remote panel would accept it.)
+                    .keyboardShortcut(question.isHostKey ? nil : .defaultAction)
                     .disabled(!question.canAnswer)
             }
         }

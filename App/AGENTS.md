@@ -10,6 +10,7 @@ The macOS app. Everything here needs macOS 26 and Xcode 26. `ARCHITECTURE.md` in
 | `Kiri/` | The app: `NSDocument` documents as tabs (`KiriDocument`, `DocumentWindow`, `WindowTabs`), the TextKit 2 editor (`EditorTextView`, `EditorView`, `Editor*.swift`), the viewers, the palette, the sidebar, the settings and the menus |
 | `KiriVideo/` | The video player. The app embeds this framework but does not link it. See [Launch time](#launch-time) |
 | `CLI/kiri` | The `kiri` command, a POSIX shell script in the bundle. `CommandLineHelp` in KiriKit must match its `--help`, and a test checks this. Change both together |
+| `CLI/kiri-askpass` | The script that ssh starts to ask a question. It sends the question to Kiri (`RemoteAskpass`) |
 
 ## Documentation
 
@@ -19,6 +20,11 @@ Update `ARCHITECTURE.md` and the root `README.md` in the same pull request as th
 - a change to the launch, to how a file opens or saves, or to work on a queue;
 - a new preference or other stored data (section 16);
 - a changed limit or delay (section 18).
+
+## Files on a host
+
+- A document on a host has no `fileURL`. Use `KiriDocument.place` where code needs the URL of any document, and `document.remote` for the host.
+- Never test against a real host, a real `~/.ssh` or a real `sudo`. Use `scripts/test-remote.sh`.
 
 ## Launch time
 
