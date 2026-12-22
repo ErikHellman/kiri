@@ -685,7 +685,7 @@ extension SelfTest {
                "View ▸ Preview to the Side is on for a Markdown tab, on ⌥⌃⌘P (\(item?.isEnabled ?? false))")
         _ = await f.press("\u{10}", unmodified: "p", [.option, .control, .command], code: 35)
         let ready = await f.wait(6) { f.slotsShowTheirTabs && f.tabs.beside == .preview }
-        report(ready && f.layout == "b.md* | b.md (preview)" && !b.showsMarkdownPreview,
+        report(ready && f.layout == "b.md* | b.md (preview)" && !b.showsTextPreview,
                "⌥⌃⌘P shows the text on the left and its preview on the right (\(f.layout), drawn \(f.slotsShowTheirTabs))")
         guard let web = b.markdownPreview?.webView else { return }
         func pageText() async -> String {
@@ -709,10 +709,10 @@ extension SelfTest {
         await settle(150)
         report(!f.tabs.keyboardInPreview && f.window.firstResponder === b.container.textView, "and ⌥⌘← back to the text")
         // ⌃⌘P: the preview in the text's place, the split gone.
-        b.setMarkdownPreview(true)
+        b.setTextPreview(true)
         let inPlace = await f.wait(4) { b.markdownPreview?.webView.superview === f.window.editorSlot }
-        report(inPlace && !f.tabs.isSplit && b.showsMarkdownPreview, "⌃⌘P then shows the preview in the text's place and ends the split (\(f.layout))")
-        b.setMarkdownPreview(false)
+        report(inPlace && !f.tabs.isSplit && b.showsTextPreview, "⌃⌘P then shows the preview in the text's place and ends the split (\(f.layout))")
+        b.setTextPreview(false)
         await settle(200)
         // Another tab ends it too.
         _ = f.tabs.togglePreviewBeside(source: .menu)

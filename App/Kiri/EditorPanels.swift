@@ -100,8 +100,8 @@ private struct TabPanel: View {
         .animation(HoneyMotion(appearance, systemReduced: reduceMotion).quick, value: split && panel.keyboard)
         // Picking another language leaves the preview (Markdown only).
         .onChange(of: model.language) {
-            guard !tab.canPreviewMarkdown else { return }
-            tab.setMarkdownPreview(false)
+            guard !tab.canPreviewText else { return }
+            tab.setTextPreview(false)
             if tab.previewsBeside { tabs.endSplit() }
         }
     }
@@ -109,7 +109,7 @@ private struct TabPanel: View {
     /// What this panel's preview holds back, while the person is to be
     /// asked about it (the text beside a preview has no notice).
     private var notice: PreviewHeldBack? {
-        panel.preview || tab.showsMarkdownPreview ? tab.previewNotice : nil
+        panel.preview || tab.showsTextPreview ? tab.previewNotice : nil
     }
 
     /// `content` under the notice, when there is one: the preview starts

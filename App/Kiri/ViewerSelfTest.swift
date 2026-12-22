@@ -127,10 +127,10 @@ extension SelfTest {
             .write(to: svg)
         if let doc = await open(svg), let tab = DocumentWindow.tab(of: doc) {
             await waitFor { tab.markdownPreview?.isReady == true && tab.markdownPreview?.webView.window != nil }
-            report(doc.media == nil && !doc.isReadOnly && tab.showsMarkdownPreview && tab.markdownPreview?.webView.window != nil,
+            report(doc.media == nil && !doc.isReadOnly && tab.showsTextPreview && tab.markdownPreview?.webView.window != nil,
                    "an SVG opens on its picture")
             if let preview = tab.markdownPreview { await svgZoomStage(tab, preview) }
-            tab.setMarkdownPreview(false)
+            tab.setTextPreview(false)
             await settle()
             report(tab.container.superview != nil && tab.controller.textView?.string.hasPrefix("<svg") == true,
                    "an SVG's text is a switch away")

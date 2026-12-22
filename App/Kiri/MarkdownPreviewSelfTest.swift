@@ -36,7 +36,7 @@ extension SelfTest {
                         tab.controller.scroll(toTopLine: line - 1)
                         await settle(200)
                     }
-                    tab.setMarkdownPreview(true)
+                    tab.setTextPreview(true)
                     for _ in 0..<100 where tab.markdownPreview?.isReady != true { await settle(50) }
                     print("SELFTEST info markdown preview shown (\(tab.markdownPreview?.isReady == true)), text at \((tab.controller.currentPosition()?.topLine ?? -1) + 1), preview at \(tab.markdownPreview?.topLine ?? -1)")
                     fflush(stdout)
@@ -78,8 +78,8 @@ extension SelfTest {
             report(false, "a document window for the Markdown preview's checks")
             return
         }
-        report(tab.canPreviewMarkdown, "a Markdown file can show its preview (\(tab.model.language.name))")
-        guard tab.canPreviewMarkdown else { return }
+        report(tab.canPreviewText, "a Markdown file can show its preview (\(tab.model.language.name))")
+        guard tab.canPreviewText else { return }
         let board = NSPasteboard.withUniqueName()
         MarkdownPreview.pasteboardForTests = board
         final class Opened { var urls: [URL] = [] }
@@ -132,8 +132,8 @@ extension SelfTest {
             return
         }
         let web = preview.webView
-        report(pressed && tab.showsMarkdownPreview && preview.isReady && web.superview === slot && tab.container.superview == nil,
-               "⌃⌘P shows the preview in the editor's place (pressed \(pressed), shown \(tab.showsMarkdownPreview), ready \(preview.isReady))")
+        report(pressed && tab.showsTextPreview && preview.isReady && web.superview === slot && tab.container.superview == nil,
+               "⌃⌘P shows the preview in the editor's place (pressed \(pressed), shown \(tab.showsTextPreview), ready \(preview.isReady))")
         report(menuItem()?.state == .on, "the menu item is ticked while the preview shows")
         report(abs(preview.topLine - textTop) <= 6 && preview.topLine > 1,
                "the preview opens at the part of the file at the top of the text (text \(textTop), preview \(preview.topLine))")
@@ -255,8 +255,8 @@ extension SelfTest {
         let pressedBack = await press()
         await settle(300)
         let backTop = editorTop()
-        report(pressedBack && !tab.showsMarkdownPreview && tab.container.superview === slot && web.superview == nil,
-               "⌃⌘P again brings the text back (\(pressedBack), \(tab.showsMarkdownPreview))")
+        report(pressedBack && !tab.showsTextPreview && tab.container.superview === slot && web.superview == nil,
+               "⌃⌘P again brings the text back (\(pressedBack), \(tab.showsTextPreview))")
         report(scrolledTo > textTop + 40 && abs(backTop - scrolledTo) <= 3,
                "the text comes back at the part the preview was scrolled to (preview \(scrolledTo), text \(backTop))")
         report(menuItem()?.state == .off, "the menu item is unticked with the text back")
@@ -301,9 +301,9 @@ extension SelfTest {
         await settle(400)
         let offItem = menuItem()
         report(offItem?.isEnabled == false, "View ▸ Markdown Preview is off for a file that isn't Markdown")
-        if tab.showsMarkdownPreview {
+        if tab.showsTextPreview {
             print("SELFTEST SKIP picking another language leaves the preview (SwiftUI's onChange doesn't run in an occluded window)")
-            tab.setMarkdownPreview(false)
+            tab.setTextPreview(false)
         } else {
             report(tab.container.superview === slot, "picking another language leaves the preview for the text")
         }

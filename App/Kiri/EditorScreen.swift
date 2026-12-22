@@ -181,7 +181,7 @@ private struct TabScreen: View {
             if model.annotate.available {
                 AnnotateButton(annotate: model.annotate).transition(.opacity)
             }
-            if tab.canPreviewMarkdown {
+            if tab.canPreviewText {
                 MarkdownSwitch(tab: tab).transition(.opacity)
             }
             HoneyTaskButton("Save", systemImage: "square.and.arrow.down", state: saveState, pending: tabs.dirty, action: save)
@@ -251,7 +251,7 @@ private struct MarkdownSwitch: View {
 
     var body: some View {
         HoneySegmentedPicker([(value: false, label: "Text"), (value: true, label: "Preview")],
-                             selection: Binding(get: { tab.showsMarkdownPreview }, set: { tab.setMarkdownPreview($0) }))
+                             selection: Binding(get: { tab.showsTextPreview }, set: { tab.setTextPreview($0) }))
             .accessibilityLabel(tab.isSVG ? "Show SVG as" : "Show Markdown as")
             .help(Keys.help(tab.isSVG ? "Show the text or the picture" : "Show the text or the rendered Markdown", .markdownPreview))
     }

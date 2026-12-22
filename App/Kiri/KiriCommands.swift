@@ -68,7 +68,7 @@ struct KiriCommands: Commands {
     /// It shows a PDF that can be read.
     private var showsPDF: Bool { editor?.mediaStatus?.pages != nil }
     /// It shows text that can be edited: no large file, and no preview.
-    private var editsText: Bool { editor != nil && !showsMedia && editor?.largeStatus == nil && tab?.showsMarkdownPreview != true }
+    private var editsText: Bool { editor != nil && !showsMedia && editor?.largeStatus == nil && tab?.showsTextPreview != true }
 
     var body: some Commands {
         // Below About Kiri, where Mac apps keep it. Off in a build that
@@ -254,10 +254,10 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.wrapLines)
             // A Markdown file rendered, or an SVG drawn, or its text (the
             // top bar's Text / Preview).
-            Toggle(tab?.isSVG == true ? "SVG Preview" : "Markdown Preview", isOn: Binding(get: { tab?.showsMarkdownPreview ?? false },
-                                                     set: { tab?.setMarkdownPreview($0) }))
+            Toggle(tab?.isSVG == true ? "SVG Preview" : "Markdown Preview", isOn: Binding(get: { tab?.showsTextPreview ?? false },
+                                                     set: { tab?.setTextPreview($0) }))
                 .keyboardShortcut(Keys.markdownPreview)
-                .disabled(!(tab?.canPreviewMarkdown ?? false))
+                .disabled(!(tab?.canPreviewText ?? false))
             // A file on a host as it grows, read-only.
             Toggle(Self.followFileTitle, isOn: Binding(get: { document?.remote?.log != nil },
                                                        set: { document?.remote?.setFollowing($0) }))
@@ -302,7 +302,7 @@ struct KiriCommands: Commands {
             Toggle(Self.previewToSideTitle, isOn: Binding(get: { tabs?.beside == .preview },
                                                           set: { _ in SplitAction.togglePreview() }))
                 .keyboardShortcut(Keys.previewToSide)
-                .disabled(!(tab?.canPreviewMarkdown ?? false))
+                .disabled(!(tab?.canPreviewText ?? false))
             Button("Swap Sides") { tabs?.swapSides() }
                 .keyboardShortcut(Keys.swapSides)
                 .disabled(tabs?.isSplit != true)
@@ -520,7 +520,7 @@ enum EditAction {
     /// false when there isn't one.
     static func zoomMedia(_ step: MediaZoom) -> Bool {
         if let media = FrontEditor.shared.editor?.media { return media.zoom(step) }
-        if let tab = FrontEditor.shared.tabs?.selectedTab, tab.isSVG, tab.showsMarkdownPreview,
+        if let tab = FrontEditor.shared.tabs?.selectedTab, tab.isSVG, tab.showsTextPreview,
            let preview = tab.markdownPreview {
             preview.zoomPicture(step)
             return true
@@ -569,7 +569,7 @@ enum EditAction {
         }
         if let editor {
             // Find works on the text: a Markdown preview shows it.
-            editor.controller?.tab?.setMarkdownPreview(false)
+            editor.controller?.tab?.setTextPreview(false)
             editor.find.perform(action)
             return
         }
