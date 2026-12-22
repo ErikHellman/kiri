@@ -309,13 +309,14 @@ The test makes its own PDFs in the temporary folder.
 - **Notes:** the card, its place near the edges, long text, color, a move, the note of a mark, save and open again.
 - **Text boxes:** by a click and by a drag, the same line breaks while typed and drawn, size, color, width, the arrow keys, the foot of the page, save and open again.
 - **Turned and cropped pages:** each kind is where the mouse was, moves in the direction of the key, and stays on the page.
-- **Other apps' notes and text boxes:** replies, formatted text, a callout, a border, a locked note, a file that Kiri does not annotate.
+- **Other apps' notes and text boxes:** replies, formatted text, a callout, a border, a stretched look, a locked note, a file that Kiri does not annotate.
+- **Looks in the file:** a new color for a note, Undo, Redo and a second Undo, in a recovery copy and in the saved file. Kiri's own note and one of another app, also on a turned page.
 - **Saving while text is typed:** ⌘S, the recovery copy, Undo after the save, and the close question.
 - **Around a card:** scroll and zoom, find, VoiceOver, a narrow panel at the side, and another window.
 
 | Flag | Effect |
 |---|---|
-| `-KiriPDFStage <name>` | Runs one part: `mark`, `bar`, `kept`, `failed`, `limit`, `recovery`, `disk`, `places`, `notes`, `boxes`, `turned`, `others`, `typing` or `around` |
+| `-KiriPDFStage <name>` | Runs one part: `mark`, `bar`, `kept`, `failed`, `limit`, `recovery`, `disk`, `places`, `notes`, `boxes`, `turned`, `others`, `looks`, `typing` or `around` |
 | `-KiriPDFKeep <folder>` | Copies the saved PDFs there, to check them with another program |
 
 These flags prepare a screenshot of a PDF:
