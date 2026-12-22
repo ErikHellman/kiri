@@ -118,8 +118,9 @@ extension PDFViewer {
     }
 
     /// The kinds PDFKit draws again right in another color. It would lose
-    /// others (a stamp's picture, a squiggly line).
-    private static let recolored: Set<String> = ["Highlight", "Underline", "StrikeOut", "Ink", "Square", "Circle", "Line"]
+    /// others (a stamp's picture, a squiggly line, how hard a pen was
+    /// pressed), and not even Undo brings that back.
+    nonisolated static let recolored: Set<String> = ["Highlight", "Underline", "StrikeOut", "Square", "Circle", "Line"]
 
     /// The annotation at a point of the window: the one on top.
     func annotation(at point: NSPoint) -> PDFFile.Mark? {
@@ -175,6 +176,7 @@ extension PDFViewer {
         if annotation.type == "Text" { return true }
         if annotation.type == "FreeText" { return canEditBox(mark) }
         return Self.recolored.contains(annotation.type ?? "") && annotation.value(forAnnotationKey: .color) is NSColor
+            && file.details(of: annotation, on: mark.page).takesColor
     }
 
     /// The tool that makes this kind of annotation, if one does.

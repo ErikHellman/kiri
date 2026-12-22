@@ -435,7 +435,7 @@ extension SelfTest {
         let content = "BT /F1 16 Tf 40 460 Td (Another app was here.) Tj ET"
         object("<< /Type /Catalog /Pages 2 0 R >>")
         object("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-        object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Contents 4 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 17 0 R] /Resources << /Font << /F1 5 0 R >> >> >>")
+        object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Contents 4 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 17 0 R 18 0 R 20 0 R 22 0 R] /Resources << /Font << /F1 5 0 R >> >> >>")
         object("<< /Length \(content.utf8.count) >>\nstream\n\(content)\nendstream")
         object("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
         // 6: a note with an answer, a state and a window. 7: its window.
@@ -454,6 +454,16 @@ extension SelfTest {
         object("<< /Type /Annot /Subtype /Popup /Rect [400 100 600 200] /Parent 15 0 R /Open false >>")
         // 17: a text box with a border.
         object("<< /Type /Annot /Subtype /FreeText /Rect [40 120 200 150] /F 4 /NM (b4) /BS << /W 1 /S /S >> /DA (1 0 0 rg /Helv 12 Tf) /Contents (Bordered) >>")
+        // 18: a drawing with a look of its own (its look is 19). 20: a square
+        // that can be seen through. 22: a plain one.
+        func look(_ box: String, _ content: String, _ resources: String = "") {
+            object("<< /Type /XObject /Subtype /Form /BBox [\(box)] /Resources << \(resources) >> /Length \(content.utf8.count) >>\nstream\n\(content)\nendstream")
+        }
+        object("<< /Type /Annot /Subtype /Ink /Rect [250 120 350 150] /InkList [[255 125 300 145 345 125]] /BS << /W 3 >> /C [0 0 1] /F 4 /NM (i1) /AP << /N 19 0 R >> >>")
+        look("250 120 350 150", "0 0 1 rg 255 125 m 280 150 320 150 345 125 c 320 140 280 140 255 125 c f")
+        object("<< /Type /Annot /Subtype /Square /Rect [250 80 350 110] /BS << /W 2 >> /C [0 0 1] /CA 0.4 /F 4 /NM (s1) /AP << /N 21 0 R >> >>")
+        look("250 80 350 110", "/G gs 0 0 1 RG 2 w 251 81 98 28 re S", "/ExtGState << /G << /CA 0.4 >> >>")
+        object("<< /Type /Annot /Subtype /Square /Rect [250 40 350 70] /BS << /W 2 >> /C [0 0 1] /F 4 /NM (s2) >>")
         let xref = data.count
         data.append(Data("xref\n0 \(offsets.count + 1)\n0000000000 65535 f \n".utf8))
         for offset in offsets { data.append(Data(String(format: "%010d 00000 n \n", offset).utf8)) }
@@ -513,6 +523,17 @@ extension SelfTest {
             let up = (named(name)?.bounds.minY ?? 0) - before.minY
             report(name == "b3" ? up == 0 : up == 10, name == "b3" ? "nor moved: its line would stay" : "but moves (\(up))")
         }
+        // A color is only for what stays the same but for it.
+        let callout = pdf.selectedMark
+        for (name, what, can) in [("i1", "a drawing with a look of its own", false), ("s1", "a square that can be seen through", false), ("s2", "a plain square", true)] {
+            await click(point(name), pdf)
+            annotate.pick(.green)
+            await settle(60)
+            report(pdf.selectedMark?.annotation === named(name) && annotate.selected?.takesColor == can && (annotate.selected?.color == .green) == can,
+                   "\(what) \(can ? "takes another color" : "keeps its color") (\(String(describing: annotate.selected)))")
+        }
+        await undo(document)
+        if let callout { pdf.select(callout) }
         await key(51, "\u{7f}", pdf)
         report(named("b3") == nil && action(document) == "Delete Text Box", "and is deleted")
         let count = document.pdf?.annotationCount ?? 0

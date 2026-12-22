@@ -253,7 +253,7 @@ Highlight (⌃⌘H), Underline (⌃⌘U) and Strikethrough are also in the menu 
 **All annotations**
 
 - There are five colors. Kiri uses the last one again for the next annotation.
-- Click an annotation to select it, also one that another app made. Then select another color, or press ⌫ to delete it. You cannot change the color of some kinds, for example a stamp. A deleted note takes the replies to it along.
+- Click an annotation to select it, also one that another app made. Then select another color, or press ⌫ to delete it. You cannot change the color where Kiri could lose a part of the look, for example of a stamp, a drawing or a transparent shape. A deleted note takes the replies to it along.
 - Drag a note or a text box to move it, or use the arrow keys (with ⇧, ten times as far). It cannot leave its page.
 - Kiri does not change text that has a look that it cannot keep, for example a bold word or a border. A card says this. You can move and delete such notes and text boxes. A text box with a line to a place on the page can only be deleted.
 - In a PDF that Kiri does not annotate, you can still open and read the notes.

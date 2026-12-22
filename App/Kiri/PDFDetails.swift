@@ -19,6 +19,10 @@ nonisolated struct PDFDetails: Sendable {
     /// A line goes from the box to something on the page. PDFKit would move
     /// the box and leave the line's place in the file as it was.
     var isCallout = false
+    /// PDFKit draws it again right in another color. Not one that can be
+    /// seen through, with a cloudy border or with words on a line: it leaves
+    /// those out. (A highlight lets the text through in any case.)
+    var takesColor = true
     /// It is an answer to another note, and shows in that one's card.
     var isReply = false
     var replies: [Reply] = []
@@ -30,12 +34,13 @@ nonisolated struct PDFDetails: Sendable {
     }
 
     /// For one the file's own objects don't agree with PDFKit about.
-    static let unknown = PDFDetails(editable: false)
+    static let unknown = PDFDetails(editable: false, takesColor: false)
 }
 
 nonisolated extension PDFContents {
     static func needsDetails(_ annotation: PDFAnnotation) -> Bool {
         annotation.type == "Text" || annotation.type == "FreeText" || PDFFile.isMark(annotation) && annotation.contents?.isEmpty == false
+            || annotation.type != "Highlight" && PDFViewer.recolored.contains(annotation.type ?? "")
     }
 
     /// The details of a page's annotations (`annotations` are PDFKit's, and
@@ -85,6 +90,9 @@ nonisolated extension PDFContents {
         // (LockedContents, ISO 32000-1, 12.5.3.)
         let locked = (number(entry, "F").map { Int($0) } ?? 0) & 512 != 0
         details.editable = plain && !locked
+        var hasWords: CGPDFBoolean = 0
+        _ = CGPDFDictionaryGetBoolean(entry, "Cap", &hasWords)
+        if name(entry, "Subtype") != "Highlight", (number(entry, "CA") ?? 1) < 1 || dictionary(entry, "BE") != nil || hasWords != 0 { details.takesColor = false }
         guard name(entry, "Subtype") == "FreeText" else { return details }
         details.isCallout = name(entry, "IT") == "FreeTextCallout"
         details.style = string(entry, "DA").flatMap(TextBoxStyle.init(appearance:)).flatMap { NSFont(name: $0.font, size: $0.size) == nil ? nil : $0 }
