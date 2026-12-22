@@ -116,7 +116,7 @@ Rules for dependencies:
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText` |
-| Folder and position | `FolderChanges`, `FilePosition`, `FileIcon` |
+| Folder and position | `FolderChanges`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
 | Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes` |
 | Honey design system | `Honey` (tokens), `HoneyThemes` (generated), `HoneyUI`, `HoneyGlass`, `HoneyComponents`, `StyleGallery`, `Fonts/` |
 
@@ -516,6 +516,7 @@ flowchart LR
     FW --> FC["FolderChanges<br/>KiriKit"]
     FC --> FS["FolderSession<br/>FileNode tree"]
     FC --> FI["FolderIndex<br/>all file paths"]
+    FE["FolderExpansion<br/>saved open folders"] <--> FS
     FS --> Side["FolderSidebar"]
     FI --> SF["SidebarFind"]
     FI --> Pal["Command palette"]
@@ -527,7 +528,15 @@ flowchart LR
 - `FolderWatcher` uses FSEvents. The tree reads only the changed folders again. The index, if it is in use, reads the whole folder again.
 - The palette and the find of the sidebar also refresh the index when they open. The old index stays in use until the new one is ready.
 - `SidebarMenu` has the context menu, New File and Rename.
+- `FolderExpansion` opens the subfolders again that were open the last time, and saves the ones that are open. Each session has one. `ExpandedFolderStore` (KiriKit) keeps the paths.
+  - The launch does not wait for it. After the first frame of the sidebar, it reads the saved list and the subfolders off the main thread. Then all of them open in one change, without animation.
+  - `pending` contains the saved subfolders that are not open yet. A subfolder in a closed folder stays there until the user opens that folder. Kiri saves `pending` together with the open subfolders.
+  - If the user opens or closes a folder during this work, the action of the user wins.
+  - Changes from `FolderWatcher` in folders that are being read are applied after the subfolders open.
+  - Two windows on one folder have separate open subfolders. Kiri saves the last change in either window. A window whose sidebar never showed, or that never connected to its host, does not change the saved list.
 - **A folder on a host** uses the same session, tree and index. `RemoteTree` reads the folders over SFTP. `FolderIndex` runs `find` on the host, or reads each folder over SFTP if the host runs no commands. There is no `FolderWatcher`: the tree reads its open folders again when Kiri becomes active, after a change that Kiri makes, and with the refresh button.
+  - `FolderExpansion` starts when `RemoteTree` has read the root. It reads at most 8 folders at a time. A folder opens when its content is there.
+  - A folder that the host refuses stays closed. After a lost connection or Cancel, the folders stay in `pending`. Kiri reads them after the next successful read of another folder.
 
 ## 11. Commands, shortcuts and the palette
 
@@ -614,6 +623,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Copy of a followed log | The reading thread of the channel writes the file | The size check of `LargeFileViewer` |
 | Keychain | Queue `se.hellsoft.kiri.keychain` | `OnMain.run` |
 | Folder index | Background task | Paths for the palette and for find |
+| Saved open subfolders on this Mac: the list and their content | `@concurrent` functions | One change of the tree |
 | Pictures | Decoded off the main thread | An image for the viewer |
 | Reading and unlocking a PDF | Queue `se.hellsoft.kiri.pdf`, one for each file | The open document. A cancel token stops an old reading |
 
@@ -630,6 +640,7 @@ Rules:
 | Settings (`Prefs`) | `UserDefaults` of `se.hellsoft.kiri` |
 | Changed shortcuts | `UserDefaults`, key `keyboardShortcuts` |
 | Position in each file, and page and zoom of each PDF | `UserDefaults`, key `KiriFilePositions`. The key of an entry is the SHA-256 hash of the path |
+| Open subfolders of each folder | `UserDefaults`, key `KiriExpandedFolders`. The key of an entry is the SHA-256 hash of the folder's path. The entry contains relative paths in plain text |
 | Last file or folder | `UserDefaults`, key `KiriLastOpened` |
 | Recovery copies | `~/Library/Autosave Information` |
 | Restored windows | The saved state of AppKit |
@@ -687,6 +698,10 @@ These values are in the code. Search for the name before you change one, and cor
 | Read a PDF again after a failure while another program writes it | 0.3, 0.7, 1.5 and 3 s | `PDFFile` |
 | Files in the folder index | 20,000 | `FolderIndex` |
 | File positions kept | 500 | `FilePosition` |
+| Open subfolders kept for one folder. The ones nearest to the top stay | 100 | `ExpandedFolders` |
+| Folders with open subfolders kept. The one with the oldest use goes first | 50 | `ExpandedFolders` |
+| Open subfolders are saved after the last change | 1 s | `FolderExpansion` |
+| Saved subfolders of a host that Kiri reads at a time | 8 | `FolderExpansion` |
 | Recovery copy after an edit | 5 s | `KiriAppDelegate` |
 | Git time limit | 20 s | `GitRunner` |
 | Part of a log on a host that shows first | 10 MB | `RemoteLog` |
@@ -734,6 +749,7 @@ flowchart TD
 | Change how a file opens | `KiriDocument.swift`, `TextFile.swift`, `MediaKind.swift` |
 | Add a read-only viewer | `MediaViewer.swift` (protocol `MediaContent`), `MediaKind.swift` |
 | Change tabs or the split | `WindowTabs.swift`, `EditorPanels.swift`, `TabLayout.swift`, `SplitLayout.swift` |
+| Change the folder sidebar | `FolderSidebar.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Web/` |
 | Add a setting | `Settings.swift` (`Prefs` and the pane) |
