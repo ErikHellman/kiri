@@ -9,14 +9,14 @@ extension SelfTest {
     /// `-KiriPDFAnnotateTest`: made, typed in, moved, on turned and cropped
     /// pages, those of other apps, saved and recovered while they are typed.
     static var noteStages: [(String, (URL) async -> Void)] {
-        [("notes", notesStage), ("boxes", boxesStage), ("turned", turnedStage), ("others", othersStage), ("typing", typingStage), ("around", aroundStage)]
+        [("notes", notesStage), ("boxes", boxesStage), ("turned", turnedStage), ("others", othersStage), ("looks", looksStage), ("typing", typingStage), ("around", aroundStage)]
     }
 
     private static let long = String(repeating: "Räksmörgås på bryggan i skärgården, sa hon. ", count: 9) + "Slut 🐝."
 
     /// A page that is plain, turned right, cropped, turned left and cropped,
     /// and upside down.
-    private static func turnedPDF(_ url: URL) -> Bool {
+    static func turnedPDF(_ url: URL) -> Bool {
         makePDF(at: url, pages: 6) { document in
             let crop = CGRect(x: 30, y: 50, width: 320, height: 420)
             document.page(at: 1)!.rotation = 90
@@ -76,6 +76,106 @@ extension SelfTest {
 
     private static func action(_ document: KiriDocument) -> String { document.undoManager?.undoActionName ?? "none" }
 
+    /// A part of the first page of a file, as it shows, drawn by a reader
+    /// that knows nothing of Kiri's classes.
+    static func filed(_ url: URL, _ part: CGRect) -> NSBitmapImageRep? {
+        guard let data = try? Data(contentsOf: url), let page = PDFDocument(data: data)?.page(at: 0), part.width > 0, part.height > 0,
+              let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(part.width * 4), pixelsHigh: Int(part.height * 4), bitsPerSample: 8,
+                                           samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: image)?.cgContext else { return nil }
+        context.setFillColor(.white)
+        context.fill(CGRect(x: 0, y: 0, width: image.pixelsWide, height: image.pixelsHigh))
+        context.scaleBy(x: 4, y: 4)
+        context.translateBy(x: -part.minX, y: -part.minY)
+        page.draw(with: .cropBox, to: context)
+        return image
+    }
+
+    /// How far apart the colors of two pictures are, 0 to 1; 1 without one,
+    /// or with nothing on them.
+    static func apart(_ a: NSBitmapImageRep?, _ b: NSBitmapImageRep?) -> Double {
+        guard let a, let b, a.pixelsWide == b.pixelsWide, a.pixelsHigh == b.pixelsHigh, let one = a.bitmapData, let other = b.bitmapData else { return 1 }
+        var off = 0, drawn = 0
+        for y in 0..<a.pixelsHigh {
+            for x in 0..<a.pixelsWide {
+                for part in 0..<3 {
+                    let first = Int(one[y * a.bytesPerRow + x * 4 + part]), second = Int(other[y * b.bytesPerRow + x * 4 + part])
+                    off += abs(first - second)
+                    drawn += 255 - min(first, second)
+                }
+            }
+        }
+        return drawn > 0 ? Double(off) / Double(drawn) : 1
+    }
+
+    /// Another color and its Undo leave the look in the file as it was: of a
+    /// note that Kiri made and saved, and of another app's.
+    private static func looksStage(_ folder: URL) async {
+        for (name, turn) in [("own", 0), ("theirs", 0), ("own turned", 90), ("theirs turned", 90)] {
+            let url = folder.appendingPathComponent("looks-\(name).pdf"), own = name.hasPrefix("own")
+            if own {
+                guard makePDF(at: url, pages: 1), let plain = PDFDocument(url: url) else { report(false, "a PDF is made for the looks"); return }
+                plain.page(at: 0)?.rotation = turn
+                plain.write(to: url)
+                guard let (document, tab, pdf) = await openPDF(url) else { report(false, "a PDF opens for the looks"); return }
+                await show(0, pdf)
+                tab.model.annotate.pick(.green)
+                tab.model.annotate.press(.note)
+                await click(spot(200, 200, 0, pdf), pdf)
+                await type("Mine", pdf.card?.text)
+                await escape(pdf.card?.text)
+                _ = await save(document)
+                document.close()
+                await settle(150)
+            } else {
+                try? othersPDF(turn: turn).write(to: url)
+            }
+            guard let (document, tab, pdf) = await openPDF(url) else { report(false, "\(name): it opens"); return }
+            let annotate = tab.model.annotate
+            annotate.open()
+            await show(0, pdf)
+            guard let note = notes(0, pdf).first(where: { ["Mine", "Own look"].contains($0.contents) }) else { report(false, "\(name): its note is there"); return }
+            func press() async {
+                await click(inWindow(CGPoint(x: note.bounds.midX, y: note.bounds.midY), page: 0, pdf), pdf)
+                await escape(pdf.card?.text)
+            }
+            func place() -> CGRect { TurnedPage(page(0, pdf)).shown(note.bounds) }
+            let part = place(), was = filed(url, part), count = written(url).count
+            await press()
+            annotate.pick(.purple)
+            await settle(60)
+            let midway = await recoveryCopy(document)
+            let purple = midway.flatMap { filed($0, part) }
+            report(pdf.color(of: note) == .purple && apart(was, purple) > 0.1 && midway.map { written($0).count } == count && apart(was, filed(url, part)) == 0,
+                   "\(name): a recovery copy has the note in purple, once, and the file is as it was (\(apart(was, purple)))")
+            await undo(document)
+            let after = await recoveryCopy(document)
+            report(apart(was, after.flatMap { filed($0, part) }) < 0.02 && after.map { written($0).count } == count,
+                   "\(name): one after Undo has the look it had (\(apart(was, after.flatMap { filed($0, part) })))")
+            await redo(document)
+            var error = await save(document)
+            report(error == nil && apart(purple, filed(url, part)) < 0.02 && written(url).count == count, "\(name): Redo makes it purple in the file (\(apart(purple, filed(url, part))))")
+            keep(url, as: "looks-\(name)-purple.pdf")
+            await undo(document)
+            error = await save(document)
+            report(error == nil && pdf.color(of: note) != .purple && apart(was, filed(url, part)) < 0.02 && written(url).count == count,
+                   "\(name): a second Undo brings its look back in the file (\(apart(was, filed(url, part))))")
+            keep(url, as: "looks-\(name).pdf")
+            // Moved after that.
+            await arrow(124, shift: true, pdf)
+            error = await save(document)
+            report(error == nil && abs(place().minX - part.minX - 10) < 0.01 && apart(was, filed(url, place())) < 0.02 && written(url).count == count,
+                   "\(name): and it moves with it (\(place().minX - part.minX), \(apart(was, filed(url, place()))))")
+            document.close()
+            await settle(150)
+            // Read again, it is still what it was.
+            guard let (again, _, pdf2) = await openPDF(url) else { report(false, "\(name): it opens again"); return }
+            report(notes(0, pdf2).filter { ["Mine", "Own look"].contains($0.contents) }.count == 1, "\(name): there is one of it")
+            again.close()
+            await settle(150)
+        }
+    }
+
     // MARK: Notes
 
     private static func notesStage(_ folder: URL) async {
@@ -104,7 +204,10 @@ extension SelfTest {
                "Escape closes it, and an empty note is gone, with nothing to undo or save")
 
         annotate.press(.note)
-        await click(spot(200, 300, 0, pdf), pdf)
+        let again = spot(200, 300, 0, pdf), under = window.contentView?.superview?.hitTest(again)
+        let ready = pdf.isReady, tool = annotate.tool
+        await click(again, pdf)
+        report(pdf.card != nil, "a second one opens its card too (at \(again) on \(under.map { String(describing: Swift.type(of: $0)) } ?? "nothing"), ready \(ready), then \(pdf.isReady), tool \(String(describing: tool)), then \(String(describing: annotate.tool)))")
         await type("Blåbär", pdf.card?.text)
         await type(" och 🐝\nen rad till", pdf.card?.text)
         report(document.isDocumentEdited && notes(0, pdf).first?.contents == "Blåbär och 🐝\nen rad till" && document.undoManager?.canUndo == false,
@@ -425,7 +528,7 @@ extension SelfTest {
 
     /// One page with notes and text boxes as Acrobat, MuPDF and others
     /// write them.
-    private static func othersPDF() -> Data {
+    private static func othersPDF(turn: Int = 0) -> Data {
         var data = Data("%PDF-1.7\n".utf8), offsets: [Int] = []
         func object(_ text: String) {
             offsets.append(data.count)
@@ -435,7 +538,7 @@ extension SelfTest {
         let content = "BT /F1 16 Tf 40 460 Td (Another app was here.) Tj ET"
         object("<< /Type /Catalog /Pages 2 0 R >>")
         object("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-        object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Contents 4 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 17 0 R 18 0 R 20 0 R 22 0 R] /Resources << /Font << /F1 5 0 R >> >> >>")
+        object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Rotate \(turn) /Contents 4 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 17 0 R 18 0 R 20 0 R 22 0 R 23 0 R 25 0 R 27 0 R 29 0 R] /Resources << /Font << /F1 5 0 R >> >> >>")
         object("<< /Length \(content.utf8.count) >>\nstream\n\(content)\nendstream")
         object("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
         // 6: a note with an answer, a state and a window. 7: its window.
@@ -464,6 +567,17 @@ extension SelfTest {
         object("<< /Type /Annot /Subtype /Square /Rect [250 80 350 110] /BS << /W 2 >> /C [0 0 1] /CA 0.4 /F 4 /NM (s1) /AP << /N 21 0 R >> >>")
         look("250 80 350 110", "/G gs 0 0 1 RG 2 w 251 81 98 28 re S", "/ExtGState << /G << /CA 0.4 >> >>")
         object("<< /Type /Annot /Subtype /Square /Rect [250 40 350 70] /BS << /W 2 >> /C [0 0 1] /F 4 /NM (s2) >>")
+        // 23: a text box whose look is stretched to fit. 25: one whose look is
+        // only larger. 27: a note that is stretched.
+        object("<< /Type /Annot /Subtype /FreeText /Rect [40 60 140 110] /F 4 /NM (b5) /DA (0 g /Helv 12 Tf) /Contents (Stretched) /AP << /N 24 0 R >> >>")
+        look("0 0 100 25", "0.8 0.9 1 rg 0 0 100 25 re f")
+        object("<< /Type /Annot /Subtype /FreeText /Rect [40 20 140 50] /F 4 /NM (b6) /DA (0 g /Helv 12 Tf) /Contents (Larger) /AP << /N 26 0 R >> >>")
+        look("0 0 200 60", "0.8 0.9 1 rg 0 0 200 60 re f")
+        object("<< /Type /Annot /Subtype /Text /Rect [200 20 220 40] /C [0 1 0] /F 28 /NM (n6) /Contents (Tall) /AP << /N 28 0 R >> >>")
+        look("0 0 20 30", "0 1 0 rg 0 0 20 30 re f")
+        // 29: a note with a look of its own.
+        object("<< /Type /Annot /Subtype /Text /Rect [150 30 174 54] /C [1 0.8 0] /F 28 /NM (n7) /Contents (Own look) /AP << /N 30 0 R >> >>")
+        look("0 0 24 24", "1 0 0 rg 0 0 24 24 re f 0 0 1 rg 4 4 16 8 re f")
         let xref = data.count
         data.append(Data("xref\n0 \(offsets.count + 1)\n0000000000 65535 f \n".utf8))
         for offset in offsets { data.append(Data(String(format: "%010d 00000 n \n", offset).utf8)) }
@@ -525,8 +639,29 @@ extension SelfTest {
         }
         // A color is only for what stays the same but for it.
         let callout = pdf.selectedMark
-        for (name, what, can) in [("i1", "a drawing with a look of its own", false), ("s1", "a square that can be seen through", false), ("s2", "a plain square", true)] {
+        // macOS would write a stretched look anew, in other proportions.
+        for (name, by) in [("b5", 0.0), ("b6", 10.0), ("n6", 0.0)] {
             await click(point(name), pdf)
+            if name == "n6" { await escape(pdf.card?.text) }
+            let before = named(name)?.bounds ?? .null, selected = pdf.selectedMark?.annotation === named(name)
+            await arrow(124, shift: true, pdf)
+            let across = (named(name)?.bounds.minX ?? 0) - before.minX
+            report(selected && across == by, "\(name): selected, and \(by == 0 ? "not moved: its look is stretched" : "moved: its look is only smaller") (\(across))")
+        }
+        // Nor another text, color or width: no Undo would bring the look back.
+        await click(point("b5"), pdf)
+        await key(36, "\r", pdf)
+        report(pdf.boxText == nil && accessibilityTexts(pdf.card).contains { $0.contains("can’t keep") } && annotate.selected?.takesColor == false, "b5: its text and color stay")
+        await escape(pdf.card?.text)
+        await click(point("n6"), pdf)
+        report(annotate.selected?.takesColor == false && pdf.card?.text.isEditable == true, "n6: its color stays, and its text can change")
+        await escape(pdf.card?.text)
+        annotate.pick(.purple)
+        await settle(60)
+        report(named("n6").flatMap(pdf.color(of:)) != .purple, "also when asked")
+        for (name, what, can) in [("i1", "a drawing with a look of its own", false), ("s1", "a square that can be seen through", false), ("s2", "a plain square", true)] {
+            // (A drawing is clicked on its line: beside it is not on it.)
+            await click(name == "i1" ? inWindow(CGPoint(x: 277.5, y: 135), page: 0, pdf) : point(name), pdf)
             annotate.pick(.green)
             await settle(60)
             report(pdf.selectedMark?.annotation === named(name) && annotate.selected?.takesColor == can && (annotate.selected?.color == .green) == can,
@@ -552,6 +687,15 @@ extension SelfTest {
         let undone = await save(document)
         report(undone == nil && original != nil && named("n1")?.contents == "Is this right?" && named("b1")?.contents == "Plain box", "everything can be undone, and saved again (\(undone.map { "\($0)" } ?? "no error"))")
         keep(url, as: "others-undone.pdf")
+        // The looks in the file are those it had. (Those that had none, each
+        // reader draws as it likes, and macOS writes one with a change.)
+        let first = folder.appendingPathComponent("others-first.pdf")
+        try? original?.write(to: first)
+        for name in ["b5", "b6", "n6", "n7"] {
+            let part = named(name)?.bounds ?? .zero
+            let off = apart(filed(first, part), filed(url, part))
+            report(off < 0.02, "\(name) looks as it did in the file (\(off))")
+        }
         document.close()
         await settle(150)
 
@@ -565,9 +709,10 @@ extension SelfTest {
         report(pdf2.file.limit != nil && pdf2.card?.text.string == "Is this right?" && pdf2.card?.text.isEditable == false && pdf2.selectedMark == nil,
                "a note in a file that can't be annotated is only read (\(String(describing: pdf2.file.limit)))")
         await escape(pdf2.card?.text)
+        let before = notes(0, pdf2).count
         tab2.model.annotate.press(.note)
         await click(spot(200, 100, 0, pdf2), pdf2)
-        report(notes(0, pdf2).count == 5 && !limited.isDocumentEdited && pdf2.card == nil, "and none can be added (\(notes(0, pdf2).count))")
+        report(before == 7 && notes(0, pdf2).count == before && !limited.isDocumentEdited && pdf2.card == nil, "and none can be added (\(notes(0, pdf2).count))")
         limited.close()
         await settle(150)
     }

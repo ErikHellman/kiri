@@ -59,6 +59,8 @@ final class PDFViewer: NSObject, MediaContent {
     var cardMark: PDFFile.Mark?
     /// The text of a text box, while it is typed.
     var boxText: PageTextView?
+    /// The line that the pen is drawing (`PDFDrawing`).
+    var line: LineBeingDrawn?
 
     init(file: PDFFile, model: EditorModel) {
         self.file = file
@@ -105,6 +107,7 @@ final class PDFViewer: NSObject, MediaContent {
     func moved(to url: URL) { self.url = url }
 
     func stop() {
+        finishLine()
         finishWriting()
         rememberPosition()
         remembering?.cancel()

@@ -2,9 +2,10 @@ import AppKit
 import KiriKit
 import PDFKit
 
-/// Notes and text boxes under the mouse and the arrow keys: a click opens
-/// one or selects it, a drag moves it or changes a text box's width, and,
-/// with a tool on, puts a new one on the page. Nothing leaves its page.
+/// Notes, text boxes and drawings under the mouse and the arrow keys: a
+/// click opens one or selects it, a drag moves it or changes a text box's
+/// width, and, with a tool on, puts a new one on the page (a line is
+/// `PDFDrawing`'s). Nothing leaves its page.
 /// Places are those of the page as it shows (`TurnedPage`), so a turned or
 /// cropped page is no different.
 extension PDFViewer {
@@ -15,12 +16,15 @@ extension PDFViewer {
     static let step: CGFloat = 1
     static let largeStep: CGFloat = 10
 
-    /// It can be moved. (Not a callout: its line would stay behind.)
+    /// It can be moved. (Not a callout: its line would stay behind. Nor one
+    /// that is stretched: it would get another form in the file.)
     func canMove(_ mark: PDFFile.Mark) -> Bool {
         guard canAnnotate, Self.canChange(mark.annotation) else { return false }
         switch mark.annotation.type {
-        case "Text": return true
-        case "FreeText": return !file.details(of: mark.annotation, on: mark.page).isCallout
+        case "Text", "Ink": return !file.details(of: mark.annotation, on: mark.page).isStretched
+        case "FreeText":
+            let details = file.details(of: mark.annotation, on: mark.page)
+            return !details.isCallout && !details.isStretched
         default: return false
         }
     }
@@ -59,7 +63,12 @@ extension PDFViewer {
         let point = event.locationInWindow
         if finishWriting(focusPages: true), annotation(at: point) == nil { return true }
         guard isReady else { return false }
-        if let tool = model?.annotate.tool, tool.mark == nil, canAnnotate {
+        if model?.annotate.tool == .pen, canAnnotate {
+            // Whatever is under it: the pen draws there too.
+            if let page = pdfView.page(for: pdfView.convert(point, from: nil), nearest: false) { drawLine(from: point, on: page) }
+            return true
+        }
+        if let tool = model?.annotate.tool, tool.isForOne, canAnnotate {
             let under = annotation(at: point)
             if let under, under.annotation.type == (tool == .note ? "Text" : "FreeText") {
                 model?.annotate.toolUsed()
@@ -80,6 +89,8 @@ extension PDFViewer {
             return true
         }
         guard let mark = annotation(at: point) ?? readable(at: point) else { return false }
+        // A line is often drawn around the very words that are to be marked.
+        if mark.annotation.type == "Ink", model?.annotate.tool != nil { return false }
         guard canMove(mark) else {
             // One that is only read, or a callout.
             guard mark.annotation.type == "Text" || mark.annotation.type == "FreeText" else { return false }
@@ -90,6 +101,8 @@ extension PDFViewer {
         let again = selectedMark?.annotation === mark.annotation
         select(mark)
         if drag(mark, from: point) { return true }
+        // What someone wrote about a drawing.
+        if mark.annotation.type == "Ink", PDFFile.isBlank(mark.annotation.contents) { return true }
         // A note opens with a click, a text box with a second one.
         if mark.annotation.type == "Text" || again || event.clickCount == 2 { open(mark) }
         return true
@@ -179,7 +192,13 @@ extension PDFViewer {
         showSelection(of: mark)
     }
 
-    static func what(_ mark: PDFFile.Mark) -> String { mark.annotation.type == "Text" ? "Note" : "Text Box" }
+    static func what(_ mark: PDFFile.Mark) -> String {
+        switch mark.annotation.type {
+        case "Text": "Note"
+        case "Ink": "Drawing"
+        default: "Text Box"
+        }
+    }
 
     /// An arrow key: `x` and `y` as the page shows. False when nothing that
     /// can move is selected.
@@ -223,8 +242,9 @@ extension PDFViewer {
     func cursor(at point: NSPoint) -> NSCursor? {
         guard isReady else { return nil }
         if let tool = model?.annotate.tool, tool.mark == nil, canAnnotate { return .crosshair }
+        if model?.annotate.tool != nil, annotation(at: point)?.annotation.type == "Ink" { return nil }
         if handle(at: point) != nil { return .resizeLeftRight }
         guard let type = annotation(at: point)?.annotation.type ?? readable(at: point)?.annotation.type else { return nil }
-        return type == "Text" || type == "FreeText" ? .arrow : nil
+        return ["Text", "FreeText", "Ink"].contains(type) ? .arrow : nil
     }
 }

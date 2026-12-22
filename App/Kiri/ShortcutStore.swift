@@ -14,7 +14,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview
     case followFile
     case gitBlame, blameLine
-    case annotationBar, highlightText, underlineText, strikethroughText, addNote, addTextBox
+    case annotationBar, highlightText, underlineText, strikethroughText, drawOnPage, addNote, addTextBox
     case gitChanges, nextChange, previousChange, showChange, revertChange
     case splitEditor, previewToSide, swapSides, focusLeftSide, focusRightSide, typingAnimations
     case chooseLanguage, byteOrderMark, shiftRight, shiftLeft, toggleComment
@@ -107,6 +107,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .highlightText: Info(title: MarkKind.highlight.name, menu: .format, keywords: "pdf annotate marker")
         case .underlineText: Info(title: MarkKind.underline.name, menu: .format, keywords: "pdf annotate")
         case .strikethroughText: Info(title: MarkKind.strikethrough.name, menu: .format, keywords: "pdf annotate strike")
+        case .drawOnPage: Info(title: AnnotationTool.pen.name, menu: .format, keywords: "pdf annotate draw ink line")
         case .addNote: Info(title: AnnotationTool.note.name, menu: .format, keywords: "pdf annotate comment")
         case .addTextBox: Info(title: AnnotationTool.text.name, menu: .format, keywords: "pdf annotate write type")
         case .nextTab: Info(title: "Select Next Tab", menu: .window)
@@ -163,9 +164,11 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         // shows" keys; the caret's line's commit with Option too.
         .gitBlame: KeyCombo("b", [.control, .command]),
         .blameLine: KeyCombo("b", [.option, .control, .command]),
-        // Marks on a PDF's text, notes and text boxes, by their first letters.
+        // What is put on a PDF, by first letters.
         .highlightText: KeyCombo("h", [.control, .command]),
         .underlineText: KeyCombo("u", [.control, .command]),
+        // (I for ink: P is the preview's.)
+        .drawOnPage: KeyCombo("i", [.control, .command]),
         .addNote: KeyCombo("n", [.control, .command]),
         .addTextBox: KeyCombo("t", [.control, .command]),
         // From change to change with Control and Option on the arrows; the

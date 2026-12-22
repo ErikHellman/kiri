@@ -31,6 +31,13 @@ nonisolated final class NoteAnnotation: PDFAnnotation, @unchecked Sendable {
     /// Kiri draws it into the file. (Set on the main thread, where files
     /// are written.)
     var drawsItself = false
+    /// It as it was before it got another color, which drew it anew: with
+    /// that undone, this draws what it looked like, into the file.
+    private var kept: PDFAnnotation?
+
+    func keepLook() {
+        if !drawsItself, kept == nil { kept = copy() as? PDFAnnotation }
+    }
 
     /// A new one around `middle` (as shown), kept on the page.
     static func new(at middle: CGPoint, color: NSColor, on page: PDFPage) -> NoteAnnotation {
@@ -47,8 +54,15 @@ nonisolated final class NoteAnnotation: PDFAnnotation, @unchecked Sendable {
     }
 
     override func draw(with box: PDFDisplayBox, in context: CGContext) {
-        guard drawsItself else { return super.draw(with: box, in: context) }
-        drawIcon(turn: 0, in: context)
+        if drawsItself {
+            drawIcon(turn: 0, in: context)
+        } else if let kept {
+            // (It may have been moved since.)
+            if kept.bounds != bounds { kept.bounds = bounds }
+            kept.draw(with: box, in: context)
+        } else {
+            super.draw(with: box, in: context)
+        }
     }
 
     /// In the page's space; `turn` is the page's, clockwise.
@@ -229,11 +243,16 @@ nonisolated final class TextBoxAnnotation: PDFAnnotation, @unchecked Sendable {
     }
 }
 
-/// Has PDFKit read notes as Kiri's class, so they can be colored.
+/// Has PDFKit read notes and drawings as Kiri's classes, so they can be
+/// changed.
 nonisolated final class PDFItemClasses: NSObject, PDFDocumentDelegate, Sendable {
     static let shared = PDFItemClasses()
 
     func `class`(forAnnotationType annotationType: String) -> AnyClass {
-        annotationType == "Text" ? NoteAnnotation.self : PDFAnnotation.self
+        switch annotationType {
+        case "Text": NoteAnnotation.self
+        case "Ink": InkAnnotation.self
+        default: PDFAnnotation.self
+        }
     }
 }

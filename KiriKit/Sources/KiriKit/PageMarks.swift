@@ -179,11 +179,30 @@ public struct AnnotationPrint: Sendable, Equatable {
     public let color: [Double]?
     /// A note's or a text box's text, or the note on a mark.
     public let text: String
+    /// A drawing's points, one line after the other, and its width; nil when
+    /// they aren't to be compared.
+    public let ink: Ink?
 
-    public init(subtype: String, rect: CGRect, color: [Double]? = nil, text: String? = nil) {
+    public struct Ink: Sendable, Equatable {
+        public let points: [CGPoint]
+        public let width: Double
+
+        public init(points: [CGPoint], width: Double) {
+            self.points = points
+            self.width = width
+        }
+
+        func matches(_ other: Ink) -> Bool {
+            abs(width - other.width) < 0.02 && points.count == other.points.count
+                && zip(points, other.points).allSatisfy { abs($0.x - $1.x) < 0.1 && abs($0.y - $1.y) < 0.1 }
+        }
+    }
+
+    public init(subtype: String, rect: CGRect, color: [Double]? = nil, text: String? = nil, ink: Ink? = nil) {
         self.subtype = subtype
         self.rect = rect.standardized
         self.color = color
+        self.ink = ink
         // (Files end lines in three ways, and macOS may write another.)
         self.text = (text ?? "").replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
     }
@@ -195,6 +214,7 @@ public struct AnnotationPrint: Sendable, Equatable {
         let near = [(rect.minX, other.rect.minX), (rect.minY, other.rect.minY), (rect.maxX, other.rect.maxX), (rect.maxY, other.rect.maxY)]
             .allSatisfy { abs($0 - $1) <= 2 }
         guard near else { return false }
+        if let ink, let theirs = other.ink, !ink.matches(theirs) { return false }
         guard let color, let theirs = other.color, color.count == theirs.count else { return true }
         return zip(color, theirs).allSatisfy { abs($0 - $1) < 0.02 }
     }

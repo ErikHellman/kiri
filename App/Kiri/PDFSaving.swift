@@ -118,8 +118,14 @@ extension PDFFile {
            let color = annotation.value(forAnnotationKey: .color) as? NSColor, color.colorSpace.colorSpaceModel == .rgb {
             parts = [color.redComponent, color.greenComponent, color.blueComponent].map(Double.init)
         }
+        var ink: AnnotationPrint.Ink?
+        if parts != nil, type == "Ink", let paths = annotation.paths {
+            let points = paths.flatMap { InkStroke.strokes(of: $0.cgPath) }.flatMap { [$0.start] + $0.steps.map(\.end) }
+            ink = .init(points: points.map { CGPoint(x: $0.x + annotation.bounds.minX, y: $0.y + annotation.bounds.minY) },
+                        width: Double(annotation.border?.lineWidth ?? 1))
+        }
         // (A link's or a form field's isn't the person's text.)
-        return AnnotationPrint(subtype: type, rect: annotation.bounds, color: parts, text: Self.isMark(annotation) ? annotation.contents : nil)
+        return AnnotationPrint(subtype: type, rect: annotation.bounds, color: parts, text: Self.isMark(annotation) ? annotation.contents : nil, ink: ink)
     }
 }
 
@@ -165,8 +171,20 @@ nonisolated enum PDFContents {
             let rect = corners.count == 4 ? CGRect(x: corners[0], y: corners[1], width: corners[2] - corners[0], height: corners[3] - corners[1]) : .zero
             let color = array(one, "C").map(numbers) ?? []
             let text = ["Link", "Widget"].contains(subtype) ? nil : string(one, "Contents")
-            return AnnotationPrint(subtype: subtype, rect: rect, color: color.count == 3 ? color : nil, text: text)
+            return AnnotationPrint(subtype: subtype, rect: rect, color: color.count == 3 ? color : nil, text: text, ink: subtype == "Ink" ? ink(one) : nil)
         }
+    }
+
+    private static func ink(_ entry: CGPDFDictionaryRef) -> AnnotationPrint.Ink? {
+        guard let lines = array(entry, "InkList"), let width = dictionary(entry, "BS").flatMap({ number($0, "W") }) else { return nil }
+        var points: [CGPoint] = []
+        for i in 0..<CGPDFArrayGetCount(lines) {
+            var line: CGPDFArrayRef?
+            guard CGPDFArrayGetArray(lines, i, &line), let line else { return nil }
+            let parts = numbers(line)
+            points += stride(from: 0, to: parts.count - 1, by: 2).map { CGPoint(x: parts[$0], y: parts[$0 + 1]) }
+        }
+        return .init(points: points, width: width)
     }
 
     /// Whether the file has a digital signature that is still about it: a

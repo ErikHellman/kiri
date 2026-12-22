@@ -32,6 +32,8 @@ final class PageOverlay: NSView {
     private var handlePoints: [NSPoint] = []
     /// The text box that is typed in, which the text view shows.
     private var leftOut: PDFAnnotation?
+    /// The line that is being drawn on it.
+    private var line: LiveLine?
     /// How large the page shows: the outline is as thin at any size.
     private var scale: CGFloat = 1
 
@@ -68,6 +70,30 @@ final class PageOverlay: NSView {
     func annotationsMoved() {
         notes?.needsDisplay = true
         tintNotes?.needsDisplay = true
+    }
+
+    /// Shows a line that is being drawn, as far as it is.
+    func show(_ pen: PagePen, width: Double, color: NSColor) {
+        guard let layer else { return }
+        if line == nil {
+            let new = LiveLine(width: width, color: color, frame: layer.bounds, corner: page.bounds(for: .cropBox).origin,
+                               sharpness: (window?.backingScaleFactor ?? 2) * max(1, scale))
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.addSublayer(new.layer)
+            CATransaction.commit()
+            line = new
+        }
+        line?.show(pen)
+    }
+
+    /// It is an annotation now, which shows from the same moment on.
+    func endLine() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        line?.layer.removeFromSuperlayer()
+        CATransaction.commit()
+        line = nil
     }
 
     /// Leaves out the text box that is typed in; nil for none.
@@ -163,6 +189,28 @@ final class PageOverlay: NSView {
         let color = image.colorAt(x: Int((point.x - box.minX) * across), y: Int((box.maxY - point.y) * up))
         return color.flatMap { $0.alphaComponent > 0.05 ? $0 : nil }
     }
+    /// How many parts the line that is being drawn has.
+    var lineForTests: Int { line?.layer.sublayers?.count ?? 0 }
+    /// What the line being drawn looks like, and an annotation, alone and at
+    /// the size they show.
+    func pictureOfLineForTests() -> NSBitmapImageRep? { picture { line?.layer.render(in: $0) } }
+    /// (`alone`: from its own corner, so one that moved is the same picture.)
+    func pictureForTests(of annotation: PDFAnnotation, alone: Bool = false) -> NSBitmapImageRep? {
+        let box = page.bounds(for: .cropBox), at = annotation.bounds
+        return picture { context in
+            if alone { context.translateBy(x: box.minX - at.minX + 20, y: box.minY - at.minY + 20) }
+            AnnotationsView.draw(annotation, of: page, in: context)
+        }
+    }
+    private func picture(_ draw: (CGContext) -> Void) -> NSBitmapImageRep? {
+        let sharp = scale * 2, wide = Int(bounds.width * sharp), high = Int(bounds.height * sharp)
+        guard let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: wide, pixelsHigh: high, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                           isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: wide * 4, bitsPerPixel: 32),
+              let context = NSGraphicsContext(bitmapImageRep: image)?.cgContext else { return nil }
+        context.scaleBy(x: sharp, y: sharp)
+        draw(context)
+        return image
+    }
     var drawsAnnotationsForTests: (highlights: Int, others: Int) { (tintNotes?.annotations.count ?? 0, notes?.annotations.count ?? 0) }
     #endif
 
@@ -257,38 +305,42 @@ private final class AnnotationsView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        for annotation in annotations { Self.draw(annotation, of: page, isTint: isTint, in: context) }
+    }
+
+    static func draw(_ annotation: PDFAnnotation, of page: PDFPage, isTint: Bool = false, in context: CGContext) {
         let box = page.bounds(for: .cropBox)
         let own = CGAffineTransform(translationX: -box.minX, y: -box.minY)
-        // An annotation draws itself on the page as it is turned; this view
-        // is turned already. (Kiri's own draw in the page's space.)
-        let theirs = page.transform(for: .cropBox).inverted().concatenating(own)
-        for annotation in annotations {
-            context.saveGState()
-            switch annotation {
-            case let note as NoteAnnotation:
-                context.concatenate(own)
-                note.drawIcon(turn: page.rotation, in: context)
-            case let box as TextBoxAnnotation:
-                context.concatenate(own)
-                box.draw(with: .cropBox, in: context)
-            case _ where annotation.type == "Highlight" && !isTint:
-                context.concatenate(own)
-                drawSign(of: annotation, in: context)
-            default:
-                context.concatenate(theirs)
-                annotation.draw(with: .cropBox, in: context)
-                guard !isTint else { break }
-                context.restoreGState()
-                context.saveGState()
-                context.concatenate(own)
-                drawSign(of: annotation, in: context)
-            }
+        context.saveGState()
+        defer { context.restoreGState() }
+        switch annotation {
+        case let note as NoteAnnotation:
+            context.concatenate(own)
+            note.drawIcon(turn: page.rotation, in: context)
+        case let box as TextBoxAnnotation:
+            context.concatenate(own)
+            box.draw(with: .cropBox, in: context)
+        case let ink as InkAnnotation where ink.look != nil:
+            context.concatenate(own)
+            ink.draw(with: .cropBox, in: context)
+        case _ where annotation.type == "Highlight" && !isTint:
+            context.concatenate(own)
+            drawSign(of: annotation, on: page, in: context)
+        default:
+            // An annotation draws itself on the page as it is turned; this
+            // view is turned already. (Kiri's own draw in the page's space.)
+            context.concatenate(page.transform(for: .cropBox).inverted().concatenating(own))
+            annotation.draw(with: .cropBox, in: context)
+            guard !isTint else { break }
             context.restoreGState()
+            context.saveGState()
+            context.concatenate(own)
+            drawSign(of: annotation, on: page, in: context)
         }
     }
 
     /// A small sheet at the end of a mark that has a note.
-    private func drawSign(of annotation: PDFAnnotation, in context: CGContext) {
+    private static func drawSign(of annotation: PDFAnnotation, on page: PDFPage, in context: CGContext) {
         guard MarkKind(subtype: annotation.type ?? "") != nil, !PDFFile.isBlank(annotation.contents), let line = PDFViewer.lines(of: annotation).last else { return }
         let turned = TurnedPage(page), shown = turned.shown(line)
         let place = turned.kept(CGRect(x: shown.maxX - 4, y: shown.maxY - 4, width: 10, height: 10))

@@ -33,7 +33,7 @@ Kiri is a native text editor for macOS 26. It is made for quick edits: open a fi
 - **Large files and live logs.** A log of many GB opens immediately, read-only. Kiri can search it and follow it while it grows.
 - **Pictures, videos and archives**, read-only.
 - **Files on other computers.** Open, edit and save files and folders over SSH, with the hosts and keys that your `ssh` already uses. Follow a live log. Save with sudo when the host asks for it.
-- **PDFs** with find, Go to Page and links. Mark the text, add notes and text boxes, and save them in the file.
+- **PDFs** with find, Go to Page and links. Mark the text, add notes and text boxes, draw with a pen, and save it all in the file.
 
 **Windows**
 
@@ -97,6 +97,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⌃⌘L | Language picker |
 | ⌃⌘H / ⌃⌘U | Highlight / underline the selected text of a PDF. If no text is selected, the tool stays on for the text that you drag over |
 | ⌃⌘N / ⌃⌘T | Add a note / a text box to a PDF, where you click |
+| ⌃⌘I | Draw on a PDF with the pen. The pen stays on until you press Escape |
 
 **View**
 

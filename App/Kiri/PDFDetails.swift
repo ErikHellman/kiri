@@ -19,10 +19,17 @@ nonisolated struct PDFDetails: Sendable {
     /// A line goes from the box to something on the page. PDFKit would move
     /// the box and leave the line's place in the file as it was.
     var isCallout = false
+    /// What it is drawn with has other proportions than the annotation, so it
+    /// is stretched to fit (ISO 32000-1, 12.5.5). PDFKit writes the look of
+    /// one that is moved again, and leaves that out.
+    var isStretched = false
     /// PDFKit draws it again right in another color. Not one that can be
     /// seen through, with a cloudy border or with words on a line: it leaves
     /// those out. (A highlight lets the text through in any case.)
     var takesColor = true
+    /// How a drawing looks, when drawing it again would lose nothing: only
+    /// then can its color and width be changed.
+    var ink: InkLook?
     /// It is an answer to another note, and shows in that one's card.
     var isReply = false
     var replies: [Reply] = []
@@ -40,7 +47,7 @@ nonisolated struct PDFDetails: Sendable {
 nonisolated extension PDFContents {
     static func needsDetails(_ annotation: PDFAnnotation) -> Bool {
         annotation.type == "Text" || annotation.type == "FreeText" || PDFFile.isMark(annotation) && annotation.contents?.isEmpty == false
-            || annotation.type != "Highlight" && PDFViewer.recolored.contains(annotation.type ?? "")
+            || annotation.type == "Ink" || annotation.type != "Highlight" && PDFViewer.recolored.contains(annotation.type ?? "")
     }
 
     /// The details of a page's annotations (`annotations` are PDFKit's, and
@@ -63,7 +70,7 @@ nonisolated extension PDFContents {
             }
             next = i + 1
             owners.append((annotation, raw[i]))
-            found[ObjectIdentifier(annotation)] = details(raw[i], rotation: rotation)
+            found[ObjectIdentifier(annotation)] = details(raw[i], rotation: rotation, page: page)
         }
         for (annotation, entry) in owners where annotation.type == "Text" {
             guard let to = dictionary(entry, "IRT") else { continue }
@@ -83,16 +90,20 @@ nonisolated extension PDFContents {
         AnnotationPrint(subtype: "", rect: .zero, text: a) == AnnotationPrint(subtype: "", rect: .zero, text: b)
     }
 
-    private static func details(_ entry: CGPDFDictionaryRef, rotation: Int) -> PDFDetails {
+    private static func details(_ entry: CGPDFDictionaryRef, rotation: Int, page: CGPDFPage?) -> PDFDetails {
         var details = PDFDetails()
         details.rich = string(entry, "RC")
         let plain = details.rich.map(AnnotationRichText.isPlain) ?? true
         // (LockedContents, ISO 32000-1, 12.5.3.)
         let locked = (number(entry, "F").map { Int($0) } ?? 0) & 512 != 0
         details.editable = plain && !locked
+        details.isStretched = isStretched(entry)
+        // (Kiri would write a text box without the stretch.)
+        if details.isStretched, name(entry, "Subtype") == "FreeText" { details.editable = false }
         var hasWords: CGPDFBoolean = 0
         _ = CGPDFDictionaryGetBoolean(entry, "Cap", &hasWords)
         if name(entry, "Subtype") != "Highlight", (number(entry, "CA") ?? 1) < 1 || dictionary(entry, "BE") != nil || hasWords != 0 { details.takesColor = false }
+        if name(entry, "Subtype") == "Ink", let page { details.ink = InkReader.look(of: entry, on: page) }
         guard name(entry, "Subtype") == "FreeText" else { return details }
         details.isCallout = name(entry, "IT") == "FreeTextCallout"
         details.style = string(entry, "DA").flatMap(TextBoxStyle.init(appearance:)).flatMap { NSFont(name: $0.font, size: $0.size) == nil ? nil : $0 }
@@ -109,6 +120,20 @@ nonisolated extension PDFContents {
             details.editable = false
         }
         return details
+    }
+
+    private static func isStretched(_ entry: CGPDFDictionaryRef) -> Bool {
+        var stream: CGPDFStreamRef?
+        guard let looks = dictionary(entry, "AP"), CGPDFDictionaryGetStream(looks, "N", &stream), let stream, let info = CGPDFStreamGetDictionary(stream),
+              let box = array(info, "BBox").map(numbers), box.count == 4, let rect = array(entry, "Rect").map(numbers), rect.count == 4 else { return false }
+        var shown = CGRect(x: min(box[0], box[2]), y: min(box[1], box[3]), width: abs(box[2] - box[0]), height: abs(box[3] - box[1]))
+        if let turn = array(info, "Matrix").map(numbers), turn.count == 6 {
+            shown = shown.applying(CGAffineTransform(a: turn[0], b: turn[1], c: turn[2], d: turn[3], tx: turn[4], ty: turn[5]))
+        }
+        let width = abs(rect[2] - rect[0]), height = abs(rect[3] - rect[1])
+        guard shown.width > 0, shown.height > 0, width > 0, height > 0 else { return false }
+        // (A little is only how the numbers were rounded.)
+        return abs(width / shown.width * shown.height / height - 1) > 0.03
     }
 
     /// How many fonts the look of a text box has: with more than one, some
@@ -207,12 +232,12 @@ nonisolated extension PDFContents {
         return String(data: data as Data, encoding: .utf8)
     }
 
-    private static func name(_ from: CGPDFDictionaryRef, _ key: String) -> String? {
+    static func name(_ from: CGPDFDictionaryRef, _ key: String) -> String? {
         var found: UnsafePointer<CChar>?
         return CGPDFDictionaryGetName(from, key, &found) ? found.map { String(cString: $0) } : nil
     }
 
-    private static func number(_ from: CGPDFDictionaryRef, _ key: String) -> Double? {
+    static func number(_ from: CGPDFDictionaryRef, _ key: String) -> Double? {
         var found: CGPDFReal = 0
         return CGPDFDictionaryGetNumber(from, key, &found) ? Double(found) : nil
     }
