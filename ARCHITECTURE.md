@@ -561,7 +561,8 @@ flowchart LR
 - `SidebarRows` is the visible part of the tree as one flat list, from top to bottom. A folder with thousands of files must not block the main thread, so these rules apply:
   - Each line (`SidebarLine`) is exactly one view: a file or a folder, the field of New File…, or the state of a folder on a host. SwiftUI then makes only the views near the visible area. Do not put the rows of a folder into the view of that folder.
   - The identifier of a line is also the target of `scrollTo`. Thus the list can scroll to a line that has no view yet.
-  - `FolderSession.rows` keeps the list. It makes the list again after a change of `expanded`, of `generation` or of the content of a `FileNode`. Code that reads a folder again calls `treeChanged()`, so that the sidebar shows the result.
+  - `FolderSession.rows` keeps the list. It makes the list again after a change of `expanded`, of `generation` or of a value in `FileNode` that the list uses: the content, `isReading` and `problem`. `FileNode.changes` counts the changes of these values. If the list uses a new value of `FileNode`, count its changes too.
+  - The sidebar does not observe a `FileNode`, so a change there does not draw the sidebar again. A change of `expanded` or `generation` does. Thus code that reads a folder again calls `treeChanged()`.
   - `FileRow` gets plain values and does not read the session while it draws. Thus an arrow key draws two rows again. `-KiriSidebarRowsTest` checks this and the number of views.
 - `FolderIndex` reads all paths in the background for the palette and for find in the sidebar. It skips `.git`, `node_modules`, build folders and similar folders.
 - `FolderWatcher` uses FSEvents. The tree reads only the changed folders again. The index, if it is in use, reads the whole folder again.

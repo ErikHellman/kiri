@@ -239,8 +239,8 @@ import SwiftUI
     }
 
     /// The rows as shown, top to bottom. They are made again when a folder
-    /// has opened or closed or its contents were read, and kept meanwhile:
-    /// every key press asks for them.
+    /// has opened or closed, its contents were read, or its reading began,
+    /// ended or failed, and kept meanwhile: every key press asks for them.
     var rows: SidebarRows {
         // (Read here, so that a view that shows the rows follows them.)
         _ = generation
@@ -444,14 +444,16 @@ final class FileNode: Identifiable {
     let url: URL
     let isDirectory: Bool
     private var loaded: [FileNode]? { didSet { Self.changes += 1 } }
-    /// Counts what is read and let go of, in every tree: rows made before
-    /// the last change may not be the ones to show (`FolderSession.rows`).
+    /// Counts the changes to what rows are made from, in every tree: what is
+    /// read and let go of, and what a folder on a host says of its reading
+    /// (`remoteState`). Rows made before the last change may not be the ones
+    /// to show (`FolderSession.rows`).
     private(set) static var changes = 0
     /// It is on a host: `RemoteTree` reads it, and nothing here does.
     let isRemote: Bool
-    var isReading = false
+    var isReading = false { didSet { if isReading != oldValue { Self.changes += 1 } } }
     /// Why it could not be read.
-    var problem: String?
+    var problem: String? { didSet { if problem != oldValue { Self.changes += 1 } } }
 
     nonisolated var id: URL { url }
     let name: String
