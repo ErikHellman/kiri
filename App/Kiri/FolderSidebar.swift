@@ -29,6 +29,9 @@ import SwiftUI
 
     /// For a folder on a host: how it is read (`RemoteTree`).
     private(set) var remote: RemoteTree?
+    /// Opens the folders that were open the last time, and keeps those that
+    /// are for the next.
+    @ObservationIgnored private(set) var expansion: FolderExpansion!
 
     /// Files made, renamed and deleted outside Kiri: the folders the tree
     /// shows read again, and the index too (`changed(_:root:)`).
@@ -42,6 +45,7 @@ import SwiftUI
         root = FileNode(url: location?.url ?? url.standardizedFileURL, isDirectory: true)
         index = FolderIndex(root: root.url)
         find = SidebarFind(session: self)
+        expansion = FolderExpansion(session: self)
         if let location {
             // (It is read when somebody asks for it: `RemoteTree.load`.)
             remote = RemoteTree(location, session: self)
@@ -56,10 +60,12 @@ import SwiftUI
     func toggle(_ node: FileNode) {
         if expanded.contains(node.url) {
             expanded.remove(node.url)
+            expansion.closed(node.url)
         } else {
             // Pick up files made since it was last open.
             if let remote { remote.read(node) } else { node.reload() }
             expanded.insert(node.url)
+            expansion.opened(node.url)
         }
     }
 
@@ -99,9 +105,14 @@ import SwiftUI
     /// Something changed in `folders` (paths on disk, under `real`), or
     /// anywhere (nil). The folders the tree has read, the ones that show
     /// among them, are read again and show what is there now; one that
-    /// is yet to be read will be read when it opens.
-    private func changed(_ folders: [String]?, root real: String) {
-        guard let folders else { refresh(); return }
+    /// is yet to be read will be read when it opens. (One that is being
+    /// read to open right now is read again after: `FolderExpansion.hold`.)
+    func changed(_ folders: [String]?, root real: String) {
+        guard let folders else {
+            expansion.hold(nil, root: real)
+            refresh()
+            return
+        }
         var reread = false
         var reachesIndex = false
         for folder in folders {
@@ -110,6 +121,8 @@ import SwiftUI
             if let node = root.readFolder(at: names) {
                 node.reload()
                 reread = true
+            } else {
+                expansion.hold(folder, root: real)
             }
         }
         if reread { generation += 1 }
@@ -151,6 +164,7 @@ import SwiftUI
         if folder != root.url, !expanded.contains(folder) {
             expanded.insert(folder)
             if let remote, let node = node(at: folder) { remote.read(node) }
+            expansion.opened(folder)
         }
         if remote == nil { refresh() }
         editingWindow = window
@@ -277,9 +291,14 @@ enum FolderSessions {
             let id = ObjectIdentifier(window)
             MainActor.assumeIsolated {
                 if let session = byWindow.removeValue(forKey: id)?.session {
+                    session.expansion.save()
                     (NSDocumentController.shared as? KiriDocumentController)?.noteFolder(session.root.url)
                 }
             }
+        }
+        // (AppKit doesn't close the windows it restores at the next launch.)
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { for entry in byWindow.values { entry.session.expansion.save() } }
         }
     }
 
@@ -421,10 +440,11 @@ final class FileNode: Identifiable {
     var problem: String?
 
     nonisolated var id: URL { url }
-    var name: String { url.remote?.name ?? url.lastPathComponent }
+    let name: String
 
     init(url: URL, isDirectory: Bool) {
         self.url = url
+        name = url.remote?.name ?? url.lastPathComponent
         self.isDirectory = isDirectory
         isRemote = url.scheme == RemoteLocation.scheme
     }
@@ -441,7 +461,7 @@ final class FileNode: Identifiable {
         guard isDirectory else { return [] }
         if let loaded { return loaded }
         if isRemote { return [] }
-        let list = Self.list(url)
+        let list = (Self.contents(of: url) ?? []).map { FileNode(url: $0.url, isDirectory: $0.isFolder) }
         loaded = list
         return list
     }
@@ -462,23 +482,47 @@ final class FileNode: Identifiable {
         return node.loaded == nil ? nil : node
     }
 
+    enum Place {
+        case found(FileNode)
+        /// The folder it is in has been read, and it isn't there.
+        case gone
+        /// A folder on the way has not been read.
+        case unread
+    }
+
+    /// The folder `names` down from this one, as far as the tree has been
+    /// read. With `readingDisk`, folders on the way that have not been are.
+    func folder(at names: [String], readingDisk: Bool = false) -> Place {
+        var node = self
+        for name in names {
+            guard let nodes = readingDisk ? node.children : node.loaded else { return .unread }
+            guard let next = nodes.first(where: { $0.isDirectory && $0.name == name }) else { return .gone }
+            node = next
+        }
+        return .found(node)
+    }
+
     /// Hidden files show (quick edits often target dotfiles), except the
     /// noise nobody edits by hand.
-    static let hidden: Set<String> = [".git", ".DS_Store", ".build", "node_modules", "DerivedData", ".svn", ".hg"]
+    nonisolated static let hidden: Set<String> = [".git", ".DS_Store", ".build", "node_modules", "DerivedData", ".svn", ".hg"]
 
-    private static func list(_ url: URL) -> [FileNode] {
+    typealias Contents = [(url: URL, isFolder: Bool)]
+
+    /// What is in the folder at `url` on this Mac, in the tree's order. Nil
+    /// if it can't be read.
+    nonisolated static func contents(of url: URL) -> Contents? {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey]
-        let items = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys)) ?? []
+        guard let items = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys) else { return nil }
         return items
             .filter { !hidden.contains($0.lastPathComponent) }
             .map { item in
                 let values = try? item.resourceValues(forKeys: Set(keys))
                 let dir = (values?.isDirectory ?? false) && !(values?.isPackage ?? false)
-                return FileNode(url: item.standardizedFileURL, isDirectory: dir)
+                return (item.standardizedFileURL, dir)
             }
             .sorted { a, b in
-                if a.isDirectory != b.isDirectory { return a.isDirectory }
-                return a.name.localizedStandardCompare(b.name) == .orderedAscending
+                if a.isFolder != b.isFolder { return a.isFolder }
+                return a.url.lastPathComponent.localizedStandardCompare(b.url.lastPathComponent) == .orderedAscending
             }
     }
 }
@@ -643,6 +687,7 @@ struct FolderSidebar: View {
         .onChange(of: session.editing(in: tabs.window)) { old, new in
             if old != nil, new == nil { focused = true }
         }
+        .onAppear { session.expansion.sidebarAppeared() }
         .onChange(of: showsKeyboard, initial: true) { _, now in
             if model.sidebarShowsKeyboard != now { model.sidebarShowsKeyboard = now }
         }

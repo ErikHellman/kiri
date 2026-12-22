@@ -56,6 +56,7 @@ extension SelfTest {
         await menuChecks(first, f)
         await findChecks(first, f)
         await outsideChecks(first, f)
+        await expansionStage(near: first)
 
         // Everything of the folder window closes; nothing is unsaved.
         first.performClose(nil)

@@ -728,6 +728,9 @@ extension SelfTest {
 ///   they were (`positionQuit`).
 /// - `pdf-crash` (with a PDF) / `pdf-recover`: the same as `crash` and
 ///   `recover` for marks on a PDF (`pdfRelaunch`).
+/// - `folder-quit` / `folder-check`, both with `-NSQuitAlwaysKeepsWindows YES`: the folder
+///   window comes back with the same folders open in its sidebar
+///   (`ExpansionSelfTest`).
 /// - `idle`: does nothing, for the runner to kill.
 extension SelfTest {
     /// A phase that waits for an editor says so if none ever comes.
@@ -820,6 +823,13 @@ extension SelfTest {
                 NSApp.terminate(nil)
                 return
             case "position-check": await positionCheck()
+            case "folder-quit":
+                await folderQuit()
+                print("SELFTEST DONE relaunch \(phase)")
+                fflush(stdout)
+                NSApp.terminate(nil)
+                return
+            case "folder-check": await folderCheck()
             case "empty-check": await emptyCheck()
             case "restore-quit":
                 // A quit as the person's: the document is not closed
