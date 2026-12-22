@@ -215,7 +215,7 @@ These files open read-only in place of the editor. Kiri uses the first bytes of 
 
 ## PDFs
 
-A PDF opens in place of the editor. You cannot change its text, but you can mark it. The pages are one below the other, as wide as the window, and white in all themes.
+A PDF opens in place of the editor. You cannot change its text, but you can mark it, and add notes and text boxes. The pages are one below the other, as wide as the window, and white in all themes.
 
 - The status bar shows the current page ("PDF · Page 3 of 12 · 2.4 MB"). ⌘L goes to a page.
 - You can select and copy text, unless the file does not permit it.
@@ -226,15 +226,39 @@ A PDF opens in place of the editor. You cannot change its text, but you can mark
 - A PDF opens at the page and the zoom where you left it. It stays there when another program changes the file.
 - Finder shows Kiri in Open With for PDFs. Kiri does not become the default app.
 
-### Marks on the text
+### Marks, notes and text boxes
 
-Highlight (⌃⌘H), Underline (⌃⌘U) and Strikethrough are in the Format menu, in the menu of a right click on selected text, and in the annotation bar. The button in the top bar and View ▸ Annotation Bar open the bar.
+The tools are in the Format menu and in the annotation bar. The button in the top bar and View ▸ Annotation Bar open the bar.
+
+**Marks on the text**
+
+Highlight (⌃⌘H), Underline (⌃⌘U) and Strikethrough are also in the menu of a right click on selected text.
 
 - With text selected, a tool marks this text. Without a selection, the tool stays on and marks the text that you drag over.
-- There are five colors. Kiri uses the last one again for the next mark.
-- Click an annotation to select it, also one that another app made. Then select another color, or press ⌫ to delete it. You cannot change the color of some kinds, for example a stamp or a text box.
+- A mark can have a note. Select the mark and use Note. The mark then shows a small sign, and a click on it opens the note.
+
+**Notes** (⌃⌘N)
+
+- Turn on Note and click on the page. A card opens next to the icon, and you can type immediately. Escape or a click beside the card closes it. A click on the icon opens it again.
+- An empty note disappears.
+- The card also shows who wrote the note of another app, and the replies to it.
+
+**Text boxes** (⌃⌘T)
+
+- Turn on Text Box and click where the text starts, or drag to set the width. The text shows in its place, in Helvetica. The annotation bar has six sizes, from 10 to 36 points.
+- The lines break at the same words while you type, after that, and in other apps.
+- An empty text box disappears.
+- Click a text box to select it, and click it again (or press Return) to change its text. Drag the handle on its left or right side to change its width.
+
+**All annotations**
+
+- There are five colors. Kiri uses the last one again for the next annotation.
+- Click an annotation to select it, also one that another app made. Then select another color, or press ⌫ to delete it. You cannot change the color of some kinds, for example a stamp. A deleted note takes the replies to it along.
+- Drag a note or a text box to move it, or use the arrow keys (with ⇧, ten times as far). It cannot leave its page.
+- Kiri does not change text that has a look that it cannot keep, for example a bold word or a border. A card says this. You can move and delete such notes and text boxes. A text box with a line to a place on the page can only be deleted.
+- In a PDF that Kiri does not annotate, you can still open and read the notes.
 - Escape first releases the selected annotation. Then it closes the bar and turns the tool off.
-- Undo and Redo work for each change. A mark over several pages is one step.
+- Undo and Redo work for each change. A mark over several pages is one step, and so is all that you type in one note or text box until you close it. While you type, ⌘Z works on the text.
 - The status bar shows the number of annotations ("PDF · Page 3 of 12 · 4 annotations · 2.4 MB").
 
 ### Saving a PDF
@@ -242,8 +266,9 @@ Highlight (⌃⌘H), Underline (⌃⌘U) and Strikethrough are in the Format men
 - Only a save changes the file, as for text. Kiri writes standard PDF annotations, so other apps show them. It does not write your name into them.
 - Links, form values, notes, the outline and the annotations of other apps stay in the file.
 - Kiri writes a new file and checks it first. If the new file is not correct, Kiri shows a message and your file does not change.
-- Unsaved marks survive a crash, for a PDF of up to 50 MB.
-- If another program changes the file, unsaved marks stay, and the next save asks. Revert does not replace unsaved marks with a file that is empty or is not a PDF.
+- ⌘S also saves the text that you are typing. You can continue to type.
+- Unsaved annotations survive a crash, for a PDF of up to 50 MB. This includes text that you were typing.
+- If another program changes the file, unsaved annotations stay, and the next save asks. Revert does not replace unsaved annotations with a file that is empty or is not a PDF.
 
 Kiri does not annotate these PDFs. The annotation bar shows the reason.
 
