@@ -128,7 +128,7 @@ Annotations on a PDF are in the file, on a page that is white in all themes. Thu
 | Purple | `#DDCBFF` | `#7B4FD0` | `#6A3FC0` |
 
 - `fill` is the color of a highlight and of the icon of a note. A highlight multiplies into the page. Black text has a contrast of at least 12:1 on it.
-- `ink` is the color of an underline or a strikethrough. It has a contrast of at least 3:1 on white.
+- `ink` is the color of an underline, a strikethrough or a line of the pen. It has a contrast of at least 3:1 on white.
 - `text` is the color of a text box, and of the lines on the icon of a note. It has a contrast of at least 5.5:1 on white.
 - `PageMarksTests` and `PageNotesTests` check them.
 - Color is not the only sign. Each color has a name in its tooltip and for VoiceOver ("Yellow highlight").
@@ -527,7 +527,7 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 - **Status bar:** "PDF · Page 3 of 12 · 4 annotations · 2.4 MB". Its width does not change with the page. Without annotations, it does not mention them.
 - **Matches of find** use `accent-soft`. The current match uses `selection` with an `accent` outline, 1.5 pt at all zoom levels. The colors multiply into the page, so the words stay dark. The find bar has one more toggle, whole words, and a lock, because nothing in the text can be replaced. "No text to find" is in `fg-muted`, because it is not an error.
 - **Annotation bar** (`AnnotateBar`): a [bar over the editor](#bars-over-the-editor-find-the-command-palette-and-the-language-picker). Its button in the top bar is `pencil.tip.crop.circle`, filled while the bar is open.
-  - One row: the tools, the five colors, the text size (smaller, the number, larger) for a text box, a trash button while an annotation is selected, and close. In a narrow panel there are two rows.
+  - One row: the tools, the five colors, the text size (smaller, the number, larger) for a text box, the three widths for the pen, a trash button while an annotation is selected, and close. In a narrow panel there are two rows.
   - A color is a 14 pt dot in its `fill` for a highlight, in its `ink` for a line, and in its `text` for a text box. The current color has the pill of a toggle that is on.
   - For a PDF that Kiri does not annotate, the bar shows a small `lock`, the reason in one or two sentences, and "Annotate a Copy" for a signed PDF. It uses no alert and no `danger`, because nothing is wrong.
 - **A selected annotation** has a 2 pt `focus` outline, 4 pt outside it, for each line. The width is the same at all zoom levels. A text box has a round 9 pt handle, white with a `focus` outline, on its left and right side.
@@ -535,9 +535,11 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 - **The card of a note** (`NoteCard`) looks as the card of git blame: `surface`, a `line` hairline and the `card` radius. It is 280 pt wide and stays in the panel, next to the note. From top to bottom: the author if the note has one, the text, the replies, and the reason in `fg-muted` if the text cannot change. The text scrolls when it is long. "Write a note" shows while it is empty.
 - **A text box** is text without paper or border, 3 pt inside its outline. While the user types, the text view is exactly over its place, with the same outline and no handles.
 - **Tools that place something** (Note and Text Box) show a crosshair and turn off after one. A click that closes a card or ends typing does nothing else.
+- **The pen** (`pencil.tip`) shows a crosshair and stays on. A line shows while it is drawn, in its final color and width, and does not change at the end. The widths are 1.5, 3 and 6 pt of the page. Each button shows a line of its width, and has a name ("Thin line").
+- **A drawing** is selected by a click at most 4 pt of the screen from its line, not by its complete rectangle. The outline goes around the rectangle.
 - **Go to Page** uses the design of Go to Line with its own words: "Go to page 5", "of 12", "Not a page".
 - **A locked file** shows, in the center of the paper: the symbol `lock.doc`, "This PDF is locked", a line that says that Kiri does not keep the password, and one row with the password field and a glass Open button. The field is 32 pt high: `surface`, `small` radius, a `line` hairline and the 2 pt `focus` ring. A wrong password empties the field and shows a message below it, in `danger` with a symbol. The space for the message is always there, so nothing moves.
-- **Motion:** the annotation bar arrives as the find bar does. A mark, a note and a text box show immediately. The note card fades in (`quick`), and text can be typed from the first moment. It does not fade if Motion is Off. Find and Go to Page go to their page immediately.
+- **Motion:** the annotation bar arrives as the find bar does. A mark, a note, a text box and a line show immediately. The note card fades in (`quick`), and text can be typed from the first moment. It does not fade if Motion is Off. Find and Go to Page go to their page immediately.
 
 ### Zoom
 

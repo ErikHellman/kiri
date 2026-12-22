@@ -250,11 +250,21 @@ Highlight (⌃⌘H), Underline (⌃⌘U) and Strikethrough are also in the menu 
 - An empty text box disappears.
 - Click a text box to select it, and click it again (or press Return) to change its text. Drag the handle on its left or right side to change its width.
 
+**Pen** (⌃⌘I)
+
+- Turn on Pen and draw on the page. The pen stays on until you turn it off or press Escape. A click makes a dot.
+- The annotation bar has three widths: thin, medium and thick. Kiri uses the last one again.
+- Kiri makes the line smooth while you draw. The line does not change when you release the mouse button.
+- A line stays on the page where it starts. The part outside the page is cut.
+- Each line is one annotation and one step for Undo. Click near a line to select it. Then you can move it, or change its color or its width.
+- You can scroll and zoom while the pen is on.
+- Kiri does not use the pressure of a pen or a trackpad.
+
 **All annotations**
 
 - There are five colors. Kiri uses the last one again for the next annotation.
-- Click an annotation to select it, also one that another app made. Then select another color, or press ⌫ to delete it. You cannot change the color where Kiri could lose a part of the look, for example of a stamp, a drawing or a transparent shape. A deleted note takes the replies to it along.
-- Drag a note or a text box to move it, or use the arrow keys (with ⇧, ten times as far). It cannot leave its page. You cannot move the few from other apps that would get another shape in the file.
+- Click an annotation to select it, also one that another app made. Then select another color, or press ⌫ to delete it. You cannot change the color where Kiri could lose a part of the look, for example of a stamp, a transparent shape or a drawing with pressure. A deleted note takes the replies to it along.
+- Drag a note, a text box or a drawing to move it, or use the arrow keys (with ⇧, ten times as far). It cannot leave its page. You cannot move the few from other apps that would get another shape in the file.
 - Kiri does not change text that has a look that it cannot keep, for example a bold word or a border. A card says this. You can move and delete such notes and text boxes. A text box with a line to a place on the page can only be deleted.
 - In a PDF that Kiri does not annotate, you can still open and read the notes.
 - Escape first releases the selected annotation. Then it closes the bar and turns the tool off.
