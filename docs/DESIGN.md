@@ -543,6 +543,7 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 
 - A viewer takes the place of the editor on the same paper. The window, the tabs and the status bar do not change.
 - A picture opens at its actual size, or smaller to fit.
+- A document of Office or iWork has the pages of Quick Look, white in all themes. A file that cannot show has a message in the center: a symbol, a title, one sentence, and "Open in …".
 - An archive is a tree with the rows and icons of the folder sidebar, and the unpacked size at the end. ⌥-click opens or closes all folders in a folder.
 
 ### PDFs

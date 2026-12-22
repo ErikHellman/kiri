@@ -41,6 +41,7 @@ cd KiriKit && swift test
 | File icons | `FileIconTests` |
 | Large files: index and search | `LargeFileTests` |
 | File kinds and archives | `MediaTests` |
+| Documents of Office and iWork: their formats, damaged and old files | `OfficeDocumentTests` |
 | Kept file positions, and pages of PDFs | `FilePositionTests` |
 | Files on a host: SFTP messages, and a server that answers incorrectly or slowly | `SFTPClientTests` |
 | Files on a host: places, quoting, questions of ssh, names in `ssh_config`, scripts | `RemoteTextTests` |
@@ -88,6 +89,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
+| [`-KiriDocumentTest`](#-kiridocumenttest) | Word, Excel, PowerPoint and iWork documents |
 | [`-KiriPDFTest`](#-kiripdftest) | PDFs |
 | [`-KiriPDFAnnotateTest`](#-kiripdfannotatetest) | Marks, notes, text boxes and drawings on a PDF, and saving it |
 | [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
@@ -305,6 +307,7 @@ For a measurement, use an optimized build with self-tests.
 - A PNG, an animated GIF, a zip, a tar.gz and an SVG open in their viewers. The status bar shows their details. Nothing saves them.
 - Zoom: ⌘+, ⌘0, a pinch and ⌘-scroll around the pointer. A drag moves a zoomed picture. The momentum of a scroll does not zoom. The SVG picture is in the middle of its preview.
 - A pinch changes the text size, also from 200%, and does not save it.
+- Two pictures, clicked one after the other in the sidebar, both show in the preview tab.
 - The GIF plays. A click opens a folder in an archive. Find does not open on a picture.
 - A text file with the name `.png` opens as text.
 - AVKit and the video player do not load until a video opens.
@@ -313,6 +316,23 @@ For a measurement, use an optimized build with self-tests.
 |---|---|
 | `-KiriViewerVideo <file>` | Adds a video to the test |
 | `-KiriZoom <percent>` | Zooms a picture for a screenshot |
+
+### `-KiriDocumentTest`
+
+The test makes its own documents in the temporary folder.
+
+- Kiri makes no Quick Look view at launch, or for a text file. (macOS itself loads QuickLookUI at launch, so the test cannot check the library.)
+- A Word document opens read-only and shows its text. The status bar shows its format. Find does not open. ⌘+ and ⌘0 zoom it.
+- A file that is dropped on a document goes to Kiri, not to the web view of Quick Look.
+- A change on disk shows in the same viewer.
+- A document that does not show makes no view. A tab that comes back does not load again. A closed tab releases its view.
+- Six fast clicks in the sidebar draw at most two documents, and the last one shows.
+- A damaged file shows a message. A text file with the name `.docx` opens as text.
+
+| Flag | Effect |
+|---|---|
+| `-KiriDocumentSamples <folder>` | Opens each file of the folder. Prints the time until it shows, the longest time that the main thread was busy, and the memory of Kiri |
+| `-KiriDocumentHold <seconds>` | Keeps each of these files open for a picture. The log has the number of the window |
 
 ### `-KiriPDFTest`
 

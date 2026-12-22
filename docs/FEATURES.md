@@ -20,6 +20,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - [CSV files as a table](#csv-files-as-a-table)
 - [Large files and live logs](#large-files-and-live-logs)
 - [Pictures, videos and archives](#pictures-videos-and-archives)
+- [Office and iWork documents](#office-and-iwork-documents)
 - [PDFs](#pdfs)
 - [Zoom](#zoom)
 - [Status bar](#status-bar)
@@ -123,7 +124,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 - In a terminal on your Mac: `kiri myhost:/etc/hosts`, `kiri me@myhost:~/site`, or `kiri myhost:/var/log/syslog:120` for a line.
 - The tab shows the name of the host. Tabs of this Mac and of hosts can share a window.
 - A path that does not exist opens as an empty file. The first save creates it.
-- Pictures, videos, PDFs and archives on a host do not open. Kiri shows a message.
+- Pictures, videos, PDFs, documents of Office and iWork, and archives on a host do not open. Kiri shows a message.
 - Git blame and git changes are not available for files on a host.
 
 **Signing in**
@@ -294,6 +295,28 @@ These files open read-only in place of the editor. Kiri uses the first bytes of 
 - **Pictures** (JPEG, PNG, GIF, WebP, HEIC, TIFF, AVIF, BMP and other formats of macOS) open at their actual size, or smaller to fit. Animated GIF, PNG and WebP files play.
 - **Videos and sounds** (MPEG-4, QuickTime, MPEG and other formats of macOS) play in the system's player. The player loads only when a video opens, so the launch stays fast.
 - **Archives** (zip, also `.jar`, `.apk` and similar; tar; tar.gz) show their files as a tree. Each file shows its unpacked size, and each folder shows its total. Kiri does not unpack anything.
+
+## Office and iWork documents
+
+Documents of Word, Excel, PowerPoint, Pages, Numbers and Keynote open read-only, in place of the editor. macOS Quick Look draws them, as in Finder. You do not need the app that made them.
+
+- **Formats:** `.docx`, `.docm`, `.dotx`, `.dotm`, `.doc`, `.dot`, `.xlsx`, `.xlsm`, `.xltx`, `.xltm`, `.xls`, `.xlt`, `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx`, `.potm`, `.ppt`, `.pps`, `.pot`, `.pages`, `.numbers` and `.key`. A text file with such a name opens as text.
+- The status bar shows the app and the size ("Word · 38 KB").
+- ⌘+, ⌘− and ⌘0, a pinch, or ⌘ and a scroll zoom a document. Slides zoom only with a pinch.
+- A document with a password asks for it. Kiri does not get the password.
+- When another program changes the file, Kiri shows it again. Slides stay at their place. Other documents go to the top.
+- A web link opens in the browser. In an iWork file from before 2013, links do not work.
+- A document that is damaged, or from Word 95, Excel 95 or older, shows a message. "Open in …" opens it in its own app, if you have one.
+- Finder shows Kiri in Open With for these documents. Kiri does not become the default app.
+
+Limits of Quick Look:
+
+- The pages are white in all themes.
+- You cannot select or copy text, and find does not open.
+- Links to a file or to a mail address do nothing.
+- The layout can be different from the app that made the document. A Word document shows without page breaks.
+- An iWork document that is a folder (a package) does not open as a document.
+- If a document is damaged in a way that Kiri does not see, Quick Look shows only its icon.
 
 ## PDFs
 
