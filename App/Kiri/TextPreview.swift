@@ -1,9 +1,9 @@
 import AppKit
 import KiriKit
 
-/// What the switch in the top bar (View ▸ Markdown Preview, ⌃⌘P) shows in
-/// the place of a tab's text, or beside it: the text in another form, for
-/// reading. `MarkdownPreview` is one.
+/// What the switch in the top bar (View ▸ Markdown Preview or Table Preview,
+/// ⌃⌘P) shows in the place of a tab's text, or beside it: the text in
+/// another form, for reading. `MarkdownPreview` and `TablePreview` are the two.
 ///
 /// Made the first time a tab shows it, never at launch, and kept with the
 /// tab. Switching keeps the place, as a line of the text.
@@ -32,17 +32,30 @@ extension TextPreview {
 
 /// The kinds of preview a tab can have, by its language.
 enum TextPreviewKind {
-    case markdown, svg
+    case markdown, svg, table
 }
 
 extension DocumentTab {
     /// What the tab's text can show as: its language is Markdown (from the
-    /// file's name or picked), or it is an SVG file (shown as XML), and it
-    /// isn't a large file (read-only).
-    var previewKind: TextPreviewKind? {
+    /// file's name or picked) or CSV, or it is an SVG file (shown as XML),
+    /// and it isn't a large file (read-only).
+    var previewKind: TextPreviewKind? { Self.previewKind(of: document, language: model.language) }
+
+    private static func previewKind(of document: KiriDocument, language: Language) -> TextPreviewKind? {
         guard document.holdsText else { return nil }
-        if model.language == .markdown { return .markdown }
-        return isSVG && model.language == .xml ? .svg : nil
+        if language == .markdown { return .markdown }
+        if language == .csv { return .table }
+        return document.place?.pathExtension.lowercased() == "svg" && language == .xml ? .svg : nil
+    }
+
+    /// The tab's text can still show as what `textPreview` shows: a table
+    /// for CSV, a page for the rest.
+    var previewStillFits: Bool { previewKind != nil && (previewKind == .table) == (textPreview is TablePreview) }
+
+    /// The preview that shows can show `new` too, which is about to take
+    /// this tab (`replaceDocument`). An SVG file opens on its picture anew.
+    func previewFits(_ new: KiriDocument) -> Bool {
+        !isSVG && (previewKind == .table) == (Self.previewKind(of: new, language: new.detectedLanguage) == .table)
     }
 
     var canPreviewText: Bool { previewKind != nil }
@@ -58,11 +71,16 @@ extension DocumentTab {
             let preview = markdownPreview ?? MarkdownPreview(tab: self)
             markdownPreview = preview
             textPreview = preview
+        case .table:
+            let preview = tablePreview ?? TablePreview(tab: self)
+            tablePreview = preview
+            textPreview = preview
         }
         return textPreview
     }
 
     private func trackPreview(beside: Bool) {
+        if previewKind == .table { return Telemetry.track("table_preview", ["beside": beside]) }
         let event = isSVG ? "svg_preview" : "markdown_preview"
         if beside { Telemetry.track(event, ["beside": true]) } else { Telemetry.track(event) }
     }
@@ -81,7 +99,7 @@ extension DocumentTab {
             // at: at another width the same scroll offset is another part
             // of a page.
             if preview.view.superview == nil, container.bounds.width > 0 { preview.view.frame = container.frame }
-            preview.show(text: previewText, file: document.location, line: topTextLine) { [weak self] in
+            preview.show(text: previewText, file: document.location, line: lineForPreview) { [weak self] in
                 guard let self, self.showsTextPreview else { return }
                 self.opensInPreview = false
                 self.showInSlot(focus: true)
@@ -93,6 +111,7 @@ extension DocumentTab {
             let preview = textPreview
             let hadKeyboard = preview.map { $0.view.window?.firstResponder === $0.keyView } ?? false
             showInSlot(focus: false)
+            previewLeftAt = preview?.topLine
             // Back at the line the preview was scrolled to, if it was.
             if let preview, preview.topLine != preview.enteredLine { controller.scroll(toTopLine: preview.topLine - 1) }
             if hadKeyboard { controller.focus() }
@@ -108,15 +127,34 @@ extension DocumentTab {
         // (After the language has followed the new file.)
         DispatchQueue.main.async { [weak self] in
             guard let self, self.showsTextPreview else { return }
-            guard self.canPreviewText else { return self.setTextPreview(false) }
+            guard self.previewStillFits else { return self.setTextPreview(false) }
             self.textPreview?.show(text: self.previewText, file: self.document.location, line: nil, ready: nil)
         }
+    }
+
+    /// Another language was picked, or the file got another name: the
+    /// preview of the one before goes.
+    func previewLanguageChanged() {
+        guard !previewStillFits else { return }
+        setTextPreview(false)
+        if previewsBeside { window?.tabs.endSplit() }
     }
 
     private var previewText: String { controller.textView?.string ?? document.text }
 
     /// The line at the top of the text (1-based).
     private var topTextLine: Int { (controller.currentPosition()?.topLine ?? 0) + 1 }
+
+    /// The line that the preview opens at: the one at the top of the text.
+    /// The text can come to rest a line off the one it was scrolled to, and
+    /// in a sorted table the next line of the file is another place: if the
+    /// text is still where the preview left it, the preview goes back to
+    /// where it was.
+    private var lineForPreview: Int {
+        let line = topTextLine
+        guard let left = previewLeftAt, abs(left - line) <= 1 else { return line }
+        return left
+    }
 
     /// Puts the editor or the preview in the window, if this tab shows.
     /// (The keyboard goes to the preview only on the keyboard's side.)
@@ -161,7 +199,7 @@ extension DocumentTab {
         besideRender?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.previewsBeside else { return }
-            guard self.canPreviewText else { self.window?.tabs.endSplit(); return }
+            guard self.previewStillFits else { self.window?.tabs.endSplit(); return }
             self.textPreview?.show(text: self.previewText, file: self.document.location, line: nil, ready: nil)
         }
         besideRender = work

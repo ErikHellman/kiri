@@ -27,15 +27,21 @@ import SwiftUI
     /// The folder sidebar's preview tab (`PreviewTabs`).
     var preview = false
     /// The tab shows its preview in the editor's place (`setTextPreview`).
-    var showsTextPreview = false
+    var showsTextPreview = false { didSet { tablePreview?.tellTab() } }
     /// The preview the tab shows, or showed last (`TextPreview`).
     @ObservationIgnored var textPreview: (any TextPreview)?
     /// Made the first time the tab shows its Markdown rendered.
     @ObservationIgnored var markdownPreview: MarkdownPreview?
+    /// Made the first time the tab shows its CSV as a table.
+    @ObservationIgnored var tablePreview: TablePreview?
+    /// The line at the top of the preview when the text last took its place.
+    @ObservationIgnored var previewLeftAt: Int?
     /// What the preview holds back until the person lets it load: pictures
     /// and media from the internet or from outside the document's folder
     /// (`PreviewExternalNotice`, at the top of the preview's panel).
     var previewNotice: PreviewHeldBack?
+    /// What the reader of the table should know (`TableNoticeBar`).
+    var tableNotice: String?
     /// The file arrived (a new tab, or the preview tab taking another
     /// file) and its text is to fade in when it next shows
     /// (`TabEditorSlot.arrive`).
@@ -140,8 +146,9 @@ import SwiftUI
     func replaceDocument(with new: KiriDocument) {
         guard new !== document else { return }
         controller.rememberPosition()
-        // An SVG's picture was showing: the next file opens as its own does.
-        if isSVG, showsTextPreview { setTextPreview(false) }
+        // An SVG's picture was showing, or a table: the next file opens as
+        // its own does. (Another Markdown or CSV file stays in the preview.)
+        if showsTextPreview, !previewFits(new) { setTextPreview(false) }
         document = new
         controller.show(new)
         updateViewer()
@@ -264,7 +271,7 @@ import SwiftUI
     enum Beside: Equatable {
         /// Another of the window's tabs.
         case tab(Int)
-        /// The selected tab's Markdown or SVG preview, beside its text
+        /// The selected tab's preview (`TextPreview`), beside its text
         /// (View ▸ Preview to the Side).
         case preview
     }
@@ -868,7 +875,7 @@ extension WindowTabs {
     }
 
     /// View ▸ Preview to the Side (⌥⌃⌘P): the selected tab's text on the
-    /// left and its Markdown rendered (or its SVG drawn) on the right,
+    /// left and its Markdown rendered (its SVG drawn, its CSV as a table) on the right,
     /// following the text as it is typed; again, the text alone.
     @discardableResult
     func togglePreviewBeside(source: SplitSource) -> Bool {

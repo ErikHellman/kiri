@@ -68,13 +68,14 @@ struct EditorStatusBar: View {
         var media: String?
         var large: Bool?
         var log: [String]?
+        var table: TableStatus?
     }
 
     private var arrangement: Arrangement {
         Arrangement(language: model.language.name, multiLine: model.multiLineCount, indent: model.indent.label,
                encoding: encodingLabel, lineEnding: document.lineEnding.label,
                media: model.mediaStatus?.text, large: model.largeStatus.map { $0.counting == nil },
-               log: log.map { [logState($0), logAction($0)?.title ?? ""] })
+               log: log.map { [logState($0), logAction($0)?.title ?? ""] }, table: model.tableStatus)
     }
 
     var body: some View {
@@ -121,6 +122,11 @@ struct EditorStatusBar: View {
                 } else if items.contains(.encoding) {
                     largeFile(large).transition(arrive)
                 }
+            } else if let table = model.tableStatus {
+                // A CSV file as a table: how it is read, and its rows.
+                if items.contains(.language) { language.transition(arrive) }
+                if items.contains(.encoding) { separatorMenu(table).transition(arrive) }
+                tableRows(table).transition(arrive)
             } else {
                 if items.contains(.language) { language.transition(arrive) }
                 position.transition(arrive)
@@ -130,6 +136,30 @@ struct EditorStatusBar: View {
                 if items.contains(.lineEnding) { lineEndingMenu.transition(arrive) }
             }
         }
+    }
+
+    /// What stands between the cells, and whether the first row names the
+    /// columns: for this tab, while it is open. The file stays as it is.
+    private func separatorMenu(_ status: TableStatus) -> some View {
+        let table = model.controller?.tab?.tablePreview
+        return HoneyStatusMenu(status.separator.name, name: "Separator", onFocusChange: focusChanged) {
+            Picker("Separator", selection: Binding(get: { status.separator }, set: { table?.setSeparator($0) })) {
+                ForEach(CSVTable.Separator.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Toggle("First Row Is Header", isOn: Binding(get: { status.hasHeader }, set: { table?.setHasHeader($0) }))
+        }
+        .help("What separates the cells, and whether the first row is the header")
+    }
+
+    /// "1,204 rows".
+    private func tableRows(_ status: TableStatus) -> some View {
+        HoneyStatusItem(status.rowsText, systemImage: "tablecells")
+            .contentTransition(rolling)
+            .help("The table is for reading. Switch to the text to change it")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(status.rowsText)
+            .accessibilityAddTraits(.isStaticText)
     }
 
     /// "Read-only · 3.7 GB", and how far the line count has got while it

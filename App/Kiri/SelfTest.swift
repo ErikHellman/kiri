@@ -256,6 +256,8 @@ enum SelfTest {
         }
         // The Markdown preview's flags (`MarkdownPreviewSelfTest.swift`).
         if markdownFlags(textView) { return }
+        // A CSV file as a table (`TableSelfTest.swift`).
+        if tableFlags(textView) { return }
         // Side by side (`SplitSelfTest.swift`).
         if splitFlags(textView) { return }
         // The command palette's flags (`PaletteSelfTest.swift`).

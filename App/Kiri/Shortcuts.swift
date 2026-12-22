@@ -305,7 +305,7 @@ struct ShortcutGroup: Identifiable {
             Item("Smaller text", Keys.smaller),
             Item("Actual size", Keys.actualSize),
             Item("Wrap lines", Keys.wrapLines),
-            Item("Markdown or SVG preview / text", Keys.markdownPreview),
+            Item("Markdown, SVG or table preview / text", Keys.markdownPreview),
             Item("Git blame, in a file in a git repository", Keys.gitBlame),
             Item("The caret's line's commit", Keys.blameLine),
             Item("Next / previous change since the last commit", "\(g(Keys.nextChange))  \(g(Keys.previousChange))"),

@@ -252,9 +252,9 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.actualSize)
             Toggle("Wrap Lines", isOn: $wrapLines)
                 .keyboardShortcut(Keys.wrapLines)
-            // A Markdown file rendered, or an SVG drawn, or its text (the
-            // top bar's Text / Preview).
-            Toggle(tab?.isSVG == true ? "SVG Preview" : "Markdown Preview", isOn: Binding(get: { tab?.showsTextPreview ?? false },
+            // A Markdown file rendered, an SVG drawn or a CSV file as a
+            // table, or its text (the top bar's Text / Preview).
+            Toggle(tab?.previewKind == .table ? "Table Preview" : tab?.isSVG == true ? "SVG Preview" : "Markdown Preview", isOn: Binding(get: { tab?.showsTextPreview ?? false },
                                                      set: { tab?.setTextPreview($0) }))
                 .keyboardShortcut(Keys.markdownPreview)
                 .disabled(!(tab?.canPreviewText ?? false))

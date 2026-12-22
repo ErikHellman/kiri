@@ -65,7 +65,8 @@ extension SelfTest {
 
     // MARK: The fixture
 
-    private final class SplitFixture {
+    /// A folder window of a test's own. (`-KiriTableTest` uses it too.)
+    final class SplitFixture {
         let root: URL
         let window: DocumentNSWindow
         private let clock = ContinuousClock()
@@ -149,18 +150,8 @@ extension SelfTest {
         }
     }
 
-    // MARK: The stage
-
-    static func splitStage(_ original: NSWindow) async {
-        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kiri-split-test-\(getpid())")
-            .standardizedFileURL
-        let root = dir.appendingPathComponent("project")
-        try? FileManager.default.removeItem(at: dir)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        for (name, text) in SplitFixture.contents { try? text.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8) }
-
-        // A folder window, as `kiri <folder>` opens it.
+    /// A folder window, as `kiri <folder>` opens it.
+    static func openFolderWindow(_ root: URL) async -> DocumentNSWindow? {
         let before = Set(NSApp.windows.map { ObjectIdentifier($0) })
         KiriCLI.open(KiriCLI.Request(entries: [.folder(root)]))
         var found: DocumentNSWindow?
@@ -172,7 +163,21 @@ extension SelfTest {
             if found?.editorSlot != nil { break }
             try? await Task.sleep(for: .milliseconds(20))
         }
-        guard let window = found, window.editorSlot != nil else { report(false, "a folder window opens for the split checks"); return }
+        return found?.editorSlot == nil ? nil : found
+    }
+
+    // MARK: The stage
+
+    static func splitStage(_ original: NSWindow) async {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kiri-split-test-\(getpid())")
+            .standardizedFileURL
+        let root = dir.appendingPathComponent("project")
+        try? FileManager.default.removeItem(at: dir)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for (name, text) in SplitFixture.contents { try? text.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+
+        guard let window = await openFolderWindow(root) else { report(false, "a folder window opens for the split checks"); return }
         let f = SplitFixture(root: root.standardizedFileURL, window: window)
         FrontEditor.shared.selfTestMain(window)
         defer {

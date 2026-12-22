@@ -50,6 +50,9 @@ import SwiftUI
     /// What the status bar says of it: the tab shows no text, so it has
     /// no position, language or format either.
     var mediaStatus: MediaStatus?
+    /// What the status bar says of a CSV file while the tab shows it as a
+    /// table (`TablePreview`).
+    var tableStatus: TableStatus?
     /// Find and replace (⌘F) and the command palette (⌘K): the glass bars
     /// that float over the top of the editor, one at a time (opening one
     /// closes the other). Go to Line (⌘L) is the palette's `:` mode, and
