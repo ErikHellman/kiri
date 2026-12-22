@@ -274,6 +274,13 @@ struct ShortcutGroup: Identifiable {
             Item("Choose a language / keep it", "↑  ↓  ↩"),
             Item("Close, putting back the one before", "⎋"),
         ]),
+        ShortcutGroup(title: "PDFs", systemImage: "doc.richtext", items: [
+            Item("Highlight the selected text, or the tool on / off", Keys.highlightText),
+            Item("Underline it, or the tool on / off", Keys.underlineText),
+            Item("Annotation bar", Keys.annotationBar),
+            Item("Delete the selected annotation", "⌫"),
+            Item("Let go of the annotation, then close the bar", "⎋"),
+        ]),
         ShortcutGroup(title: "Moving around", systemImage: "arrow.up.and.down.text.horizontal", items: [
             Item("Go to line (or line:column), or to a PDF’s page", Keys.goToLine),
             Item("Keep the line / go back, while a line is typed", "↩  ⎋"),

@@ -31,7 +31,8 @@ Kiri is a native text editor for macOS 26. It is made for quick edits: open a fi
 - **All text files.** Kiri detects the encoding and the line endings, and a save keeps them.
 - **Explicit save.** Only a save changes your file. Unsaved text survives a crash.
 - **Large files and live logs.** A log of many GB opens immediately, read-only. Kiri can search it and follow it while it grows.
-- **Pictures, videos, PDFs and archives**, read-only. A PDF has find, Go to Page, links and its password field.
+- **Pictures, videos and archives**, read-only.
+- **PDFs** with find, Go to Page and links. Highlight, underline or strike through the text, and save the marks in the file.
 
 **Windows**
 
@@ -92,6 +93,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⌃⇧-click | Add or remove a caret at any position |
 | ⌃⌘M | Multi-line editing on / off. When it is on, ⇧↑ and ⇧↓ also add carets. Esc goes back to one caret |
 | ⌃⌘L | Language picker |
+| ⌃⌘H / ⌃⌘U | Highlight / underline the selected text of a PDF. If no text is selected, the tool stays on for the text that you drag over |
 
 **View**
 

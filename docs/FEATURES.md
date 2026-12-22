@@ -215,16 +215,44 @@ These files open read-only in place of the editor. Kiri uses the first bytes of 
 
 ## PDFs
 
-A PDF opens read-only in place of the editor. The pages are one below the other, as wide as the window, and white in all themes.
+A PDF opens in place of the editor. You cannot change its text, but you can mark it. The pages are one below the other, as wide as the window, and white in all themes.
 
 - The status bar shows the current page ("PDF · Page 3 of 12 · 2.4 MB"). ⌘L goes to a page.
 - You can select and copy text, unless the file does not permit it.
 - Find looks through all pages in the background, with match case, regular expressions and whole words. If a PDF has no text, for example a scan, the find bar shows "No text to find".
 - A link in the file goes to its page. A web link opens in the browser. A link to a file or an app asks first. Scripts, programs, forms to send and print commands in a PDF never run.
-- Highlights, notes and form fields of the file show, but you cannot change them.
+- Form fields of the file show, but you cannot change them.
 - A PDF with a password asks for it. Kiri never keeps the password.
 - A PDF opens at the page and the zoom where you left it. It stays there when another program changes the file.
 - Finder shows Kiri in Open With for PDFs. Kiri does not become the default app.
+
+### Marks on the text
+
+Highlight (⌃⌘H), Underline (⌃⌘U) and Strikethrough are in the Format menu, in the menu of a right click on selected text, and in the annotation bar. The button in the top bar and View ▸ Annotation Bar open the bar.
+
+- With text selected, a tool marks this text. Without a selection, the tool stays on and marks the text that you drag over.
+- There are five colors. Kiri uses the last one again for the next mark.
+- Click an annotation to select it, also one that another app made. Then select another color, or press ⌫ to delete it. You cannot change the color of some kinds, for example a stamp or a text box.
+- Escape first releases the selected annotation. Then it closes the bar and turns the tool off.
+- Undo and Redo work for each change. A mark over several pages is one step.
+- The status bar shows the number of annotations ("PDF · Page 3 of 12 · 4 annotations · 2.4 MB").
+
+### Saving a PDF
+
+- Only a save changes the file, as for text. Kiri writes standard PDF annotations, so other apps show them. It does not write your name into them.
+- Links, form values, notes, the outline and the annotations of other apps stay in the file.
+- Kiri writes a new file and checks it first. If the new file is not correct, Kiri shows a message and your file does not change.
+- Unsaved marks survive a crash, for a PDF of up to 50 MB.
+- If another program changes the file, unsaved marks stay, and the next save asks. Revert does not replace unsaved marks with a file that is empty or is not a PDF.
+
+Kiri does not annotate these PDFs. The annotation bar shows the reason.
+
+| PDF | Reason |
+|---|---|
+| Signed | A change makes the signature invalid. **Annotate a Copy** opens a copy that is not saved yet and has no valid signature |
+| Encrypted, also if it opens without a password | A save could remove the encryption |
+| Its author does not permit annotations | Kiri respects this |
+| Larger than 256 MB | Kiri does not keep it in memory |
 
 ## Zoom
 
