@@ -19,6 +19,10 @@ nonisolated struct PDFDetails: Sendable {
     /// A line goes from the box to something on the page. PDFKit would move
     /// the box and leave the line's place in the file as it was.
     var isCallout = false
+    /// What it is drawn with has other proportions than the annotation, so it
+    /// is stretched to fit (ISO 32000-1, 12.5.5). PDFKit writes the look of
+    /// one that is moved again, and leaves that out.
+    var isStretched = false
     /// PDFKit draws it again right in another color. Not one that can be
     /// seen through, with a cloudy border or with words on a line: it leaves
     /// those out. (A highlight lets the text through in any case.)
@@ -90,6 +94,9 @@ nonisolated extension PDFContents {
         // (LockedContents, ISO 32000-1, 12.5.3.)
         let locked = (number(entry, "F").map { Int($0) } ?? 0) & 512 != 0
         details.editable = plain && !locked
+        details.isStretched = isStretched(entry)
+        // (Kiri would write a text box without the stretch.)
+        if details.isStretched, name(entry, "Subtype") == "FreeText" { details.editable = false }
         var hasWords: CGPDFBoolean = 0
         _ = CGPDFDictionaryGetBoolean(entry, "Cap", &hasWords)
         if name(entry, "Subtype") != "Highlight", (number(entry, "CA") ?? 1) < 1 || dictionary(entry, "BE") != nil || hasWords != 0 { details.takesColor = false }
@@ -109,6 +116,20 @@ nonisolated extension PDFContents {
             details.editable = false
         }
         return details
+    }
+
+    private static func isStretched(_ entry: CGPDFDictionaryRef) -> Bool {
+        var stream: CGPDFStreamRef?
+        guard let looks = dictionary(entry, "AP"), CGPDFDictionaryGetStream(looks, "N", &stream), let stream, let info = CGPDFStreamGetDictionary(stream),
+              let box = array(info, "BBox").map(numbers), box.count == 4, let rect = array(entry, "Rect").map(numbers), rect.count == 4 else { return false }
+        var shown = CGRect(x: min(box[0], box[2]), y: min(box[1], box[3]), width: abs(box[2] - box[0]), height: abs(box[3] - box[1]))
+        if let turn = array(info, "Matrix").map(numbers), turn.count == 6 {
+            shown = shown.applying(CGAffineTransform(a: turn[0], b: turn[1], c: turn[2], d: turn[3], tx: turn[4], ty: turn[5]))
+        }
+        let width = abs(rect[2] - rect[0]), height = abs(rect[3] - rect[1])
+        guard shown.width > 0, shown.height > 0, width > 0, height > 0 else { return false }
+        // (A little is only how the numbers were rounded.)
+        return abs(width / shown.width * shown.height / height - 1) > 0.03
     }
 
     /// How many fonts the look of a text box has: with more than one, some

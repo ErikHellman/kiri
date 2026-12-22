@@ -172,8 +172,9 @@ extension PDFViewer {
 
     private func takesColor(_ mark: PDFFile.Mark) -> Bool {
         let annotation = mark.annotation
-        // (A note is Kiri's to draw, a text box one to make again.)
-        if annotation.type == "Text" { return true }
+        // (A note is Kiri's to draw, a text box one to make again. The look of
+        // a stretched one could not be brought back by Undo.)
+        if annotation.type == "Text" { return !file.details(of: annotation, on: mark.page).isStretched }
         if annotation.type == "FreeText" { return canEditBox(mark) }
         return Self.recolored.contains(annotation.type ?? "") && annotation.value(forAnnotationKey: .color) is NSColor
             && file.details(of: annotation, on: mark.page).takesColor

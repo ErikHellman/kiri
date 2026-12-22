@@ -281,6 +281,7 @@ final class PDFFile {
     private func paint(_ mark: Mark, _ note: NoteAnnotation, _ color: NSColor?, drawsItself: Bool) {
         let old = note.value(forAnnotationKey: .color) as? NSColor, was = note.drawsItself
         change([mark], count: 0, named: "Change Color", undo: { $0.paint(mark, note, old, drawsItself: was) }, {
+            note.keepLook()
             if let color { note.color = color } else { note.removeValue(forAnnotationKey: .color) }
             note.drawsItself = drawsItself
         })
