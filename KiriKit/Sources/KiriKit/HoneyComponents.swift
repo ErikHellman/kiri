@@ -1073,7 +1073,7 @@ private struct HoneyStatusChrome: ViewModifier {
             // The pill it is at rest grows into the hover capsule.
             Capsule().fill(Color.honeyAccentSoft)
                 .padding(.leading, active ? 0 : HoneyStatusMetrics.pillInset)
-                .padding(.trailing, active ? 0 : HoneyStatusMetrics.pillTrailingInset)
+                .padding(.trailing, active ? 0 : chevron ? HoneyStatusMetrics.pillTrailingInset : HoneyStatusMetrics.pillInset)
                 .padding(.vertical, active ? 0 : HoneyStatusMetrics.pillInset)
         } else if active {
             // On a bar that is solid `surface-2` (reduce transparency,

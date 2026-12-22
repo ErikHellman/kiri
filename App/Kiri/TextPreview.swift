@@ -109,7 +109,7 @@ extension DocumentTab {
             showsTextPreview = false
             opensInPreview = false
             let preview = textPreview
-            let hadKeyboard = preview.map { $0.view.window?.firstResponder === $0.keyView } ?? false
+            let hadKeyboard = preview.map { ($0.view.window?.firstResponder as? NSView)?.isDescendant(of: $0.view) == true } ?? false
             showInSlot(focus: false)
             previewLeftAt = preview?.topLine
             // Back at the line the preview was scrolled to, if it was.

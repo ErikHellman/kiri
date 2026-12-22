@@ -269,11 +269,19 @@ A CSV or TSV file opens as text. Use the Text / Table switch in the top bar, Vie
 - The column on the left shows the line of each row in the file, also after a sort.
 - Kiri finds the separator: comma, semicolon, tab or `|`. The status bar shows it, and the number of rows. Its menu changes the separator, and has First Row Is Header. These choices stay while the tab is open.
 - **Sort:** click a header to sort ascending, click again to sort descending, and click again for the order of the file. Numbers come before text in the ascending order. Empty cells are always last. Rows with equal cells keep their order.
+- **Filter:** click the filter button at the right end of a header. The panel has these parts:
+  - Sort A to Z and Sort Z to A.
+  - One condition. For text: contains, does not contain, is, starts with, ends with. For numbers: =, ≠, <, ≤, >, ≥ and between. For both: is empty and is not empty. Text conditions ignore case and accents. Numbers use the decimal sign of the column.
+  - A list of the values of the column, with a checkbox and the number of rows for each. The search field finds values. **All** and **None** change the values that the search shows. The list shows the first 1,000 values, and the search reaches all of them.
+  - **Clear Filter**, for this column.
+- Each change applies immediately. A row shows if it passes the filters of all columns. The value list of a column has the values of the rows that pass the filters of the other columns.
+- While a filter is on, its button is filled. The status bar shows "499 of 1,204 rows" and **Clear Filters**.
+- **Keyboard:** ⌥↓ goes from the rows to the filter buttons. ← and → select a button, and Space opens the panel. ↓ in the search field goes to the list, and Space changes a checkbox. Escape closes the panel.
 - **Numbers** can have thousands separators, and a decimal point or a decimal comma. A column with only numbers aligns right. A cell always shows the exact text of the file.
 - Each row has one line. A cell with line breaks shows its first line and "…". The tooltip has the full text.
 - Drag the edge of a header to change the width of a column. Double-click the edge to fit the cells.
-- Select rows with a click, ⇧-click, ⌘-click, a drag, or the arrow keys. ⌘C copies them with tabs between the cells, for a spreadsheet. A right-click has Copy Row and Copy Cell.
-- When you switch, Kiri keeps your position in the file. The sort stays until you close the tab or change the header row.
+- Select rows with a click, ⇧-click, ⌘-click, a drag, or the arrow keys. ⌘C copies them with tabs between the cells, for a spreadsheet. Rows that a filter hides are not selected and not copied. A right-click has Copy Row and Copy Cell.
+- When you switch, Kiri keeps your position in the file. The sort and the filters stay until you close the tab, or change the header row or the separator. Kiri does not store them.
 - Find, Go to Line and commands that edit go to the text.
 - Rows with too few or too many cells show too. If a quote never closes, Kiri shows it as plain text, and a notice names its line.
 - A file of 50 MB or more opens in the viewer for large files, which has no table.
@@ -388,7 +396,7 @@ The status bar floats over the bottom of the text.
 
 - It shows the language, the position of the caret, the indentation, the encoding and the line endings.
 - Click the language for the language picker. Click the position for Go to Line. The encoding and the line endings are menus. The indentation is only a label.
-- For a CSV table it shows the language, the separator (a menu) and the number of rows.
+- For a CSV table it shows the language, the separator (a menu), the number of rows, and Clear Filters while a filter is on.
 - A selection shows its length ("Ln 12, Sel 5").
 - The bar fades to about one third while you type or scroll. It returns after one second, or when the pointer comes near. It does not fade with Reduce Motion or Increase Contrast.
 
