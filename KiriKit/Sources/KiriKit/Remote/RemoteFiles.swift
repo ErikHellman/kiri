@@ -153,8 +153,11 @@ public enum RemoteFiles {
         case SFTPError.badMessage: return "The host sent something that is not SFTP."
         case SFTPError.tooLarge: return "It is too large."
         case SFTPError.closed(let end):
-            if case .other(let text) = SSHFailure(end), !text.isEmpty { return text }
-            return "The connection to the host was lost."
+            switch SSHFailure(end) {
+            case .hostKeyChanged: return "The key of the host has changed, and ssh refused to connect."
+            case .noSFTP: return "The host has no SFTP."
+            case .other(let text): return text.isEmpty ? "The connection to the host was lost." : text
+            }
         case RemoteSaveError.changedOnHost: return "The file has changed on the host."
         case RemoteSaveError.incomplete(let copy, let reason):
             return reason + " The whole text is on the host in \(copy)."

@@ -17,7 +17,7 @@ final class RemoteBrowser {
     /// The hosts of the person's ssh configuration.
     private var configured: [String] = []
     /// The folders read since the panel opened.
-    private var folders: [RemoteLocation: [SFTPEntry]] = [:]
+    private var folders: [RemoteLocation: (at: RemoteLocation, entries: [SFTPEntry])] = [:]
     private var failed: [RemoteLocation: String] = [:]
     /// The folder that is being read, or about to be.
     private var reading: RemoteLocation?
@@ -64,9 +64,9 @@ final class RemoteBrowser {
             return []
         }
         let name = String(whole[whole.index(after: slash)...])
-        if let entries = folders[folder] {
+        if let (at, entries) = folders[folder] {
             reading = nil
-            return fileRows(entries, in: folder, prefix: "\(host):\(whole[...slash])", name: name)
+            return fileRows(entries, in: at, prefix: "\(host):\(whole[...slash])", name: name)
         }
         var rows: [PaletteRow] = []
         if !name.isEmpty, let file = folder.child(name) { rows.append(Self.open(file)) }
@@ -131,8 +131,7 @@ final class RemoteBrowser {
             return PaletteRow(action: .file(location.url), symbol: icon.symbol, tint: icon.tint, title: entry.name, titleMarks: marks, detail: "")
         }
         if name.isEmpty {
-            let here = URL(string: folder.url.absoluteString + "/") ?? folder.url
-            let open = PaletteRow(action: .folder(here), symbol: "sidebar.left", title: "Open this folder", detail: folder.path)
+            let open = PaletteRow(action: .folder(folder.folderURL), symbol: "sidebar.left", title: "Open this folder", detail: folder.path)
             // What starts with a dot comes last.
             let hidden = entries.filter { $0.name.hasPrefix(".") }, plain = entries.filter { !$0.name.hasPrefix(".") }
             return [open] + (plain + hidden).compactMap { row($0) }
@@ -166,16 +165,16 @@ final class RemoteBrowser {
         let host = RemoteHosts.host(of: folder)
         host.window = window as? DocumentNSWindow
         Task.detached {
-            let result: Result<[SFTPEntry], Error>
+            let result: Result<(at: RemoteLocation, entries: [SFTPEntry]), Error>
             do {
                 let client = try await host.files()
                 let at = try await RemoteFile.resolved(folder, on: client)
-                result = .success(try await client.list(at.path).sorted(by: RemoteBrowser.order))
+                result = .success((at, try await client.list(at.path).sorted(by: RemoteBrowser.order)))
             } catch { result = .failure(error) }
             OnMain.run {
                 guard !self.closed else { return }
                 switch result {
-                case .success(let entries): self.folders[folder] = entries
+                case .success(let found): self.folders[folder] = found
                 case .failure(is RemoteCancelled): self.failed[folder] = "Kiri is not connected to \(host.shortName)."
                 case .failure(let error): self.failed[folder] = RemoteFiles.describe(error)
                 }

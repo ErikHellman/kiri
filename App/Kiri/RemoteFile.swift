@@ -84,6 +84,11 @@ import KiriKit
     /// A tab that came back at launch was selected.
     func connectIfIdle() { if phase == .idle { load() } }
 
+    /// The host is asked again for the folder beside it.
+    func loadIfFailed() {
+        if case .failed(let failure) = phase, failure.canRetry { load() } else { connectIfIdle() }
+    }
+
     /// Connects if need be and reads the file.
     func load(elevated: Bool = false) {
         guard phase != .connecting, phase != .loading else { return }
@@ -212,19 +217,30 @@ import KiriKit
         case SFTPError.noSuchFile:
             return Failure(title: "“\(name)” is not there", text: "\(host) has no folder \(location.parent.path).")
         case SFTPError.closed(let end):
-            switch SSHFailure(end) {
-            case .hostKeyChanged(let text):
-                return Failure(title: "The key of \(host) has changed",
-                               text: "ssh refused to connect: another machine could be answering in its place. If the host was set up anew, "
-                                   + "remove its old key from your known hosts, then try again.", detail: text)
-            case .noSFTP:
-                return Failure(title: "\(host) has no SFTP", text: "Kiri reads files over SFTP, which this host’s ssh server does not offer.")
-            case .other(let text):
-                return Failure(title: "Kiri could not connect to \(host)", text: text.isEmpty ? "The connection was closed." : text)
-            }
+            return Self.failure(for: end, host: host)
         default:
             return Failure(title: "“\(name)” did not open", text: RemoteFiles.describe(error))
         }
+    }
+
+    /// Why there is no connection to a host.
+    static func failure(for end: ChannelEnd, host: String) -> Failure {
+        switch SSHFailure(end) {
+        case .hostKeyChanged(let text):
+            return Failure(title: "The key of \(host) has changed",
+                           text: "ssh refused to connect: another machine could be answering in its place. If the host was set up anew, "
+                               + "remove its old key from your known hosts, then try again.", detail: text)
+        case .noSFTP:
+            return Failure(title: "\(host) has no SFTP", text: "Kiri reads files over SFTP, which this host’s ssh server does not offer.")
+        case .other(let text):
+            return Failure(title: "Kiri could not connect to \(host)", text: text.isEmpty ? "The connection was closed." : text)
+        }
+    }
+
+    /// The file has another name on the host.
+    func moved(to new: RemoteLocation) {
+        location = new
+        document?.remoteLooksChanged()
     }
 
     // MARK: Changes on the host
@@ -341,8 +357,9 @@ import KiriKit
         guard let document else { finish(false); return }
         switch result {
         case .success(let version):
+            let isNew = isNew
             self.version = version
-            document.remoteSaved(token.value)
+            document.remoteSaved(token.value, isNew: isNew)
             // More was typed, and saved, while the text was on its way.
             if edits != savedEdits, !saves.isEmpty { again(document) } else { finish(true) }
         case .failure(let error):

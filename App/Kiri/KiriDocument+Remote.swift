@@ -47,18 +47,41 @@ extension KiriDocument {
         if first, let place { NSDocumentController.shared.noteNewRecentDocumentURL(place) }
     }
 
-    func remoteIsFolder(_ location: RemoteLocation) {}
+    /// What was asked for is a folder: a window shows it in its sidebar.
+    /// This document's own, if there is nothing else in it, else a new one.
+    func remoteIsFolder(_ location: RemoteLocation) {
+        let window = DocumentWindow.window(of: self)
+        let session = FolderSession(root: location.url)
+        if let window, window.tabs.list.count == 1, FolderSessions.session(for: window) == nil {
+            leaveRemote()
+            editor?.load(self)
+            editor?.setUntitled(true)
+            FolderSessions.set(session, for: window)
+            remoteLooksChanged()
+        } else {
+            WindowPlacement.next = .init(folder: session)
+            let new = try? NSDocumentController.shared.openUntitledDocumentAndDisplay(true)
+            WindowPlacement.next = nil
+            if let new { Waits.shared.handOver(from: self, to: new) }
+            close()
+        }
+        session.remote?.load()
+    }
 
     func remoteIsLarge(_ attributes: SFTPAttributes) {}
 
     // MARK: Saving
 
     /// The host has the text of the save that `token` was taken for.
-    func remoteSaved(_ token: Any) {
+    /// - Parameter isNew: the save made the file.
+    func remoteSaved(_ token: Any, isNew: Bool) {
         updateChangeCount(withToken: token, for: .saveOperation)
         if !isDocumentEdited { dropRecoveryCopy() }
         PreviewTabs.keep(self)
         remoteLooksChanged()
+        if isNew, let folder = remote?.location.parent.url {
+            for tree in FolderSessions.remote { tree.folderChanged(folder) }
+        }
     }
 
     /// The tab strip shows what it says of the document anew.

@@ -39,7 +39,7 @@ enum LastOpened {
         }
 
         init(folder: URL? = nil, file: URL? = nil) {
-            self.folder = folder.map { $0.remote != nil ? $0 : URL(fileURLWithPath: $0.path, isDirectory: true).standardizedFileURL }
+            self.folder = folder.map { $0.remote?.url ?? URL(fileURLWithPath: $0.path, isDirectory: true).standardizedFileURL }
             self.file = file?.standardizedFileURL
         }
 
@@ -138,8 +138,12 @@ enum LastOpened {
     /// with the file in it.
     static func open(_ item: Item) {
         var entries: [KiriCLI.Request.Entry] = []
-        if let folder = item.folder { entries.append(.folder(folder)) }
         let controller = NSDocumentController.shared as? KiriDocumentController
+        if let folder = item.folder {
+            // (A launch connects to no host.)
+            if folder.remote != nil { controller?.reopensQuietly(folder) }
+            entries.append(.folder(folder))
+        }
         if let file = item.file {
             // A large file opens read-only without asking, as a window
             // AppKit brings back does.
@@ -147,7 +151,7 @@ enum LastOpened {
             entries.append(file.remote.map { .remote($0, line: 0, column: 0) } ?? .file(file, line: 0, column: 0))
         }
         KiriCLI.open(KiriCLI.Request(entries: entries)) {
-            if let file = item.file { controller?.reopened(file) }
+            for url in [item.folder, item.file].compactMap({ $0 }) { controller?.reopened(url) }
         }
     }
 

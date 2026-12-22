@@ -123,7 +123,9 @@ enum DocumentWindow {
     /// The questions of the host are asked there.
     static func window(showing host: RemoteHost) -> DocumentNSWindow? {
         if let window = host.window, window.isVisible, !window.closing { return window }
-        return all.first { window in window.tabs.list.contains { $0.document.remote?.host === host } }
+        return all.first { window in
+            window.tabs.list.contains { $0.document.remote?.host === host } || FolderSessions.session(for: window)?.remote?.host === host
+        }
     }
 
     /// The window's controller goes to `document`, from the one before.

@@ -31,10 +31,15 @@ public enum RemoteScripts {
     /// name may have a line break in it).
     public static func files(under root: String, skipping folders: Set<String>) -> String {
         let names = folders.sorted().map { "-name \(ShellQuote.quote($0))" }.joined(separator: " -o ")
-        let prune = names.isEmpty ? "" : "-type d \\( \(names) \\) -prune -o "
+        var prune = names.isEmpty ? "" : "-type d \\( \(names) \\) -prune -o "
+        // What Linux makes up there is no files, and has no end.
+        if root == "/" { prune += "\\( \(madeUp.map { "-path ./\($0)" }.joined(separator: " -o ")) \\) -prune -o " }
         // (Folders the account may not read are passed over.)
         return "cd \(ShellQuote.quote(root)) || exit 1\nfind . \(prune)\\( -type f -o -type l \\) -print0 2>/dev/null\nexit 0"
     }
+
+    /// Folders at the root that hold no files anybody wrote.
+    private static let madeUp = ["proc", "sys", "dev"]
 
     /// The paths in what `files` printed, nearest the top first and by name.
     public static func paths(in output: Data, limit: Int, skipping files: Set<String>) -> (paths: [String], cut: Bool) {
@@ -90,7 +95,7 @@ public enum RemoteScripts {
                     for entry in entries {
                         switch entry.attributes.kind {
                         // (A link to a folder can lead back up: its depth is bounded below.)
-                        case .folder: if !folders.contains(entry.name) { below.append(prefix + entry.name + "/") }
+                        case .folder: if !folders.contains(entry.name), root != "/" || !prefix.isEmpty || !madeUp.contains(entry.name) { below.append(prefix + entry.name + "/") }
                         case .file, .link: if !skipped.contains(entry.name) { out.append(prefix + entry.name) }
                         case .other: break
                         }

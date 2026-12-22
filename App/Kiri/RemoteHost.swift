@@ -94,7 +94,11 @@ nonisolated struct RemoteCancelled: Error {}
     }
 
     private func attemptEnded(connected: Bool) {
-        if connected { isConnected = true }
+        if connected, !isConnected {
+            isConnected = true
+            // Folder windows that came back at launch and wait for it.
+            for tree in FolderSessions.remote where tree.host === self { tree.hostConnected() }
+        }
         if connected { for (key, answer) in given { RemoteSecrets.keep(answer.secret, for: key, inKeychain: answer.remember) } }
         given = [:]
         asked = []
@@ -216,8 +220,9 @@ enum RemoteHosts {
         }
     }
 
-    /// Every open file of a host that is connected.
+    /// Every open file and folder of a host that is connected.
     static func checkForChanges() {
+        for tree in FolderSessions.remote { tree.checkForChanges() }
         for document in NSDocumentController.shared.documents { (document as? KiriDocument)?.remote?.checkForChanges() }
     }
 

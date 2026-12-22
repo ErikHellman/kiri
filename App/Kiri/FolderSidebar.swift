@@ -27,6 +27,9 @@ import SwiftUI
     /// Find in the sidebar (⌘F while it has the keyboard).
     @ObservationIgnored private(set) var find: SidebarFind!
 
+    /// For a folder on a host: how it is read (`RemoteTree`).
+    private(set) var remote: RemoteTree?
+
     /// Files made, renamed and deleted outside Kiri: the folders the tree
     /// shows read again, and the index too (`changed(_:root:)`).
     // periphery:ignore - kept for as long as the session: letting it go stops the watching
@@ -35,9 +38,15 @@ import SwiftUI
     @ObservationIgnored private var indexPending = false
 
     init(root url: URL) {
-        root = FileNode(url: url.standardizedFileURL, isDirectory: true)
-        index = FolderIndex(root: url)
+        let location = url.remote
+        root = FileNode(url: location?.url ?? url.standardizedFileURL, isDirectory: true)
+        index = FolderIndex(root: root.url)
         find = SidebarFind(session: self)
+        if let location {
+            // (It is read when somebody asks for it: `RemoteTree.load`.)
+            remote = RemoteTree(location, session: self)
+            return
+        }
         watch()
         Telemetry.track("folder_open")
     }
@@ -48,12 +57,21 @@ import SwiftUI
         if expanded.contains(node.url) {
             expanded.remove(node.url)
         } else {
-            node.reload() // pick up files made since it was last open
+            // Pick up files made since it was last open.
+            if let remote { remote.read(node) } else { node.reload() }
             expanded.insert(node.url)
         }
     }
 
+    /// Rows were read: the tree shows them.
+    func treeChanged() { generation += 1 }
+
     func refresh() {
+        if let remote {
+            remote.refresh()
+            index.refreshIfInUse()
+            return
+        }
         root.reload()
         generation += 1
         index.refreshIfInUse()
@@ -130,8 +148,11 @@ import SwiftUI
     /// New File…: an empty field at the top of `folder`, which opens.
     func beginNewFile(in folder: URL, in window: NSWindow?) {
         editProblem = nil
-        if folder != root.url, !expanded.contains(folder) { expanded.insert(folder) }
-        refresh()
+        if folder != root.url, !expanded.contains(folder) {
+            expanded.insert(folder)
+            if let remote, let node = node(at: folder) { remote.read(node) }
+        }
+        if remote == nil { refresh() }
         editingWindow = window
         editing = .newFile(in: folder)
     }
@@ -151,6 +172,11 @@ import SwiftUI
         guard let editing else { return }
         let window = editingWindow
         let name = typed.trimmingCharacters(in: .whitespaces)
+        if let remote {
+            if case .rename(let url) = editing, name == url.lastPathComponent { cancelEdit(); return }
+            if name.isEmpty { cancelEdit() } else { remote.commit(editing, name: name, in: window) }
+            return
+        }
         switch editing {
         case .newFile(let folder):
             // Nothing typed: no file was wanted after all.
@@ -181,7 +207,7 @@ import SwiftUI
         }
     }
 
-    private func say(_ problem: String) {
+    func say(_ problem: String) {
         editProblem = problem
         // VoiceOver hears it; everyone sees it under the field.
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
@@ -233,6 +259,14 @@ enum FolderSessions {
         if let entry = byWindow[ObjectIdentifier(window)], entry.window.window === window { return entry.session }
         return nil
     }
+
+    /// A window that shows `session`'s folder.
+    static func window(of session: FolderSession) -> DocumentNSWindow? {
+        byWindow.values.first { $0.session === session }?.window.window as? DocumentNSWindow
+    }
+
+    /// The folders on hosts that are open.
+    static var remote: [RemoteTree] { byWindow.values.compactMap(\.session.remote) }
 
     private static func observe() {
         guard !observing else { return }
@@ -380,18 +414,33 @@ final class FileNode: Identifiable {
     let url: URL
     let isDirectory: Bool
     private var loaded: [FileNode]?
+    /// It is on a host: `RemoteTree` reads it, and nothing here does.
+    let isRemote: Bool
+    var isReading = false
+    /// Why it could not be read.
+    var problem: String?
 
     nonisolated var id: URL { url }
-    var name: String { url.lastPathComponent }
+    var name: String { url.remote?.name ?? url.lastPathComponent }
 
     init(url: URL, isDirectory: Bool) {
         self.url = url
         self.isDirectory = isDirectory
+        isRemote = url.scheme == RemoteLocation.scheme
+    }
+
+    var hasRead: Bool { loaded != nil }
+
+    /// What was found in it.
+    func take(_ nodes: [FileNode]) {
+        loaded = nodes
+        problem = nil
     }
 
     var children: [FileNode] {
         guard isDirectory else { return [] }
         if let loaded { return loaded }
+        if isRemote { return [] }
         let list = Self.list(url)
         loaded = list
         return list
@@ -468,6 +517,13 @@ struct FolderSidebar: View {
                     .font(.honey(.subheadline, weight: .bold))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if let remote = session.remote {
+                    Text(remote.location.hostName)
+                        .font(.honey(.caption, weight: .semibold))
+                        .foregroundStyle(Color.honeyMuted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
                 Spacer(minLength: 0)
                 Button {
                     session.refresh()
@@ -484,7 +540,7 @@ struct FolderSidebar: View {
             .padding(.leading, 14)
             .padding(.trailing, 7) // the glyph stays 19 pt from the edge
             .frame(height: 38)
-            .help(session.root.url.path)
+            .help(session.remote?.location.description ?? session.root.url.path)
 
             // Find (⌘F while the sidebar has the keyboard): above the rows,
             // wherever they are scrolled to.
@@ -501,6 +557,7 @@ struct FolderSidebar: View {
             if session.editing(in: tabs.window) == .newFile(in: session.root.url) {
                 NameRow(session: session, depth: 0).padding(.horizontal, 6)
             }
+            if let remote = session.remote, remote.phase != .ready { RemoteTreeState(tree: remote) }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
@@ -644,7 +701,7 @@ struct FolderSidebar: View {
     private func topLevelRow(of url: URL) -> URL {
         let root = session.root.url.pathComponents, parts = url.pathComponents
         guard parts.count > root.count + 1, Array(parts.prefix(root.count)) == root else { return url }
-        return session.root.url.appendingPathComponent(parts[root.count]).standardizedFileURL
+        return session.root.url.below(parts[root.count])
     }
 
     /// The keyboard's row shows the Honey focus ring: only while the
@@ -863,7 +920,7 @@ private struct FileRow: View {
                 .focusable(false) // the sidebar takes the keys, not each row
                 .id(node.url)
                 .onHover { hovering = $0 }
-                .help(node.url.path)
+                .help(node.url.remote?.description ?? node.url.path)
                 // The tree in words, since SwiftUI has no outline to say
                 // it is: a folder is open or closed, and a row inside one
                 // says how deep it is.
@@ -878,6 +935,7 @@ private struct FileRow: View {
                 if session.editing(in: tabs.window) == .newFile(in: node.url) {
                     NameRow(session: session, depth: depth + 1).id(NameRow.newFileID)
                 }
+                RemoteNodeState(node: node, depth: depth)
                 ForEach(node.children) { child in
                     FileRow(node: child, depth: depth + 1, session: session, tabs: tabs, currentFile: currentFile, marks: marks,
                             keyboardFocus: keyboardFocus, open: open)

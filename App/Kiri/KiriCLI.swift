@@ -177,7 +177,7 @@ enum KiriCLI {
                queue.contains(where: { if case .folder = $0 { false } else { true } }),
                case .folder(let url) = queue[i] {
                 queue.remove(at: i)
-                folder = FolderSession(root: url)
+                folder = session(for: url)
                 standalone = true
             }
         }
@@ -186,7 +186,7 @@ enum KiriCLI {
             guard !queue.isEmpty else { finish(); return }
             let entry = queue.removeFirst()
             if case .folder(let url) = entry {
-                folder = FolderSession(root: url)
+                folder = session(for: url)
                 standalone = true
                 openUntitled(text: nil)
                 return
@@ -229,6 +229,15 @@ enum KiriCLI {
                     self.continueAfterPlacement()
                 }
             }
+        }
+
+        /// The session of a folder. One on a host is read at once, but not
+        /// when a launch brings it back.
+        private func session(for url: URL) -> FolderSession {
+            let session = FolderSession(root: url)
+            let waits = (NSDocumentController.shared as? KiriDocumentController)?.opensQuietly(url) == true
+            if let remote = session.remote, !waits { remote.load() }
+            return session
         }
 
         private func placeNext() {
@@ -411,6 +420,14 @@ final class Waits {
             let done = w.documents.allSatisfy { d in d.doc.map { doc in !open.contains { $0 === doc } } ?? true }
             if done { Self.remove(w.marker) }
             return done
+        }
+    }
+
+    /// `old` was only there until it was known what to open: `new` is what
+    /// is waited for.
+    func handOver(from old: NSDocument, to new: NSDocument) {
+        waits = waits.map { wait in
+            Wait(marker: wait.marker, documents: wait.documents.map { $0.doc === old ? WeakDocument(doc: new) : $0 })
         }
     }
 

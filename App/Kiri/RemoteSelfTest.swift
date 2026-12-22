@@ -19,7 +19,7 @@ extension SelfTest {
         let stages: [(String, () async -> Void)] = [
             ("open", remoteOpen), ("save", remoteSave), ("conflict", remoteConflict), ("lost", remoteLost),
             ("recovery", remoteRecovery), ("close", remoteClose), ("restore", remoteRestore), ("signin", remoteSignIn),
-            ("panel", remotePanel), ("cli", remoteCommandLine),
+            ("panel", remotePanel), ("cli", remoteCommandLine), ("folder", remoteFolder), ("folder-restore", remoteFolderRestore),
         ]
         for (name, stage) in stages where only == nil || only == name { await stage() }
         if only == "password" { await remotePassword() }
@@ -545,6 +545,209 @@ extension SelfTest {
         let model = documentTab(of: doc)?.model
         report(model?.line == 12 && model?.column == 3, "kiri host:/path:12:3 goes to the line (\(model?.line ?? 0):\(model?.column ?? 0))")
         await drop(doc)
+    }
+
+    // MARK: Folders
+
+    private static func names(_ session: FolderSession) -> [String] { session.visibleRows().map(\.node.name) }
+
+    /// Fills `files/tree`: what the folder stages show.
+    private static func makeTree() {
+        let manager = FileManager.default
+        try? manager.removeItem(at: files.appendingPathComponent("tree"))
+        for name in ["tree/src/deep/er", "tree/docs", "tree/node_modules/x", "tree/.git", "tree/locked"] {
+            try? manager.createDirectory(at: files.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        put("tree/README.md", "# Read me\n")
+        put("tree/a10.txt", "ten\n")
+        put("tree/a2.txt", "two\n")
+        put("tree/src/main.swift", "print(1)\n")
+        put("tree/src/deep/er/needle.txt", "found\n")
+        put("tree/src/it's a \"name\".txt", "quoted\n")
+        put("tree/node_modules/x/needle.js", "x\n")
+        try? manager.setAttributes([.posixPermissions: 0], ofItemAtPath: files.path + "/tree/locked")
+    }
+
+    private static func openFolder(_ location: RemoteLocation) async -> (window: DocumentNSWindow, session: FolderSession)? {
+        KiriCLI.open(KiriCLI.Request(entries: [.folder(location.folderURL)]))
+        func found() -> DocumentNSWindow? {
+            DocumentWindow.all.first { FolderSessions.session(for: $0)?.root.url == location.url }
+        }
+        _ = await wait { found() != nil }
+        guard let window = found(), let session = FolderSessions.session(for: window) else { return nil }
+        return (window, session)
+    }
+
+    private static func remoteFolder() async {
+        makeTree()
+        let location = place("tree")
+        guard let (window, session) = await openFolder(location), let remote = session.remote else { report(false, "a folder on a host opens a folder window"); return }
+        report(window.tabs.folder === session && remote.phase != .idle, "a folder on a host has its window at once (\(remote.phase))")
+        let ready = await wait(8) { remote.phase == .ready }
+        report(ready && names(session) == ["docs", "locked", "src", "a2.txt", "a10.txt", "README.md"], "its rows are what is there, as in a local folder (\(names(session)), \(remote.phase))")
+        report(session.name == "tree" && RemoteRecents.entries.first?.url == location.folderURL && KiriDocumentController.isFolder(location.folderURL),
+               "it is a recent folder (\(RemoteRecents.entries.first?.url.absoluteString ?? "none"))")
+
+        // Opening rows.
+        guard let src = session.node(at: location.child("src")!.url), let locked = session.node(at: location.child("locked")!.url) else { report(false, "the rows are there"); return }
+        session.toggle(src)
+        let expanded = await wait { names(session).contains("main.swift") }
+        report(expanded && names(session).contains("it's a \"name\".txt"), "a folder opens to what is in it (\(names(session)))")
+        session.toggle(locked)
+        let refused = await wait { locked.problem != nil }
+        report(refused && remote.phase == .ready, "one that can’t be read says why (\(locked.problem ?? "nothing"))")
+        session.toggle(locked)
+
+        // Files.
+        let main = location.child("src")!.child("main.swift")!
+        SidebarOpen.open(main.url, keep: false, from: window)
+        func document(_ place: RemoteLocation) -> KiriDocument? { NSDocumentController.shared.document(for: place.url) as? KiriDocument }
+        let shown = await wait(8) { document(main)?.remote?.isReady == true }
+        report(shown && documentTab(of: document(main))?.window === window && window.tabs.openFiles[main.url]?.preview == true,
+               "a click shows a file in the preview tab (\(String(describing: window.tabs.openFiles[main.url])))")
+        let odd = location.child("src")!.child("it's a \"name\".txt")!
+        SidebarOpen.open(odd.url, keep: true, from: window)
+        let oddShown = await wait(8) { document(odd)?.remote?.isReady == true }
+        report(oddShown && editorText(of: document(odd))?.string == "quoted\n" && document(main) == nil && window.tabs.openFiles[odd.url]?.preview == false,
+               "a double-click keeps the next one in its place")
+        await insert("x", in: document(odd))
+        report(window.tabs.openFiles[odd.url]?.edited == true, "an edited file has its dot in the sidebar")
+        document(odd)?.save(nil)
+        _ = await wait { document(odd)?.isDocumentEdited == false }
+
+        // Made on the host meanwhile.
+        put("tree/made.txt", "made\n")
+        RemoteHosts.checkForChanges()
+        let noticed = await wait { names(session).contains("made.txt") }
+        report(noticed && names(session).contains("main.swift"), "Kiri coming forward reads the folders again, and open ones stay open")
+        try? FileManager.default.removeItem(at: files.appendingPathComponent("tree/made.txt"))
+        session.refresh()
+        let gone = await wait { !names(session).contains("made.txt") }
+        report(gone, "Refresh drops what is gone")
+
+        await remoteNames(window, session, location)
+        await remoteFind(window, session, location)
+
+        // Menus have nothing of the Finder.
+        let menu = SidebarMenu.groups(for: .file(main.url), session: session, window: window).flatMap { $0 }
+        report(!menu.contains { $0.title == SidebarMenu.reveal } && menu.contains { $0.title == SidebarMenu.rename && $0.enabled }, "the menu has no Reveal in Finder (\(menu.map(\.title)))")
+        menu.first { $0.title == SidebarMenu.copyPath }?.action()
+        let path = SidebarFiles.pasteboard.string(forType: .string)
+        menu.first { $0.title == SidebarMenu.copyRelativePath }?.action()
+        let relative = SidebarFiles.pasteboard.string(forType: .string)
+        report(path == main.path && relative == "src/main.swift", "Copy Path gives the path on the host (\(path ?? "none"), \(relative ?? "none"))")
+
+        // `kiri host:/folder`, not known to be one.
+        let docs = location.child("docs")!
+        KiriCLI.open(KiriCLI.Request(newWindow: true, entries: [.remote(docs, line: 0, column: 0)]))
+        let turned = await wait(8) { FolderSessions.remote.contains { $0.location == docs && $0.phase == .ready } }
+        let new = DocumentWindow.all.first { FolderSessions.session(for: $0)?.root.url == docs.url }
+        report(turned && new?.tabs.list.count == 1 && new?.tabs.selectedTab?.document.remote == nil && document(docs) == nil,
+               "a path that turns out to be a folder becomes a folder window (\(new?.tabs.list.count ?? 0) tabs)")
+        new?.performClose(nil)
+
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: files.path + "/tree/locked")
+        for doc in window.tabs.list.map(\.document) { await drop(doc) }
+        _ = await wait { FolderSessions.session(for: window) == nil }
+    }
+
+    /// New File… and Rename….
+    private static func remoteNames(_ window: DocumentNSWindow, _ session: FolderSession, _ location: RemoteLocation) async {
+        session.beginNewFile(in: location.url, in: window)
+        session.commitEdit("a2.txt")
+        let taken = await wait { session.editProblem != nil }
+        report(taken && session.editing != nil && onHost("tree/a2.txt") == "two\n", "a name that is taken is refused (\(session.editProblem ?? "nothing"))")
+        session.commitEdit("a/b")
+        report(session.editProblem?.contains("have / in it") == true, "a name with a slash is refused")
+        session.commitEdit("new file.txt")
+        let new = location.child("new file.txt")!
+        let made = await wait(8) { (NSDocumentController.shared.document(for: new.url) as? KiriDocument)?.remote?.isReady == true && names(session).contains("new file.txt") }
+        report(made && onHost("tree/new file.txt")?.isEmpty == true && session.editing == nil && session.cursor == new.url, "New File… makes it on the host and opens it")
+
+        let doc = NSDocumentController.shared.document(for: new.url) as? KiriDocument
+        await insert("kept ", in: doc)
+        session.beginRename(new.url, in: window)
+        session.commitEdit("README.md")
+        let clash = await wait { session.editProblem != nil }
+        report(clash && onHost("tree/README.md") == "# Read me\n", "Rename… never replaces a file")
+        session.commitEdit("renamed.swift")
+        let renamed = location.child("renamed.swift")!
+        let moved = await wait { doc?.remote?.location == renamed && names(session).contains("renamed.swift") }
+        report(moved && onHost("tree/new file.txt") == nil && !names(session).contains("new file.txt") && doc?.isDocumentEdited == true && doc?.displayName == "renamed.swift",
+               "Rename… renames it, and its tab follows with its unsaved text (\(doc?.displayName ?? "none"))")
+        doc?.save(nil)
+        let saved = await wait { onHost("tree/renamed.swift") == "kept " && doc?.isDocumentEdited == false }
+        report(saved && onHost("tree/new file.txt") == nil, "it saves under the new name")
+        await drop(doc)
+
+        // Refused by the host.
+        try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: files.path + "/tree/docs")
+        session.beginNewFile(in: location.child("docs")!.url, in: window)
+        session.commitEdit("no.txt")
+        let refused = await wait { session.editProblem != nil }
+        report(refused && session.editing != nil, "what the host refuses is said at the field (\(session.editProblem ?? "nothing"))")
+        session.cancelEdit()
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: files.path + "/tree/docs")
+    }
+
+    /// Find in the sidebar and in the palette.
+    private static func remoteFind(_ window: DocumentNSWindow, _ session: FolderSession, _ location: RemoteLocation) async {
+        let needle = location.child("src")!.child("deep")!.child("er")!.child("needle.txt")!
+        session.find.open(in: window)
+        session.find.query = "needle"
+        let found = await wait(8) { session.cursor == needle.url && names(session).contains("needle.txt") }
+        report(found && session.find.found.count == 1, "find opens the folders above a match, and skips node_modules (\(session.find.label), \(session.cursor?.lastPathComponent ?? "none"))")
+        session.find.commit()
+        report(session.index.paths.contains("src/it's a \"name\".txt") && !session.index.paths.contains { $0.hasPrefix(".git") }, "the files are found by a command on the host (\(session.index.paths.count))")
+        guard let host = session.remote?.host, let client = try? await host.files(),
+              let walked = try? await RemoteScripts.walk(location.path, on: client, limit: 100, skipping: FolderIndex.skippedFolders, files: FolderIndex.skippedFiles) else {
+            report(false, "the walk over SFTP"); return
+        }
+        report(walked.paths == session.index.paths, "without commands on the host, a walk finds the same")
+        let palette = window.tabs.selectedTab?.model.palette
+        palette?.toggle()
+        palette?.text = "needle"
+        let listed = await wait { palette?.selectedRow?.title == "needle.txt" }
+        palette?.commit()
+        let opened = await wait(8) { (NSDocumentController.shared.document(for: needle.url) as? KiriDocument)?.remote?.isReady == true }
+        report(listed && opened, "the command palette finds and opens it (\(palette?.rows.prefix(3).map(\.title) ?? []))")
+        await drop(NSDocumentController.shared.document(for: needle.url) as? KiriDocument)
+    }
+
+    /// The next launch, and a folder whose host is out of reach.
+    private static func remoteFolderRestore() async {
+        makeTree()
+        let location = place("tree")
+        guard let (window, session) = await openFolder(location), let host = session.remote?.host else { report(false, "a folder for the restore checks"); return }
+        _ = await wait(8) { session.remote?.phase == .ready }
+        SidebarOpen.open(location.child("README.md")!.url, keep: true, from: window)
+        _ = await wait(8) { (NSDocumentController.shared.document(for: location.child("README.md")!.url) as? KiriDocument)?.remote?.isReady == true }
+        let item = LastOpened.item(of: window)
+        report(item?.folder?.remote == location && LastOpened.Item(plist: item?.plist) == item, "the last folder is kept by its place on the host (\(item?.plist ?? [:]))")
+        for doc in window.tabs.list.map(\.document) { await drop(doc) }
+        _ = await wait { FolderSessions.session(for: window) == nil }
+        await host.connection.disconnect()
+        _ = await wait { !host.isConnected }
+
+        if let item { LastOpened.open(item) }
+        _ = await wait { FolderSessions.remote.contains { $0.location == location } }
+        await settle(600)
+        guard let tree = FolderSessions.remote.first(where: { $0.location == location }),
+              let back = DocumentWindow.all.first(where: { FolderSessions.session(for: $0)?.remote === tree }) else { report(false, "after a relaunch the folder window is back"); return }
+        report(tree.phase == .idle && !host.isConnected, "after a relaunch the folder window is back, without a connection (\(tree.phase))")
+        setPort(true)
+        tree.load()
+        _ = await wait(8) { if case .failed = tree.phase { true } else { false } }
+        if case .failed(let why) = tree.phase { report(why.title == "Kiri could not connect to kiri-test", "a host out of reach is said in the sidebar (\(why.title): \(why.text))") } else { report(false, "a host out of reach is said in the sidebar (\(tree.phase))") }
+        setPort(false)
+        tree.load()
+        let ready = await wait(8) { tree.phase == .ready }
+        report(ready, "Try Again reads it")
+        let doc = NSDocumentController.shared.document(for: location.child("README.md")!.url) as? KiriDocument
+        let along = await wait(8) { doc?.remote?.isReady == true }
+        report(along, "the tab beside it connects with it (\(String(describing: doc?.remote?.phase)))")
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: files.path + "/tree/locked")
+        for doc in back.tabs.list.map(\.document) { await drop(doc) }
     }
 
     /// Quits with unsaved text: the question, Save, and the host has the

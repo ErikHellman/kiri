@@ -42,10 +42,11 @@ enum SidebarMenu {
     ///   name is then typed.
     static func groups(for target: Target, session: FolderSession, window: NSWindow?) -> [[SidebarMenuItem]] {
         let root = session.root.url
-        func writable(_ folder: URL) -> Bool { FileManager.default.isWritableFile(atPath: folder.path) }
+        // (A host says it when it is asked.)
+        func writable(_ folder: URL) -> Bool { session.remote != nil || FileManager.default.isWritableFile(atPath: folder.path) }
         func finder(_ url: URL, relative: Bool = true) -> [SidebarMenuItem] {
-            var items = [SidebarMenuItem(title: reveal) { SidebarFiles.reveal(url) },
-                         SidebarMenuItem(title: copyPath) { SidebarFiles.copy(url.path) }]
+            var items = session.remote != nil ? [] : [SidebarMenuItem(title: reveal) { SidebarFiles.reveal(url) }]
+            items.append(SidebarMenuItem(title: copyPath) { SidebarFiles.copy(url.remote?.path ?? url.path) })
             if relative {
                 items.append(SidebarMenuItem(title: copyRelativePath) { SidebarFiles.copy(SidebarFiles.relativePath(of: url, in: root)) })
             }
@@ -138,7 +139,7 @@ enum SidebarFiles {
                 window.makeKeyAndOrderFront(nil)
             }
         } else {
-            KiriCLI.open(KiriCLI.Request(newWindow: true, entries: [.file(url, line: 0, column: 0)]))
+            KiriCLI.open(KiriCLI.Request(newWindow: true, entries: [url.remote.map { .remote($0, line: 0, column: 0) } ?? .file(url, line: 0, column: 0)]))
         }
     }
 

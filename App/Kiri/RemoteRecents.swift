@@ -37,6 +37,14 @@ enum RemoteRecents {
         save()
     }
 
+    /// A file has another name.
+    static func moved(_ old: RemoteLocation, to new: RemoteLocation) {
+        guard let index = entries.firstIndex(where: { $0.url.remote == old }) else { return }
+        entries[index].url = new.url
+        save()
+        RecentDocuments.shared.refresh()
+    }
+
     static func clear() {
         entries = []
         save()

@@ -212,7 +212,7 @@ final class KiriDocumentController: NSDocumentController {
     /// when it closes, as a document is: Open Recent, the command palette
     /// and the Dock's menu reopen it in a folder window.
     func noteFolder(_ url: URL) {
-        noteNewRecentDocumentURL(URL(fileURLWithPath: url.path, isDirectory: true))
+        noteNewRecentDocumentURL(url.remote?.folderURL ?? URL(fileURLWithPath: url.path, isDirectory: true))
     }
 
     /// A recent item that is a folder (Open Recent, the Dock's menu).
