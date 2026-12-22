@@ -267,8 +267,7 @@ private final class AnnotationsView: NSView {
             switch annotation {
             case let note as NoteAnnotation:
                 context.concatenate(own)
-                note.turn = page.rotation
-                note.drawIcon(in: context)
+                note.drawIcon(turn: page.rotation, in: context)
             case let box as TextBoxAnnotation:
                 context.concatenate(own)
                 box.draw(with: .cropBox, in: context)

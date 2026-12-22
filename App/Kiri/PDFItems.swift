@@ -7,7 +7,8 @@ import PDFKit
 // annotation's appearance: what other apps show is what showed here, line
 // for line, and as lines and text, not a picture. PDFKit draws in the
 // page's own space; a turned page's item turns itself the other way, so it
-// is upright.
+// is upright. (A note doesn't in the file: the standard has readers keep it
+// upright themselves.)
 
 nonisolated extension TurnedPage {
     init(_ page: PDFPage) { self.init(box: page.bounds(for: .cropBox), rotation: page.rotation) }
@@ -30,8 +31,6 @@ nonisolated final class NoteAnnotation: PDFAnnotation, @unchecked Sendable {
     /// Kiri draws it into the file. (Set on the main thread, where files
     /// are written.)
     var drawsItself = false
-    /// The page's, clockwise.
-    var turn = 0
 
     /// A new one around `middle` (as shown), kept on the page.
     static func new(at middle: CGPoint, color: NSColor, on page: PDFPage) -> NoteAnnotation {
@@ -44,17 +43,16 @@ nonisolated final class NoteAnnotation: PDFAnnotation, @unchecked Sendable {
         note.userName = nil
         note.contents = ""
         note.drawsItself = true
-        note.turn = page.rotation
         return note
     }
 
     override func draw(with box: PDFDisplayBox, in context: CGContext) {
         guard drawsItself else { return super.draw(with: box, in: context) }
-        drawIcon(in: context)
+        drawIcon(turn: 0, in: context)
     }
 
-    /// In the page's space.
-    func drawIcon(in context: CGContext) {
+    /// In the page's space; `turn` is the page's, clockwise.
+    func drawIcon(turn: Int, in context: CGContext) {
         Self.drawIcon(in: bounds, turn: turn, color: value(forAnnotationKey: .color) as? NSColor, context)
     }
 

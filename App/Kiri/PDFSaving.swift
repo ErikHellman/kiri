@@ -52,6 +52,7 @@ extension PDFFile {
         let new = url.deletingLastPathComponent().appendingPathComponent(".kiri-\(UUID().uuidString).pdf")
         defer { try? files.removeItem(at: new) }
         guard document.write(to: new) else { throw SaveError.notWritten }
+        try repair(new)
         #if DEBUG || KIRI_SELFTEST
         Self.writtenForTests.append(url)
         if Self.spoilsNextForTests {
@@ -70,6 +71,20 @@ extension PDFFile {
         }
         writtenDigest = digest
         typing?.isWritten = true
+    }
+
+    /// Puts in what macOS leaves out of the fonts for new text.
+    private func repair(_ url: URL) throws {
+        guard let pieces = PDFFontLengths.repaired(try Data(contentsOf: url, options: .mappedIfSafe)) else { return }
+        // (Beside it: the pieces are parts of the file.)
+        let whole = url.deletingPathExtension().appendingPathExtension("whole.pdf")
+        defer { try? FileManager.default.removeItem(at: whole) }
+        try Data().write(to: whole)
+        let file = try FileHandle(forWritingTo: whole)
+        defer { try? file.close() }
+        for piece in pieces { try file.write(contentsOf: piece) }
+        try file.close()
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: whole)
     }
 
     /// The file at `url` opens, without a password, with the pages and each

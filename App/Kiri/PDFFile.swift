@@ -283,7 +283,6 @@ final class PDFFile {
         change([mark], count: 0, named: "Change Color", undo: { $0.paint(mark, note, old, drawsItself: was) }, {
             if let color { note.color = color } else { note.removeValue(forAnnotationKey: .color) }
             note.drawsItself = drawsItself
-            note.turn = mark.page.rotation
         })
     }
 

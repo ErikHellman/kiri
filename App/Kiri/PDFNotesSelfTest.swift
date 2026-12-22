@@ -332,6 +332,9 @@ extension SelfTest {
         let error = await save(document)
         report(error == nil && written(url).first?.contents == text && written(url, page: 1).first?.contents == long, "saved with its text (\(error.map { "\($0)" } ?? "no error"))")
         report(written(url).allSatisfy { ($0.userName ?? "").isEmpty }, "and nobody's name")
+        let bytes = (try? Data(contentsOf: url)) ?? Data()
+        report(bytes.range(of: Data("<< /Length ".utf8)) != nil && bytes.range(of: Data("<< /Length1 ".utf8)) == nil && PDFFontLengths.repaired(bytes) == nil,
+               "and the length of its font, which macOS leaves out")
         keep(url, as: "boxes.pdf")
         let before = shown(boxes(1, pdf).first, 1, pdf)
         document.close()
