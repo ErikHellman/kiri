@@ -105,6 +105,7 @@ Open a folder with `kiri <folder>` or File ▸ Open Folder…. Its files show in
 - Kiri ignores a subfolder that was deleted or renamed.
 - If a folder is open in two windows, each window has its own open subfolders. Kiri remembers the last change in either window.
 - Kiri remembers up to 100 open subfolders for each folder, for the 50 folders that you used last.
+- To turn this off, use Settings ▸ Editor ▸ Reopen subfolders. Folders then open with only their top level, and Kiri deletes the list of open subfolders.
 
 **Changes and width**
 
@@ -389,7 +390,7 @@ Settings (⌘,) has two panes.
 | Group | Settings |
 |---|---|
 | Appearance | Theme, light or dark |
-| Editor | Font, text size, wrap lines, reopen at launch |
+| Editor | Font, text size, wrap lines, reopen at launch, reopen subfolders |
 | Motion | Motion, typing animations |
 | Updates | Automatic checks, What's new |
 | Privacy | Crash reports, usage analytics, pictures from elsewhere in previews, Send Feedback… |

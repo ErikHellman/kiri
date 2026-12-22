@@ -65,16 +65,22 @@ extension SelfTest {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kiri-expansion-test-\(getpid())").standardizedFileURL
         let root = dir.appendingPathComponent("project").standardizedFileURL
         expansionFolder(root)
-        let savedBefore = UserDefaults.standard.data(forKey: FolderExpansion.key)
+        let domain = Bundle.main.bundleIdentifier ?? ""
+        func preferences() -> [String: Any] { UserDefaults.standard.persistentDomain(forName: domain) ?? [:] }
+        let before = preferences()
         defer {
             FolderExpansion.selfTestDelay = nil
+            setArgument(Prefs.reopenSubfoldersKey, plist: nil)
             try? FileManager.default.removeItem(at: dir)
         }
         await wakeAccessibility()
         await expansionReopens(root)
         await expansionWaits(root)
         await expansionInTwoWindows(root)
-        report(UserDefaults.standard.data(forKey: FolderExpansion.key) == savedBefore, "a test launch leaves the saved open folders as they were")
+        await expansionOff(root)
+        let after = preferences()
+        report([FolderExpansion.key, Prefs.reopenSubfoldersKey].allSatisfy { (before[$0] as? NSObject) == (after[$0] as? NSObject) },
+               "a test launch leaves the saved open folders and their setting as they were")
     }
 
     private static func expansionReopens(_ root: URL) async {
@@ -171,6 +177,48 @@ extension SelfTest {
         await closeForExpansion(two)
         await closeForExpansion(one)
         report(FolderExpansion.selfTestSaved(root) == ["beta"], "the last change in either is what is saved, whichever closes last (\(FolderExpansion.selfTestSaved(root)))")
+    }
+
+    /// Settings ▸ Editor ▸ Reopen subfolders, off and on again.
+    private static func expansionOff(_ root: URL) async {
+        let closed = ["alpha ▸", "beta ▸", "shut ▸", "top.txt"]
+        FolderExpansion.selfTestSave(["alpha", "beta"], for: root)
+        FolderExpansion.turn(on: false)
+        report(FolderExpansion.selfTestSaved(root).isEmpty, "turning Reopen subfolders off forgets the open folders")
+
+        // (A list that is there all the same shows that nobody looks.)
+        FolderExpansion.selfTestSave(["alpha", "beta"], for: root)
+        guard let (window, session) = await openForExpansion(root) else { report(false, "a folder window with the setting off"); return }
+        await settle(700)
+        let unread = session.root.children.filter(\.isDirectory).allSatisfy { !$0.hasRead }
+        report(sidebarRows(of: window) == closed && unread && session.expansion.pending.isEmpty,
+               "with it off a folder opens with its folders closed, and none of them is read (\(sidebarRows(of: window)), \(unread))")
+        await press("beta", in: window)
+        let byHand = await wait { sidebarRows(of: window).starts(with: ["alpha ▸", "beta ▾"]) }
+        await settle(1300)
+        report(byHand && FolderExpansion.selfTestSaved(root) == ["alpha", "beta"], "a folder opens by hand, and nothing is saved")
+
+        FolderExpansion.turn(on: false)
+        FolderExpansion.turn(on: true)
+        let saved = await wait { FolderExpansion.selfTestSaved(root) == ["beta"] }
+        report(saved && session.expanded.count == 1, "on again, what is open in a window is saved, and nothing opens by itself (\(FolderExpansion.selfTestSaved(root)))")
+        await closeForExpansion(window)
+
+        // Off while the folders are being read.
+        FolderExpansion.selfTestSave(["alpha", "alpha/one", "shut/inner"], for: root)
+        FolderExpansion.selfTestDelay = .milliseconds(900)
+        guard let (other, busy) = await openForExpansion(root) else { report(false, "a folder window to turn it off in"); return }
+        let waited = await wait { !busy.expansion.pending.isEmpty }
+        FolderExpansion.turn(on: false)
+        await settle(1300)
+        FolderExpansion.selfTestDelay = nil
+        report(waited && sidebarRows(of: other) == closed && busy.expansion.pending.isEmpty,
+               "off while the folders are being read, none of them opens (\(waited), \(sidebarRows(of: other)))")
+        await press("shut", in: other)
+        let alone = await wait { sidebarRows(of: other).contains("  inner ▸") }
+        await closeForExpansion(other)
+        report(alone && FolderExpansion.selfTestSaved(root).isEmpty, "a folder that is opened then opens alone, and closing the window saves nothing")
+        FolderExpansion.turn(on: true)
     }
 
     // MARK: The relaunch

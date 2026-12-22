@@ -533,6 +533,7 @@ flowchart LR
   - `pending` contains the saved subfolders that are not open yet. A subfolder in a closed folder stays there until the user opens that folder. Kiri saves `pending` together with the open subfolders.
   - If the user opens or closes a folder during this work, the action of the user wins.
   - Changes from `FolderWatcher` in folders that are being read are applied after the subfolders open.
+  - Settings ▸ Editor ▸ Reopen subfolders turns it off (`Prefs.reopenSubfoldersKey`). Then `FolderExpansion` reads nothing and saves nothing. `FolderExpansion.turn(on:)` deletes the saved list when the user turns it off. When the user turns it on again, Kiri saves the open subfolders of the open windows.
   - Two windows on one folder have separate open subfolders. Kiri saves the last change in either window. A window whose sidebar never showed, or that never connected to its host, does not change the saved list.
 - **A folder on a host** uses the same session, tree and index. `RemoteTree` reads the folders over SFTP. `FolderIndex` runs `find` on the host, or reads each folder over SFTP if the host runs no commands. There is no `FolderWatcher`: the tree reads its open folders again when Kiri becomes active, after a change that Kiri makes, and with the refresh button.
   - `FolderExpansion` starts when `RemoteTree` has read the root. It reads at most 8 folders at a time. A folder opens when its content is there.
@@ -640,7 +641,7 @@ Rules:
 | Settings (`Prefs`) | `UserDefaults` of `se.hellsoft.kiri` |
 | Changed shortcuts | `UserDefaults`, key `keyboardShortcuts` |
 | Position in each file, and page and zoom of each PDF | `UserDefaults`, key `KiriFilePositions`. The key of an entry is the SHA-256 hash of the path |
-| Open subfolders of each folder | `UserDefaults`, key `KiriExpandedFolders`. The key of an entry is the SHA-256 hash of the folder's path. The entry contains relative paths in plain text |
+| Open subfolders of each folder | `UserDefaults`, key `KiriExpandedFolders`. The key of an entry is the SHA-256 hash of the folder's path. The entry contains relative paths in plain text. Kiri deletes the list when the user turns off Reopen subfolders |
 | Last file or folder | `UserDefaults`, key `KiriLastOpened` |
 | Recovery copies | `~/Library/Autosave Information` |
 | Restored windows | The saved state of AppKit |

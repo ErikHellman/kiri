@@ -144,11 +144,12 @@ Each of these flags runs one part alone.
 - The context menus: their items and when they are off, both Copy items, New File…, Rename…, refused names, and Open in New Window. The test never selects Reveal in Finder.
 - The edge: a drag, the limits, a narrow window. The width is remembered but not saved in the preferences.
 - Files that another program creates, renames or deletes.
-- The subfolders that open again with their folder, as the accessibility tree shows them: after a close, with a deleted subfolder, and in two windows. During the read: a folder that the user opens and closes, a new file on the disk, find, New File… and Refresh. The test saves nothing in the preferences.
+- The subfolders that open again with their folder, as the accessibility tree shows them: after a close, with a deleted subfolder, and in two windows. During the read: a folder that the user opens and closes, a new file on the disk, find, New File… and Refresh. The setting Reopen subfolders: off, off during the read, and on again. The test saves nothing in the preferences.
 
 **`-KiriSettingsTest`**
 
 - The six groups.
+- The switch Reopen subfolders.
 - The theme swatches: a theme shows under the pointer or the keyboard, and the chosen theme comes back. A press selects one. The window closes with the pointer on a swatch.
 - The Font menu has only monospaced families. The open window follows a new font. A missing font becomes SF Mono.
 
@@ -382,7 +383,7 @@ scripts/test-remote.sh <path of Kiri.app> folder   # one stage
 | `panel` | Open Remote: hosts, folders, typing a path, recent places |
 | `cli` | Requests of `kiri host:/path` |
 | `folder` | The sidebar: reading, create, rename, find, the palette, a lost connection. The state of a folder on the screen: "Reading…", the reason of a failure, and its rows |
-| `folder-restore` | A restored folder window does not connect by itself. Then its subfolders open again: at most 8 reads at a time, a refused and a deleted subfolder, a lost connection, Cancel |
+| `folder-restore` | A restored folder window does not connect by itself. Then its subfolders open again: at most 8 reads at a time, a refused and a deleted subfolder, a lost connection, Cancel, and the setting Reopen subfolders off |
 | `sudo` | Open and save with sudo, a wrong password, Cancel |
 | `log` | The last 10 MB, new lines, rotation, Load Whole File, Follow File, a lost connection, the private copy |
 | `password` | Passwords and one-time codes. It needs a launch of its own |

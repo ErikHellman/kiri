@@ -13,6 +13,10 @@ import SwiftUI
 /// when its rows are there.
 ///
 /// What the person opens or closes meanwhile stays as they left it.
+///
+/// Settings ▸ Editor ▸ Reopen subfolders turns it off
+/// (`Prefs.reopenSubfoldersKey`): then nothing opens by itself, and Kiri
+/// keeps no list of what was open.
 final class FolderExpansion {
     private enum State {
         /// Nothing has shown yet: the sidebar, or a host's answer. What is
@@ -59,12 +63,43 @@ final class FolderExpansion {
 
     init(session: FolderSession) { self.session = session }
 
+    static var enabled: Bool { UserDefaults.standard.object(forKey: Prefs.reopenSubfoldersKey) as? Bool ?? true }
+
+    /// The switch in Settings. Off forgets what was saved, of every folder.
+    /// The windows that are open stay as they are: with it on again, what
+    /// is open in them is saved, and nothing opens by itself.
+    static func turn(on: Bool) {
+        #if DEBUG || KIRI_SELFTEST
+        if SelfTest.isTestLaunch { SelfTest.setArgument(Prefs.reopenSubfoldersKey, plist: on) } else { UserDefaults.standard.set(on, forKey: Prefs.reopenSubfoldersKey) }
+        #else
+        UserDefaults.standard.set(on, forKey: Prefs.reopenSubfoldersKey)
+        #endif
+        if !on {
+            store = ExpandedFolderStore()
+            if !isInMemory { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        for session in FolderSessions.all { session.expansion.turned(on: on) }
+    }
+
+    private func turned(on: Bool) {
+        // (Nothing of it has shown yet: it starts by the setting when it does.)
+        guard state != .new else { return }
+        if on {
+            isDirty = true
+            saveSoon()
+        } else {
+            // A read under way finds nothing left to open.
+            startWithout()
+        }
+    }
+
     // MARK: What happens
 
     /// The sidebar appears. For a folder on this Mac, that is when the rest
     /// may start: after the frame that shows it.
     func sidebarAppeared() {
         guard state == .new, session.remote == nil else { return }
+        guard Self.enabled else { startWithout(); return }
         state = .loading
         let session = session
         // (Core Animation commits a frame as the run loop is about to wait,
@@ -79,11 +114,22 @@ final class FolderExpansion {
     func folderWasRead() {
         isPaused = false
         if state == .new {
+            guard Self.enabled else { startWithout(); return }
             state = .loading
             load()
         } else {
             openPending()
         }
+    }
+
+    /// The setting is off: nothing waits to open in this window, also if it
+    /// is turned on later.
+    private func startWithout() {
+        state = .loaded
+        pending = []
+        touched = []
+        refused = []
+        isUsed = false
     }
 
     /// The person opened the folder at `url`: what was open in it opens too.
@@ -99,7 +145,7 @@ final class FolderExpansion {
     /// connect: it is closed again, and opens when there is a connection.
     func didNotOpen(_ url: URL) {
         isPaused = true
-        if let path = path(of: url) { pending.insert(path) }
+        if Self.enabled, let path = path(of: url) { pending.insert(path) }
     }
 
     /// The window closes: its open folders are saved, and no more are read.
@@ -152,9 +198,9 @@ final class FolderExpansion {
     }
 
     /// The folders to open now, those nearest the top first: the pending
-    /// ones that would show.
+    /// ones that would show. None while the setting is off.
     private var showing: [String] {
-        pending.isEmpty ? [] : ExpandedFolderStore.showing(pending.subtracting(refused), open: openPaths)
+        pending.isEmpty || !Self.enabled ? [] : ExpandedFolderStore.showing(pending.subtracting(refused), open: openPaths)
     }
 
     private var openPaths: Set<String> { Set(session.expanded.compactMap(path(of:))) }
@@ -247,8 +293,8 @@ final class FolderExpansion {
             if case SFTPError.closed = error { isLost = true }
             if isLost { isPaused = true }
             // (If the person opened it, its row says why it can't be read.)
-            if pending.contains(path) {
-                if isLost { node.problem = nil } else { refused.insert(path) }
+            if !session.expanded.contains(node.url) {
+                if isLost { node.problem = nil } else if pending.contains(path) { refused.insert(path) }
             }
         } else if showing.contains(path) {
             // (Not if the person opened it, or closed the one it is in.)
@@ -304,14 +350,17 @@ final class FolderExpansion {
 
     /// Saves the open folders if the person changed something: a moment
     /// after they did, and when the window closes or Kiri quits. With two
-    /// windows on a folder, the last change in either is what stays.
+    /// windows on a folder, the last change in either is what stays. While
+    /// the setting is off, nothing is.
     func save() {
-        guard state != .new, isDirty || isUsed else { return }
-        if state == .loading {
-            // Quicker than the reading: what was saved has to be known first.
+        guard Self.enabled, state != .new, isDirty || isUsed else { return }
+        if savedKey == nil {
+            // Quicker than the reading, or the setting was off when the
+            // window opened: what was saved has to be known first.
             guard isDirty else { return }
             if Self.store == nil { Self.store = Self.isInMemory ? ExpandedFolderStore() : Self.readStore() }
-            loaded(FilePositions.key(for: session.root.url))
+            let key = FilePositions.key(for: session.root.url)
+            if state == .loading { loaded(key) } else { savedKey = key }
         }
         guard let savedKey, var store = Self.store else { return }
         let changed = if isDirty {

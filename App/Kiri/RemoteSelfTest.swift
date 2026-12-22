@@ -1212,7 +1212,39 @@ extension SelfTest {
         let after = await wait(8) { again.expanded.count == kept.count && again.expansion.pending.isEmpty }
         report(after && names(again).contains("needle.txt"), "they open when the folder is read again (\(again.expanded.count) of \(kept.count))")
         for doc in back.tabs.list.map(\.document) { await drop(doc) }
+        await remoteExpansionOff(location)
         await remoteExpansionCancel()
+        setArgument(Prefs.reopenSubfoldersKey, plist: nil)
+    }
+
+    /// Settings ▸ Editor ▸ Reopen subfolders, off.
+    private static func remoteExpansionOff(_ location: RemoteLocation) async {
+        FolderExpansion.turn(on: false)
+        // (A list that is there all the same shows that nobody looks.)
+        FolderExpansion.selfTestSave(["docs", "src"], for: location.url)
+        guard let (window, session) = await openFolder(location) else { report(false, "a folder with the setting off"); return }
+        _ = await wait(8) { session.remote?.phase == .ready }
+        await settle(700)
+        let unread = session.root.children.filter(\.isDirectory).allSatisfy { !$0.hasRead && !$0.isReading }
+        report(session.expanded.isEmpty && unread && !session.root.children.isEmpty, "with Reopen subfolders off, only the folder itself is read on a host (\(session.expanded.count) open)")
+        if let docs = session.node(at: location.child("docs")!.url) { session.toggle(docs) }
+        await settle(1300)
+        report(session.expanded.count == 1 && FolderExpansion.selfTestSaved(location.url) == ["docs", "src"], "a folder opens by hand, and nothing is saved for the host")
+        for doc in window.tabs.list.map(\.document) { await drop(doc) }
+
+        // Off while they are being read.
+        FolderExpansion.turn(on: true)
+        FolderExpansion.selfTestSave(["docs", "src", "src/deep"], for: location.url)
+        RemoteTree.selfTestDelay = .milliseconds(600)
+        defer { RemoteTree.selfTestDelay = nil }
+        guard let (other, busy) = await openFolder(location) else { report(false, "a folder to turn it off in"); return }
+        let reading = await wait(8) { busy.root.children.contains { $0.isReading } }
+        FolderExpansion.turn(on: false)
+        await settle(1500)
+        report(reading && busy.expanded.isEmpty && busy.expansion.pending.isEmpty && FolderExpansion.selfTestSaved(location.url).isEmpty,
+               "off while they are being read, none opens, and the list is gone (\(reading), \(busy.expanded.count) open)")
+        for doc in other.tabs.list.map(\.document) { await drop(doc) }
+        FolderExpansion.turn(on: true)
     }
 
     /// Cancel at the question of a host, while the folders are being read.
@@ -1241,6 +1273,21 @@ extension SelfTest {
         answer("honey comb")
         let open = await wait(8) { session.expanded.count == 3 }
         report(open && names(session).contains("main.swift"), "they open once the person signs in (\(session.expanded.count) open)")
+
+        // With the setting off, Cancel closes a folder opened by hand, too.
+        FolderExpansion.turn(on: false)
+        let stay = session.expanded.count == 3
+        // (One that was never read: the rows of one that was stay.)
+        RemoteSecrets.selfTestForgetMemory()
+        await tree.host.connection.disconnect()
+        if let many = session.node(at: location.child("many10")!.url), !many.hasRead { session.toggle(many) }
+        let opened = session.expanded.count == 4
+        let again = await question() != nil
+        answer(nil)
+        let shut = await wait { session.expanded.count == 3 }
+        report(stay && opened && again && shut && session.expansion.pending.isEmpty,
+               "turned off, the open folders stay, and one that is opened by hand closes again at Cancel (\(stay), \(opened), \(again), \(session.expanded.count) open)")
+        FolderExpansion.turn(on: true)
         RemoteSecrets.selfTestForgetMemory()
         for doc in back.tabs.list.map(\.document) { await drop(doc) }
         await tree.host.connection.disconnect()

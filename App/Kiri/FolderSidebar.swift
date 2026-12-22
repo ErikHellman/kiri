@@ -279,6 +279,9 @@ enum FolderSessions {
         byWindow.values.first { $0.session === session }?.window.window as? DocumentNSWindow
     }
 
+    /// The folders that are open.
+    static var all: [FolderSession] { byWindow.values.map(\.session) }
+
     /// The folders on hosts that are open.
     static var remote: [RemoteTree] { byWindow.values.compactMap(\.session.remote) }
 
