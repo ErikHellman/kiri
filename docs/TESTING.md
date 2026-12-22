@@ -379,7 +379,7 @@ scripts/test-remote.sh <path of Kiri.app> folder   # one stage
 | `signin` | A passphrase, a wrong one, Cancel, Remember, a jump host with the same key, a new host and a changed host key |
 | `panel` | Open Remote: hosts, folders, typing a path, recent places |
 | `cli` | Requests of `kiri host:/path` |
-| `folder` | The sidebar: reading, create, rename, find, the palette, a lost connection |
+| `folder` | The sidebar: reading, create, rename, find, the palette, a lost connection. The state of a folder on the screen: "Reading…", the reason of a failure, and its rows |
 | `folder-restore` | A restored folder window does not connect by itself |
 | `sudo` | Open and save with sudo, a wrong password, Cancel |
 | `log` | The last 10 MB, new lines, rotation, Load Whole File, Follow File, a lost connection, the private copy |

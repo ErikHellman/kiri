@@ -935,7 +935,7 @@ private struct FileRow: View {
                 if session.editing(in: tabs.window) == .newFile(in: node.url) {
                     NameRow(session: session, depth: depth + 1).id(NameRow.newFileID)
                 }
-                RemoteNodeState(node: node, depth: depth)
+                RemoteNodeState(words: node.remoteState, depth: depth)
                 ForEach(node.children) { child in
                     FileRow(node: child, depth: depth + 1, session: session, tabs: tabs, currentFile: currentFile, marks: marks,
                             keyboardFocus: keyboardFocus, open: open)

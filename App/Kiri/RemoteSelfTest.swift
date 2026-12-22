@@ -866,6 +866,9 @@ extension SelfTest {
         let refused = await wait { locked.problem != nil }
         report(refused && remote.phase == .ready, "one that can’t be read says why (\(locked.problem ?? "nothing"))")
         session.toggle(locked)
+        session.toggle(src)
+        await remoteFolderStates(window, session, location)
+        session.toggle(src)
 
         // Files.
         let main = location.child("src")!.child("main.swift")!
@@ -984,6 +987,60 @@ extension SelfTest {
     }
 
     /// The next launch, and a folder whose host is out of reach.
+    /// What the sidebar has on screen under folders that take a while.
+    private static func remoteFolderStates(_ window: NSWindow, _ session: FolderSession, _ location: RemoteLocation) async {
+        window.makeKeyAndOrderFront(nil)
+        await wakeAccessibility()
+        func lines() -> [String] {
+            accessibilityElements(of: window).flatMap { [$0.name, $0.value] }.filter { !$0.isEmpty }
+        }
+        func readings() -> Int { Set(accessibilityElements(of: window).filter { $0.name == "Reading…" || $0.value == "Reading…" }.map(\.frame.minY)).count }
+        func shows(_ name: String) -> Bool { lines().contains { $0.hasPrefix(name) } }
+        RemoteTree.selfTestDelay = .milliseconds(700)
+        defer { RemoteTree.selfTestDelay = nil }
+
+        let docs = location.child("docs")!, sub = docs.child("sub")!
+        try? FileManager.default.createDirectory(at: files.appendingPathComponent("tree/docs/sub"), withIntermediateDirectories: true)
+        put("tree/docs/sub/leaf.txt", "leaf\n")
+        guard let node = session.node(at: docs.url) else { report(false, "a folder for the states"); return }
+        session.toggle(node)
+        let first = await wait { readings() == 1 }
+        report(first, "a folder that takes a while says that it is being read (\(readings()))")
+        _ = await wait { node.hasRead }
+        await settle(300)
+        report(shows("sub") && readings() == 0, "that goes once its rows are there (\(readings()) left)")
+        guard let inner = session.node(at: sub.url) else { report(false, "a folder in it"); return }
+        session.toggle(inner)
+        let second = await wait { readings() == 1 }
+        _ = await wait { inner.hasRead }
+        await settle(300)
+        report(second && shows("leaf.txt") && readings() == 0, "in a folder in it, too (\(second), \(readings()) left)")
+
+        // One that can't be read, and then can.
+        guard let locked = session.node(at: location.child("locked")!.url) else { report(false, "the locked folder"); return }
+        locked.problem = nil
+        session.toggle(locked)
+        let third = await wait { readings() == 1 }
+        _ = await wait { locked.problem != nil }
+        await settle(300)
+        let why = locked.problem ?? "no reason"
+        report(third && shows(why) && readings() == 0, "one that can’t be read shows why in its place (\(third), \(readings()) left, \(why))")
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: files.path + "/tree/locked")
+        put("tree/locked/open.txt", "open\n")
+        session.refresh()
+        _ = await wait { locked.hasRead }
+        await settle(300)
+        report(shows("open.txt") && !shows(why), "the reason goes when Refresh can read it")
+
+        try? FileManager.default.removeItem(at: files.appendingPathComponent("tree/locked/open.txt"))
+        try? FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: files.path + "/tree/locked")
+        try? FileManager.default.removeItem(at: files.appendingPathComponent("tree/docs/sub"))
+        for node in [inner, node, locked] { session.toggle(node) }
+        RemoteTree.selfTestDelay = nil
+        session.refresh()
+        await settle(500)
+    }
+
     private static func remoteFolderRestore() async {
         makeTree()
         let location = place("tree")

@@ -86,6 +86,11 @@ extension RemoteLocation {
         if phase == .ready, let node = session.node(at: url), node.hasRead { read(node) }
     }
 
+    #if DEBUG || KIRI_SELFTEST
+    /// Makes each reading take longer, as on a host far away.
+    static var selfTestDelay: Duration?
+    #endif
+
     /// Reads one folder of the tree. `then` runs once that is done, whether
     /// or not it could be read.
     func read(_ node: FileNode, then: (() -> Void)? = nil) {
@@ -95,7 +100,13 @@ extension RemoteLocation {
         guard !isRead else { return }
         node.isReading = true
         let host = host, hidden = FileNode.hidden, session = session
+        #if DEBUG || KIRI_SELFTEST
+        let delay = Self.selfTestDelay
+        #endif
         Task.detached {
+            #if DEBUG || KIRI_SELFTEST
+            if let delay { try? await Task.sleep(for: delay) }
+            #endif
             let result: Result<[(url: URL, isFolder: Bool)], Error>
             do {
                 let client = try await host.files()
@@ -284,15 +295,25 @@ struct RemoteTreeState: View {
     }
 }
 
-/// Under an open folder of a host that has no rows yet: that it is being
-/// read, or why it can't be.
+extension FileNode {
+    /// What stands under an open folder of a host that has no rows yet: that
+    /// it is being read, or why it can't be.
+    var remoteState: String? {
+        guard isRemote, !hasRead else { return nil }
+        return problem ?? (isReading ? "Reading…" : nil)
+    }
+}
+
+/// The line for `FileNode.remoteState`. It gets the words and not the node:
+/// a node is not observed, and SwiftUI doesn't draw a view again that has
+/// the same node as before.
 struct RemoteNodeState: View {
-    let node: FileNode
+    let words: String?
     let depth: Int
 
     var body: some View {
-        if node.isRemote, !node.hasRead, node.isReading || node.problem != nil {
-            Text(node.problem ?? "Reading…")
+        if let words {
+            Text(words)
                 .font(.honey(.caption, weight: .semibold))
                 .foregroundStyle(Color.honeyMuted)
                 .fixedSize(horizontal: false, vertical: true)
