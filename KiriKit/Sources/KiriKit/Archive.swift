@@ -136,12 +136,31 @@ public enum ZipDirectory {
     /// A directory larger than this (some 5 million files) isn't read.
     static let directoryLimit: Int64 = 512 << 20
 
+    /// One file of the list, with where it is in the zip.
+    struct Record {
+        let entry: ArchiveEntry
+        /// 0 is stored, 8 deflated.
+        let method: Int
+        let flags: Int
+        let compressedSize: Int64
+        /// Where its own header is, from the start of the file.
+        let headerOffset: Int64
+    }
+
     /// The entries of a zip of `size` bytes, read with `read(offset, count)`.
     /// Every number in it is checked before it is used: a zip can say
     /// anything (ZIP64 fields are 64 bits, so they can be below zero or
     /// near the limit), and what it says mustn't crash Kiri.
     public static func entries(size: Int64, entryLimit: Int = ArchiveReader.entryLimit,
                                read: (Int64, Int) throws -> Data) throws -> [ArchiveEntry] {
+        var entries: [ArchiveEntry] = []
+        try forEach(size: size, entryLimit: entryLimit, read: read) { entries.append($0.entry) }
+        return entries
+    }
+
+    /// Goes through the list, telling `body` of each file.
+    static func forEach(size: Int64, entryLimit: Int = ArchiveReader.entryLimit, read: (Int64, Int) throws -> Data,
+                        _ body: (Record) -> Void) throws {
         // The end record is the last thing in the file, followed by a
         // comment of up to 64 KB.
         let tailLength = Int(min(size, 22 + 65_535))
@@ -167,7 +186,7 @@ public enum ZipDirectory {
             zip64 = true
         }
         guard count >= 0, directoryOffset >= 0 else { throw ArchiveError.damaged("its list of files is out of place") }
-        guard count > 0 else { return [] }
+        guard count > 0 else { return }
         guard count <= entryLimit else { throw ArchiveError.unsupported("a list of files this long") }
         guard directorySize > 0, directorySize <= directoryLimit else {
             throw directorySize > directoryLimit ? ArchiveError.unsupported("a list of files this long")
@@ -181,14 +200,14 @@ public enum ZipDirectory {
         let directory = [UInt8](try read(start, Int(directorySize)))
         guard directory.matches(entrySignature, at: 0) else { throw ArchiveError.damaged("its list of files is out of place") }
 
-        var entries: [ArchiveEntry] = []
-        entries.reserveCapacity(Int(min(count, 1 << 20)))
+        var found = 0
         var p = 0
         while p + 46 <= directory.count, directory.matches(entrySignature, at: p) {
             let madeBy = directory.u16(p + 4) >> 8
             let flags = directory.u16(p + 8)
             var compressed = directory.u32(p + 20)
             var size = directory.u32(p + 24)
+            var header = directory.u32(p + 42)
             let nameLength = directory.u16(p + 28)
             let extraLength = directory.u16(p + 30)
             let commentLength = directory.u16(p + 32)
@@ -208,20 +227,24 @@ public enum ZipDirectory {
                     var f = e + 4
                     if size == 0xFFFF_FFFF, f + 8 <= e + 4 + length { size = directory.u64(f); f += 8 }
                     if compressed == 0xFFFF_FFFF, f + 8 <= e + 4 + length { compressed = directory.u64(f); f += 8 }
+                    if header == 0xFFFF_FFFF, f + 8 <= e + 4 + length { header = directory.u64(f); f += 8 }
                 }
                 e += 4 + length
             }
             guard size >= 0 else { throw ArchiveError.damaged("a file’s size in it is out of range") }
-            guard entries.count < entryLimit else { throw ArchiveError.unsupported("a list of files this long") }
+            guard found < entryLimit else { throw ArchiveError.unsupported("a list of files this long") }
             let mode = (attributes >> 16) & 0o170000
             let isUnix = madeBy == 3 || madeBy == 19
             let isDirectory = name.hasSuffix("/") || (isUnix && mode == 0o040000) || (madeBy == 0 && attributes & 0x10 != 0)
             let isLink = isUnix && mode == 0o120000
-            entries.append(ArchiveEntry(path: name, size: isDirectory ? 0 : size, isDirectory: isDirectory, isLink: isLink))
+            // (An offset near the limit of its 64 bits is out of place, not a crash.)
+            let (offset, tooFar) = header.addingReportingOverflow(start - directoryOffset)
+            body(Record(entry: ArchiveEntry(path: name, size: isDirectory ? 0 : size, isDirectory: isDirectory, isLink: isLink),
+                        method: directory.u16(p + 10), flags: flags, compressedSize: compressed, headerOffset: tooFar ? -1 : offset))
+            found += 1
             p = nameStart + nameLength + extraLength + commentLength
         }
-        guard !entries.isEmpty else { throw ArchiveError.damaged("its list of files can’t be read") }
-        return entries
+        guard found > 0 else { throw ArchiveError.damaged("its list of files can’t be read") }
     }
 }
 

@@ -113,7 +113,7 @@ Rules for dependencies:
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
-| Large files and other file kinds | `LargeFile`, `MediaKind`, `OfficeDocument` (the formats of Office and iWork, and the check for files that Quick Look cannot show), `Archive` |
+| Large files and other file kinds | `LargeFile`, `MediaKind`, `OfficeDocument` (the formats of Office and iWork, and the check for files that Quick Look cannot show), `DocumentGaps` (what Quick Look leaves out of a document), `Archive` |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText` |
@@ -475,6 +475,7 @@ flowchart TD
 - `QuickLookView` loads QuickLookUI and finds `QLPreviewView` by name when the first document shows. **The app does not link QuickLookUI**, because the link makes the launch slower. Kiri uses only its public API. It needs no framework of its own, as `KiriVideo` is, because no Kiri code depends on QuickLookUI types.
 - The viewer reads a file only when its tab shows. When documents follow each other in less than 0.3 s (fast clicks in the sidebar), it waits 0.3 s. Thus it draws only the document that stays.
 - Quick Look does not report a failure. It shows the icon of the file. Thus `DocumentCheck` (KiriKit) first looks for the known failures, off the main thread: a zip without a list of its parts, and files of Word 95, Excel 95 or older. It reads only the list of the zip or of the OLE file. If it is not sure, Quick Look tries.
+- Quick Look leaves out parts of a document and does not say so: a sheet's rows after 4,096 and columns after IV, the charts of `.xlsx` files, and the charts of `.docx` files. `DocumentGaps` (KiriKit) finds this off the main thread while Quick Look draws, and `MediaStatus.notice` shows it above the document. For an `.xlsx` it looks for the chart parts in the list of the zip. It reads the XML of each sheet until it finds a cell with content after the limit. It stops at a limit of bytes and of time, and the notice then says "may". `SheetScan` reads only tag names and cell positions, and expands no entity. Kiri does not read `.xls` and `.xlt` files, so their notice always says "may". Slides show their charts.
 - Quick Look shows its own progress and its own field for a password. Kiri does not get the password.
 - When the file changes on disk, the viewer calls `refreshPreviewItem`. Slides stay at their place. Other documents go to the top.
 - Word, Excel and most iWork documents are in a `WKWebView` inside `QLPreviewView`. The viewer finds it to zoom with ⌘+, ⌘− and ⌘-scroll. Slides have no such view and zoom only with a pinch.
@@ -673,7 +674,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Folder index | Background task | Paths for the palette and for find |
 | Saved open subfolders on this Mac: the list and their content | `@concurrent` functions | One change of the tree |
 | Pictures | Decoded off the main thread | An image for the viewer |
-| The check of a document of Office or iWork | `@concurrent` function | The problem, or none. The task is canceled when the tab closes |
+| The check of a document of Office or iWork, and the search for missing parts | `@concurrent` functions | The problem or the notice, or none. The task is canceled when the tab closes |
 | Reading and unlocking a PDF | Queue `se.hellsoft.kiri.pdf`, one for each file | The open document. A cancel token stops an old reading |
 
 Rules:
@@ -753,6 +754,8 @@ These values are in the code. Search for the name before you change one, and cor
 | Read a PDF again after a failure while another program writes it | 0.3, 0.7, 1.5 and 3 s | `PDFFile` |
 | Wait before a document that quickly follows another | 0.3 s | `DocumentViewer` |
 | Zoom of a document | 50% to 400% | `DocumentViewer` |
+| Rows and columns of a sheet that Quick Look shows | 4,096 and 256 | `DocumentGaps` |
+| Search for missing parts of an `.xlsx` | 256 MB of XML, 3 s | `DocumentGaps` |
 | Files in the folder index | 20,000 | `FolderIndex` |
 | File positions kept | 500 | `FilePosition` |
 | Open subfolders kept for one folder. The ones nearest to the top stay | 100 | `ExpandedFolders` |

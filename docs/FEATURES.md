@@ -309,7 +309,13 @@ Documents of Word, Excel, PowerPoint, Pages, Numbers and Keynote open read-only,
 - A document that is damaged, or from Word 95, Excel 95 or older, shows a message. "Open in …" opens it in its own app, if you have one.
 - Finder shows Kiri in Open With for these documents. Kiri does not become the default app.
 
-Limits of Quick Look:
+macOS does not show all of some files. A line above the document then says what is missing, with "Open in …" if you have another app for the file:
+
+- **Excel** (`.xlsx` and similar): rows after 4,096, columns after IV, and charts.
+- **Old Excel** (`.xls`, `.xlt`): Kiri cannot check these files. The line always says that rows, charts and pictures can be missing.
+- **Word** (`.docx` and similar): charts.
+
+Other limits of Quick Look:
 
 - The pages are white in all themes.
 - You cannot select or copy text, and find does not open.

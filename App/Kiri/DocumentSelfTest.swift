@@ -77,6 +77,20 @@ extension SelfTest {
         await backTabChecks(folder, viewer: viewer)
         await fastClickChecks(folder, from: tab.window, viewer: viewer)
 
+        // A sheet with a value past what macOS shows, and one without.
+        for (name, row) in [("long.xlsx", 5000), ("short.xlsx", 12)] {
+            let sheet = folder.appendingPathComponent(name)
+            _ = writeSheet(row: row, to: sheet)
+            guard let doc = await openForTest(sheet), let tab = DocumentWindow.tab(of: doc), let excel = viewer(tab) else {
+                report(false, "\(name) opens in its viewer"); continue
+            }
+            await until { documentReady(excel) && (row < 4096 || tab.model.mediaStatus?.notice != nil) }
+            await settle(200)
+            let notice = tab.model.mediaStatus?.notice
+            report(row > 4096 ? notice?.contains("rows after 4,096 are missing") == true : notice == nil,
+                   row > 4096 ? "a sheet of \(row) rows says that some are missing (\(notice ?? "nothing"))" : "a short sheet says nothing")
+        }
+
         // Damaged, and only text.
         let damaged = folder.appendingPathComponent("damaged.docx")
         try? (Data(contentsOf: docx).prefix(900)).write(to: damaged)
@@ -174,7 +188,7 @@ extension SelfTest {
             doc.close()
             await settle(700)
             print("SELFTEST info \(file.lastPathComponent): \(what) in \(Int(time)) ms, main thread busy at most \(Int(busy)) ms, "
-                + "memory \(Int(memory)) → \(Int(shown)) → \(Int(footprintMB())) MB, \(DocumentViewer.previewsMade - made) preview, \(status)")
+                + "memory \(Int(memory)) → \(Int(shown)) → \(Int(footprintMB())) MB, \(DocumentViewer.previewsMade - made) preview, \(status)\(tab.model.mediaStatus?.notice.map { " | \($0)" } ?? "")")
             fflush(stdout)
         }
     }
@@ -216,6 +230,33 @@ extension SelfTest {
         let data = try? string.data(from: NSRange(location: 0, length: string.length),
                                     documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
         return (try? data?.write(to: url, options: .atomic)) != nil && data != nil
+    }
+
+    /// The least that is an Excel file: one sheet with a value in A1 and in column A of `row`.
+    private static func writeSheet(row: Int, to url: URL) -> Bool {
+        let folder = url.deletingPathExtension()
+        let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        let package = "http://schemas.openxmlformats.org/package/2006"
+        let type = "application/vnd.openxmlformats-officedocument.spreadsheetml"
+        let parts = [
+            "[Content_Types].xml": "<Types xmlns=\"\(package)/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"\(type).sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"\(type).worksheet+xml\"/></Types>",
+            "_rels/.rels": "<Relationships xmlns=\"\(package)/relationships\"><Relationship Id=\"r1\" Type=\"\(office)/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+            "xl/workbook.xml": "<workbook xmlns=\"\(main)\" xmlns:r=\"\(office)\"><sheets><sheet name=\"One\" sheetId=\"1\" r:id=\"r1\"/></sheets></workbook>",
+            "xl/_rels/workbook.xml.rels": "<Relationships xmlns=\"\(package)/relationships\"><Relationship Id=\"r1\" Type=\"\(office)/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
+            "xl/worksheets/sheet1.xml": "<worksheet xmlns=\"\(main)\"><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"\(row)\"><c r=\"A\(row)\"><v>2</v></c></row></sheetData></worksheet>",
+        ]
+        for (path, text) in parts {
+            let file = folder.appendingPathComponent(path)
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data(text.utf8).write(to: file)
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl", folder.path, url.path]
+        try? process.run()
+        process.waitUntilExit()
+        return process.terminationStatus == 0
     }
 
     private static func footprintMB() -> Double {

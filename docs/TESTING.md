@@ -42,6 +42,7 @@ cd KiriKit && swift test
 | Large files: index and search | `LargeFileTests` |
 | File kinds and archives | `MediaTests` |
 | Documents of Office and iWork: their formats, damaged and old files | `OfficeDocumentTests` |
+| Missing rows, columns and charts of a document, also in damaged files | `DocumentGapsTests` |
 | Kept file positions, and pages of PDFs | `FilePositionTests` |
 | Files on a host: SFTP messages, and a server that answers incorrectly or slowly | `SFTPClientTests` |
 | Files on a host: places, quoting, questions of ssh, names in `ssh_config`, scripts | `RemoteTextTests` |
@@ -327,6 +328,7 @@ The test makes its own documents in the temporary folder.
 - A change on disk shows in the same viewer.
 - A document that does not show makes no view. A tab that comes back does not load again. A closed tab releases its view.
 - Six fast clicks in the sidebar draw at most two documents, and the last one shows.
+- A sheet of 5,000 rows has the notice about missing rows. A short sheet has none.
 - A damaged file shows a message. A text file with the name `.docx` opens as text.
 
 | Flag | Effect |

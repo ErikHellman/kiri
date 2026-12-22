@@ -115,6 +115,9 @@ private struct TabPanel: View {
 
     private var showsPreview: Bool { panel.preview || tab.showsTextPreview }
 
+    /// What a document in its viewer doesn't show (`DocumentGaps`).
+    private var gaps: String? { panel.preview ? nil : model.mediaStatus?.notice }
+
     /// `content` under the notice, when there is one: the preview starts
     /// below it, nothing of the page is covered.
     private func underNotice(_ content: some View) -> some View {
@@ -125,10 +128,15 @@ private struct TabPanel: View {
                     .transition(.opacity)
             }
             if let tableNotice { TableNoticeBar(text: tableNotice).transition(.opacity) }
+            if let gaps {
+                DocumentGapsNotice(text: gaps, url: document.fileURL)
+                    .transition(.opacity)
+            }
             content
         }
         .animation(motion.quick, value: notice)
         .animation(motion.quick, value: tableNotice)
+        .animation(motion.quick, value: gaps)
     }
 
     /// The tab's Markdown rendered, its SVG drawn or its CSV as a table,
@@ -231,22 +239,51 @@ private struct PreviewExternalNotice: View {
     let answer: (Bool) -> Void
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "hand.raised.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.honeyAccentInk)
-                .accessibilityHidden(true)
-            Text(held.notice)
-                .font(.honey(.subheadline, weight: .semibold))
-                .foregroundStyle(Color.honeyFg)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        PanelNotice(symbol: "hand.raised.fill", text: held.notice, label: "Pictures from elsewhere") {
             Button("Deny") { answer(false) }
                 .buttonStyle(.honeyGlass)
                 .help("Leave them out of this document's preview")
             Button("Accept") { answer(true) }
                 .buttonStyle(.honeyProminent)
                 .help("Load them in this document's preview")
+        }
+    }
+}
+
+/// A document's notice, at the same place: macOS doesn't show all of it
+/// (`DocumentGaps`), and the app that does is a click away. It stays, since
+/// what is missing can't be seen.
+private struct DocumentGapsNotice: View {
+    let text: String
+    let url: URL?
+
+    var body: some View {
+        PanelNotice(symbol: "exclamationmark.triangle.fill", text: text, label: "Not all of the document shows") {
+            if let url { OpenElsewhereButton(url: url) }
+        }
+    }
+}
+
+/// A line along the top of a panel, and what can be done about it.
+private struct PanelNotice<Buttons: View>: View {
+    let symbol: String
+    let text: String
+    /// What VoiceOver calls it.
+    let label: String
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.honeyAccentInk)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.honey(.subheadline, weight: .semibold))
+                .foregroundStyle(Color.honeyFg)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            buttons
         }
         .padding(.leading, 16)
         .padding(.trailing, 12)
@@ -257,7 +294,7 @@ private struct PreviewExternalNotice: View {
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: Honey.Radius.panel.value,
                                           topTrailingRadius: Honey.Radius.panel.value, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Pictures from elsewhere")
+        .accessibilityLabel(label)
     }
 }
 

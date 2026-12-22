@@ -25,6 +25,9 @@ final class DocumentViewer: MediaContent {
     private var loading: Task<Void, Never>?
     private var stopped = false
     var onDetails: (([String]) -> Void)?
+    /// Called with what Quick Look leaves out of the file (nil for nothing).
+    var onGaps: ((String?) -> Void)?
+    private var looking: Task<Void, Never>?
 
     /// When the last document began to show, in any tab.
     private static var lastShown: ContinuousClock.Instant?
@@ -77,11 +80,14 @@ final class DocumentViewer: MediaContent {
     private func show(_ url: URL, _ check: DocumentCheck) {
         // Its tab went to the back meanwhile.
         guard root.window != nil else { needsShow = true; return }
+        looking?.cancel()
         if let problem = check.problem {
+            onGaps?(nil)
             closePreview()
             root.show(message: message(for: problem, url: url))
             return
         }
+        lookForGaps(url)
         root.show(message: nil)
         root.shield.takesClicks = check.showsOwnPDF
         if let preview, preview.url == url {
@@ -103,6 +109,19 @@ final class DocumentViewer: MediaContent {
         shown.show(url)
     }
 
+    /// Off the main thread, while Quick Look draws.
+    private func lookForGaps(_ url: URL) {
+        looking = Task { [weak self, format] in
+            let gaps = await Self.gaps(url, format: format)
+            guard !Task.isCancelled else { return }
+            self?.onGaps?(gaps.notice)
+        }
+    }
+
+    @concurrent nonisolated private static func gaps(_ url: URL, format: DocumentFormat) async -> DocumentGaps {
+        DocumentGaps.of(url, format: format, isCancelled: { Task.isCancelled })
+    }
+
     private func message(for problem: DocumentProblem, url: URL) -> NSView {
         let detail = switch problem {
         case .damaged: "It looks damaged, or it isn’t \(article) \(format.name) document."
@@ -118,6 +137,7 @@ final class DocumentViewer: MediaContent {
         stopped = true
         loading?.cancel()
         loading = nil
+        looking?.cancel()
         closePreview()
     }
 

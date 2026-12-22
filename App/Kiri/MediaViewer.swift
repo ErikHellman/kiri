@@ -22,6 +22,8 @@ struct MediaStatus: Equatable {
     /// Line goes to one of them. Nil for anything else, and for a PDF that
     /// waits for its password.
     var pages: Int?
+    /// What the viewer leaves out of the file, told above it (`DocumentGaps`).
+    var notice: String?
 }
 
 /// ⌘+, ⌘− and ⌘0 (View ▸ Bigger Text, Smaller Text, Actual Size), which
@@ -62,6 +64,7 @@ final class MediaViewer {
     private let content: MediaContent
     private var file: MediaFile
     private var details: [String] = []
+    private var gaps: String?
 
     init(document: KiriDocument, media: MediaFile, model: EditorModel) {
         self.document = document
@@ -79,6 +82,10 @@ final class MediaViewer {
         view.zoomHandler = { [weak content] event in content?.zoomGesture(event) }
         content.onDetails = { [weak self] details in
             self?.details = details
+            self?.publish()
+        }
+        (content as? DocumentViewer)?.onGaps = { [weak self] in
+            self?.gaps = $0
             self?.publish()
         }
         model.media = self
@@ -125,6 +132,7 @@ final class MediaViewer {
         let size = ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file)
         func text(_ details: [String]) -> String { ([kind.name] + details + [size]).joined(separator: " · ") }
         var status = MediaStatus(symbol: symbol, text: text(details), help: help)
+        status.notice = gaps
         if let pdf, pdf.isReady {
             status.pages = pdf.pageCount
             status.widest = text([MediaText.page(pdf.pageCount, of: pdf.pageCount)] + details.dropFirst())
@@ -235,14 +243,7 @@ struct ViewerMessage: View {
             Text(title).font(.honey(.title3, weight: .heavy)).multilineTextAlignment(.center)
             Text(detail).font(.honey(.body)).foregroundStyle(Color.honeyMuted).multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
-            if let url, let app = NSWorkspace.shared.urlForApplication(toOpen: url),
-               app.standardizedFileURL != Bundle.main.bundleURL.standardizedFileURL {
-                Button("Open in \(FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: ""))") {
-                    NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
-                }
-                .buttonStyle(.honeyGlass)
-                .padding(.top, 6)
-            }
+            if let url { OpenElsewhereButton(url: url).padding(.top, 6) }
         }
         .padding(24)
         .padding(.bottom, 40) // clear of the status bar
@@ -254,6 +255,22 @@ struct ViewerMessage: View {
         let host = NSHostingView(rootView: self)
         host.sizingOptions = []
         return host
+    }
+}
+
+/// "Open in <app>": the file in the app that opens it by default. Nothing,
+/// when that is Kiri or no app does.
+struct OpenElsewhereButton: View {
+    let url: URL
+
+    var body: some View {
+        if let app = NSWorkspace.shared.urlForApplication(toOpen: url),
+           app.standardizedFileURL != Bundle.main.bundleURL.standardizedFileURL {
+            Button("Open in \(FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: ""))") {
+                NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+            }
+            .buttonStyle(.honeyGlass)
+        }
     }
 }
 
