@@ -28,24 +28,29 @@ enum LastOpened {
 
         var isEmpty: Bool { folder == nil && file == nil }
 
-        /// In the preferences: the paths.
+        /// In the preferences: the paths, or for one on a host its URL
+        /// (`RemoteLocation.url`).
         var plist: [String: String] {
+            let kept = { (url: URL) in url.isFileURL ? url.path : url.absoluteString }
             var p: [String: String] = [:]
-            if let folder { p["folder"] = folder.path }
-            if let file { p["file"] = file.path }
+            if let folder { p["folder"] = kept(folder) }
+            if let file { p["file"] = kept(file) }
             return p
         }
 
         init(folder: URL? = nil, file: URL? = nil) {
-            self.folder = folder.map { URL(fileURLWithPath: $0.path, isDirectory: true).standardizedFileURL }
+            self.folder = folder.map { $0.remote != nil ? $0 : URL(fileURLWithPath: $0.path, isDirectory: true).standardizedFileURL }
             self.file = file?.standardizedFileURL
         }
 
         init?(plist: Any?) {
             guard let p = plist as? [String: Any] else { return nil }
-            let path = { (key: String) in (p[key] as? String).flatMap { $0.hasPrefix("/") ? $0 : nil } }
-            self.init(folder: path("folder").map { URL(fileURLWithPath: $0, isDirectory: true) },
-                      file: path("file").map { URL(fileURLWithPath: $0) })
+            let url = { (key: String, folder: Bool) -> URL? in
+                guard let kept = p[key] as? String else { return nil }
+                if kept.hasPrefix("/") { return URL(fileURLWithPath: kept, isDirectory: folder) }
+                return URL(string: kept)?.remote?.url
+            }
+            self.init(folder: url("folder", true), file: url("file", false))
             if isEmpty { return nil }
         }
     }
@@ -83,7 +88,7 @@ enum LastOpened {
     /// that shows (one that can come back), nil when it has neither.
     static func item(of window: DocumentNSWindow) -> Item? {
         let folder = FolderSessions.session(for: window)?.root.url
-        let file = window.tabs.selectedTab.flatMap { tab in reopenable(tab.document) ? tab.document.fileURL : nil }
+        let file = window.tabs.selectedTab.flatMap { tab in reopenable(tab.document) ? tab.document.place : nil }
         let item = Item(folder: folder, file: file)
         return item.isEmpty ? nil : item
     }
@@ -91,6 +96,7 @@ enum LastOpened {
     /// A document with a file of the person's own: not piped input, not a
     /// file `kiri -w` is waiting on.
     private static func reopenable(_ document: KiriDocument) -> Bool {
+        if document.remote != nil { return !Waits.shared.isWaiting(on: document) }
         guard let url = document.fileURL else { return false }
         let controller = NSDocumentController.shared as? KiriDocumentController
         if controller?.isStream(url) == true || Waits.shared.isWaiting(on: document) { return false }
@@ -138,7 +144,7 @@ enum LastOpened {
             // A large file opens read-only without asking, as a window
             // AppKit brings back does.
             controller?.reopensQuietly(file)
-            entries.append(.file(file, line: 0, column: 0))
+            entries.append(file.remote.map { .remote($0, line: 0, column: 0) } ?? .file(file, line: 0, column: 0))
         }
         KiriCLI.open(KiriCLI.Request(entries: entries)) {
             if let file = item.file { controller?.reopened(file) }
@@ -146,12 +152,13 @@ enum LastOpened {
     }
 
     /// The part of `item` that is still there: the folder if it is a
-    /// folder, the file if it is a file. Nil for neither.
+    /// folder, the file if it is a file. Nil for neither. What is on a
+    /// host is taken to be there: a launch connects to none.
     @concurrent nonisolated static func existing(_ item: Item) async -> Item? {
         let files = FileManager.default
         var isDirectory: ObjCBool = false
-        let folder = item.folder.flatMap { files.fileExists(atPath: $0.path, isDirectory: &isDirectory) && isDirectory.boolValue ? $0 : nil }
-        let file = item.file.flatMap { files.fileExists(atPath: $0.path, isDirectory: &isDirectory) && !isDirectory.boolValue ? $0 : nil }
+        let folder = item.folder.flatMap { $0.remote != nil ? $0 : files.fileExists(atPath: $0.path, isDirectory: &isDirectory) && isDirectory.boolValue ? $0 : nil }
+        let file = item.file.flatMap { $0.remote != nil ? $0 : files.fileExists(atPath: $0.path, isDirectory: &isDirectory) && !isDirectory.boolValue ? $0 : nil }
         let found = Item(folder: folder, file: file)
         return found.isEmpty ? nil : found
     }

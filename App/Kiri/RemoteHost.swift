@@ -1,0 +1,250 @@
+import AppKit
+import KiriKit
+
+/// The person said no to a question of ssh or sudo.
+nonisolated struct RemoteCancelled: Error {}
+
+/// A host that ssh reaches: its connection, which every tab and folder of
+/// it shares, and the questions that come up while it connects.
+///
+/// Nothing connects until something is asked of the host, and never by
+/// itself: a person opened, selected or saved something. The work runs off
+/// the main thread, and hears its answers through `OnMain`, so that it goes
+/// on while Kiri quits.
+@Observable final class RemoteHost {
+    nonisolated let name: String
+    /// The host's name in the interface: without the account.
+    nonisolated let shortName: String
+    @ObservationIgnored nonisolated let connection: SSHConnection
+    /// What `kiri-askpass` says to be answered for this host.
+    @ObservationIgnored nonisolated let token = UUID().uuidString
+
+    /// There is a connection, as far as is known.
+    private(set) var isConnected = false
+    /// Something ssh waits for that isn't an answer: a touch on a security key.
+    private(set) var notice: String?
+
+    /// The window that asked for the host last: its questions show there.
+    @ObservationIgnored weak var window: DocumentNSWindow?
+
+    /// What this try to connect has asked so far (`RemoteAskpass`).
+    @ObservationIgnored private var asked: Set<RemoteSecrets.Key> = []
+    /// Answers that are kept once the host has taken them.
+    @ObservationIgnored private var given: [RemoteSecrets.Key: (secret: String, remember: Bool)] = [:]
+    @ObservationIgnored nonisolated private let cancelled = RemoteFlag()
+
+    fileprivate init(name: String, launcher: SSHCommand) {
+        self.name = name
+        shortName = RemoteLocation(host: name, path: "/")?.hostName ?? name
+        var launcher = launcher
+        launcher.environment["KIRI_ASKPASS_TOKEN"] = token
+        connection = SSHConnection(host: name, launcher: launcher)
+    }
+
+    // MARK: Connecting
+
+    /// The host's files, connecting first if need be.
+    nonisolated func files() async throws -> SFTPClient {
+        if await connection.isConnected { return try await connection.files() }
+        await connection.whenClosed { _ in OnMain.run { self.isConnected = false } }
+        do {
+            let client = try await connection.files()
+            // (Cancelled at the last moment, or ssh got in with another key.)
+            guard !cancelled.isSet else {
+                await connection.disconnect()
+                throw RemoteCancelled()
+            }
+            OnMain.run { self.attemptEnded(connected: true) }
+            return client
+        } catch {
+            let wasCancelled = cancelled.isSet
+            OnMain.run { self.attemptEnded(connected: false) }
+            throw wasCancelled ? RemoteCancelled() : error
+        }
+    }
+
+    /// The host's files with sudo's rights, which the person is asked the
+    /// password for.
+    nonisolated func elevatedFiles() async throws -> SFTPClient {
+        _ = try await files()
+        do {
+            let client = try await connection.elevatedFiles(password: password)
+            OnMain.run { self.attemptEnded(connected: true) }
+            return client
+        } catch SudoError.cancelled {
+            OnMain.run { self.attemptEnded(connected: false) }
+            throw RemoteCancelled()
+        } catch {
+            OnMain.run { self.attemptEnded(connected: false) }
+            throw error
+        }
+    }
+
+    nonisolated func files(elevated: Bool) async throws -> SFTPClient {
+        elevated ? try await elevatedFiles() : try await files()
+    }
+
+    /// The password for sudo (`SSHConnection.Password`).
+    nonisolated var password: SSHConnection.Password {
+        { again in
+            await withCheckedContinuation { c in
+                OnMain.run { self.askForSudo(again: again) { c.resume(returning: $0) } }
+            }
+        }
+    }
+
+    private func attemptEnded(connected: Bool) {
+        if connected { isConnected = true }
+        if connected { for (key, answer) in given { RemoteSecrets.keep(answer.secret, for: key, inKeychain: answer.remember) } }
+        given = [:]
+        asked = []
+        cancelled.clear()
+        if notice != nil { notice = nil }
+        // Whatever ssh still asks, nobody waits for.
+        RemoteQuestions.shared.drop(from: self)
+    }
+
+    /// The person gives up connecting.
+    func cancel() {
+        cancelled.set()
+        disconnect()
+    }
+
+    private func disconnect() { Task.detached { [connection] in await connection.disconnect() } }
+
+    // MARK: Questions
+
+    /// ssh asks something (`RemoteAskpass`). A secret that is known is
+    /// given without a word, once: when ssh asks again, it was wrong.
+    fileprivate func answer(_ question: RemoteAskpass.Question, reply: @escaping RemoteAskpass.Reply) {
+        guard !cancelled.isSet else { reply(nil); return }
+        let prompt = SSHPrompt(question.text, hint: question.hint)
+        if prompt.kind == .notice {
+            notice = prompt.text
+            reply(nil)
+            return
+        }
+        ask(prompt, key: RemoteSecrets.Key(prompt, host: name)) { [weak self] answer in
+            if answer == nil { self?.cancel() }
+            reply(answer)
+        }
+    }
+
+    private func askForSudo(again: Bool, reply: @escaping @MainActor @Sendable (String?) -> Void) {
+        let key = RemoteSecrets.Key.sudo(on: name)
+        if !again { asked.remove(key) }
+        ask(nil, key: key, reply: reply)
+    }
+
+    /// - Parameter prompt: ssh's question; nil for the password of sudo.
+    private func ask(_ prompt: SSHPrompt?, key: RemoteSecrets.Key?, reply: @escaping @MainActor @Sendable (String?) -> Void) {
+        func askPerson(again: Bool) {
+            RemoteQuestions.shared.ask(RemoteQuestion(host: self, prompt: prompt, again: again) { [weak self] answer, remember in
+                if let key, let answer { self?.given[key] = (answer, remember) }
+                reply(answer)
+            })
+        }
+        guard let key else { askPerson(again: false); return }
+        guard asked.insert(key).inserted else {
+            RemoteSecrets.forget(key)
+            given[key] = nil
+            askPerson(again: true)
+            return
+        }
+        RemoteSecrets.find(key) { secret in
+            if let secret { reply(secret) } else { askPerson(again: false) }
+        }
+    }
+}
+
+nonisolated final class RemoteFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
+    func clear() { lock.withLock { value = false } }
+}
+
+/// The hosts of this launch. Nothing here exists until the first remote
+/// file: the socket for ssh's questions is made then.
+enum RemoteHosts {
+    private static var hosts: [String: RemoteHost] = [:]
+    private static var askpass: RemoteAskpass?
+    private static var started = false
+
+    static func host(_ name: String) -> RemoteHost {
+        if let host = hosts[name] { return host }
+        start()
+        let host = RemoteHost(name: name, launcher: launcher)
+        hosts[name] = host
+        return host
+    }
+
+    static func host(of location: RemoteLocation) -> RemoteHost { host(location.host) }
+
+    /// The names the Open Remote panel offers from the person's ssh
+    /// configuration.
+    @concurrent nonisolated static func configured() async -> [String] {
+        SSHConfigHosts.names(in: configuration)
+    }
+
+    nonisolated private static var configuration: URL {
+        #if DEBUG || KIRI_SELFTEST
+        if isTest { return testFolder?.appendingPathComponent("ssh_config") ?? URL(fileURLWithPath: "/dev/null") }
+        #endif
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh/config")
+    }
+
+    private static func start() {
+        guard !started else { return }
+        started = true
+        askpass = try? RemoteAskpass { question, reply in
+            OnMain.run {
+                guard let host = hosts.values.first(where: { $0.token == question.token }) else { reply(nil); return }
+                host.answer(question, reply: reply)
+            }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                askpass?.stop()
+                for name in hosts.keys { launcher.disconnect(name) }
+            }
+        }
+        // What has changed on the hosts while the person was elsewhere.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { checkForChanges() }
+        }
+    }
+
+    /// Every open file of a host that is connected.
+    static func checkForChanges() {
+        for document in NSDocumentController.shared.documents { (document as? KiriDocument)?.remote?.checkForChanges() }
+    }
+
+    private static var launcher: SSHCommand {
+        var environment = ProcessInfo.processInfo.environment
+        // ssh asks through Kiri, also when Kiri was started from a terminal.
+        environment["SSH_ASKPASS"] = Bundle.main.url(forResource: "kiri-askpass", withExtension: nil)?.path ?? "/usr/bin/false"
+        environment["SSH_ASKPASS_REQUIRE"] = "force"
+        environment["KIRI_ASKPASS_SOCKET"] = askpass?.path
+        var command = SSHCommand(environment: environment, controlFolder: RemoteFolder.sockets)
+        #if DEBUG || KIRI_SELFTEST
+        // A test launch never reads the person's ssh configuration, keys,
+        // agent or known hosts: it has the test server's, or none.
+        if isTest {
+            command.options = testFolder.map { ["-F", $0.path + "/ssh_config"] }
+                ?? ["-F", "/dev/null", "-o", "IdentityAgent=none", "-o", "IdentityFile=none", "-o", "UserKnownHostsFile=/dev/null"]
+            if let program = UserDefaults.standard.string(forKey: "KiriRemoteSSH") { command.executable = URL(fileURLWithPath: program) }
+        }
+        #endif
+        return command
+    }
+
+    #if DEBUG || KIRI_SELFTEST
+    nonisolated private static let isTest = ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-Kiri") }
+    /// -KiriRemoteFolder <folder>: the folder of `scripts/test-sshd.sh`.
+    nonisolated static var testFolder: URL? {
+        UserDefaults.standard.string(forKey: "KiriRemoteFolder").map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+    #endif
+}

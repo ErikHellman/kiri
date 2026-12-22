@@ -16,6 +16,8 @@
 #   secret/        a folder that only the made-up sudo can open
 #   bin/sudo       a stand-in for sudo, first on the PATH of the server. Its
 #                  password is "bees"
+#   fake-ssh       a stand-in for ssh that first asks what a host with a
+#                  password ("honey") and one-time codes ("123456") asks
 #   sshd.pid
 set -euo pipefail
 
@@ -89,6 +91,32 @@ chmod 000 "$here/../secret"
 exit $status
 SUDO
 chmod 755 "$folder/bin/sudo"
+
+# A server that isn't root's can't check passwords. This asks for them in the
+# words of ssh, through $SSH_ASKPASS, and then goes on as ssh.
+cat > "$folder/fake-ssh" <<'SSH'
+#!/bin/bash
+here=$(dirname "$0")
+for arg in "$@"; do
+  [ "$arg" = -O ] && exec /usr/bin/ssh "$@"
+  case $arg in ControlPath=*) socket=${arg#ControlPath=}; socket=${socket//\"/} ;; esac
+done
+if [ ! -S "${socket:-}" ]; then
+  tries=0
+  while :; do
+    answer=$("$SSH_ASKPASS" "bee@hive's password: ") || { echo "bee@hive: Permission denied (publickey,password)." >&2; exit 255; }
+    echo password >> "$here/asked.log"
+    [ "$answer" = honey ] && break
+    tries=$((tries + 1))
+    if [ $tries = 3 ]; then echo "bee@hive: Permission denied (publickey,password)." >&2; exit 255; fi
+  done
+  answer=$("$SSH_ASKPASS" "(bee@hive) Verification code: ") || exit 255
+  echo code >> "$here/asked.log"
+  [ "$answer" = 123456 ] || { echo "bee@hive: Permission denied (keyboard-interactive)." >&2; exit 255; }
+fi
+exec /usr/bin/ssh "$@"
+SSH
+chmod 755 "$folder/fake-ssh"
 
 start_server() {
   cat > "$folder/sshd_config" <<CONFIG

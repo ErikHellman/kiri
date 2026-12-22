@@ -36,20 +36,23 @@ public final class SFTPClient: @unchecked Sendable {
 
     private init(channel: any ByteChannel) { self.channel = channel }
 
-    /// Says hello to the SFTP server at the other end of `channel`.
+    /// Says hello to the SFTP server at the other end of `channel`. A task
+    /// that is cancelled meanwhile closes the channel.
     public static func start(on channel: any ByteChannel) async throws -> SFTPClient {
         let client = SFTPClient(channel: channel)
         channel.start { [weak client] in client?.received($0) }
-        let extensions = try await withCheckedThrowingContinuation { (c: CheckedContinuation<[String: String], Error>) in
-            let ended = client.lock.withLock { () -> SFTPError? in
-                if client.ending == nil { client.hello = c }
-                return client.ending
+        let extensions = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (c: CheckedContinuation<[String: String], Error>) in
+                let ended = client.lock.withLock { () -> SFTPError? in
+                    if client.ending == nil { client.hello = c }
+                    return client.ending
+                }
+                if let ended { c.resume(throwing: ended); return }
+                var message = SFTPWriter(.initialize)
+                message.byte32(3)
+                channel.send(message.frame)
             }
-            if let ended { c.resume(throwing: ended); return }
-            var message = SFTPWriter(.initialize)
-            message.byte32(3)
-            channel.send(message.frame)
-        }
+        } onCancel: { client.close() }
         client.lock.withLock { client.extensions = extensions }
         if extensions["limits@openssh.com"] != nil { await client.readLimits() }
         return client

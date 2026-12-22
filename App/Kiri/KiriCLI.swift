@@ -13,6 +13,8 @@ import KiriKit
 ///     wait <marker path>          (optional: delete the marker when the tabs close)
 ///     file <line> <column> <path> (0 for no position; a missing file opens empty)
 ///     folder <path>               (a new window with a file sidebar)
+///     remote <line> <column> <host>:<path> (a file or a folder on a host that ssh reaches:
+///                                  which it is, the host says)
 ///     stdin <path>                (a new untitled tab with this text; the file is deleted)
 ///     stream <path>               (input that goes on, `adb logcat | kiri -`: the file the
 ///                                  script copies it into, followed read-only as it grows;
@@ -52,6 +54,7 @@ enum KiriCLI {
         enum Entry: Equatable {
             case file(URL, line: Int, column: Int)
             case folder(URL)
+            case remote(RemoteLocation, line: Int, column: Int)
             case stdin(URL)
             case stream(URL)
             case untitled
@@ -76,6 +79,11 @@ enum KiriCLI {
                 switch word {
                 case "window": newWindow = rest == "new"
                 case "wait": waitMarker = URL(fileURLWithPath: rest)
+                case "remote":
+                    let (l, r1) = Self.split(rest)
+                    let (c, place) = Self.split(r1)
+                    guard let l = Int(l), let c = Int(c), let location = RemoteLocation(place) else { continue }
+                    entries.append(.remote(location, line: l, column: c))
                 case "folder": entries.append(.folder(URL(fileURLWithPath: rest, isDirectory: true)))
                 case "stdin": entries.append(.stdin(URL(fileURLWithPath: rest)))
                 case "stream": entries.append(.stream(URL(fileURLWithPath: rest)))
@@ -198,7 +206,28 @@ enum KiriCLI {
                 guard KiriCLI.isRequestFile(url, inSubfolder: true) else { run(); return }
                 (NSDocumentController.shared as? KiriDocumentController)?.stream(url)
                 openFile(url, line: 0, column: 0)
+            case .remote(let location, let line, let column): openRemote(location, line: line, column: column)
             case .untitled, .folder: openUntitled(text: nil)
+            }
+        }
+
+        /// A file on a host, or a folder: which it is, the host says
+        /// (`KiriDocument.remoteIsFolder`). The next entry doesn't wait for it.
+        private func openRemote(_ location: RemoteLocation, line: Int, column: Int) {
+            placeNext()
+            NSDocumentController.shared.openDocument(withContentsOf: location.url, display: true) { doc, alreadyOpen, _ in
+                MainActor.assumeIsolated {
+                    if alreadyOpen { WindowPlacement.next = nil }
+                    if let doc = doc as? KiriDocument {
+                        if alreadyOpen { self.opened.append(doc) } else { self.opened(doc) }
+                        if line > 0 {
+                            doc.remote?.whenLoaded { [weak doc] in
+                                if let doc { Editors.whenReady(doc) { $0.goTo(line: line, column: max(column, 1)) } }
+                            }
+                        }
+                    }
+                    self.continueAfterPlacement()
+                }
             }
         }
 

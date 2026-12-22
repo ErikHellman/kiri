@@ -71,9 +71,9 @@ import SwiftUI
         // has one too (Go to Line from `kiri file:12`, the self-tests).
         controller.undoManager = document.undoManager
         controller.attach(container)
-        controller.setUntitled(document.fileURL == nil)
+        controller.setUntitled(document.place == nil)
         controller.load(document)
-        languageFor = document.location
+        languageFor = document.place
         model.language = document.detectedLanguage
         controller.setLanguage(model.language)
         updateViewer()
@@ -121,8 +121,8 @@ import SwiftUI
 
     /// An SVG file opens on its picture (the Text / Preview switch, as for
     /// Markdown, goes to its text).
-    private func openSVGAsPicture() {
-        guard isSVG, canPreviewMarkdown, !showsMarkdownPreview else { return }
+    func openSVGAsPicture() {
+        guard document.remote?.isReady != false, isSVG, canPreviewMarkdown, !showsMarkdownPreview else { return }
         opensInPreview = true
         setMarkdownPreview(true)
     }
@@ -145,7 +145,7 @@ import SwiftUI
         controller.show(new)
         updateViewer()
         controller.restorePosition()
-        languageFor = new.location
+        languageFor = new.place
         trackLocation()
         openSVGAsPicture()
         arrive()
@@ -163,7 +163,7 @@ import SwiftUI
     /// Finder. (One picked in the status bar stays until then.)
     private func trackLocation() {
         let document = document
-        withObservationTracking { _ = document.location } onChange: { [weak self] in
+        withObservationTracking { _ = document.place } onChange: { [weak self] in
             Task { @MainActor in self?.locationChanged(of: document) }
         }
     }
@@ -171,12 +171,12 @@ import SwiftUI
     private func locationChanged(of old: KiriDocument) {
         guard old === document else { return }
         trackLocation()
-        controller.setUntitled(document.fileURL == nil)
+        controller.setUntitled(document.place == nil)
         // Saved into (or out of) a repository.
         controller.blame?.documentChanged(document)
         controller.gitChanges?.documentChanged(document)
-        if languageFor != document.location {
-            languageFor = document.location
+        if languageFor != document.place {
+            languageFor = document.place
             let language = document.detectedLanguage
             if model.language != language { model.language = language }
             controller.setLanguage(language)
@@ -200,25 +200,30 @@ import SwiftUI
     struct Item: Equatable {
         let id: Int
         let title: String
-        /// The file, or nil for a document that hasn't been saved.
-        let path: String?
+        /// The file (`KiriDocument.place`), or nil for a document that
+        /// hasn't been saved.
+        let url: URL?
         let dirty: Bool
         /// The folder sidebar's preview tab (`PreviewTabs`).
         let preview: Bool
         /// It shows on the other side of the split, beside the selected tab.
         var beside = false
+        /// It is read and saved with sudo, on its host.
+        var elevated = false
     }
 
     /// The items as tabs: each with its path as a tooltip (`~` for the home
     /// folder), and those that share a title with the folder that tells
-    /// them apart.
+    /// them apart. One on a host says which.
     var tabs: [HoneyTab<Int>] {
-        let details = TabNames.details(titles: items.map(\.title), paths: items.map(\.path))
+        let details = TabNames.details(titles: items.map(\.title), paths: items.map { $0.url?.path })
         let home = NSHomeDirectory()
         return zip(items, details).map { item, detail in
-            HoneyTab(id: item.id, title: item.title, detail: detail,
-                     tooltip: item.path.map { TabNames.abbreviatingHome($0, home: home) }, dirty: item.dirty,
-                     preview: item.preview, beside: item.beside)
+            let remote = item.url?.remote
+            let where_ = [remote?.hostName, detail, item.elevated ? "sudo" : nil].compactMap { $0 }
+            return HoneyTab(id: item.id, title: item.title, detail: where_.isEmpty ? nil : where_.joined(separator: " · "),
+                            tooltip: remote?.description ?? item.url.map { TabNames.abbreviatingHome($0.path, home: home) }, dirty: item.dirty,
+                            preview: item.preview, beside: item.beside)
         }
     }
 
@@ -236,7 +241,7 @@ import SwiftUI
     /// the same refresh as the strip does.
     var openFiles: [URL: FileMark] {
         Dictionary(items.compactMap { item in
-            item.path.map { (URL(fileURLWithPath: $0).standardizedFileURL, FileMark(edited: item.dirty, preview: item.preview)) }
+            item.url.map { ($0.standardizedFileURL, FileMark(edited: item.dirty, preview: item.preview)) }
         }, uniquingKeysWith: { first, _ in first })
     }
 
@@ -498,6 +503,8 @@ import SwiftUI
         guard let tab = tab(id: id) else { return }
         select(tab)
         window?.makeKeyAndOrderFront(nil)
+        // A tab of a host that came back at launch: the person wants it now.
+        tab.document.remote?.connectIfIdle()
     }
 
     /// Shows `tab`: its document takes the window (and its controller, so
@@ -635,8 +642,8 @@ import SwiftUI
         if case .tab(let id)? = beside, tab(id: id) == nil || id == selected { endSplit() }
         let besideID = besideTab?.id
         show(list.map { tab in
-            Item(id: tab.id, title: tab.document.displayName, path: tab.document.fileURL?.path,
-                 dirty: tab.document.isDocumentEdited, preview: tab.preview, beside: tab.id == besideID)
+            Item(id: tab.id, title: tab.document.displayName, url: tab.document.place,
+                 dirty: tab.document.isDocumentEdited, preview: tab.preview, beside: tab.id == besideID, elevated: tab.document.remote?.isElevated == true)
         })
         let d = selectedTab?.document.isDocumentEdited ?? false
         if d != dirty { dirty = d }

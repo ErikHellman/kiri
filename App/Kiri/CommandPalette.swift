@@ -99,16 +99,24 @@ struct CommandPalette: View {
 
     /// What the field says before anything is typed, and what VoiceOver
     /// calls the panel.
-    private var name: String { palette.kind == .language ? "Language picker" : "Command palette" }
+    private var name: String {
+        switch palette.kind {
+        case .palette: "Command palette"
+        case .language: "Language picker"
+        case .remote: "Open remote"
+        }
+    }
 
     private var prompt: String {
         if palette.kind == .language { return panelWidth < 360 ? "Language" : "Search languages by name or file extension" }
+        if palette.kind == .remote { return panelWidth < 360 ? "host:/path" : "A host, or host:/path" }
         if palette.toSide { return panelWidth < 360 ? "To the side" : "A file or tab to show to the side" }
         return panelWidth < 360 ? "Search" : "Search files, tabs and commands"
     }
 
     private var symbol: String {
         if palette.kind == .language { return "chevron.left.forwardslash.chevron.right" }
+        if palette.kind == .remote { return "network" }
         return palette.mode == .line ? "arrow.right.to.line" : "magnifyingglass"
     }
 
@@ -137,10 +145,12 @@ struct CommandPalette: View {
                 .accessibilityLabel(name)
                 .accessibilityHint(palette.kind == .language
                     ? "Type to search. Up and Down Arrow choose a language and show it, Return keeps it."
+                    : palette.kind == .remote
+                    ? "Type a host, a colon and a path. Up and Down Arrow choose a host or a file, Return goes there."
                     : "Type to search. Up and Down Arrow choose a result, Return runs it.")
             // A big folder's first reading: its files are on their way.
-            if palette.isReadingFolder {
-                Text("Reading the folder…")
+            if palette.isReadingFolder || palette.remoteStatus != nil {
+                Text(palette.remoteStatus ?? "Reading the folder…")
                     .font(.honey(.caption, weight: .semibold))
                     .foregroundStyle(Color.honeyMuted)
                     .lineLimit(1)

@@ -125,6 +125,9 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.open)
             Button("Open Folder…") { FolderSessions.openFolderPanel() }
                 .keyboardShortcut(Keys.openFolder)
+            // A file or folder on a host that ssh reaches.
+            Button("Open Remote…") { RemoteOpen.showPanel() }
+                .keyboardShortcut(Keys.openRemote)
             // The command palette, which finds a file anywhere in the
             // window's folder, a tab or a recent file by a few letters.
             Button(Self.goToFileTitle) { editor?.palette.open() }
@@ -165,7 +168,7 @@ struct KiriCommands: Commands {
             // Back to the file as it was last saved; the document asks first.
             Button("Revert to Saved", systemImage: "arrow.counterclockwise") { document?.revertToSaved(nil) }
                 .keyboardShortcut(Keys.revertToSaved)
-                .disabled(document?.location == nil || tabs?.dirty != true)
+                .disabled(document?.place == nil || tabs?.dirty != true)
         }
 
         // Edit: Find and Transformations, written out instead of taken from

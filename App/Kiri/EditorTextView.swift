@@ -245,7 +245,7 @@ final class KiriTextView: NSTextView {
             // (Told by the responder itself, a control of SwiftUI's and no
             // text field: the model hears of the sidebar's focus a turn later.)
             let sidebarByDefault = !(responder is NSText) && controller?.model.sidebarFocusRequest == 0
-                && controller?.document?.fileURL != nil
+                && controller?.document?.place != nil
             guard nobody || sidebarByDefault else { return }
             // Only the editor of the tab with the keyboard: the other side
             // of a split window doesn't take it.

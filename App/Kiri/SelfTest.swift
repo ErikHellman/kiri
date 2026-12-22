@@ -150,6 +150,17 @@ enum SelfTest {
             }
             return
         }
+        // -KiriRemoteTest YES -KiriRemoteFolder <folder of
+        // scripts/test-sshd.sh>: files on a host (`RemoteSelfTest.swift`).
+        if UserDefaults.standard.bool(forKey: "KiriRemoteTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                guard let window = textView.window else { report(false, "a window for the remote checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in await remoteStages(window) }
+            }
+            return
+        }
         // -KiriReopenTest YES: what a plain launch reopens, and the recent
         // folders (`ReopenSelfTest.swift`; part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriReopenTest"), !started {
@@ -2476,7 +2487,7 @@ enum SelfTest {
         d2.save(to: second, ofType: d2.fileType ?? "public.plain-text", for: .saveAsOperation) { _ in
             MainActor.assumeIsolated { renameDone = clock.now - renameStart }
         }
-        let renamed = await time { model2.items.last?.path == d2.fileURL?.path && d2.fileURL?.lastPathComponent == "second-name.txt"
+        let renamed = await time { model2.items.last?.url?.path == d2.fileURL?.path && d2.fileURL?.lastPathComponent == "second-name.txt"
             && model2.items.last?.title == d2.displayName }
         _ = await time { renameDone != nil }
         report(renamed != nil && renameDone != nil && renamed! - renameDone! <= quick,
@@ -2484,7 +2495,7 @@ enum SelfTest {
 
         // Back to the first tab: it shows at once, its editor with it.
         model.select(t1)
-        let back = await time { model.selected == t1.id && model.items.count == 2 && model.items.last?.path == d2.fileURL?.path
+        let back = await time { model.selected == t1.id && model.items.count == 2 && model.items.last?.url?.path == d2.fileURL?.path
             && findTextView(in: window.contentView) === t1.container.textView }
         report(back.map { $0 <= quick } ?? false, "a tab selected again shows at once, with its own editor, and the strip as it is now (\(ms(back)))")
 

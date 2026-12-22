@@ -1,0 +1,420 @@
+import AppKit
+import KiriKit
+
+/// What a document that is a file on a host knows about it: where it is, the
+/// state of its connection, and the version its text was made from. Such a
+/// document has no `fileURL`, so nothing of AppKit's looks for a file on
+/// this Mac.
+@Observable final class RemoteFile {
+    enum Phase: Equatable {
+        /// Not connected, and nobody has asked for it: a tab that came back
+        /// at launch.
+        case idle
+        case connecting
+        case loading
+        /// The text is here. (The host may be out of reach since: that shows
+        /// when something is asked of it.)
+        case ready
+        case failed(Failure)
+    }
+
+    /// Why the file isn't here.
+    struct Failure: Equatable {
+        var title: String
+        var text: String
+        /// ssh's own words, when they are long.
+        var detail: String?
+        /// The host refused the account: sudo may do it.
+        var offersSudo = false
+        var canRetry = true
+    }
+
+    /// Where it is. The home folder ("~") becomes a full path when the host
+    /// has said what it is.
+    private(set) var location: RemoteLocation
+    private(set) var phase: Phase
+    /// It is read and saved with sudo's rights.
+    private(set) var isElevated = false
+    /// Its text was read with sudo's rights: none of it goes on this Mac's disk.
+    private(set) var needsSudoToRead = false
+    /// The first save makes the file.
+    var isNew: Bool { version?.exists == false }
+    private(set) var isSaving = false
+
+    /// The file on the host as this document read or saved it last. Nil when
+    /// that isn't known (a save broke off half way): the next one writes
+    /// over whatever is there.
+    @ObservationIgnored private(set) var version: RemoteVersion?
+    @ObservationIgnored private weak var document: KiriDocument?
+    /// Told, once, when the text is here.
+    @ObservationIgnored private var loaded: [() -> Void] = []
+    /// Counts the tries to load: an answer to one that was given up is dropped.
+    @ObservationIgnored private var attempt = 0
+    /// Counts the document's edits, and those the last save had.
+    @ObservationIgnored private var edits = 0
+    @ObservationIgnored private var savedEdits = 0
+    @ObservationIgnored private var saves: [(Bool) -> Void] = []
+    @ObservationIgnored private var isChecking = false
+
+    var host: RemoteHost { RemoteHosts.host(of: location) }
+    var isReady: Bool { phase == .ready }
+
+    init(_ location: RemoteLocation, document: KiriDocument) {
+        self.location = location
+        self.document = document
+        phase = .idle
+    }
+
+    /// Unsaved text that comes back from its recovery copy: it is here, and
+    /// the host is asked about the file when it is saved.
+    init(_ location: RemoteLocation, recovered version: RemoteVersion?, document: KiriDocument) {
+        self.location = location
+        self.document = document
+        self.version = version
+        phase = .ready
+    }
+
+    // MARK: Loading
+
+    /// `then` runs once the text is here: at once if it is.
+    func whenLoaded(_ then: @escaping () -> Void) {
+        if isReady { then() } else { loaded.append(then) }
+    }
+
+    /// A tab that came back at launch was selected.
+    func connectIfIdle() { if phase == .idle { load() } }
+
+    /// Connects if need be and reads the file.
+    func load(elevated: Bool = false) {
+        guard phase != .connecting, phase != .loading else { return }
+        attempt += 1
+        let attempt = attempt, host = host, location = location
+        if elevated { isElevated = true }
+        let isElevated = isElevated
+        phase = host.isConnected ? .loading : .connecting
+        host.window = document.flatMap { DocumentWindow.window(of: $0) } ?? host.window
+        let limit = KiriDocument.largeFileThreshold
+        Task.detached {
+            let result: Result<Contents, Error>
+            do {
+                let client = try await host.files(elevated: isElevated)
+                OnMain.run { if self.attempt == attempt { self.phase = .loading } }
+                result = .success(try await Self.read(location, on: client, limit: limit))
+            } catch { result = .failure(error) }
+            OnMain.run { if self.attempt == attempt { self.finishLoading(result) } }
+        }
+    }
+
+    /// Gives up the try that is on.
+    func cancel() {
+        guard phase == .connecting || phase == .loading else { return }
+        attempt += 1
+        if phase == .connecting { host.cancel() }
+        phase = .idle
+    }
+
+    /// What is at a location.
+    nonisolated enum Contents: Sendable {
+        case text(TextFile, RemoteVersion, RemoteLocation)
+        case folder(RemoteLocation)
+        /// Too large for the editor.
+        case large(SFTPAttributes, RemoteLocation)
+    }
+
+    /// Something Kiri doesn't open.
+    nonisolated struct Refusal: Error {
+        var title: String
+        var text: String
+    }
+
+    nonisolated private static func read(_ asked: RemoteLocation, on client: SFTPClient, limit: Int) async throws -> Contents {
+        let location = try await resolved(asked, on: client)
+        let path = location.path
+        let attributes: SFTPAttributes
+        do {
+            attributes = try await client.stat(path)
+        } catch SFTPError.noSuchFile {
+            // A new file, as for a path on this Mac: its folder has to be there.
+            guard (try? await client.stat(location.parent.path))?.kind == .folder else { throw SFTPError.noSuchFile }
+            return .text(TextFile(), .missing, location)
+        }
+        switch attributes.kind {
+        case .folder: return .folder(location)
+        case .file: break
+        case .link, .other:
+            throw Refusal(title: "“\(location.name)” is not a file", text: "It is a device, a socket or a pipe, which Kiri does not open.")
+        }
+        // (Before all of it is fetched. A video can be of any size.)
+        let size = Int(clamping: attributes.size ?? 0)
+        if size > MediaKind.headLength { try refuseMedia(location, head: try await client.head(of: path, count: MediaKind.headLength)) }
+        if size >= limit { return .large(attributes, location) }
+        let data = try await client.contents(of: path, limit: max(limit, 1 << 20))
+        try refuseMedia(location, head: data.prefix(MediaKind.headLength))
+        guard let text = try? TextFile(data: data) else {
+            throw Refusal(title: "“\(location.name)” is not text", text: "Kiri could not read it in any encoding it knows.")
+        }
+        return .text(text, RemoteVersion(attributes: attributes, contents: data), location)
+    }
+
+    nonisolated private static func refuseMedia(_ location: RemoteLocation, head: Data) throws {
+        guard MediaKind.detect(fileName: location.name, head: head) != nil else { return }
+        throw Refusal(title: "“\(location.name)” can’t be shown here",
+                      text: "On a host, Kiri opens text. Copy the file to this Mac to see a picture, a video, a PDF or an archive.")
+    }
+
+    /// `location` with the home folder's path in it.
+    nonisolated static func resolved(_ location: RemoteLocation, on client: SFTPClient) async throws -> RemoteLocation {
+        guard location.isInHome else { return location }
+        let home = try await client.realpath(".")
+        return RemoteLocation(host: location.host, path: home + location.path.dropFirst()) ?? location
+    }
+
+    private func finishLoading(_ result: Result<Contents, Error>) {
+        guard let document else { return }
+        switch result {
+        case .success(.text(let text, let version, let location)):
+            if self.location != location { self.location = location }
+            self.version = version
+            if isElevated { needsSudoToRead = true }
+            let wasReady = document.remoteWasLoaded
+            phase = .ready
+            document.takeRemote(text)
+            if !wasReady {
+                let loaded = loaded
+                self.loaded = []
+                for then in loaded { then() }
+            }
+        case .success(.folder(let location)):
+            document.remoteIsFolder(location)
+        case .success(.large(let attributes, let location)):
+            if self.location != location { self.location = location }
+            document.remoteIsLarge(attributes)
+        case .failure(is RemoteCancelled):
+            isElevated = needsSudoToRead
+            phase = .idle
+        case .failure(let error):
+            let failure = failure(for: error)
+            // (With sudo it didn't work either: the next try is without.)
+            isElevated = needsSudoToRead
+            phase = .failed(failure)
+        }
+    }
+
+    private func failure(for error: Error) -> Failure {
+        let name = location.name, host = host.shortName
+        switch error {
+        case let refusal as Refusal:
+            return Failure(title: refusal.title, text: refusal.text, canRetry: false)
+        case SudoError.refused(let why):
+            return Failure(title: "sudo did not open “\(name)”", text: why, offersSudo: true)
+        case SFTPError.permissionDenied:
+            return Failure(title: "You can’t open “\(name)”", text: "\(host) does not let this account read it.", offersSudo: !isElevated)
+        case SFTPError.noSuchFile:
+            return Failure(title: "“\(name)” is not there", text: "\(host) has no folder \(location.parent.path).")
+        case SFTPError.closed(let end):
+            switch SSHFailure(end) {
+            case .hostKeyChanged(let text):
+                return Failure(title: "The key of \(host) has changed",
+                               text: "ssh refused to connect: another machine could be answering in its place. If the host was set up anew, "
+                                   + "remove its old key from your known hosts, then try again.", detail: text)
+            case .noSFTP:
+                return Failure(title: "\(host) has no SFTP", text: "Kiri reads files over SFTP, which this host’s ssh server does not offer.")
+            case .other(let text):
+                return Failure(title: "Kiri could not connect to \(host)", text: text.isEmpty ? "The connection was closed." : text)
+            }
+        default:
+            return Failure(title: "“\(name)” did not open", text: RemoteFiles.describe(error))
+        }
+    }
+
+    // MARK: Changes on the host
+
+    /// Kiri came to the front: a document without unsaved changes takes up
+    /// what has changed on the host, as one of a file on this Mac does.
+    /// Only over a connection that is there: nothing connects by itself.
+    func checkForChanges() {
+        guard isReady, !isChecking, !isSaving, let document, !document.isDocumentEdited, document.holdsText,
+              let version, host.isConnected else { return }
+        isChecking = true
+        let host = host, path = location.path, isElevated = isElevated
+        Task.detached {
+            let now: SFTPAttributes?
+            do {
+                now = try await host.files(elevated: isElevated).stat(path)
+            } catch SFTPError.noSuchFile { now = nil } catch { now = version.attributes }
+            OnMain.run {
+                self.isChecking = false
+                // (A file that is gone stays as it is in the editor.)
+                guard let now, now.size != version.attributes?.size || now.modified != version.attributes?.modified else { return }
+                self.reload(onlyUnedited: true)
+            }
+        }
+    }
+
+    /// Reads the file again, into the document that shows it.
+    func reload(onlyUnedited: Bool = false) {
+        guard isReady, !isSaving else { return }
+        attempt += 1
+        let attempt = attempt, edits = edits
+        let host = host, location = location, isElevated = isElevated, limit = KiriDocument.largeFileThreshold
+        Task.detached {
+            let result: Result<Contents, Error>
+            do { result = .success(try await Self.read(location, on: try await host.files(elevated: isElevated), limit: limit)) } catch { result = .failure(error) }
+            OnMain.run {
+                guard self.attempt == attempt, !self.isSaving, !onlyUnedited || self.edits == edits else { return }
+                if case .success = result {
+                    self.finishLoading(result)
+                } else if case .failure(let error) = result, !onlyUnedited, !(error is RemoteCancelled) {
+                    self.tell("“\(self.location.name)” could not be read again", error)
+                }
+            }
+        }
+    }
+
+    // MARK: Saving
+
+    /// The document changed.
+    func edited() { edits += 1 }
+
+    /// Sends the text to the host. `done` hears whether the host has all
+    /// that is in the editor now; what stopped it, the person has been told.
+    func save(_ done: @escaping (Bool) -> Void) {
+        guard isReady, let document, document.holdsText else { done(false); return }
+        saves.append(done)
+        guard !isSaving else { return }
+        send(document, replacing: version)
+    }
+
+    /// Everything that is in the editor is on its way already.
+    var isSavingEverything: Bool { isSaving && edits == savedEdits }
+
+    /// `done` hears how the save that is on its way ends.
+    func whenSaved(_ done: @escaping (Bool) -> Void) { if isSaving { saves.append(done) } else { done(true) } }
+
+    /// What `changeCountToken` gives: AppKit's own, which is only carried
+    /// past the save and given back on the main thread.
+    nonisolated private struct Token: @unchecked Sendable { let value: Any }
+
+    private func send(_ document: KiriDocument, replacing version: RemoteVersion?) {
+        let data: Data
+        do { data = try document.data(ofType: "") } catch {
+            finish(false)
+            document.presentRemoteError(error)
+            return
+        }
+        isSaving = true
+        savedEdits = edits
+        self.host.window = DocumentWindow.window(of: document) ?? self.host.window
+        // Answers to a load that is still under way are of no use now.
+        attempt += 1
+        let token = Token(value: document.changeCountToken(for: .saveOperation))
+        let host = host, path = location.path, isElevated = isElevated
+        Task.detached {
+            let result: Result<RemoteVersion, Error>
+            do {
+                result = .success(try await Self.save(data, to: path, replacing: version, on: host, elevated: isElevated))
+            } catch { result = .failure(error) }
+            OnMain.run { self.finishSaving(result, token: token) }
+        }
+    }
+
+    nonisolated private static func save(_ data: Data, to path: String, replacing version: RemoteVersion?, on host: RemoteHost,
+                                         elevated: Bool) async throws -> RemoteVersion {
+        let client = try await host.files(elevated: elevated)
+        do {
+            return try await RemoteFiles.save(data, to: path, replacing: version, on: client) { from, to in
+                _ = try await host.connection.run(RemoteScripts.copy(from, into: to), elevated: elevated, password: elevated ? host.password : nil)
+            }
+        } catch RemoteSaveError.changedOnHost {
+            // A save whose confirmation was lost with the connection: the
+            // host has this very text already.
+            let now = try await client.stat(path)
+            guard now.size == UInt64(data.count), try await client.contents(of: path, limit: data.count + 1) == data else {
+                throw RemoteSaveError.changedOnHost
+            }
+            return RemoteVersion(attributes: now, contents: data)
+        }
+    }
+
+    private func finishSaving(_ result: Result<RemoteVersion, Error>, token: Token) {
+        isSaving = false
+        guard let document else { finish(false); return }
+        switch result {
+        case .success(let version):
+            self.version = version
+            document.remoteSaved(token.value)
+            // More was typed, and saved, while the text was on its way.
+            if edits != savedEdits, !saves.isEmpty { again(document) } else { finish(true) }
+        case .failure(let error):
+            if error is RemoteCancelled { finish(false); return }
+            ask(about: error, document)
+        }
+    }
+
+    private func again(_ document: KiriDocument) { send(document, replacing: version) }
+
+    private func finish(_ saved: Bool) {
+        let saves = saves
+        self.saves = []
+        for done in saves { done(saved) }
+    }
+
+    /// The save failed: what the person can do about it.
+    private func ask(about error: Error, _ document: KiriDocument) {
+        let name = location.name, host = host.shortName
+        let alert = NSAlert()
+        var actions: [() -> Void] = []
+        func button(_ title: String, _ action: @escaping () -> Void) {
+            alert.addButton(withTitle: title)
+            actions.append(action)
+        }
+        let cancel = { self.finish(false) }
+        switch error {
+        case RemoteSaveError.changedOnHost:
+            alert.messageText = "“\(name)” has changed on \(host)"
+            alert.informativeText = "Something else has written to the file since Kiri read it. If you save, its changes are lost. "
+                + "If you reload, yours are."
+            button("Save Anyway") { self.send(document, replacing: nil) }
+            button("Cancel", cancel)
+            button("Reload") {
+                self.finish(false)
+                self.reload()
+            }
+        case SFTPError.permissionDenied where !isElevated:
+            alert.messageText = "\(host) does not let you save “\(name)”"
+            alert.informativeText = "This account may not write to it. With sudo, Kiri can save it as the administrator of the host."
+            button("Save with sudo") {
+                self.isElevated = true
+                document.remoteLooksChanged()
+                self.again(document)
+            }
+            button("Cancel", cancel)
+        default:
+            if case RemoteSaveError.incomplete = error { version = nil }
+            alert.messageText = "“\(name)” was not saved on \(host)"
+            alert.informativeText = Self.reason(error) + " Your changes are still here."
+            button("Try Again") { self.again(document) }
+            button("Cancel", cancel)
+        }
+        document.showForQuestion()
+        guard let window = document.windowForSheet else { cancel(); return }
+        alert.beginSheetModal(for: window) { response in
+            let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            if actions.indices.contains(index) { actions[index]() } else { cancel() }
+        }
+    }
+
+    private static func reason(_ error: Error) -> String {
+        if case SudoError.refused(let why) = error { return why }
+        let text = RemoteFiles.describe(error)
+        return text.hasSuffix(".") ? text : text + "."
+    }
+
+    private func tell(_ title: String, _ error: Error) {
+        guard let window = document?.windowForSheet else { return }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = Self.reason(error)
+        alert.beginSheetModal(for: window)
+    }
+}

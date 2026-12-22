@@ -119,6 +119,13 @@ enum DocumentWindow {
     /// The window `document` is a tab of.
     static func window(of document: NSDocument) -> DocumentNSWindow? { tab(of: document)?.window }
 
+    /// A window that shows something of `host`: the front one if it does.
+    /// The questions of the host are asked there.
+    static func window(showing host: RemoteHost) -> DocumentNSWindow? {
+        if let window = host.window, window.isVisible, !window.closing { return window }
+        return all.first { window in window.tabs.list.contains { $0.document.remote?.host === host } }
+    }
+
     /// The window's controller goes to `document`, from the one before.
     static func attachController(of window: DocumentNSWindow, to document: KiriDocument) {
         guard let controller = window.keeper else { return }
@@ -489,13 +496,18 @@ enum TabRestoration {
                 record["file"] = (try? url.bookmarkData()) ?? Data()
                 record["path"] = url.path
             }
+            if let remote = document.remote { record["remote"] = remote.location.url.absoluteString }
             if let copy = document.autosavedContentsFileURL {
                 record["copy"] = copy.path
-            } else if document.fileURL == nil, !selected {
+            } else if document.place == nil, !selected {
                 return nil
             }
             return record
         }
+    }
+
+    private static func remoteLocation(_ record: [String: Any]) -> RemoteLocation? {
+        (record["remote"] as? String).flatMap(URL.init(string:)).flatMap(RemoteLocation.init(url:))
     }
 
     /// Opens the tabs `records` lists around the one AppKit restored into
@@ -504,6 +516,11 @@ enum TabRestoration {
     static func restore(_ records: [[String: Any]], in window: DocumentNSWindow, split: [String: Any]? = nil) {
         guard let shown = records.firstIndex(where: { $0["selected"] as? Bool == true }) else { return }
         window.tabs.selectedTab?.restoreIndex = shown
+        // A file on a host: AppKit brought back an untitled document for it.
+        if let remote = remoteLocation(records[shown]), let document = window.tabs.selectedTab?.document, document.place == nil,
+           !document.isDocumentEdited {
+            document.becomeRemote(remote)
+        }
         let fraction = split?["fraction"] as? Double ?? SplitLayout.defaultFraction
         let besideIsLeft = split?["besideIsLeft"] as? Bool ?? false
         if split?["preview"] as? Bool == true {
@@ -516,7 +533,6 @@ enum TabRestoration {
                 ?? (record["path"] as? String).map { URL(fileURLWithPath: $0) }
             let copy = (record["copy"] as? String).map { URL(fileURLWithPath: $0) }
                 .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
-            guard let contents = copy ?? file, FileManager.default.fileExists(atPath: contents.path) else { continue }
             let preview = record["preview"] as? Bool ?? false
             /// It goes after the tabs that are back from before it in the list.
             func put(_ document: KiriDocument) {
@@ -530,6 +546,18 @@ enum TabRestoration {
                     window.tabs.restoreBeside(tab, besideIsLeft: besideIsLeft, fraction: fraction)
                 }
             }
+            if copy == nil, let remote = remoteLocation(record) {
+                // It comes back without a connection (`RemoteFile.connectIfIdle`).
+                if let open = NSDocumentController.shared.document(for: remote.url) as? KiriDocument {
+                    put(open)
+                } else {
+                    let document = KiriDocument(remote: remote)
+                    NSDocumentController.shared.addDocument(document)
+                    put(document)
+                }
+                continue
+            }
+            guard let contents = copy ?? file, FileManager.default.fileExists(atPath: contents.path) else { continue }
             if let file, let open = NSDocumentController.shared.document(for: file) as? KiriDocument {
                 put(open)
                 continue

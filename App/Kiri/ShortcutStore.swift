@@ -7,7 +7,7 @@ import SwiftUI
 /// raw value is what the preferences keep, so it never changes.
 enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case settings, installCommandLineTool, checkForUpdates
-    case new, newTab, open, openFolder, goToFile, close, closeWindow, closeAll, save, saveAs, revertToSaved
+    case new, newTab, open, openFolder, openRemote, goToFile, close, closeWindow, closeAll, save, saveAs, revertToSaved
     case find, findAndReplace, findNext, findPrevious, useSelectionForFind, jumpToSelection
     case makeUpperCase, makeLowerCase, capitalize, goToLine
     case multiLineEditing, addCaretAbove, addCaretBelow
@@ -53,6 +53,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .newTab: Info(title: "New Tab", menu: .file)
         case .open: Info(title: "Open…", menu: .file, keywords: "file")
         case .openFolder: Info(title: "Open Folder…", menu: .file, keywords: "directory project")
+        case .openRemote: Info(title: "Open Remote…", menu: .file, keywords: "ssh sftp host server")
         case .goToFile: Info(title: KiriCommands.goToFileTitle, menu: .file, keywords: "quick open palette")
         case .close: Info(title: "Close", menu: .file, keywords: "tab")
         case .closeWindow: Info(title: "Close Window", menu: .file)
@@ -126,6 +127,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         .newTab: KeyCombo("t", .command),
         .open: KeyCombo("o", .command),
         .openFolder: KeyCombo("o", [.shift, .command]),
+        .openRemote: KeyCombo("o", [.option, .command]),
         // The palette too, by the key other editors find a file with.
         .goToFile: KeyCombo("p", .command),
         .close: KeyCombo("w", .command),

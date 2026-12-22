@@ -129,7 +129,7 @@ private struct TabPanel: View {
     /// The tab's Markdown rendered, or its SVG drawn, beside its text.
     private var previewBeside: some View {
         underNotice(EditorView(tab: tab, slot: panel.slot, previewBeside: true, fontScale: textScale,
-                               fontFamily: editorFont.shown, language: model.language, isUntitled: document.location == nil,
+                               fontFamily: editorFont.shown, language: model.language, isUntitled: document.place == nil,
                                wrapLines: wrapLines, animation: .none, arrival: .none))
             .honeyPanel()
             .accessibilityElement(children: .contain)
@@ -144,11 +144,13 @@ private struct TabPanel: View {
         // file) fades in on the paper, which stays put: the file arriving
         // is told in the content, never by the window.
         let text = EditorView(tab: tab, slot: panel.slot, fontScale: textScale, fontFamily: editorFont.shown,
-                              language: model.language, isUntitled: document.location == nil, wrapLines: wrapLines,
+                              language: model.language, isUntitled: document.place == nil, wrapLines: wrapLines,
                               animation: EditorAnimation.resolve(motion: appearance.motion, systemReduceMotion: reduceMotion,
                                                                  typingAnimations: typingAnimations),
                               arrival: motion.off ? .none : motion.reduced ? .fade : .rise)
         return underNotice(text
+            // A file on a host that isn't here yet.
+            .overlay { if let remote = document.remote, !remote.isReady { RemotePanel(remote: remote) } }
             // Under the bars: the first-run hint, on the paper of an empty
             // untitled document until something is typed into it. (Not
             // while the palette is open: its list would lie over the
@@ -170,8 +172,11 @@ private struct TabPanel: View {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { panelSize = $0 }
             .overlay(alignment: .bottom) {
                 // The side without the keyboard keeps its bar at rest.
-                EditorStatusBar(model: model, document: document, encoding: encodingBinding, lineEnding: lineEndingBinding,
-                                byteOrderMark: bomBinding, quiet: split && !panel.keyboard)
+                // (There is nothing to say of a file that isn't here.)
+                if document.remote?.isReady != false {
+                    EditorStatusBar(model: model, document: document, encoding: encodingBinding, lineEnding: lineEndingBinding,
+                                    byteOrderMark: bomBinding, quiet: split && !panel.keyboard)
+                }
             }
             .overlay(alignment: .top) {
                 // One at a time: opening one closes the others.

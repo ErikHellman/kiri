@@ -569,7 +569,7 @@ extension DocumentTab {
     }
 
     /// The file is an SVG: its preview is its picture.
-    var isSVG: Bool { document.location?.pathExtension.lowercased() == "svg" }
+    var isSVG: Bool { document.place?.pathExtension.lowercased() == "svg" }
 
     /// Switches between the text and the preview.
     func setMarkdownPreview(_ on: Bool) {
