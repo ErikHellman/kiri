@@ -98,19 +98,22 @@ private struct TabPanel: View {
             }
         }
         .animation(HoneyMotion(appearance, systemReduced: reduceMotion).quick, value: split && panel.keyboard)
-        // Picking another language leaves the preview (Markdown only).
-        .onChange(of: model.language) {
-            guard !tab.canPreviewMarkdown else { return }
-            tab.setMarkdownPreview(false)
-            if tab.previewsBeside { tabs.endSplit() }
-        }
+        // Picking another language leaves the preview.
+        .onChange(of: model.language) { tab.previewLanguageChanged() }
     }
 
     /// What this panel's preview holds back, while the person is to be
     /// asked about it (the text beside a preview has no notice).
     private var notice: PreviewHeldBack? {
-        panel.preview || tab.showsMarkdownPreview ? tab.previewNotice : nil
+        showsPreview && tab.previewKind != .table ? tab.previewNotice : nil
     }
+
+    /// What the reader of this panel's table should know.
+    private var tableNotice: String? {
+        showsPreview && tab.previewKind == .table ? tab.tableNotice : nil
+    }
+
+    private var showsPreview: Bool { panel.preview || tab.showsTextPreview }
 
     /// `content` under the notice, when there is one: the preview starts
     /// below it, nothing of the page is covered.
@@ -121,19 +124,23 @@ private struct TabPanel: View {
                 PreviewExternalNotice(held: notice) { tab.markdownPreview?.answerExternal(accept: $0) }
                     .transition(.opacity)
             }
+            if let tableNotice { TableNoticeBar(text: tableNotice).transition(.opacity) }
             content
         }
         .animation(motion.quick, value: notice)
+        .animation(motion.quick, value: tableNotice)
     }
 
-    /// The tab's Markdown rendered, or its SVG drawn, beside its text.
+    /// The tab's Markdown rendered, its SVG drawn or its CSV as a table,
+    /// beside its text.
     private var previewBeside: some View {
         underNotice(EditorView(tab: tab, slot: panel.slot, previewBeside: true, fontScale: textScale,
                                fontFamily: editorFont.shown, language: model.language, isUntitled: document.place == nil,
                                wrapLines: wrapLines, animation: .none, arrival: .none))
             .honeyPanel()
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(tab.isSVG ? "Picture beside the text" : "Preview beside the text")
+            .accessibilityLabel(tab.previewKind == .table ? "Table beside the text"
+                                : tab.isSVG ? "Picture beside the text" : "Preview beside the text")
     }
 
     private var editor: some View {
@@ -251,6 +258,34 @@ private struct PreviewExternalNotice: View {
                                           topTrailingRadius: Honey.Radius.panel.value, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Pictures from elsewhere")
+    }
+}
+
+/// What the reader of a table should know, along the top of its panel: a
+/// quote in the file that never closes, or columns that don't show
+/// (`TablePreview`). It asks nothing, and goes when it is no longer true.
+private struct TableNoticeBar: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.honeyAccentInk)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.honey(.subheadline, weight: .semibold))
+                .foregroundStyle(Color.honeyFg)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Color.honeyAccentSoft)
+        // The panel's own top corners.
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: Honey.Radius.panel.value,
+                                          topTrailingRadius: Honey.Radius.panel.value, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 

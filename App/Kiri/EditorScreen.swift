@@ -181,8 +181,8 @@ private struct TabScreen: View {
             if model.annotate.available {
                 AnnotateButton(annotate: model.annotate).transition(.opacity)
             }
-            if tab.canPreviewMarkdown {
-                MarkdownSwitch(tab: tab).transition(.opacity)
+            if tab.canPreviewText {
+                PreviewSwitch(tab: tab).transition(.opacity)
             }
             HoneyTaskButton("Save", systemImage: "square.and.arrow.down", state: saveState, pending: tabs.dirty, action: save)
                 .help(document.isLargeFile ? "Read-only: large files open for reading and searching"
@@ -245,15 +245,18 @@ private struct AnnotateButton: View {
     }
 }
 
-/// Text or Preview, for a Markdown or SVG file (View ▸ Markdown Preview, ⌃⌘P).
-private struct MarkdownSwitch: View {
+/// Text or Preview, for a Markdown or SVG file, and Text or Table for a CSV
+/// file (View ▸ Markdown Preview, ⌃⌘P).
+private struct PreviewSwitch: View {
     let tab: DocumentTab
 
     var body: some View {
-        HoneySegmentedPicker([(value: false, label: "Text"), (value: true, label: "Preview")],
-                             selection: Binding(get: { tab.showsMarkdownPreview }, set: { tab.setMarkdownPreview($0) }))
-            .accessibilityLabel(tab.isSVG ? "Show SVG as" : "Show Markdown as")
-            .help(Keys.help(tab.isSVG ? "Show the text or the picture" : "Show the text or the rendered Markdown", .markdownPreview))
+        let kind = tab.previewKind
+        HoneySegmentedPicker([(value: false, label: "Text"), (value: true, label: kind == .table ? "Table" : "Preview")],
+                             selection: Binding(get: { tab.showsTextPreview }, set: { tab.setTextPreview($0) }))
+            .accessibilityLabel(kind == .table ? "Show CSV as" : tab.isSVG ? "Show SVG as" : "Show Markdown as")
+            .help(Keys.help(kind == .table ? "Show the text or the table"
+                            : tab.isSVG ? "Show the text or the picture" : "Show the text or the rendered Markdown", .markdownPreview))
     }
 }
 

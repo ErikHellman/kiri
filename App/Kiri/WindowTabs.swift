@@ -26,15 +26,22 @@ import SwiftUI
     @ObservationIgnored let container = EditorContainerView(frame: .zero)
     /// The folder sidebar's preview tab (`PreviewTabs`).
     var preview = false
-    /// The tab shows its Markdown rendered, in the editor's place
-    /// (`setMarkdownPreview`).
-    var showsMarkdownPreview = false
+    /// The tab shows its preview in the editor's place (`setTextPreview`).
+    var showsTextPreview = false { didSet { tablePreview?.tellTab() } }
+    /// The preview the tab shows, or showed last (`TextPreview`).
+    @ObservationIgnored var textPreview: (any TextPreview)?
     /// Made the first time the tab shows its Markdown rendered.
     @ObservationIgnored var markdownPreview: MarkdownPreview?
+    /// Made the first time the tab shows its CSV as a table.
+    @ObservationIgnored var tablePreview: TablePreview?
+    /// The line at the top of the preview when the text last took its place.
+    @ObservationIgnored var previewLeftAt: Int?
     /// What the preview holds back until the person lets it load: pictures
     /// and media from the internet or from outside the document's folder
     /// (`PreviewExternalNotice`, at the top of the preview's panel).
     var previewNotice: PreviewHeldBack?
+    /// What the reader of the table should know (`TableNoticeBar`).
+    var tableNotice: String?
     /// The file arrived (a new tab, or the preview tab taking another
     /// file) and its text is to fade in when it next shows
     /// (`TabEditorSlot.arrive`).
@@ -89,7 +96,7 @@ import SwiftUI
     /// was read again: the viewer or the editor takes the other's place.
     func documentChangedKind() {
         // (Only text has a preview.)
-        if !document.holdsText { showsMarkdownPreview = false }
+        if !document.holdsText { showsTextPreview = false }
         updateViewer()
         controller.blame?.documentChanged(document)
         controller.gitChanges?.documentChanged(document)
@@ -122,9 +129,9 @@ import SwiftUI
     /// An SVG file opens on its picture (the Text / Preview switch, as for
     /// Markdown, goes to its text).
     func openSVGAsPicture() {
-        guard document.remote?.isReady != false, isSVG, canPreviewMarkdown, !showsMarkdownPreview else { return }
+        guard document.remote?.isReady != false, isSVG, canPreviewText, !showsTextPreview else { return }
         opensInPreview = true
-        setMarkdownPreview(true)
+        setTextPreview(true)
     }
 
     /// The text fades in: now, if the tab shows, or when it next does.
@@ -139,8 +146,9 @@ import SwiftUI
     func replaceDocument(with new: KiriDocument) {
         guard new !== document else { return }
         controller.rememberPosition()
-        // An SVG's picture was showing: the next file opens as its own does.
-        if isSVG, showsMarkdownPreview { setMarkdownPreview(false) }
+        // An SVG's picture was showing, or a table: the next file opens as
+        // its own does. (Another Markdown or CSV file stays in the preview.)
+        if showsTextPreview, !previewFits(new) { setTextPreview(false) }
         document = new
         controller.show(new)
         updateViewer()
@@ -152,10 +160,10 @@ import SwiftUI
     }
 
     /// `responder` is one of this tab's views: its editor, or what shows
-    /// in the editor's place (a viewer, the Markdown preview).
+    /// in the editor's place (a viewer, a preview).
     func holds(_ responder: NSResponder?) -> Bool {
         guard let view = responder as? NSView else { return false }
-        let mine: [NSView?] = [container, markdownPreview?.webView, largeViewer?.view, mediaViewer?.view]
+        let mine: [NSView?] = [container, textPreview?.view, largeViewer?.view, mediaViewer?.view]
         return mine.contains { $0.map(view.isDescendant(of:)) ?? false }
     }
 
@@ -263,7 +271,7 @@ import SwiftUI
     enum Beside: Equatable {
         /// Another of the window's tabs.
         case tab(Int)
-        /// The selected tab's Markdown or SVG preview, beside its text
+        /// The selected tab's preview (`TextPreview`), beside its text
         /// (View ▸ Preview to the Side).
         case preview
     }
@@ -569,7 +577,7 @@ import SwiftUI
     /// for a turn or two).
     private func giveKeyboard(to tab: DocumentTab, preview: Bool = false, tries: Int = 0) {
         guard let window, list.contains(where: { $0 === tab }) else { return }
-        let target: NSView? = preview ? tab.markdownPreview?.webView
+        let target: NSView? = preview ? tab.textPreview?.keyView
             : (tab.lastResponder.flatMap { tab.holds($0) ? $0 as? NSView : nil } ?? tab.container.textView)
         if let target, target.window === window {
             movingKeyboard = true
@@ -838,7 +846,7 @@ extension WindowTabs {
         guard isSplit else { return }
         let previewStays = beside == .preview && keyboardInPreview
         endSplit()
-        if previewStays { selectedTab?.setMarkdownPreview(true) }
+        if previewStays { selectedTab?.setTextPreview(true) }
     }
 
     /// The other side goes.
@@ -867,7 +875,7 @@ extension WindowTabs {
     }
 
     /// View ▸ Preview to the Side (⌥⌃⌘P): the selected tab's text on the
-    /// left and its Markdown rendered (or its SVG drawn) on the right,
+    /// left and its Markdown rendered (its SVG drawn, its CSV as a table) on the right,
     /// following the text as it is typed; again, the text alone.
     @discardableResult
     func togglePreviewBeside(source: SplitSource) -> Bool {
@@ -875,14 +883,14 @@ extension WindowTabs {
             endSplit()
             return true
         }
-        guard let window, let tab = selectedTab, tab.canPreviewMarkdown, window.attachedSheet == nil else { return false }
+        guard let window, let tab = selectedTab, tab.canPreviewText, window.attachedSheet == nil else { return false }
         let wasSplit = isSplit
         if !wasSplit, !makeRoom() {
             NSSound.beep()
             return false
         }
         // The text on its side, the preview on the other.
-        if tab.showsMarkdownPreview { tab.setMarkdownPreview(false) }
+        if tab.showsTextPreview { tab.setTextPreview(false) }
         keyboardInPreview = false
         beside = .preview
         besideIsLeft = false
@@ -937,8 +945,8 @@ extension WindowTabs {
 
     /// A window coming back with the selected tab's preview beside it.
     func restorePreviewBeside(besideIsLeft left: Bool, fraction: Double) {
-        guard !isSplit, let tab = selectedTab, tab.canPreviewMarkdown else { return }
-        if tab.showsMarkdownPreview { tab.setMarkdownPreview(false) }
+        guard !isSplit, let tab = selectedTab, tab.canPreviewText else { return }
+        if tab.showsTextPreview { tab.setTextPreview(false) }
         beside = .preview
         besideIsLeft = left
         splitFraction = fraction

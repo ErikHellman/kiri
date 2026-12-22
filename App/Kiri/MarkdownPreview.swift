@@ -26,8 +26,9 @@ import WebKit
 /// A pinch, or a scroll with ⌘ held, over a diagram (or an SVG's picture)
 /// zooms it by itself (the page script's `zoomAt`); anywhere else on the
 /// page it changes the text size, which the page follows.
-final class MarkdownPreview: NSObject {
+final class MarkdownPreview: NSObject, TextPreview {
     let webView: PreviewWebView
+    var view: NSView { webView }
     private weak var tab: DocumentTab?
     /// It shows a rendering: the slot can put it in the editor's place.
     private(set) var isReady = false
@@ -99,10 +100,10 @@ final class MarkdownPreview: NSObject {
 
     /// Renders `text` (the text of `file`, whose folder images resolve
     /// against and load from) and calls `ready` once the page shows it,
-    /// scrolled to the block at `line` (1-based) if given. `svg`: the text
-    /// is an SVG file's, and the page shows its picture
-    /// (`MarkdownPage.svgHTML`).
-    func show(text: String, file: URL?, line: Int?, svg: Bool = false, ready: (() -> Void)? = nil) {
+    /// scrolled to the block at `line` (1-based) if given. An SVG file's
+    /// text shows as its picture (`MarkdownPage.svgHTML`).
+    func show(text: String, file: URL?, line: Int?, ready: (() -> Void)? = nil) {
+        let svg = tab?.isSVG == true
         generation += 1
         let generation = generation
         if let ready { waiting.append(ready) }
@@ -555,135 +556,5 @@ final class PreviewFiles: NSObject, WKURLSchemeHandler {
 
     private func fail(_ task: any WKURLSchemeTask) {
         task.didFailWithError(URLError(.fileDoesNotExist))
-    }
-}
-
-// MARK: The tab's side
-
-extension DocumentTab {
-    /// The tab can show a preview: its language is Markdown (from the
-    /// file's name or picked), or it is an SVG file (shown as XML), and it
-    /// isn't a large file (read-only).
-    var canPreviewMarkdown: Bool {
-        (model.language == .markdown || isSVG && model.language == .xml) && document.holdsText
-    }
-
-    /// The file is an SVG: its preview is its picture.
-    var isSVG: Bool { document.place?.pathExtension.lowercased() == "svg" }
-
-    /// Switches between the text and the preview.
-    func setMarkdownPreview(_ on: Bool) {
-        if on {
-            guard canPreviewMarkdown, !showsMarkdownPreview else { return }
-            // In the editor's place, not beside it as well: one web view.
-            if previewsBeside { window?.tabs.endSplit() }
-            showsMarkdownPreview = true
-            container.textView.carets.leave()
-            Telemetry.track(isSVG ? "svg_preview" : "markdown_preview")
-            let preview = markdownPreview ?? MarkdownPreview(tab: self)
-            markdownPreview = preview
-            // The page is laid out and scrolled at the size it will show at:
-            // at another width the same scroll offset is another part of it.
-            if preview.webView.superview == nil, container.bounds.width > 0 { preview.webView.frame = container.frame }
-            let line = (controller.currentPosition()?.topLine ?? 0) + 1
-            preview.show(text: markdownText, file: document.location, line: line,
-                         svg: isSVG) { [weak self] in
-                guard let self, self.showsMarkdownPreview else { return }
-                self.opensInPreview = false
-                self.showInSlot(focus: true)
-            }
-        } else {
-            guard showsMarkdownPreview else { return }
-            showsMarkdownPreview = false
-            opensInPreview = false
-            let preview = markdownPreview
-            let hadKeyboard = preview.map { $0.webView.window?.firstResponder === $0.webView } ?? false
-            showInSlot(focus: false)
-            // Back at the block the preview was scrolled to, if it was.
-            if let preview, preview.topLine != preview.enteredLine { controller.scroll(toTopLine: preview.topLine - 1) }
-            if hadKeyboard { controller.focus() }
-        }
-    }
-
-    /// The text changed under the preview (File ▸ Revert, the file changed
-    /// on disk, the preview tab took another file): it renders again, or
-    /// goes if the tab can't show one any more.
-    func markdownTextChanged() {
-        if previewsBeside { return textChangedBesidePreview() }
-        guard showsMarkdownPreview else { return }
-        // (After the language has followed the new file.)
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.showsMarkdownPreview else { return }
-            guard self.canPreviewMarkdown else { return self.setMarkdownPreview(false) }
-            self.markdownPreview?.show(text: self.markdownText, file: self.document.location,
-                                       line: nil, svg: self.isSVG)
-        }
-    }
-
-    private var markdownText: String { controller.textView?.string ?? document.text }
-
-    /// Puts the editor or the preview in the window, if this tab shows.
-    /// (The keyboard goes to the preview only on the keyboard's side.)
-    private func showInSlot(focus: Bool) {
-        guard let window, let slot = window.slot(for: self) else { return }
-        slot.show(self)
-        if focus, window.tabs.selectedTab === self, let web = markdownPreview?.webView, web.window != nil {
-            web.window?.makeFirstResponder(web)
-        }
-    }
-
-    // MARK: Beside the text
-
-    /// The window shows this tab's preview beside its text (View ▸ Preview
-    /// to the Side).
-    var previewsBeside: Bool {
-        guard let tabs = window?.tabs else { return false }
-        return tabs.beside == .preview && tabs.selectedTab === self
-    }
-
-    /// The preview beside the text: rendered now, at the part of the file
-    /// at the top of the text, and shown on its side once it is.
-    func startPreviewBeside() {
-        let preview = markdownPreview ?? MarkdownPreview(tab: self)
-        markdownPreview = preview
-        if preview.webView.superview == nil, container.bounds.width > 0 {
-            var frame = container.frame
-            frame.size.width = max(frame.width / 2, 200)
-            preview.webView.frame = frame
-        }
-        let line = (controller.currentPosition()?.topLine ?? 0) + 1
-        preview.show(text: markdownText, file: document.location, line: line, svg: isSVG) { [weak self] in
-            guard let self, self.previewsBeside else { return }
-            self.window?.previewSlot(for: self)?.showPreviewBeside(self)
-        }
-        Telemetry.track(isSVG ? "svg_preview" : "markdown_preview", ["beside": true])
-    }
-
-    /// The text changed while its preview shows beside it: the preview
-    /// follows, a moment after the last key (each rendering is the whole
-    /// file), keeping its place.
-    func textChangedBesidePreview() {
-        guard previewsBeside else { return }
-        besideRender?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, self.previewsBeside else { return }
-            guard self.canPreviewMarkdown else { self.window?.tabs.endSplit(); return }
-            self.markdownPreview?.show(text: self.markdownText, file: self.document.location,
-                                       line: nil, svg: self.isSVG)
-        }
-        besideRender = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
-    }
-}
-
-extension EditorController {
-    /// Scrolls the text so `line` (0-based) is at the top, the selection
-    /// as it is.
-    func scroll(toTopLine line: Int) {
-        guard let textView else { return }
-        let selection = textView.selectedRange()
-        pendingPosition = FilePosition(selection: selection.location..<NSMaxRange(selection), topLine: line,
-                                       in: currentLineIndex)
-        applyPendingPosition()
     }
 }

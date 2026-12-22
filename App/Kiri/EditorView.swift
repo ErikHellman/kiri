@@ -50,6 +50,9 @@ import SwiftUI
     /// What the status bar says of it: the tab shows no text, so it has
     /// no position, language or format either.
     var mediaStatus: MediaStatus?
+    /// What the status bar says of a CSV file while the tab shows it as a
+    /// table (`TablePreview`).
+    var tableStatus: TableStatus?
     /// Find and replace (⌘F) and the command palette (⌘K): the glass bars
     /// that float over the top of the editor, one at a time (opening one
     /// closes the other). Go to Line (⌘L) is the palette's `:` mode, and
@@ -105,7 +108,7 @@ struct EditorView: NSViewRepresentable {
     func updateNSView(_ slot: TabEditorSlot, context: Context) {
         slot.arrival = arrival
         if previewBeside {
-            tab.markdownPreview?.restyle()
+            tab.textPreview?.restyle()
             slot.showPreviewBeside(tab)
             return
         }
@@ -117,7 +120,7 @@ struct EditorView: NSViewRepresentable {
         tab.container.textView.setAnimation(animation)
         c.setCrossfade(animation != .none)
         tab.largeViewer?.view.applyFont(family: fontFamily, scale: fontScale)
-        if tab.showsMarkdownPreview { tab.markdownPreview?.restyle() }
+        if tab.showsTextPreview { tab.textPreview?.restyle() }
         // (Now its font and wrapping are the settings', a position kept
         // for the file can be put back: in `show`.)
         c.configured = true
@@ -172,12 +175,12 @@ final class TabEditorSlot: NSView {
     func showPreviewBeside(_ tab: DocumentTab) {
         showsPreviewBeside = true
         tab.arriving = false
-        guard let preview = tab.markdownPreview, preview.isReady else {
+        guard let preview = tab.textPreview, preview.isReady else {
             for view in subviews { view.removeFromSuperview() }
             self.tab = tab
             return
         }
-        let view = preview.webView
+        let view = preview.view
         guard self.tab !== tab || view.superview !== self else { return }
         for other in subviews where other !== view { other.removeFromSuperview() }
         self.tab = tab
@@ -196,9 +199,9 @@ final class TabEditorSlot: NSView {
             showMedia(tab, media.view)
             return
         }
-        if tab.showsMarkdownPreview, let preview = tab.markdownPreview {
+        if tab.showsTextPreview, let preview = tab.textPreview {
             if preview.isReady {
-                showPreview(tab, preview.webView)
+                showPreview(tab, preview.view)
                 return
             }
             // An SVG opening on its picture: the paper, until it is drawn.
@@ -276,8 +279,8 @@ final class TabEditorSlot: NSView {
         }
     }
 
-    /// The Markdown preview goes in the editor's place (`MarkdownPreview`).
-    private func showPreview(_ tab: DocumentTab, _ view: PreviewWebView) {
+    /// The preview goes in the editor's place (`TextPreview`).
+    private func showPreview(_ tab: DocumentTab, _ view: NSView) {
         tab.arriving = false
         guard self.tab !== tab || view.superview !== self else { return }
         for other in subviews where other !== view { other.removeFromSuperview() }
@@ -428,7 +431,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         container?.updateGutterWidth()
         highlighter?.textReplaced()
         updateCaret()
-        tab?.markdownTextChanged()
+        tab?.previewTextChanged()
         // (Revert to Saved too: what git says of the file's text.)
         blame?.documentChanged(document)
         gitChanges?.documentChanged(document)
@@ -552,9 +555,9 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         // An edit keeps a preview tab: it is the person's file now.
         PreviewTabs.keep(tab)
         document?.remote?.edited()
-        // An edit made while the Markdown preview shows (a menu command,
+        // An edit made while a preview shows (a menu command,
         // undo) shows the text it changed.
-        if tab?.showsMarkdownPreview == true { tab?.setMarkdownPreview(false) }
+        if tab?.showsTextPreview == true { tab?.setTextPreview(false) }
         // The preview beside the text follows it.
         tab?.textChangedBesidePreview()
         // What's new goes with it too, as the hint does.
@@ -663,7 +666,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     private var canEditSeveralLines: Bool {
         guard let tab else { return false }
-        return tab.largeViewer == nil && tab.mediaViewer == nil && !tab.showsMarkdownPreview
+        return tab.largeViewer == nil && tab.mediaViewer == nil && !tab.showsTextPreview
     }
 
     /// Wraps long lines at the editor's edge, or scrolls sideways.
@@ -838,8 +841,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             media.view.window?.makeFirstResponder(media.keyView)
             return
         }
-        if let tab, tab.showsMarkdownPreview, let web = tab.markdownPreview?.webView, web.window != nil {
-            web.window?.makeFirstResponder(web)
+        if let tab, tab.showsTextPreview, let view = tab.textPreview?.keyView, view.window != nil {
+            view.window?.makeFirstResponder(view)
             return
         }
         guard let textView else { return }
