@@ -533,6 +533,22 @@ extension SelfTest {
         keep(url, as: "others-undone.pdf")
         document.close()
         await settle(150)
+
+        // In a file that may not be changed they can still be read.
+        let closed = folder.appendingPathComponent("restricted.pdf")
+        PDFDocument(url: url)?.write(to: closed, withOptions: [.ownerPasswordOption: "test", .accessPermissionsOption: PDFAccessPermissions.allowsContentCopying.rawValue])
+        guard let (limited, tab2, pdf2) = await openPDF(closed) else { report(false, "a restricted PDF opens"); return }
+        await show(0, pdf2)
+        let note = notes(0, pdf2).first { $0.contents == "Is this right?" }
+        await click(inWindow(CGPoint(x: note?.bounds.midX ?? 0, y: note?.bounds.midY ?? 0), page: 0, pdf2), pdf2)
+        report(pdf2.file.limit != nil && pdf2.card?.text.string == "Is this right?" && pdf2.card?.text.isEditable == false && pdf2.selectedMark == nil,
+               "a note in a file that can't be annotated is only read (\(String(describing: pdf2.file.limit)))")
+        await escape(pdf2.card?.text)
+        tab2.model.annotate.press(.note)
+        await click(spot(200, 100, 0, pdf2), pdf2)
+        report(notes(0, pdf2).count == 5 && !limited.isDocumentEdited && pdf2.card == nil, "and none can be added (\(notes(0, pdf2).count))")
+        limited.close()
+        await settle(150)
     }
 
     /// The words of a view's labels and texts.
@@ -607,6 +623,7 @@ extension SelfTest {
         FrontEditor.shared.selfTestMain(window)
         await show(0, pdf)
         annotate.press(.note)
+        annotate.pick(.yellow)
         await click(spot(200, 300, 0, pdf), pdf)
         await type("Hör på", pdf.card?.text)
         // VoiceOver.

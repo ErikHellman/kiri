@@ -119,7 +119,9 @@ final class NoteCard: NSView {
             words.append(NSAttributedString(string: reply.text, attributes: [
                 .font: NSFont.honeyNunito(size: 13), .foregroundColor: NSColor.honey(Honey.fgMuted)]))
         }
-        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: Self.width - 2 * Self.padding, height: 20))
+        // (Measured with a layout manager, as `text` is.)
+        let text = NSTextView(usingTextLayoutManager: false)
+        text.frame = NSRect(x: 0, y: 0, width: Self.width - 2 * Self.padding, height: 20)
         text.isEditable = false
         text.drawsBackground = false
         text.textContainerInset = .zero
