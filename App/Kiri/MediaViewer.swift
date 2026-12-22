@@ -15,14 +15,21 @@ struct MediaStatus: Equatable {
     var symbol: String
     var text: String
     var help: String
+    /// The widest `text` gets as the file is scrolled, so the bar keeps its
+    /// width.
+    var widest: String?
+    /// How many pages a PDF that shows has: it can be searched, and Go to
+    /// Line goes to one of them. Nil for anything else, and for a PDF that
+    /// waits for its password.
+    var pages: Int?
 }
 
 /// ⌘+, ⌘− and ⌘0 (View ▸ Bigger Text, Smaller Text, Actual Size), which
-/// zoom a picture instead of the text.
+/// zoom a picture or a PDF instead of the text.
 enum MediaZoom { case bigger, smaller, actualSize }
 
 /// One kind of viewer: a picture (`ImageViewer`), a video (`VideoViewer`),
-/// an archive's contents (`ArchiveViewer`).
+/// a PDF (`PDFViewer`), an archive's contents (`ArchiveViewer`).
 @MainActor protocol MediaContent: AnyObject {
     /// What goes in the editor's place.
     var view: NSView { get }
@@ -41,7 +48,7 @@ enum MediaZoom { case bigger, smaller, actualSize }
     func zoomGesture(_ event: NSEvent) -> Bool?
 }
 
-/// The read-only viewer of one tab's picture, video or archive, in the
+/// The read-only viewer of one tab's picture, video, PDF or archive, in the
 /// editor's place (`TabEditorSlot`), as `LargeFileViewer` is for a large
 /// text file. Made when the tab shows such a file, never at launch: the
 /// video player and its frameworks load only when a video opens
@@ -63,6 +70,7 @@ final class MediaViewer {
         switch media.kind {
         case .image: content = ImageViewer()
         case .video: content = VideoViewer()
+        case .pdf: content = PDFViewer(file: document.pdf ?? PDFFile(), model: model)
         case .archive(let format): content = ArchiveViewer(format: format)
         }
         view = ViewerContainer(content: content.view)
@@ -78,6 +86,8 @@ final class MediaViewer {
     }
 
     var keyView: NSView { content.keyView }
+    /// The PDF's viewer, when it is one.
+    var pdf: PDFViewer? { content as? PDFViewer }
 
     /// The file changed on disk (or was renamed): it shows again.
     func reload(_ new: MediaFile) {
@@ -104,8 +114,12 @@ final class MediaViewer {
 
     private func publish() {
         let size = ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file)
-        let text = ([kind.name] + details + [size]).joined(separator: " · ")
-        let status = MediaStatus(symbol: symbol, text: text, help: help)
+        func text(_ details: [String]) -> String { ([kind.name] + details + [size]).joined(separator: " · ") }
+        var status = MediaStatus(symbol: symbol, text: text(details), help: help)
+        if let pdf, pdf.isReady {
+            status.pages = pdf.pageCount
+            status.widest = text([MediaText.page(pdf.pageCount, of: pdf.pageCount)])
+        }
         if model?.mediaStatus != status { model?.mediaStatus = status }
     }
 
@@ -113,6 +127,7 @@ final class MediaViewer {
         switch kind {
         case .image: FileIcon.image.symbol
         case .video: FileIcon.video.symbol
+        case .pdf: FileIcon.pdf.symbol
         case .archive: FileIcon.archive.symbol
         }
     }
@@ -126,6 +141,7 @@ final class MediaViewer {
         switch kind {
         case .image: "Read-only. Pinch, or scroll with ⌘ held, to zoom (or \(keys(.bigger)) and \(keys(.smaller)), \(keys(.actualSize)) for the actual size); drag to move around; double-click to fit."
         case .video: "Read-only. Space plays and pauses. Pinch, or scroll with ⌘ held, to zoom; double-click to fit again."
+        case .pdf: "Read-only. Pinch, or scroll with ⌘ held, to zoom (or \(keys(.bigger)) and \(keys(.smaller)), \(keys(.actualSize)) for the actual size); double-click beside the text to fit the width; \(keys(.goToLine)) goes to a page."
         case .archive: "Read-only: what the archive holds, with each file’s size unpacked."
         }
     }
@@ -139,7 +155,7 @@ final class ViewerContainer: NSView {
     let content: NSView
     /// Around `content`; a corner radius rounds it.
     var insets = NSEdgeInsets() { didSet { needsLayout = true } }
-    private var message: NSView?
+    private(set) var message: NSView?
     /// Takes a pinch or a ⌘-scroll over it (`ZoomTarget`); nil leaves it
     /// to the view around it.
     var zoomHandler: ((NSEvent) -> Bool?)?
@@ -173,7 +189,7 @@ final class ViewerContainer: NSView {
         }
     }
 
-    // Files dropped on a picture, a video or an archive open, as anywhere else on the window.
+    // Files dropped on a picture, a video, a PDF or an archive open, as anywhere else on the window.
     // (The window knows which side of the editors they are over.)
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         (window as? DocumentNSWindow)?.draggingEntered(sender) ?? FileDrop.operation(sender)
@@ -233,7 +249,7 @@ struct ViewerMessage: View {
 // MARK: Telemetry
 
 extension Telemetry {
-    /// A picture, video or archive opened in a viewer: which kind, and its format.
+    /// A picture, video, PDF or archive opened in a viewer: which kind, and its format.
     static func mediaOpened(_ kind: MediaKind, bytes: Int) {
         track("viewer_open", ["kind": kind.family, "format": kind.name])
         fileOpened(language: .plainText, bytes: bytes)

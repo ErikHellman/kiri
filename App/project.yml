@@ -71,15 +71,16 @@ targets:
               - public.swift-source
               - com.netscape.javascript-source
               - public.html
-          # Pictures, videos and archives open read-only in a viewer
+          # Pictures, videos, PDFs and archives open read-only in a viewer
           # (App/Kiri/MediaViewer.swift): Kiri is offered in Open With.
-          - CFBundleTypeName: Picture, Video or Archive
+          - CFBundleTypeName: Picture, Video, PDF or Archive
             CFBundleTypeRole: Editor
             LSHandlerRank: Alternate
             NSDocumentClass: KiriDocument
             LSItemContentTypes:
               - public.image
               - public.movie
+              - com.adobe.pdf
               - public.audio
               - public.zip-archive
               - public.tar-archive

@@ -20,6 +20,8 @@ import Observation
         case found(current: Int?, total: Int, more: Bool)
         case none
         case invalid
+        /// The file has no text at all: a PDF of scanned pages.
+        case noText
     }
 
     @ObservationIgnored weak var model: EditorModel?
@@ -90,8 +92,17 @@ import Observation
     /// The large file's viewer, when the tab shows one: it is searched in
     /// place of the editor's text, off the main thread and on every core.
     private var large: LargeFileViewer? { model?.large }
+    /// The PDF's viewer, when the tab shows one that can be read: it is
+    /// searched page by page, off the main thread.
+    private var pdf: PDFViewer? { (model?.media?.pdf).flatMap { $0.isReady ? $0 : nil } }
+    /// The tab shows a PDF.
+    var searchesPDF: Bool { model?.mediaStatus?.pages != nil }
+    /// The tab shows a large file.
+    var searchesLargeFile: Bool { model?.large != nil }
     /// The file is read-only: there is nothing to replace.
-    var isReadOnly: Bool { model?.large != nil }
+    var isReadOnly: Bool { searchesLargeFile || searchesPDF }
+    /// The PDF that shows has no text.
+    @ObservationIgnored private var pdfHasNoText = false
 
     // The search of a large file. `matches` holds the matches it keeps
     // (byte ranges) and this how many there are in all.
@@ -110,6 +121,7 @@ import Observation
 
     private var selection: Range<Int> {
         if let large { return large.view.selectedBytes }
+        if let pdf { return pdf.selectedRange }
         let r = textView?.selectedRange() ?? NSRange(location: 0, length: 0)
         return r.location..<(r.location + r.length)
     }
@@ -136,6 +148,7 @@ import Observation
         case .idle: return ""
         case .none: return "No matches"
         case .invalid: return "Invalid pattern"
+        case .noText: return "No text to find"
         case .found(let current, let total, let more):
             // Grouped, so a long count reads at a glance: "42 of 100,000+".
             let count = "\(total.formatted())\(more ? "+" : "")"
@@ -179,6 +192,10 @@ import Observation
             showLarge()
             return
         }
+        if pdf != nil {
+            showPDF()
+            return
+        }
         guard let textView else { return }
         textView.carets.collapse()
         model?.goToLine.cancel(focusEditor: false)
@@ -217,6 +234,12 @@ import Observation
             if focusEditor { controller?.focus() }
             return
         }
+        if let pdf {
+            pdf.show(matches: [], current: nil)
+            if let range { pdf.select(range) }
+            if focusEditor { controller?.focus() }
+            return
+        }
         if let range, let textView {
             settingSelection = true
             textView.setSelectedRange(NSRange(location: range.lowerBound, length: range.count))
@@ -232,6 +255,10 @@ import Observation
         notice = nil
         if large != nil {
             stepLarge(forward: forward)
+            return
+        }
+        if pdf != nil {
+            stepPDF(forward: forward)
             return
         }
         guard textView != nil else { return }
@@ -270,7 +297,7 @@ import Observation
     /// Replaces the current match and goes on to the next; without a
     /// current match it only finds one. One undo step.
     func replaceCurrent() {
-        guard large == nil else { return }
+        guard !isReadOnly else { return }
         notice = nil
         ensureSearched()
         guard let search, let textView, let controller else { return }
@@ -305,7 +332,7 @@ import Observation
 
     /// Replaces every match, as one undo step, and says how many.
     func replaceAll() {
-        guard large == nil else { return }
+        guard !isReadOnly else { return }
         notice = nil
         guard let textView, let controller, !query.isEmpty,
               let search = try? TextSearch(query, options: options),
@@ -374,7 +401,8 @@ import Observation
     /// shows it), and selected again when the keyboard is back.
     func editorFocusChanged(hasFocus: Bool) {
         editorFocused = hasFocus
-        guard isOpen, let textView, let i = current, matches.indices.contains(i) else { return }
+        // (A PDF's current match is only marked while the bar is open.)
+        guard isOpen, !searchesPDF, let textView, let i = current, matches.indices.contains(i) else { return }
         let match = matches[i], selection = selection
         settingSelection = true
         if hasFocus, selection.isEmpty, selection.lowerBound == match.lowerBound {
@@ -464,6 +492,10 @@ import Observation
             refreshLarge(jump: jumpWanted, step: stepWanted)
             return
         }
+        if pdf != nil {
+            refreshPDF(jump: jumpWanted, step: stepWanted)
+            return
+        }
         guard isOpen, let textView, let storage = textView.textStorage else { return }
         guard !query.isEmpty else {
             store(TextSearch.Matches(), for: nil)
@@ -515,8 +547,8 @@ import Observation
     /// The matches for the query in the text as it is now, found at once if
     /// they aren't known.
     private func ensureSearched() {
-        // A large file is only ever searched off the main thread.
-        if large != nil { return }
+        // A large file or a PDF is only ever searched off the main thread.
+        if isReadOnly { return }
         guard needsSearch || !listIsForQuery else { return }
         // A long text that is being searched: the list as the edits left it
         // will do until the search is back.
@@ -576,6 +608,11 @@ import Observation
             publish()
             return
         }
+        if let pdf {
+            pdf.reveal(matches[i])
+            publish()
+            return
+        }
         let range = NSRange(location: matches[i].lowerBound, length: matches[i].count)
         if let textView {
             settingSelection = true
@@ -602,6 +639,10 @@ import Observation
             let text = String(decoding: large.file.read(range), as: UTF8.self)
             return oneLine && text.contains(where: \.isNewline) ? nil : text
         }
+        if let pdf {
+            guard let text = pdf.selectedText, text.utf16.count <= 1000 else { return nil }
+            return oneLine && text.contains(where: \.isNewline) ? nil : text
+        }
         guard let textView, let storage = textView.textStorage else { return nil }
         let range = textView.selectedRange()
         guard range.length > 0, range.length <= 1000, NSMaxRange(range) <= storage.length else { return nil }
@@ -614,6 +655,10 @@ import Observation
         guard isOpen else { return }
         if large != nil {
             publishLarge()
+            return
+        }
+        if pdf != nil {
+            publishPDF()
             return
         }
         let old = label
@@ -643,7 +688,7 @@ import Observation
 
     /// Tells VoiceOver the count, which changes without the keyboard moving.
     private func announce() {
-        guard NSWorkspace.shared.isVoiceOverEnabled, let window = large?.view.window ?? textView?.window,
+        guard NSWorkspace.shared.isVoiceOverEnabled, let window = large?.view.window ?? pdf?.view.window ?? textView?.window,
               !label.isEmpty else { return }
         NSAccessibility.post(element: window, notification: .announcementRequested,
                              userInfo: [.announcement: label, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
@@ -857,13 +902,205 @@ extension FindController {
     }
 }
 
+// MARK: - PDFs
+
+extension FindController {
+    /// ⌘F on a PDF: the bar, without its replace row. A PDF without text
+    /// (scanned pages) says so in the bar's count.
+    fileprivate func showPDF() {
+        model?.goToLine.cancel(focusEditor: false)
+        model?.palette.close(focusEditor: false)
+        adoptBoard()
+        if let selected = selectedText(oneLine: true) { quietly { query = selected } }
+        showsReplace = false
+        let responder = pdf?.view.window?.firstResponder
+        if isOpen {
+            if let editor = responder as? NSTextView, editor.isFieldEditor { editor.selectAll(nil) }
+        } else {
+            isOpen = true
+            model?.overlayChanged()
+        }
+        focusRequest += 1
+        refresh(jump: false)
+    }
+
+    /// ⌘G / ⇧⌘G on a PDF: from the matches found so far, while the search
+    /// is still under way.
+    fileprivate func stepPDF(forward: Bool) {
+        guard !query.isEmpty else {
+            if !isOpen { show() }
+            return
+        }
+        if !isOpen {
+            show()
+            if pending { pendingStep = forward }
+            return
+        }
+        if matches.isEmpty, pending {
+            pendingStep = forward
+            return
+        }
+        guard let i = TextSearch.step(from: current, selection: selection, forward: forward, in: matches) else {
+            publish()
+            return
+        }
+        select(i)
+    }
+
+    /// Searches the PDF for the query, from the page that shows on, and
+    /// then the pages before it.
+    fileprivate func refreshPDF(jump: Bool, step: Bool?) {
+        guard isOpen, let pdf, let text = pdf.file.text else { return }
+        let count = pdf.pageCount
+        store(TextSearch.Matches(), for: nil)
+        pdf.show(matches: [], current: nil)
+        let search: PageSearch?
+        if query.isEmpty {
+            search = nil
+            status = pdfHasNoText ? .noText : .idle
+        } else if let made = try? PageSearch(query, options: options) {
+            search = made
+        } else {
+            status = .invalid
+            announce()
+            return
+        }
+        pendingJump = jump
+        pendingStep = step
+        let token = Token()
+        self.token = token
+        let queue = self.queue
+        let order = PageSearch.order(from: pdf.currentPage, count: count)
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !token.isCancelled else { return }
+                self.work = nil
+                self.publish()
+                queue.async {
+                    let show = { @Sendable (found: TextSearch.Matches, done: Bool) in
+                        DispatchQueue.main.async {
+                            MainActor.assumeIsolated { self.pdfFound(found, done: done, token: token) }
+                        }
+                    }
+                    if let search { Self.find(search, in: text, order: order, token: token, found: show) }
+                    guard !token.isCancelled, let hasText = text.hasText(pageCount: count, isCancelled: { token.isCancelled })
+                    else { return }
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            guard self.token === token, !token.isCancelled else { return }
+                            self.token = nil
+                            self.pdfHasNoText = !hasText
+                            self.publish()
+                        }
+                    }
+                }
+            }
+        }
+        self.work = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.debounce, execute: work)
+    }
+
+    /// Looks through the pages in `order`, and says what it has found now
+    /// and then, and at the end.
+    private nonisolated static func find(_ search: PageSearch, in text: PDFPageText, order: [Int], token: Token,
+                                         found: (TextSearch.Matches, Bool) -> Void) {
+        // The pages from the first one searched on, and those before it.
+        var after: [Range<Int>] = [], before: [Range<Int>] = []
+        let first = order.first ?? 0
+        var said = Date()
+        for page in order {
+            guard !token.isCancelled else { return }
+            let room = TextSearch.defaultLimit - after.count - before.count
+            guard let here = search.matches(onPage: page, in: text.string(ofPage: page), limit: room,
+                                            isCancelled: { token.isCancelled }) else { return }
+            if page >= first { after += here.ranges } else { before += here.ranges }
+            if here.truncated {
+                found(TextSearch.Matches(ranges: before + after, truncated: true), true)
+                return
+            }
+            // (Ten times a second is as good as at once.)
+            if !here.ranges.isEmpty || !after.isEmpty || !before.isEmpty, Date().timeIntervalSince(said) > 0.1 {
+                said = Date()
+                found(TextSearch.Matches(ranges: before + after, truncated: false), false)
+            }
+        }
+        found(TextSearch.Matches(ranges: before + after, truncated: false), true)
+    }
+
+    /// What the search has found so far (or, `done`, in all).
+    private func pdfFound(_ found: TextSearch.Matches, done: Bool, token: Token) {
+        guard self.token === token, !token.isCancelled else { return }
+        let was = current.flatMap { matches.indices.contains($0) ? matches[$0] : nil }
+        matches = found.ranges
+        truncated = found.truncated
+        current = was.flatMap { TextSearch.index(of: $0, in: matches) }
+        if done { self.token = nil }
+        if pendingJump {
+            let caret = selection.lowerBound
+            // Before the end, only a match after the caret will do.
+            if let i = TextSearch.index(startingAtOrAfter: caret, in: matches), done || matches[i].lowerBound >= caret {
+                pendingJump = false
+                select(i)
+            }
+        }
+        if let step = pendingStep, !matches.isEmpty || done {
+            pendingStep = nil
+            stepPDF(forward: step)
+        }
+        if done { pendingJump = false }
+        publish()
+    }
+
+    /// The bar's count and the marks on the pages.
+    fileprivate func publishPDF() {
+        guard let pdf else { return }
+        let old = label
+        if pdfHasNoText {
+            status = .noText
+        } else if query.isEmpty {
+            status = .idle
+        } else if status == .invalid, !pending {
+            return
+        } else if matches.isEmpty {
+            // (Until all of it is searched, nothing is said.)
+            status = pending ? .idle : .none
+        } else {
+            status = .found(current: current, total: matches.count, more: truncated || pending)
+        }
+        pdf.show(matches: matches, current: current.flatMap { matches.indices.contains($0) ? matches[$0] : nil })
+        if label != old, !pending { announce() }
+    }
+
+    /// The tab no longer shows the PDF, or it can't be read any more: its
+    /// matches, which were places on its pages, are no use to the editor.
+    func pdfGone() {
+        cancelPending()
+        store(TextSearch.Matches(), for: nil)
+        pdfHasNoText = false
+        needsSearch = true
+        // (Only a PDF's bar has the switch for it.)
+        options.wholeWord = false
+        if isOpen { close(focusEditor: false) }
+    }
+
+    /// The PDF shows, or was read again: it is searched from the start.
+    func pdfReplaced() {
+        pdfHasNoText = false
+        needsSearch = true
+        guard isOpen, pdf != nil else { return }
+        cancelPending()
+        refreshPDF(jump: false, step: nil)
+    }
+}
+
 /// Go to Line (⌘L): the line shows as its number is typed, Return keeps it
 /// and Escape goes back to where the editor was.
 ///
 /// It has no bar of its own: it is what the command palette does with a
 /// line number after a colon (`PaletteController`, its `:` mode), and ⌘L
 /// opens the palette with the colon typed. This is the engine of that
-/// mode: where the editor was, the preview and going back.
+/// mode: where the editor was, the preview and going back. In a PDF it is
+/// Go to Page: its lines are the pages.
 @Observable final class GoToLineController {
     @ObservationIgnored weak var model: EditorModel?
 
@@ -885,7 +1122,12 @@ extension FindController {
     @ObservationIgnored private var before: (selection: [NSValue], origin: NSPoint)?
     /// Where the large file's viewer was then.
     @ObservationIgnored private var largeBefore: (anchor: LargePosition, caret: LargePosition, top: Double)?
+    /// Where the PDF was then.
+    @ObservationIgnored private var pageBefore: PagePosition?
     @ObservationIgnored private var previewing = false
+
+    /// Numbers are pages, not lines.
+    var goesToPages: Bool { model?.mediaStatus?.pages != nil }
 
     private var controller: EditorController? { model?.controller }
 
@@ -907,6 +1149,7 @@ extension FindController {
         previewing = false
         before = (textView.selectedRanges, controller.scrollOrigin)
         largeBefore = model?.large?.view.place
+        pageBefore = model?.media?.pdf?.position
         isOpen = true
         model?.overlayChanged()
     }
@@ -950,6 +1193,7 @@ extension FindController {
         isOpen = false
         before = nil
         largeBefore = nil
+        pageBefore = nil
         previewing = false
         controller?.textView?.marksIfLoaded?.showLine(false)
         model?.large?.view.mark(line: nil)
@@ -977,6 +1221,11 @@ extension FindController {
             previewing = false
             large.mark(line: nil)
             large.restore(largeBefore)
+            return
+        }
+        if let pdf = model?.media?.pdf {
+            if previewing, let pageBefore { pdf.go(to: pageBefore, closingBar: true) }
+            previewing = false
             return
         }
         guard previewing, let before, let controller, let textView = controller.textView else { return }

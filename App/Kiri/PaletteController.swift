@@ -162,11 +162,19 @@ struct PaletteRow: Equatable, Identifiable {
         var isProblem = false
     }
 
+    /// The numbers after the colon are a PDF's pages, not lines.
+    var goesToPages: Bool { model?.goToLine.goesToPages == true }
+
     var lineStatus: LineStatus? {
         #if DEBUG || KIRI_SELFTEST
         if let sampleLineStatus { return sampleLineStatus }
         #endif
         guard isOpen, mode == .line, let goToLine = model?.goToLine else { return nil }
+        if goesToPages {
+            if let page = goToLine.target?.line { return LineStatus(text: "Go to page \(page)", isTarget: true) }
+            return query.isEmpty ? LineStatus(text: "Type a page number", short: "A page number")
+                : LineStatus(text: "Not a page", isProblem: true)
+        }
         if let target = goToLine.target {
             return target.column > 1
                 ? LineStatus(text: "Go to line \(target.line), column \(target.column)", short: "Line \(target.line), column \(target.column)", isTarget: true)

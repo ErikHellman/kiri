@@ -52,7 +52,7 @@ import SwiftUI
     /// The read-only viewer that shows a large file in the editor's place
     /// (`KiriDocument.isLargeFile`).
     @ObservationIgnored private(set) var largeViewer: LargeFileViewer?
-    /// The read-only viewer that shows a picture, a video or an archive in
+    /// The read-only viewer that shows a picture, a video, a PDF or an archive in
     /// the editor's place (`KiriDocument.media`).
     @ObservationIgnored private(set) var mediaViewer: MediaViewer?
     /// The preview beside the text renders again a moment after the last key.
@@ -97,7 +97,7 @@ import SwiftUI
     }
 
     /// A large file shows in a viewer of its own, as does a picture, a
-    /// video or an archive; any other file in the editor.
+    /// video, a PDF or an archive; any other file in the editor.
     private func updateViewer() {
         if let file = document.largeFile {
             if largeViewer?.document !== document {

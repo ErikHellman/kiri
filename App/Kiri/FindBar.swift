@@ -65,7 +65,15 @@ struct FindBar: View {
                         .toggleStyle(BarToggleStyle())
                         .help("Regular expression")
                         .accessibilityLabel("Regular Expression")
-                    if find.isReadOnly {
+                    if find.searchesPDF {
+                        Toggle(isOn: $find.options.wholeWord) {
+                            Image(systemName: "textformat.abc.dottedunderline").font(.system(size: 12, weight: .semibold))
+                        }
+                        .toggleStyle(BarToggleStyle())
+                        .help("Whole words")
+                        .accessibilityLabel("Whole Words")
+                    }
+                    if find.searchesLargeFile {
                         // A large file: only the lines that match show.
                         Toggle(isOn: $find.onlyMatchingLines) {
                             Image(systemName: "line.3.horizontal.decrease").font(.system(size: 12, weight: .semibold))
@@ -113,12 +121,13 @@ struct FindBar: View {
         // other buttons) for Tab and VoiceOver.
         .overlay(alignment: .topLeading) {
           if find.isReadOnly {
-            // A large file, read-only: nothing to replace.
+            // A large file or a PDF, read-only: nothing to replace.
             Image(systemName: "lock")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.honeyMuted)
                 .frame(width: 26, height: Self.rowHeight)
-                .help("Read-only: large files can be searched, not changed")
+                .help(find.searchesPDF ? "Read-only: a PDF can be searched, not changed"
+                      : "Read-only: large files can be searched, not changed")
                 .accessibilityLabel("Read-only")
           } else {
             Button { find.showsReplace.toggle() } label: {

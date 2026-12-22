@@ -45,7 +45,7 @@ import SwiftUI
     @ObservationIgnored weak var large: LargeFileViewer?
     /// What the status bar says of a large file, while the tab shows one.
     var largeStatus: LargeFileStatus?
-    /// The viewer, when the tab shows a picture, a video or an archive.
+    /// The viewer, when the tab shows a picture, a video, a PDF or an archive.
     @ObservationIgnored weak var media: MediaViewer?
     /// What the status bar says of it: the tab shows no text, so it has
     /// no position, language or format either.
@@ -70,8 +70,10 @@ import SwiftUI
         // (The palette covers some of the text while it lists files and
         // commands, and is gone again; while a line is typed, the line
         // shows below it.)
-        controller?.setTopObstruction(find.isOpen ? FindBar.obstruction(replace: find.showsReplace)
-                                      : goToLine.isOpen ? CommandPalette.lineObstruction : 0)
+        let height = find.isOpen ? FindBar.obstruction(replace: find.showsReplace)
+            : goToLine.isOpen ? CommandPalette.lineObstruction : 0
+        controller?.setTopObstruction(height)
+        media?.pdf?.setTopObstruction(height)
     }
 }
 
@@ -251,7 +253,7 @@ final class TabEditorSlot: NSView {
         }
     }
 
-    /// A picture, a video or an archive goes in the editor's place
+    /// A picture, a video, a PDF or an archive goes in the editor's place
     /// (`MediaViewer`), and fades in as a file's text does.
     private func showMedia(_ tab: DocumentTab, _ view: NSView) {
         if self.tab !== tab || view.superview !== self {
@@ -674,7 +676,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         highlighter?.visibleRangeChanged()
     }
 
-    var lineCount: Int { tab?.largeViewer?.file.lineCount ?? lineIndex.lineCount }
+    /// (A PDF's pages, which Go to Line goes to.)
+    var lineCount: Int { tab?.mediaViewer?.pdf?.pageCount ?? tab?.largeViewer?.file.lineCount ?? lineIndex.lineCount }
 
     /// Where a 1-based line (and column) is in the text.
     private func caret(line: Int, column: Int) -> NSRange {
@@ -685,8 +688,13 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     /// Moves the caret to a 1-based line (and column) and scrolls to it.
     func goTo(line: Int, column: Int = 1) {
-        // A picture has no lines.
-        if tab?.mediaViewer != nil { return }
+        // A picture has no lines; a PDF has pages.
+        if let media = tab?.mediaViewer {
+            guard let pdf = media.pdf else { return }
+            pdf.go(toPage: line - 1)
+            focus()
+            return
+        }
         if let large = tab?.largeViewer?.view {
             large.mark(line: nil)
             large.goTo(line: line - 1, column: column - 1)
@@ -705,7 +713,10 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// and marked (a pulse, or a steady band without motion), while the
     /// keyboard stays in the Go to Line field.
     func previewLine(_ line: Int, column: Int = 1) {
-        if tab?.mediaViewer != nil { return }
+        if let media = tab?.mediaViewer {
+            media.pdf?.go(toPage: line - 1)
+            return
+        }
         if let large = tab?.largeViewer?.view {
             large.goTo(line: line - 1, column: column - 1)
             large.mark(line: line - 1)

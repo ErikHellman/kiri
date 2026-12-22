@@ -1,0 +1,194 @@
+import AppKit
+import KiriKit
+import PDFKit
+
+/// What Kiri draws over one page of a PDF: find's matches, and the file's
+/// own annotations (highlights, notes, shapes, form fields), which PDFKit
+/// draws at the page's own size and scales up, so they are blurred on a
+/// Retina display and when zoomed in.
+///
+/// PDFKit makes the overlay as large as the page unturned, places it and
+/// turns it with the page: in here a place is the page's own, from the
+/// bottom left corner of what shows of it. What must let the words through
+/// (a match, a highlight) is multiplied into the page, which only a view
+/// beside PDFKit's own layers can be: the overlay keeps one (`tint`) right
+/// under itself.
+final class PageOverlay: NSView {
+    let page: PDFPage
+    private let tint = NSView()
+    private var tintNotes: AnnotationsView?
+    private var notes: AnnotationsView?
+
+    private var fills: [CALayer] = []
+    private var currentFills: [CALayer] = []
+    private var outlines: [CALayer] = []
+    private var matchRects: [NSRect] = []
+    private var currentRects: [NSRect] = []
+    /// How large the page shows: the outline is as thin at any size.
+    private var scale: CGFloat = 1
+
+    init(page: PDFPage) {
+        self.page = page
+        super.init(frame: .zero)
+        wantsLayer = true
+        tint.wantsLayer = true
+        tint.compositingFilter = CIFilter(name: "CIMultiplyBlendMode")
+        // Only on a page that has some to draw: PDFKit does links itself.
+        let drawn = page.annotations.filter { $0.shouldDisplay && $0.type != "Popup" }
+        if drawn.contains(where: { $0.type != "Link" }) {
+            page.displaysAnnotations = false
+            let highlights = drawn.filter { $0.type == "Highlight" }
+            if !highlights.isEmpty { tintNotes = add(highlights, to: tint) }
+            let others = drawn.filter { $0.type != "Highlight" }
+            if !others.isEmpty { notes = add(others, to: self) }
+        }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not made from a nib") }
+
+    private func add(_ annotations: [PDFAnnotation], to host: NSView) -> AnnotationsView {
+        let view = AnnotationsView(page: page, annotations: annotations)
+        view.frame = host.bounds
+        view.autoresizingMask = [.width, .height]
+        host.addSubview(view)
+        return view
+    }
+
+    /// Clicks are the page's.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    // MARK: The tint under it
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        tint.removeFromSuperview()
+        guard let superview else { return }
+        superview.addSubview(tint, positioned: .below, relativeTo: self)
+        follow()
+    }
+
+    override func setFrameOrigin(_ origin: NSPoint) {
+        super.setFrameOrigin(origin)
+        follow()
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        follow()
+        place()
+    }
+
+    override var frameRotation: CGFloat {
+        didSet { follow() }
+    }
+
+    private func follow() {
+        guard tint.superview != nil else { return }
+        if tint.frame.size != frame.size { tint.setFrameSize(frame.size) }
+        if tint.frame.origin != frame.origin { tint.setFrameOrigin(frame.origin) }
+        if tint.frameRotation != frameRotation { tint.frameRotation = frameRotation }
+    }
+
+    /// The pages are shown at another size: what is drawn is drawn anew,
+    /// as sharp as it can be there.
+    func show(at scale: CGFloat) {
+        guard scale != self.scale else { return }
+        self.scale = scale
+        place()
+        tintNotes?.needsDisplay = true
+        notes?.needsDisplay = true
+    }
+
+    // MARK: Matches
+
+    /// Marks find's matches (rects on the page), and the one it is on.
+    func mark(_ rects: [NSRect], current: [NSRect]) {
+        guard rects != matchRects || current != currentRects else { return }
+        matchRects = rects
+        currentRects = current
+        place()
+    }
+
+    #if DEBUG || KIRI_SELFTEST
+    var marksForTests: (matches: [NSRect], current: [NSRect]) { (matchRects, currentRects) }
+    var drawsAnnotationsForTests: (highlights: Int, others: Int) { (tintNotes?.annotations.count ?? 0, notes?.annotations.count ?? 0) }
+    #endif
+
+    private func place() {
+        let corner = page.bounds(for: .cropBox).origin
+        func here(_ rect: NSRect) -> NSRect { rect.offsetBy(dx: -corner.x, dy: -corner.y) }
+        guard let layer, let under = tint.layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        put(&fills, matchRects.map { here($0).insetBy(dx: -1, dy: 0) }, in: under)
+        put(&currentFills, currentRects.map { here($0).insetBy(dx: -1, dy: 0) }, in: under)
+        put(&outlines, currentRects.map { here($0).insetBy(dx: -1 - 1.5 / scale, dy: -1.5 / scale) }, in: layer)
+        CATransaction.commit()
+        updateColors()
+    }
+
+    private func put(_ layers: inout [CALayer], _ rects: [NSRect], in host: CALayer) {
+        while layers.count > rects.count { layers.removeLast().removeFromSuperlayer() }
+        while layers.count < rects.count {
+            let layer = CALayer()
+            layer.cornerRadius = 2.5
+            host.addSublayer(layer)
+            layers.append(layer)
+        }
+        for (layer, rect) in zip(layers, rects) { layer.frame = rect }
+    }
+
+    /// The theme's colors for matches as in the editor (`EditorMarks`), its
+    /// light ones: the page is white in every theme.
+    func updateColors() {
+        guard !fills.isEmpty || !outlines.isEmpty else { return }
+        var match: CGColor?, current: CGColor?, outline: CGColor?
+        NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
+            match = NSColor.honey(Honey.accentSoft).cgColor
+            current = NSColor.honey(Honey.selection).cgColor
+            outline = NSColor.honey(Honey.accent).cgColor
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fills.forEach { $0.backgroundColor = match }
+        currentFills.forEach { $0.backgroundColor = current }
+        outlines.forEach {
+            $0.borderColor = outline
+            $0.borderWidth = 1.5 / scale
+            $0.cornerRadius = 2.5 + 1.5 / scale
+        }
+        CATransaction.commit()
+    }
+}
+
+/// Draws some of a page's annotations as large as they show.
+private final class AnnotationsView: NSView {
+    private let page: PDFPage
+    let annotations: [PDFAnnotation]
+
+    init(page: PDFPage, annotations: [PDFAnnotation]) {
+        self.page = page
+        self.annotations = annotations
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not made from a nib") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let box = page.bounds(for: .cropBox)
+        // An annotation draws itself on the page as it is turned; this view
+        // is turned already.
+        let turned = page.transform(for: .cropBox)
+        context.concatenate(turned.inverted().concatenating(CGAffineTransform(translationX: -box.minX, y: -box.minY)))
+        for annotation in annotations {
+            context.saveGState()
+            annotation.draw(with: .cropBox, in: context)
+            context.restoreGState()
+        }
+    }
+}

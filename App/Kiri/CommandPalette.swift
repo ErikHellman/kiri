@@ -176,7 +176,7 @@ struct CommandPalette: View {
         .allowsHitTesting(status.isTarget)
         .padding(.vertical, Self.listInset)
         .padding(.horizontal, 6)
-        .accessibilityLabel("\(status.text), of \(lineCount) lines")
+        .accessibilityLabel("\(status.text), of \(lineCount) \(palette.goesToPages ? "pages" : "lines")")
         .accessibilityAddTraits(status.isTarget ? .isSelected : [])
     }
 

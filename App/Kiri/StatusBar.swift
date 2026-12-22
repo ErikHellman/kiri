@@ -104,7 +104,7 @@ struct EditorStatusBar: View {
     private func bar(_ items: Set<Item>, _ resting: Bool) -> some View {
         HoneyStatusBar(resting: resting) {
             if let media = model.mediaStatus {
-                // A picture, a video or an archive: what it is, and no more.
+                // A picture, a video, a PDF or an archive: what it is, and no more.
                 mediaFile(media).transition(arrive)
             } else if let large = model.largeStatus {
                 // A large file: where the caret is, and the file itself.
@@ -136,9 +136,9 @@ struct EditorStatusBar: View {
             .accessibilityAddTraits(.isStaticText)
     }
 
-    /// "PNG · 1920 × 1080 · 100% · 2.4 MB".
+    /// "PNG · 1920 × 1080 · 100% · 2.4 MB", "PDF · Page 3 of 12 · 2.4 MB".
     private func mediaFile(_ status: MediaStatus) -> some View {
-        HoneyStatusItem(status.text, systemImage: status.symbol)
+        HoneyStatusItem(status.text, systemImage: status.symbol, reserving: status.widest.map { [$0] } ?? [])
             .contentTransition(rolling)
             .help(status.help)
             .accessibilityElement(children: .ignore)

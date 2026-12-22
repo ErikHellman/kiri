@@ -23,6 +23,7 @@ Kiri uses Honey, the design language from Ting (agreed with Erik 2026-11-17), co
 - Glass that sits side by side goes in a `HoneyGlassGroup` (a `GlassEffectContainer` with the 10 pt gap), so neighbours blend and morph instead of stacking blurs.
 - **Reduce transparency** or **increase contrast**: every glass surface becomes its solid Honey fill (`surface-2`, `accent-soft` or `accent`) with a `line` outline (2 pt with more contrast).
 - Never put glass on glass, and never put body text on glass.
+- Glass over something that doesn't take the theme's colors (a PDF's pages are white in a dark theme too) is given 84 % of `surface` on top (`honeyGlassOverAnyColor` in the environment), so what is on it can be read whatever is under it.
 
 ## 3. Color tokens
 
@@ -154,6 +155,17 @@ Call `Honey.registerFonts()` once at launch.
 - **A steady width.** The position keeps the room of the widest text the document can show (as many digits as its last line, its longest line and its length need; at least "Ln 88, Sel 888"), in tabular digits, text at the leading edge. A selection's length takes the column's place ("Ln 12, Sel 5"), not more room. The indentation keeps the room of "Spaces: 8". The room changes only when a count passes a power of ten.
 - **Rest.** While the person types or scrolls, the bar fades to `Honey.restOpacity` (35 %) over `Honey.medium`: its content, and the glass gives way to 35 % of its solid fill with a hairline, so the text under it is neither blurred nor bent. It comes back over `Honey.quick` a second after the last key or scroll, when the pointer moves within 40 pt of it, when the keyboard goes to one of its items or when a menu opens; it takes clicks all the while. With reduced motion (the system's or Motion: Reduced or Off) and with increased contrast it stays solid.
 - **Names.** VoiceOver hears "Language" with "Swift" as its value (a button that opens the language picker), "Encoding, UTF-8", "Line endings, LF" (pop-up buttons), "Go to Line" with "Line 12 of 340, column 5" as its value, and "Indentation, 4 spaces".
+
+### PDFs
+
+`PDFViewer` shows a PDF's pages in the editor panel's place, one under the other on the paper (`surface`), which shows around and between them; the pages themselves are white in every theme, as printed, and what is drawn on them takes the theme's light colors.
+
+- **Width.** The widest page is as wide as the panel less 20 pt on each side (four times its actual size at most), and stays so as the panel changes size, until the person zooms. A double-click beside the text goes back to it. The last page scrolls 48 pt clear of the bottom, above the status capsule.
+- **Status bar:** "PDF · Page 3 of 12 · 2.4 MB", in a width that doesn't change with the page.
+- **Find's matches** are as in the editor, `accent-soft` and the current one in `selection` with an `accent` outline (1.5 pt at any zoom), multiplied into the page so the words stay as dark as they were. The bar has one more toggle, whole words, and the lock of a read-only file. A PDF without text says "No text to find" in `fg-muted`: it isn't a mistake to look.
+- **Go to Page** is Go to Line in its words ("Go to page 5", "of 12", "Not a page").
+- **A locked file** shows, centred on the paper, `lock.doc`, "This PDF is locked", a line that says Kiri doesn't keep the password, and one row: the password field (32 pt, `surface`, `small` radius, `line` hairline, the 2 pt `focus` ring) and a glass Open button. A wrong password empties the field and says so under it, in `danger` with a symbol; the room for that line is always there, so nothing moves.
+- **Motion:** none of its own. Find and Go to Page jump to their page at once.
 
 ### The folder sidebar
 

@@ -178,11 +178,13 @@ private struct TabPanel: View {
                 if model.find.isOpen {
                     FindBar(find: model.find).padding(.top, EditorBar.topPadding).transition(arrive)
                 } else if model.palette.isOpen {
-                    CommandPalette(palette: model.palette, lineCount: model.lineCount,
+                    CommandPalette(palette: model.palette, lineCount: model.mediaStatus?.pages ?? model.lineCount,
                                    rowsThatFit: CommandPalette.rowsThatFit(in: panelSize.height), panelWidth: panelSize.width)
                         .padding(.top, EditorBar.topPadding).transition(arrive)
                 }
             }
+            // (A PDF's pages are white in every theme.)
+            .environment(\.honeyGlassOverAnyColor, model.mediaStatus?.pages != nil)
             .animation(motion.shape, value: model.find.isOpen)
             .animation(motion.shape, value: model.palette.isOpen)
             // The hint fades out; with reduced motion it is simply gone.

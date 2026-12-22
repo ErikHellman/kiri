@@ -3,7 +3,7 @@ import CryptoKit
 import KiriKit
 
 /// Where each file was when it was last open (`FilePositionStore`): the
-/// selection and the scroll. A file that opens again, in a tab or the
+/// selection and the scroll, or a PDF's page and zoom. A file that opens again, in a tab or the
 /// folder sidebar's preview tab, also after a relaunch, comes back there
 /// (`EditorController.restorePosition`). Kept in the preferences.
 ///
@@ -35,6 +35,14 @@ enum FilePositions {
     static func set(_ position: FilePosition, for url: URL) {
         start()
         if store.set(position, for: key(for: url)) { save() }
+    }
+
+    /// Where a PDF was (`PDFViewer`).
+    static func page(for url: URL) -> PagePosition? { store.page(for: key(for: url)) }
+
+    static func set(_ page: PagePosition, for url: URL) {
+        start()
+        if store.set(page: page, for: key(for: url)) { save() }
     }
 
     private static func save() {
@@ -104,6 +112,7 @@ extension EditorController {
 
     /// Notes where the document is, for the next time it opens.
     func rememberPosition() {
+        tab?.mediaViewer?.pdf?.rememberPosition()
         // (A large file shows in its own viewer: the editor has nothing of it.)
         guard document?.isReadOnly != true, let url = document?.fileURL, let position = currentPosition() else { return }
         FilePositions.set(position, for: url)
