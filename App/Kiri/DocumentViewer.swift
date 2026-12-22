@@ -1,6 +1,5 @@
 import AppKit
 import KiriKit
-import QuickLookUI
 import SwiftUI
 import WebKit
 
@@ -8,8 +7,8 @@ import WebKit
 /// (`MediaKind.document`), drawn by macOS Quick Look (`QLPreviewView`), as
 /// Finder's preview draws it. Read-only.
 ///
-/// - Nothing is made at launch: `QLPreviewView` is made when the first
-///   document shows, and a document in a tab that has not shown yet is not
+/// - Nothing is made at launch: `QuickLookView` loads Quick Look and makes
+///   the view when the first document shows, and a document in a tab that has not shown yet is not
 ///   read. Other processes of macOS read the file and draw most of it.
 /// - Quick Look has no way to say that it failed: it shows the file's icon.
 ///   So `DocumentCheck` looks first for what is known to fail, off the main
@@ -21,7 +20,7 @@ final class DocumentViewer: MediaContent {
     private let root: DocumentPreviewHost
     private var url: URL?
     /// The preview, once the file has shown.
-    private var preview: QLPreviewView?
+    private var preview: QuickLookView?
     /// The load going on; a new one, or `stop`, ends it.
     private var loading: Task<Void, Never>?
     private var stopped = false
@@ -41,7 +40,7 @@ final class DocumentViewer: MediaContent {
 
     var view: NSView { root }
     /// The page inside, to scroll with the keys, once there is one.
-    var keyView: NSView { web ?? preview ?? root }
+    var keyView: NSView { web ?? preview?.view ?? root }
 
     /// The file on disk is not what shows yet.
     private var needsShow = false
@@ -85,22 +84,23 @@ final class DocumentViewer: MediaContent {
         }
         root.show(message: nil)
         root.shield.takesClicks = check.showsOwnPDF
-        if let preview, (preview.previewItem as? URL) == url {
+        if let preview, preview.url == url {
             // It changed on disk. Slides stay at their place; Quick Look
             // shows any other document from its top.
-            preview.refreshPreviewItem()
+            preview.refresh()
             return
         }
-        guard let view = preview ?? QLPreviewView(frame: root.bounds, style: .normal) else { return }
         #if DEBUG || KIRI_SELFTEST
         if preview == nil { Self.previewsMade += 1 }
         #endif
-        // (A tab moves between windows: the viewer closes it, not the window.)
-        view.shouldCloseWithWindow = false
-        view.autostarts = false
-        preview = view
-        root.show(preview: view)
-        view.previewItem = url as NSURL
+        guard let shown = preview ?? QuickLookView(frame: root.bounds) else {
+            root.show(message: ViewerMessage(symbol: FileIcon.document(format.family).symbol, title: "Kiri can’t show this document",
+                                             detail: "Quick Look isn’t available on this Mac.", url: url).hosted())
+            return
+        }
+        preview = shown
+        root.show(preview: shown.view)
+        shown.show(url)
     }
 
     private func message(for problem: DocumentProblem, url: URL) -> NSView {
@@ -134,7 +134,7 @@ final class DocumentViewer: MediaContent {
     /// Quick Look draws Word, Excel and most iWork documents in a web view,
     /// which zooms as any does. It has no zoom of its own to ask for: slides
     /// zoom with a pinch only.
-    private var web: WKWebView? { preview.flatMap(Self.web(in:)) }
+    private var web: WKWebView? { (preview?.view).flatMap(Self.web(in:)) }
 
     private static func web(in view: NSView) -> WKWebView? {
         if let web = view as? WKWebView { return web }
@@ -173,10 +173,36 @@ final class DocumentViewer: MediaContent {
     #if DEBUG || KIRI_SELFTEST
     /// How many previews this launch has made.
     static var previewsMade = 0
-    var previewForTests: QLPreviewView? { preview }
+    var previewForTests: NSView? { preview?.view }
     var webForTests: WKWebView? { web }
     var messageForTests: NSView? { root.message }
     #endif
+}
+
+/// Quick Look's `QLPreviewView`, reached by name. The app does not link
+/// QuickLookUI, so that it has nothing to do with Kiri's launch: it loads
+/// here, when the first document shows. All that is used of it is public.
+private final class QuickLookView {
+    let view: NSView
+    private(set) var url: URL?
+
+    init?(frame: NSRect) {
+        let framework = Bundle(path: "/System/Library/Frameworks/QuickLookUI.framework")
+        guard let made = NSClassFromString("QLPreviewView") ?? (framework?.load() == true ? NSClassFromString("QLPreviewView") : nil),
+              let type = made as? NSView.Type else { return nil }
+        view = type.init(frame: frame)
+        // (A tab moves between windows: the viewer closes the view, not the window.)
+        view.setValue(false, forKey: "shouldCloseWithWindow")
+        view.setValue(false, forKey: "autostarts")
+    }
+
+    func show(_ url: URL) {
+        self.url = url
+        view.setValue(url as NSURL, forKey: "previewItem")
+    }
+
+    func refresh() { _ = view.perform(NSSelectorFromString("refreshPreviewItem")) }
+    func close() { _ = view.perform(NSSelectorFromString("close")) }
 }
 
 /// Where the preview sits, with a shield over it, or a message instead.
