@@ -83,7 +83,7 @@ extension PDFViewer {
         guard canMove(mark) else {
             // One that is only read, or a callout.
             guard mark.annotation.type == "Text" || mark.annotation.type == "FreeText" else { return false }
-            if Self.canChange(mark.annotation) { select(mark) }
+            if canAnnotate, Self.canChange(mark.annotation) { select(mark) } else { deselectAnnotation() }
             if mark.annotation.type == "Text" || event.clickCount == 2 { open(mark) }
             return true
         }

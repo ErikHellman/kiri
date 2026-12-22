@@ -104,10 +104,7 @@ extension PDFFile {
                 self.typing = Typing(mark, replaces: nil, isNew: false, rich: nil)
             }
         }
-        // The document counts a step when its group ends, which is after
-        // this event: after the save, that would be a change again.
-        guard let undo = owner?.undoManager else { return }
-        while undo.groupingLevel > 0 { undo.endUndoGrouping() }
+        // (The save ends the step's group itself, so it isn't a change after it.)
     }
 
     private func finish() {

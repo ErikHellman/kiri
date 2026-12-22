@@ -9,7 +9,8 @@ extension SelfTest {
     /// selection and by drag, their colors, Delete, undo and redo, the bar
     /// and its keys, saving and what a save leaves alone, a save that goes
     /// wrong, files that can't be annotated, recovery copies, changes on
-    /// disk, another window, Save As and Revert. `-KiriPDFAnnotateTest YES`
+    /// disk, another window, Save As and Revert; and notes and text boxes
+    /// (`PDFNotesSelfTest.swift`). `-KiriPDFAnnotateTest YES`
     /// runs these, in a launch with any small file. The files are made in
     /// the temporary folder; with `-KiriPDFKeep <folder>` what was saved is
     /// copied there, for another program to check, and `-KiriPDFStage
@@ -27,7 +28,7 @@ extension SelfTest {
             ("mark", markStage), ("bar", barStage), ("kept", keptStage), ("failed", failedSaveStage), ("limit", limitStage),
             ("recovery", recoveryStage), ("disk", diskStage), ("places", placesStage)
         ]
-        for (name, stage) in stages where only == nil || only == name { await stage(folder) }
+        for (name, stage) in stages + noteStages where only == nil || only == name { await stage(folder) }
 
         for document in NSDocumentController.shared.documents where (document.fileURL?.path ?? "").hasPrefix(folder.path) {
             document.updateChangeCount(.changeCleared)
@@ -37,7 +38,7 @@ extension SelfTest {
         report(saved() == before, "no preference was added")
     }
 
-    private static func keep(_ url: URL, as name: String) {
+    static func keep(_ url: URL, as name: String) {
         guard let folder = UserDefaults.standard.string(forKey: "KiriPDFKeep") else { return }
         let to = URL(fileURLWithPath: folder).appendingPathComponent(name)
         try? FileManager.default.removeItem(at: to)
@@ -46,36 +47,36 @@ extension SelfTest {
 
     // MARK: Helpers
 
-    private static func page(_ index: Int, _ pdf: PDFViewer) -> PDFPage { pdf.pagesForTests.document!.page(at: index)! }
+    static func page(_ index: Int, _ pdf: PDFViewer) -> PDFPage { pdf.pagesForTests.document!.page(at: index)! }
 
-    private static func marks(_ index: Int, _ pdf: PDFViewer, _ kind: MarkKind) -> [PDFAnnotation] {
+    static func marks(_ index: Int, _ pdf: PDFViewer, _ kind: MarkKind) -> [PDFAnnotation] {
         page(index, pdf).annotations.filter { $0.type == kind.subtype }
     }
 
     /// The marks in a file, read by PDFKit from the disk.
-    private static func written(_ url: URL, page: Int = 0) -> [PDFAnnotation] {
+    static func written(_ url: URL, page: Int = 0) -> [PDFAnnotation] {
         PDFDocument(url: url)?.page(at: page)?.annotations.filter(PDFFile.isMark) ?? []
     }
 
     /// Selects `text`, first of its page.
-    private static func select(_ text: String, page index: Int, _ pdf: PDFViewer) {
+    static func select(_ text: String, page index: Int, _ pdf: PDFViewer) {
         let page = page(index, pdf)
         let range = (page.string! as NSString).range(of: text)
         pdf.pagesForTests.setCurrentSelection(page.selection(for: range), animate: false)
     }
 
-    private static func undo(_ document: KiriDocument) async {
+    static func undo(_ document: KiriDocument) async {
         document.undoManager?.undo()
         await settle(60)
     }
 
-    private static func redo(_ document: KiriDocument) async {
+    static func redo(_ document: KiriDocument) async {
         document.undoManager?.redo()
         await settle(60)
     }
 
     /// Drags over a line of a page, as the mouse does.
-    private static func drag(from: CGPoint, to: CGPoint, page: Int, _ pdf: PDFViewer) async {
+    static func drag(from: CGPoint, to: CGPoint, page: Int, _ pdf: PDFViewer) async {
         guard let window = pdf.view.window else { return }
         let start = inWindow(from, page: page, pdf), end = inWindow(to, page: page, pdf)
         func event(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
@@ -97,20 +98,20 @@ extension SelfTest {
     }
 
     @discardableResult
-    private static func save(_ document: KiriDocument, to url: URL? = nil, for operation: NSDocument.SaveOperationType = .saveOperation) async -> Error? {
+    static func save(_ document: KiriDocument, to url: URL? = nil, for operation: NSDocument.SaveOperationType = .saveOperation) async -> Error? {
         await withCheckedContinuation { (done: CheckedContinuation<Error?, Never>) in
             document.save(to: url ?? document.fileURL!, ofType: document.fileType!, for: operation) { done.resume(returning: $0) }
         }
     }
 
-    private static func recoveryCopy(_ document: KiriDocument) async -> URL? {
+    static func recoveryCopy(_ document: KiriDocument) async -> URL? {
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             document.autosave(withImplicitCancellability: false) { _ in done.resume() }
         }
         return document.autosavedContentsFileURL
     }
 
-    private static func key(_ code: UInt16, _ characters: String, _ pdf: PDFViewer) async {
+    static func key(_ code: UInt16, _ characters: String, _ pdf: PDFViewer) async {
         guard let window = pdf.view.window else { return }
         window.makeFirstResponder(pdf.pagesForTests)
         pdf.pagesForTests.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,

@@ -124,10 +124,62 @@ nonisolated extension PDFContents {
               let plist = try? PropertyListSerialization.propertyList(from: archive, format: nil) as? [String: Any],
               let objects = plist["$objects"] as? [Any] else { return true }
         for case let object as [String: Any] in objects {
-            if object["NSAttributeInfo"] != nil || object["hasShadow"] as? Bool == true || (object["strokeWidth"] as? Double ?? 0) > 0 { return true }
+            if object["hasShadow"] as? Bool == true || (object["strokeWidth"] as? Double ?? 0) > 0 { return true }
+            if object["NSAttributeInfo"] != nil, !runsAreAlike(plist) { return true }
         }
         let looks: Set<String> = ["NSUnderline", "NSStrikethrough", "NSShadow", "NSStrokeWidth", "NSBackgroundColor", "NSSuperScript"]
         return objects.contains { ($0 as? String).map(looks.contains) == true }
+    }
+
+    /// The runs of an archived text differ only by the fonts macOS itself
+    /// takes for characters the text's font has none for, such as emoji.
+    private static func runsAreAlike(_ archive: [String: Any]) -> Bool {
+        // (Written as XML, an archive's references are numbers to follow. Under
+        // their own name they would be read as references again.)
+        guard let xml = (try? PropertyListSerialization.data(fromPropertyList: archive, format: .xml, options: 0)).flatMap({ String(data: $0, encoding: .utf8) }),
+              let plist = try? PropertyListSerialization.propertyList(from: Data(xml.replacingOccurrences(of: "<key>CF$UID</key>", with: "<key>to</key>").utf8),
+                                                                      format: nil) as? [String: Any],
+              let objects = plist["$objects"] as? [Any] else { return false }
+        func follow(_ value: Any?) -> Any? {
+            guard let number = (value as? [String: Any])?["to"] as? Int, objects.indices.contains(number) else { return value }
+            return objects[number]
+        }
+        for case let text as [String: Any] in objects where text["NSAttributeInfo"] != nil {
+            let words = follow(text["NSString"]), string = words as? String ?? (words as? [String: Any])?["NS.string"] as? String
+            guard let string, let runs = (follow(text["NSAttributes"]) as? [String: Any])?["NS.objects"] as? [Any] else { return false }
+            var fonts: [(name: String, size: Double)] = [], others = Set<String>()
+            for case let run as [String: Any] in runs.map(follow) {
+                guard let keys = run["NS.keys"] as? [Any], let values = run["NS.objects"] as? [Any], keys.count == values.count else { return false }
+                var rest: [String] = []
+                for (key, value) in zip(keys, values) {
+                    guard let key = follow(key) as? String, let value = follow(value) as? [String: Any] else { return false }
+                    switch key {
+                    case "NSFont":
+                        guard let name = follow(value["NSName"]) as? String, let size = value["NSSize"] as? Double else { return false }
+                        fonts.append((name, size))
+                    case "NSOriginalFont": break
+                    case "NSParagraphStyle": rest.append("alignment \(value["NSAlignment"] ?? 0)")
+                    default: rest.append("\(key) \(value.filter { $0.key != "$class" }.map { "\($0) \($1)" }.sorted())")
+                    }
+                }
+                others.insert(rest.sorted().joined(separator: ", "))
+            }
+            guard others.count == 1, let first = fonts.first, fonts.allSatisfy({ $0.size == first.size }) else { return false }
+            // Alike when each font is one that macOS picks for this text in
+            // one of them.
+            let names = Set(fonts.map(\.name))
+            guard names.contains(where: { names.isSubset(of: fontsPicked(for: string, in: $0, size: first.size)) }) else { return false }
+        }
+        return true
+    }
+
+    private static func fontsPicked(for text: String, in name: String, size: Double) -> Set<String> {
+        guard let font = NSFont(name: name, size: size) else { return [] }
+        let fixed = NSMutableAttributedString(string: text, attributes: [.font: font]), all = NSRange(location: 0, length: fixed.length)
+        fixed.fixFontAttribute(in: all)
+        var names: Set<String> = [name]
+        fixed.enumerateAttribute(.font, in: all) { value, _, _ in if let font = value as? NSFont { names.insert(font.fontName) } }
+        return names
     }
 
     private static func entries(_ annotations: CGPDFArrayRef) -> [CGPDFDictionaryRef] {
