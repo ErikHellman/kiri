@@ -568,19 +568,27 @@ extension SelfTest {
             if phase == "pdf-crash" {
                 select("apple", page: 0, pdf)
                 tab.model.annotate.press(.highlight)
+                // A note that is still being written.
+                tab.model.annotate.press(.note)
+                let size = TurnedPage(page(0, pdf)).size
+                await click(spot(size.width / 2, size.height - 150, 0, pdf), pdf)
+                pdf.card?.text.insertText("Half a thou", replacementRange: NSRange(location: 0, length: 0))
                 await waitFor(12_000) { document.autosavedContentsFileURL != nil }
-                report(document.autosavedContentsFileURL != nil && document.isDocumentEdited, "a marked PDF has a recovery copy, written by itself; now the app is killed")
+                report(document.autosavedContentsFileURL != nil && document.isDocumentEdited && notes(0, pdf).map(\.contents) == ["Half a thou"] && pdf.card != nil,
+                       "a marked PDF with an open note has a recovery copy, written by itself; now the app is killed")
                 fflush(stdout)
                 kill(getpid(), SIGKILL)
             }
             let copy = document.autosavedContentsFileURL
             let before = document.fileURL.map { written($0).count }
             report(document.fileURL != nil && document.isDocumentEdited && marks(0, pdf, .highlight).count == 1 && before == 0
+                   && notes(0, pdf).map(\.contents) == ["Half a thou"]
                    && NSDocumentController.shared.documents.count == 1,
-                   "after the crash the PDF is back, edited, with its mark; its file is as it was (\(document.fileURL?.lastPathComponent ?? "none"))")
+                   "after the crash the PDF is back, edited, with its mark and the text of the open note; its file is as it was (\(document.fileURL?.lastPathComponent ?? "none"))")
             let error = await save(document)
-            report(error == nil && document.fileURL.map { written($0).count } == 1 && copy.map { FileManager.default.fileExists(atPath: $0.path) } == false,
-                   "saved, the file has the mark and the copy is gone")
+            report(error == nil && document.fileURL.map { Set(written($0).compactMap(\.type)) }?.isSuperset(of: ["Highlight", "Text"]) == true
+                   && copy.map { FileManager.default.fileExists(atPath: $0.path) } == false,
+                   "saved, the file has both and the copy is gone")
             document.close()
             print("SELFTEST DONE pdf-recover")
             fflush(stdout)

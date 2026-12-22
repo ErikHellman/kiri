@@ -27,7 +27,7 @@ extension SelfTest {
         }
     }
 
-    private static func notes(_ index: Int, _ pdf: PDFViewer) -> [PDFAnnotation] { page(index, pdf).annotations.filter { $0.type == "Text" } }
+    static func notes(_ index: Int, _ pdf: PDFViewer) -> [PDFAnnotation] { page(index, pdf).annotations.filter { $0.type == "Text" } }
     private static func boxes(_ index: Int, _ pdf: PDFViewer) -> [PDFAnnotation] { page(index, pdf).annotations.filter { $0.type == "FreeText" } }
 
     private static func show(_ index: Int, _ pdf: PDFViewer, zoom: Double = 1) async {
@@ -36,7 +36,7 @@ extension SelfTest {
     }
 
     /// A place of the page as it shows, in the window.
-    private static func spot(_ x: Double, _ y: Double, _ index: Int, _ pdf: PDFViewer) -> NSPoint {
+    static func spot(_ x: Double, _ y: Double, _ index: Int, _ pdf: PDFViewer) -> NSPoint {
         inWindow(TurnedPage(page(index, pdf)).page(CGPoint(x: x, y: y)), page: index, pdf)
     }
 

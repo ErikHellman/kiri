@@ -370,7 +370,7 @@ These tests need two launches, one for each phase.
 | Phases | Check |
 |---|---|
 | `crash`, then `recover` | Unsaved documents return after `kill -9` |
-| `pdf-crash` (with a PDF that contains "apple"), then `pdf-recover` | Unsaved marks on a PDF return after `kill -9` |
+| `pdf-crash` (with a PDF that contains "apple"), then `pdf-recover` | Unsaved marks on a PDF, and the text of an open note, return after `kill -9` |
 | `frame-set`, then `frame-check` | The window keeps its frame |
 | `restore-quit`, then `restore-check` ¹ | A window that was open returns one time |
 | `tabs-quit` (three files), then `tabs-check` | The window returns with its three tabs in order, and the same tab in front |
