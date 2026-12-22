@@ -21,6 +21,7 @@ cd KiriKit && swift test
 | Encodings, line endings, line index, languages, fallback lexer | `DocumentModelTests` |
 | Find and replace | `TextSearchTests` |
 | Find in a PDF | `PageSearchTests` |
+| Marks on a PDF: colors, corners, limits, signatures, the check of a saved file | `PageMarksTests` |
 | Toggle Comment | `CommentToggleTests` |
 | Multi-line editing | `MultiCaretTests` |
 | Palette matching | `FuzzyMatchTests` |
@@ -78,6 +79,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
 | [`-KiriPDFTest`](#-kiripdftest) | PDFs |
+| [`-KiriPDFAnnotateTest`](#-kiripdfannotatetest) | Marks on a PDF, and saving it |
 | [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
 | [`-KiriFeedbackTest`](#-kirifeedbacktest) | Send Feedback |
 | [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new |
@@ -276,7 +278,7 @@ The test checks:
 
 The test makes its own PDFs in the temporary folder.
 
-- **Opening:** a PDF opens read-only, as wide as the panel. The status bar shows the page and follows the scroll. The last page scrolls clear of the bar. Kiri draws the highlight and the square of the file.
+- **Opening:** a PDF opens without text to edit, as wide as the panel. The status bar shows the page and follows the scroll. The last page scrolls clear of the bar. Kiri draws the highlight and the square of the file.
 - **Zoom:** ⌘+, ⌘− and ⌘0, a pinch and ⌘-scroll around the pointer. A double-click beside the text fits the width.
 - **Text:** select and copy work, but not in a file that does not permit it.
 - **Links:** a link in the file, a web link, and a link to a file that asks first. A program, a script and a print command never run.
@@ -287,6 +289,36 @@ The test makes its own PDFs in the temporary folder.
 - **Password:** a wrong and a correct one. Kiri does not keep it.
 - A damaged file shows a message. A text about PDFs opens as text.
 - A PDF with 3,000 pages opens, and find searches it, while the window continues to react.
+
+### `-KiriPDFAnnotateTest`
+
+The test makes its own PDFs in the temporary folder.
+
+- **Marks:** by selection, over lines and pages, and by a drag with a tool on. The corners and the color of a mark. No user name in it. The same text marked again, and a longer mark.
+- **Annotations:** a click selects one, also one of another app. Its color, Delete, Escape, and what VoiceOver reads.
+- **Undo and Redo** of each change, also after a save.
+- **Annotation bar:** the bar and the find bar are never open together. The menu items and their keys. No two commands have the same key. Two rows in a narrow panel. The first mark keeps the preview tab.
+- **Saving:** the permissions and the attributes of the file, links, a form, a note, a drawing, the outline and the text stay. The page and the zoom stay.
+- **A save that fails:** the original stays the same, byte for byte, and the marks stay open.
+- **Limits:** Kiri does not write a signed, an encrypted or a restricted PDF. Annotate a Copy.
+- **Recovery copy:** it opens again on the correct file. A very large PDF gets none. Duplicate.
+- **Changes on disk:** with and without unsaved marks. Save asks first. Revert, also to an empty file and to a file that is not a PDF.
+- **Other places:** another window, Save As, and the close question.
+
+| Flag | Effect |
+|---|---|
+| `-KiriPDFStage <name>` | Runs one part: `mark`, `bar`, `kept`, `failed`, `limit`, `recovery`, `disk` or `places` |
+| `-KiriPDFKeep <folder>` | Copies the saved PDFs there, to check them with another program |
+
+These flags prepare a screenshot of a PDF:
+
+| Flag | Effect |
+|---|---|
+| `-KiriPDFMark "highlight yellow word; underline blue other"` | Marks words on the current page |
+| `-KiriPDFBar YES` | Opens the annotation bar |
+| `-KiriPDFTool <kind>` | Turns a tool on |
+| `-KiriPDFSelect <n>` | Selects an annotation of the page. The first one is 0 |
+| `-KiriPDFSaveTo <path>` | Saves as another file and prints the time |
 
 ### `-KiriLargeFileTest`
 
@@ -328,6 +360,7 @@ These tests need two launches, one for each phase.
 | Phases | Check |
 |---|---|
 | `crash`, then `recover` | Unsaved documents return after `kill -9` |
+| `pdf-crash` (with a PDF that contains "apple"), then `pdf-recover` | Unsaved marks on a PDF return after `kill -9` |
 | `frame-set`, then `frame-check` | The window keeps its frame |
 | `restore-quit`, then `restore-check` ¹ | A window that was open returns one time |
 | `tabs-quit` (three files), then `tabs-check` | The window returns with its three tabs in order, and the same tab in front |

@@ -258,6 +258,9 @@ public enum MediaText {
     /// "Page 3 of 12".
     public static func page(_ page: Int, of count: Int) -> String { "Page \(page) of \(count)" }
 
+    /// "1 annotation", "14 annotations".
+    public static func annotations(_ count: Int) -> String { count == 1 ? "1 annotation" : "\(count) annotations" }
+
     /// "1 file", "142 files".
     public static func files(_ count: Int) -> String { count == 1 ? "1 file" : "\(count) files" }
 }

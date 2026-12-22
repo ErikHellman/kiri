@@ -57,11 +57,14 @@ import SwiftUI
     let find = FindController()
     let palette = PaletteController()
     let goToLine = GoToLineController()
+    /// Marking a PDF's text, and its bar.
+    let annotate = AnnotateController()
 
     init() {
         find.model = self
         goToLine.model = self
         palette.model = self
+        annotate.model = self
     }
 
     /// A bar opened, closed or changed height: the editor keeps what it
@@ -71,7 +74,7 @@ import SwiftUI
         // commands, and is gone again; while a line is typed, the line
         // shows below it.)
         let height = find.isOpen ? FindBar.obstruction(replace: find.showsReplace)
-            : goToLine.isOpen ? CommandPalette.lineObstruction : 0
+            : goToLine.isOpen ? CommandPalette.lineObstruction : annotate.isOpen ? annotate.obstruction : 0
         controller?.setTopObstruction(height)
         media?.pdf?.setTopObstruction(height)
     }

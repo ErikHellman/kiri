@@ -115,6 +115,23 @@ Honey is the default theme. The others are **Matcha**, **Sakura**, **Tide**, **L
 - `danger`, `danger-fill` and `ok` are the same in all themes.
 - The Dock icon follows the theme. `scripts/icon/kiri-icon.mjs` draws one icon for each theme into `App/Kiri/ThemeIcons`, and `ThemeController` sets `NSApp.applicationIconImage`. Finder always shows the Honey icon, because macOS has no alternate icons for Mac apps.
 
+### 3.3 Colors in a file
+
+Marks on a PDF are in the file, on a page that is white in all themes. Thus their colors are not theme tokens. The same five colors apply in all themes, light and dark (`MarkColor`, `Honey.markYellow` and the others).
+
+| Color | `fill` | `ink` |
+|---|---|---|
+| Yellow | `#FFE066` | `#B97700` |
+| Green | `#B9ECA8` | `#2F8A43` |
+| Blue | `#AEDBFF` | `#1F6FC4` |
+| Pink | `#FFC4DD` | `#D0337A` |
+| Purple | `#DDCBFF` | `#7B4FD0` |
+
+- `fill` is the color of a highlight. It multiplies into the page. Black text has a contrast of at least 12:1 on it.
+- `ink` is the color of an underline or a strikethrough. It has a contrast of at least 3:1 on white.
+- `PageMarksTests` checks both.
+- Color is not the only sign. Each color has a name in its tooltip and for VoiceOver ("Yellow highlight").
+
 ## 4. Type
 
 - **Nunito** for the interface: `Font.honey(.body, weight:)`. The license is OFL. The weights 400, 600, 700 and 800 are in `KiriKit/Sources/KiriKit/Fonts`.
@@ -506,11 +523,16 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 `PDFViewer` shows the pages one below the other on the paper (`surface`). The pages are white in all themes. Things that Kiri draws on them use the light colors of the theme.
 
 - **Width:** the widest page is as wide as the panel minus 20 pt on each side, and at most four times its actual size. This stays when the panel changes its size, until the user zooms. A double-click beside the text restores it. The last page scrolls 48 pt clear of the bottom, above the status bar.
-- **Status bar:** "PDF · Page 3 of 12 · 2.4 MB". Its width does not change with the page.
-- **Matches of find** use `accent-soft`. The current match uses `selection` with an `accent` outline, 1.5 pt at all zoom levels. The colors multiply into the page, so the words stay dark. The find bar has one more toggle, whole words, and the lock of a read-only file. "No text to find" is in `fg-muted`, because it is not an error.
+- **Status bar:** "PDF · Page 3 of 12 · 4 annotations · 2.4 MB". Its width does not change with the page. Without annotations, it does not mention them.
+- **Matches of find** use `accent-soft`. The current match uses `selection` with an `accent` outline, 1.5 pt at all zoom levels. The colors multiply into the page, so the words stay dark. The find bar has one more toggle, whole words, and a lock, because nothing in the text can be replaced. "No text to find" is in `fg-muted`, because it is not an error.
+- **Annotation bar** (`AnnotateBar`): a [bar over the editor](#bars-over-the-editor-find-the-command-palette-and-the-language-picker). Its button in the top bar is `pencil.tip.crop.circle`, filled while the bar is open.
+  - One row: the tools, the five colors, a trash button while an annotation is selected, and close. In a narrow panel there are two rows.
+  - A color is a 14 pt dot in its `fill` for a highlight, and in its `ink` for a line. The current color has the pill of a toggle that is on.
+  - For a PDF that Kiri does not annotate, the bar shows a small `lock`, the reason in one or two sentences, and "Annotate a Copy" for a signed PDF. It uses no alert and no `danger`, because nothing is wrong.
+- **A selected annotation** has a 2 pt `focus` outline, 4 pt outside it, for each line. The width is the same at all zoom levels.
 - **Go to Page** uses the design of Go to Line with its own words: "Go to page 5", "of 12", "Not a page".
 - **A locked file** shows, in the center of the paper: the symbol `lock.doc`, "This PDF is locked", a line that says that Kiri does not keep the password, and one row with the password field and a glass Open button. The field is 32 pt high: `surface`, `small` radius, a `line` hairline and the 2 pt `focus` ring. A wrong password empties the field and shows a message below it, in `danger` with a symbol. The space for the message is always there, so nothing moves.
-- **Motion:** none of its own. Find and Go to Page go to their page immediately.
+- **Motion:** the annotation bar arrives as the find bar does. A mark shows immediately. Find and Go to Page go to their page immediately.
 
 ### Zoom
 

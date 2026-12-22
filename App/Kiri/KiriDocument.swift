@@ -60,7 +60,7 @@ extension UTType {
     /// `Makefile.make`.
     override nonisolated func fileNameExtension(forType typeName: String, saveOperation: NSDocument.SaveOperationType) -> String? {
         // (The recovery copy of a document that has no name yet is a .txt.)
-        fileURL == nil && saveOperation == .autosaveElsewhereOperation ? "txt" : nil
+        fileURL == nil && saveOperation == .autosaveElsewhereOperation ? MainActor.assumeIsolated { pdf == nil ? "txt" : "pdf" } : nil
     }
 
     override init() {
@@ -117,19 +117,28 @@ extension UTType {
 
     // MARK: Pictures, videos, PDFs and archives
 
-    /// The file, when it is a picture, a video, a PDF or an archive: shown in a
-    /// read-only viewer (`MediaViewer`) instead of the editor, and never
-    /// read as text (a video of some GB opens at once). `text` is empty
-    /// then, and nothing saves.
+    /// The file, when it is a picture, a video, a PDF or an archive: shown in
+    /// a viewer (`MediaViewer`) instead of the editor, and never read as
+    /// text (a video of some GB opens at once). `text` is empty then, and
+    /// nothing saves but a PDF's annotations.
     private(set) var media: MediaFile?
     /// The viewer that shows it, while a tab does.
     @ObservationIgnored weak var mediaViewer: MediaViewer?
     /// The open PDF, when it is one: the document's own, not the viewer's.
     @ObservationIgnored private(set) var pdf: PDFFile?
 
-    /// Nothing saves the document: a large file, or a picture, video, PDF
-    /// or archive.
-    var isReadOnly: Bool { largeFile != nil || media != nil }
+    /// It is a PDF whose annotations can be changed and saved
+    /// (`PDFFile.limit`): known once it has been read.
+    private(set) var annotatable = false
+
+    /// The document is text, in the editor. A large file, a picture, a
+    /// video, a PDF and an archive aren't: they have no encoding, no
+    /// language, no lines to blame.
+    var holdsText: Bool { largeFile == nil && media == nil }
+
+    /// Nothing saves the document: a large file, a picture, a video, an
+    /// archive, or a PDF that can't be annotated.
+    var isReadOnly: Bool { !holdsText && !annotatable }
 
     /// What the file at `url` is, from its first bytes (`MediaKind`), or
     /// nil for a file the editor opens.
@@ -152,7 +161,10 @@ extension UTType {
         lineEnding = .lf
         hasBOM = false
         if new.kind == .pdf {
-            if pdf == nil { pdf = PDFFile() }
+            if pdf == nil {
+                pdf = PDFFile()
+                pdf?.owner = self
+            }
             pdf?.load(new.url)
         } else {
             closePDF()
@@ -174,6 +186,50 @@ extension UTType {
     private func closePDF() {
         pdf?.stop()
         pdf = nil
+        annotatable = false
+    }
+
+    /// The PDF was read (or couldn't be), or, `replacing`, read again: what
+    /// was done to the one before can't be undone in this one.
+    func pdfChanged(replacing: Bool) {
+        let can = pdf?.state == .ready && pdf?.limit == nil
+        if annotatable != can { annotatable = can }
+        // (A document that comes back from its recovery copy was read from there.)
+        mediaMoved()
+        if replacing {
+            undoManager?.removeAllActions()
+            super.updateChangeCount(.changeCleared)
+        }
+    }
+
+    /// Where the file of a PDF is, and how large, after a save, or once a
+    /// document that comes back from its recovery copy has its own file.
+    private func mediaMoved() {
+        guard let media, media.kind == .pdf, let url = fileURL else { return }
+        let new = MediaFile(url: url, kind: .pdf, size: pdf?.size ?? media.size)
+        guard new != media else { return }
+        self.media = new
+        mediaViewer?.moved(to: new)
+    }
+
+    /// A signed PDF is left as it is, and a copy of it opens, not saved yet,
+    /// for annotating: written anew, so the signature is about nothing in it.
+    func annotateCopy() {
+        guard let pdf, pdf.limit?.offersCopy == true, let fileURL else { return }
+        do {
+            // (Where recovery copies are: AppKit takes this one for the new
+            // document's, and does away with it when that is saved or closed.)
+            let copy = RecoveryCopies.newURL(for: fileURL)
+            try pdf.write(to: copy, copying: true)
+            let document = try KiriDocument(for: nil, withContentsOf: copy, ofType: UTType.pdf.identifier)
+            document.displayName = "\(fileURL.deletingPathExtension().lastPathComponent) copy"
+            NSDocumentController.shared.addDocument(document)
+            document.makeWindowControllers()
+            document.showWindows()
+            DocumentWindow.tab(of: document)?.model.annotate.openWhenShown()
+        } catch {
+            presentError(error)
+        }
     }
 
     /// A file of `size` bytes at `url` is too large for the editor: whether
@@ -200,11 +256,21 @@ extension UTType {
     }
 
     override nonisolated func read(from url: URL, ofType typeName: String) throws {
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        // (A URL remembers the size it was last asked for, for a moment: the
+        // file may have been emptied since.)
+        var now = url
+        now.removeAllCachedResourceValues()
+        let size = (try? now.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
         let stream = MainActor.assumeIsolated { (NSDocumentController.shared as? KiriDocumentController)?.isStream(url) == true }
         // A PDF that something is writing anew is empty for a moment: what
-        // shows stays until there is more (another change, then).
-        if size == 0, MainActor.assumeIsolated({ media?.kind == .pdf }) { return }
+        // shows stays until there is more (another change, then). With
+        // changes of its own, going back to an empty file, to one that can't
+        // be read or to one that is no PDF any more would only lose them.
+        let showsPDF = MainActor.assumeIsolated { media?.kind == .pdf }
+        if showsPDF, MainActor.assumeIsolated({ isDocumentEdited }) {
+            guard size > 0, Self.mediaKind(of: url) == .pdf else { throw CocoaError(.fileReadCorruptFile) }
+        }
+        if showsPDF, size == 0 { return }
         // A picture, a video, a PDF or an archive: its viewer, at any size. (A
         // stream is never one: its first bytes can be read only once.)
         if !stream, let kind = Self.mediaKind(of: url) {
@@ -300,15 +366,15 @@ extension UTType {
     // MARK: Writing
 
     override func data(ofType typeName: String) throws -> Data {
-        // A large file, a picture, a video, a PDF or an archive is never written:
-        // its text is not here.
-        if isReadOnly { throw CocoaError(.fileWriteNoPermission) }
+        // A large file, a picture, a video, a PDF or an archive is never
+        // written as text: it isn't here. (A PDF is written by `PDFFile`.)
+        guard holdsText else { throw CocoaError(.fileWriteNoPermission) }
         do { return try contents().data() } catch { throw CocoaError(.fileWriteInapplicableStringEncoding) }
     }
 
     /// What git blames (`EditorBlame`): the text as Save would write it.
     /// Nil for a file Kiri doesn't edit.
-    var blameSource: TextFile? { isReadOnly ? nil : contents() }
+    var blameSource: TextFile? { holdsText ? contents() : nil }
 
     /// The text as it is now, in the format chosen for it.
     private func contents() -> TextFile {
@@ -322,6 +388,13 @@ extension UTType {
 
     override nonisolated func write(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
                                     originalContentsURL absoluteOriginalContentsURL: URL?) throws {
+        // A PDF, checked before it is put where it is to go.
+        let isPDF = try MainActor.assumeIsolated { () throws -> Bool in
+            guard let pdf else { return false }
+            try pdf.write(to: url)
+            return true
+        }
+        if isPDF { return }
         // A recovery copy must never fail for the reason a save may: text
         // that doesn't fit the chosen encoding. It is kept as UTF-8 then,
         // without a word; the save itself still says what is wrong.
@@ -344,7 +417,7 @@ extension UTType {
     /// being worked on. (A recovery copy is no save.)
     override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
                        completionHandler: @escaping (Error?) -> Void) {
-        // A large file (a picture, a video, a PDF, an archive) is read-only.
+        // A large file (a picture, a video, an archive) is read-only.
         // (Cancelled, so no alert says so: Save is off in the menus and on
         // the toolbar already.)
         if isReadOnly {
@@ -353,7 +426,11 @@ extension UTType {
         }
         super.save(to: url, ofType: typeName, for: saveOperation) { error in
             if error == nil, saveOperation != .autosaveElsewhereOperation {
-                MainActor.assumeIsolated { PreviewTabs.keep(self) }
+                MainActor.assumeIsolated {
+                    PreviewTabs.keep(self)
+                    self.pdf?.saved()
+                    self.mediaMoved()
+                }
             }
             completionHandler(error)
         }
@@ -369,6 +446,15 @@ extension UTType {
     /// bookmarks, so it finds them wherever they are.
     override func autosave(withImplicitCancellability autosavingIsImplicitlyCancellable: Bool,
                            completionHandler: @escaping (Error?) -> Void) {
+        if let pdf {
+            // A large PDF has none: it would be written whole, every few
+            // seconds of annotating.
+            guard pdf.size <= Self.largestRecoveredPDF else {
+                super.updateChangeCount(.changeAutosaved)
+                completionHandler(nil)
+                return
+            }
+        }
         guard let fileURL, hasUnautosavedChanges else {
             super.autosave(withImplicitCancellability: autosavingIsImplicitlyCancellable, completionHandler: completionHandler)
             return
@@ -378,6 +464,13 @@ extension UTType {
              for: .autosaveElsewhereOperation, completionHandler: completionHandler)
     }
 
+    /// The largest PDF (50 MB) that a recovery copy is kept of.
+    #if DEBUG || KIRI_SELFTEST
+    static var largestRecoveredPDF = 50 << 20
+    #else
+    private static let largestRecoveredPDF = 50 << 20
+    #endif
+
     // MARK: Where the file is
 
     @ObservationIgnored override nonisolated var fileURL: URL? {
@@ -385,7 +478,10 @@ extension UTType {
             let url = fileURL
             // Set on the main thread, since nothing here saves off it.
             if Thread.isMainThread {
-                MainActor.assumeIsolated { if location != url { location = url } }
+                MainActor.assumeIsolated {
+                    if location != url { location = url }
+                    mediaMoved()
+                }
             } else {
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.location != url else { return }
@@ -397,7 +493,7 @@ extension UTType {
 
     /// The language the file's name, or its first line, says it is in.
     var detectedLanguage: Language {
-        if isReadOnly { return .plainText }
+        guard holdsText else { return .plainText }
         let firstLine = file.text.prefix(200).split(separator: "\n", maxSplits: 1).first.map(String.init)
         return Language.detect(fileName: fileURL?.lastPathComponent, firstLine: firstLine)
     }
@@ -432,7 +528,7 @@ extension UTType {
     /// undoable edit, so the document turns dirty.
     func change<V: Equatable>(_ keyPath: ReferenceWritableKeyPath<KiriDocument, V>, to new: V, actionName: String) {
         let old = self[keyPath: keyPath]
-        guard old != new, !isReadOnly else { return }
+        guard old != new, holdsText else { return }
         self[keyPath: keyPath] = new
         // Unsaved changes, so no longer a preview.
         PreviewTabs.keep(self)
@@ -446,10 +542,12 @@ extension UTType {
     func setLineEnding(_ new: LineEnding) { change(\.lineEnding, to: new, actionName: "Change Line Endings") }
     func setByteOrderMark(_ new: Bool) { change(\.hasBOM, to: new, actionName: "Change Byte Order Mark") }
 
-    /// A large file (or a picture, video, PDF or archive) has nothing to save,
-    /// whatever happens to the (empty, unseen) editor behind it.
+    /// A large file (or a picture, a video or an archive) has nothing to
+    /// save, whatever happens to the (empty, unseen) editor behind it. (A
+    /// PDF that comes back from its recovery copy is told that it has
+    /// changes before it has been read.)
     override func updateChangeCount(_ change: NSDocument.ChangeType) {
-        if isReadOnly { return }
+        if isReadOnly, pdf == nil || change != .changeReadOtherContents { return }
         super.updateChangeCount(change)
     }
 
@@ -562,7 +660,7 @@ extension UTType {
         savePanel.allowsOtherFileTypes = true
         savePanel.isExtensionHidden = false
         savePanel.canSelectHiddenExtension = false
-        savePanel.nameFieldStringValue = fileURL?.lastPathComponent ?? displayName + ".txt"
+        savePanel.nameFieldStringValue = fileURL?.lastPathComponent ?? displayName + (pdf == nil ? ".txt" : ".pdf")
         return true
     }
 

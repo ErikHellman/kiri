@@ -80,7 +80,7 @@ final class EditorBlame {
     /// The tab shows a document, or its file moved (Save As): look for its
     /// repository, and blame it again if the column shows.
     func documentChanged(_ document: KiriDocument?) {
-        let url = document?.isReadOnly == false ? document?.fileURL?.standardizedFileURL : nil
+        let url = document?.holdsText == true ? document?.fileURL?.standardizedFileURL : nil
         lookup?.cancel()
         stop()
         blame = nil

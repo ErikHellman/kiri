@@ -48,8 +48,8 @@ enum MediaZoom { case bigger, smaller, actualSize }
     func zoomGesture(_ event: NSEvent) -> Bool?
 }
 
-/// The read-only viewer of one tab's picture, video, PDF or archive, in the
-/// editor's place (`TabEditorSlot`), as `LargeFileViewer` is for a large
+/// The viewer of one tab's picture, video, PDF or archive (read-only, but
+/// for a PDF's annotations), in the editor's place (`TabEditorSlot`), as `LargeFileViewer` is for a large
 /// text file. Made when the tab shows such a file, never at launch: the
 /// video player and its frameworks load only when a video opens
 /// (`VideoPlugin`).
@@ -96,6 +96,13 @@ final class MediaViewer {
         content.load(new.url)
     }
 
+    /// The file is the same, somewhere else or of another size (a save).
+    func moved(to new: MediaFile) {
+        file = new
+        pdf?.moved(to: new.url)
+        publish()
+    }
+
     func stop() {
         content.stop()
         if model?.media === self {
@@ -118,7 +125,7 @@ final class MediaViewer {
         var status = MediaStatus(symbol: symbol, text: text(details), help: help)
         if let pdf, pdf.isReady {
             status.pages = pdf.pageCount
-            status.widest = text([MediaText.page(pdf.pageCount, of: pdf.pageCount)])
+            status.widest = text([MediaText.page(pdf.pageCount, of: pdf.pageCount)] + details.dropFirst())
         }
         if model?.mediaStatus != status { model?.mediaStatus = status }
     }
@@ -141,7 +148,7 @@ final class MediaViewer {
         switch kind {
         case .image: "Read-only. Pinch, or scroll with ⌘ held, to zoom (or \(keys(.bigger)) and \(keys(.smaller)), \(keys(.actualSize)) for the actual size); drag to move around; double-click to fit."
         case .video: "Read-only. Space plays and pauses. Pinch, or scroll with ⌘ held, to zoom; double-click to fit again."
-        case .pdf: "Read-only. Pinch, or scroll with ⌘ held, to zoom (or \(keys(.bigger)) and \(keys(.smaller)), \(keys(.actualSize)) for the actual size); double-click beside the text to fit the width; \(keys(.goToLine)) goes to a page."
+        case .pdf: (document?.isReadOnly == false ? "" : "Read-only. ") + "Pinch, or scroll with ⌘ held, to zoom (or \(keys(.bigger)) and \(keys(.smaller)), \(keys(.actualSize)) for the actual size); double-click beside the text to fit the width; \(keys(.goToLine)) goes to a page."
         case .archive: "Read-only: what the archive holds, with each file’s size unpacked."
         }
     }

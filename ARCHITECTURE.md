@@ -23,7 +23,7 @@ Other documents:
 4. [Windows, tabs and documents](#4-windows-tabs-and-documents)
 5. [Opening and saving files](#5-opening-and-saving-files)
 6. [The editor](#6-the-editor)
-7. [Read-only viewers and large files](#7-read-only-viewers-and-large-files)
+7. [Viewers and large files](#7-viewers-and-large-files)
 8. [Markdown and SVG preview](#8-markdown-and-svg-preview)
 9. [Git blame and git changes](#9-git-blame-and-git-changes)
 10. [Folder windows](#10-folder-windows)
@@ -108,6 +108,7 @@ Rules for dependencies:
 | Area | Files |
 |---|---|
 | Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `CommentToggle`, `TextEdits`, `MultiCaret` |
+| Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
 | Large files and other file kinds | `LargeFile`, `MediaKind`, `Archive` |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
@@ -232,7 +233,7 @@ flowchart TD
     Open -- no --> Stream{"A stream from kiri - ?"}
     Stream -- yes --> LFV["LargeFileViewer, follows the stream"]
     Stream -- no --> Kind{"MediaKind.detect<br/>first bytes"}
-    Kind -- "picture, video, PDF, archive" --> MV["MediaViewer, read-only"]
+    Kind -- "picture, video, PDF, archive" --> MV["MediaViewer<br/>read-only, but a PDF<br/>can be annotated"]
     Kind -- other --> Size{"50 MB or more?"}
     Size -- yes --> Ask{"Open it read-only?"}
     Ask -- yes --> LFV2["LargeFileViewer"]
@@ -252,6 +253,8 @@ flowchart TD
 - `autosavesInPlace` and `preservesVersions` are `false`. **Only a Save command changes the file.**
 - Five seconds after an edit, Kiri writes a recovery copy (`RecoveryCopies`) in `~/Library/Autosave Information`. A save, a revert or a close deletes the copy. After a crash, the next launch opens the document again with its unsaved changes.
 - When another program changes the file, `presentedItemDidChange` reloads it if there are no unsaved changes. If there are unsaved changes, the next Save asks before it overwrites the file.
+- `KiriDocument` has two properties for this. `holdsText` is true for text in the editor. `isReadOnly` is true if nothing can save the document. A PDF that can be annotated holds no text, but it is not read-only.
+- A PDF is saved in a different way. See [section 7](#7-viewers-and-large-files).
 - `CloseQuestion` asks about unsaved changes when a tab, a window or the app closes.
 
 ## 6. The editor
@@ -329,7 +332,7 @@ sequenceDiagram
 
 In a PDF it uses `PageSearch`, one page at a time on the background queue, from the current page. A match is a page and an offset in the text of that page.
 
-## 7. Read-only viewers and large files
+## 7. Viewers and large files
 
 `KiriDocument.isReadOnly` is true when the document has a `largeFile` or a `media` value. Nothing can save such a document.
 
@@ -366,7 +369,28 @@ flowchart LR
 - `PDFFile` reads the file on a background queue. It keeps a file of up to 256 MB in memory, because PDFKit reads the pages later and another program can change the file in the meantime. It also reads the size of each page there, because `PDFView` asks for all of them at once.
 - Find uses a second `PDFDocument` with the same bytes (`PDFPageText`). It never touches the one on the screen.
 - `PageOverlay` draws find's matches and the annotations of the file over each page. PDFKit draws annotations at the size of the page and enlarges them, so they are not sharp. Highlights and matches multiply into the page.
+- `PDFMarking.swift` marks the selected text, and selects an annotation with a click. `AnnotateController` holds the tool, the color and the state of the annotation bar (`AnnotateBar`).
+- `PDFFile` makes each change of an annotation (`add`, `remove`, `recolor`) and registers it with the undo manager of the document. When Kiri reads the file again, it removes these undo steps, because they belong to the old `PDFDocument`.
+- PDFKit writes the name of the Mac user into a new annotation. Kiri removes it.
 - PDFKit loads at launch without Kiri, because macOS loads it for the text view. Thus the viewer is part of the app and not a framework, as the video player is.
+
+**Saving a PDF** (`PDFSaving.swift`)
+
+```mermaid
+flowchart TD
+    Save["Save, or a recovery copy"] --> Limit{"AnnotationLimit?"}
+    Limit -- "too large, signed,<br/>encrypted, restricted" --> Refuse["Error, nothing is written"]
+    Limit -- none --> Write["PDFKit writes a new temporary file"]
+    Write --> Check{"Opens without a password?<br/>Same pages and annotations?"}
+    Check -- no --> Error["Error, the original does not change"]
+    Check -- yes --> Swap["The new file replaces the original"]
+```
+
+- PDFKit always writes the complete file. The check compares the annotations of each page with the document in memory: type, position, and the color of each annotation that Kiri changed.
+- The check reads the page tree of the new file with Core Graphics. PDFKit needs seconds to find the pages of a file with thousands of pages.
+- `AnnotationLimit` (KiriKit) names the PDFs that Kiri never changes. A file over 256 MB is one of them, because Kiri reads its pages from the file itself.
+- A signature counts only if its byte range still fits the file (`PDFSignature`). "Annotate a Copy" writes a copy with PDFKit, so the signature in the copy is not valid.
+- `PDFFile` keeps a SHA-256 hash of the file that it saved. Thus it does not read its own save again.
 
 **Archives**
 
@@ -545,7 +569,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Pictures from other places | Kiri does not load them until the user accepts. The setting has Ask, Always Deny and Always Allow |
 | Files that the preview asks for | `PreviewFiles` serves only pictures (up to 64 MB) and the Nunito font through the `kiri-preview:` scheme. A picture outside the folder needs the user's permission |
 | Links in a preview | A link that opens another app, or a program, asks first (`DocumentLink`) |
-| PDFs | A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
+| PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
 | Mermaid diagrams | DOMPurify cleans the result. The page shows it as an image |
 | Git | No file-system monitor, no text conversion programs and no prompts from the repository's configuration. See section 9 |
 | `kiri://` URL | Only the id of a request that the script wrote. See section 12 |
@@ -569,7 +593,8 @@ These values are in the code. Search for the name before you change one, and cor
 | Matches kept for a large file | 1,000,000 | `LargeFileSearch` |
 | Characters shown of one line in a large file | 10,000 | `LargeFile` |
 | Size check of a followed file | 0.25 s | `LargeFileViewer` |
-| Largest PDF that Kiri keeps in memory | 256 MB | `PDFFile` |
+| Largest PDF that Kiri keeps in memory, and can annotate | 256 MB | `AnnotationLimit` |
+| Largest PDF with a recovery copy | 50 MB | `KiriDocument` |
 | Marked matches on one page of a PDF | 2,000 | `PDFViewer` |
 | Read a PDF again after a failure while another program writes it | 0.3, 0.7, 1.5 and 3 s | `PDFFile` |
 | Files in the folder index | 20,000 | `FolderIndex` |

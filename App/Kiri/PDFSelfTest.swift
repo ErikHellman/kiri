@@ -9,10 +9,22 @@ extension SelfTest {
     /// (with `-KiriShowGoToLine YES`, with Go to Page open on it),
     /// `-KiriZoom <percent>` zooms it, `-KiriFind <word>` (with
     /// `-KiriFindNext <n>`) finds in it, `-KiriPDFPassword <wrong one>`
-    /// tries a password.
+    /// tries a password. `-KiriPDFMark "highlight yellow apple; underline
+    /// blue pear"` marks words on the page that shows, `-KiriPDFBar YES`
+    /// opens the annotation bar, `-KiriPDFTool <kind>` turns a tool on,
+    /// `-KiriPDFSelect <n>` selects the page's nth annotation, and
+    /// `-KiriPDFSaveTo <path>` saves as another file and says how long it took.
     static func pdfShown(_ tab: DocumentTab) {
         guard let pdf = tab.mediaViewer?.pdf else { return }
+        if case .reading = pdf.file.state {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { pdfShown(tab) }
+            return
+        }
         let defaults = UserDefaults.standard
+        if let phase = defaults.string(forKey: "KiriRelaunchTest") {
+            pdfRelaunch(phase, tab, pdf)
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             if let percent = defaults.string(forKey: "KiriZoom").flatMap(Double.init) {
                 pdf.go(to: PagePosition(page: 0, x: 0, y: 0, zoom: percent / 100))
@@ -29,6 +41,7 @@ extension SelfTest {
                     tab.controller.goTo(line: page)
                 }
             }
+            pdfMarked(tab, pdf)
             guard let query = defaults.string(forKey: "KiriFind") else { return }
             let find = tab.model.find
             find.board = NSPasteboard.withUniqueName()
@@ -43,7 +56,33 @@ extension SelfTest {
         }
     }
 
-    /// PDFs (`PDFViewer`): a PDF opens read-only on its pages, as wide as
+    private static func pdfMarked(_ tab: DocumentTab, _ pdf: PDFViewer) {
+        let defaults = UserDefaults.standard, annotate = tab.model.annotate
+        for mark in defaults.string(forKey: "KiriPDFMark")?.components(separatedBy: ";") ?? [] {
+            let parts = mark.split(separator: " ", maxSplits: 2).map(String.init)
+            guard parts.count == 3, let kind = MarkKind(rawValue: parts[0]), let color = MarkColor(rawValue: parts[1]),
+                  let page = pdf.pagesForTests.document?.page(at: pdf.currentPage),
+                  let range = page.string?.range(of: parts[2]) else { continue }
+            pdf.pagesForTests.setCurrentSelection(page.selection(for: NSRange(range, in: page.string!)), animate: false)
+            annotate.pick(color)
+            annotate.press(kind)
+        }
+        if defaults.bool(forKey: "KiriPDFBar") { annotate.open() }
+        if let tool = defaults.string(forKey: "KiriPDFTool").flatMap(MarkKind.init(rawValue:)) { annotate.press(tool) }
+        if let index = defaults.string(forKey: "KiriPDFSelect").flatMap(Int.init), let page = pdf.pagesForTests.document?.page(at: pdf.currentPage) {
+            let marks = page.annotations.filter(PDFFile.isMark)
+            if marks.indices.contains(index) { pdf.select(PDFFile.Mark(page: page, annotation: marks[index])) }
+        }
+        if let path = defaults.string(forKey: "KiriPDFSaveTo") {
+            let start = Date()
+            tab.document.save(to: URL(fileURLWithPath: path), ofType: tab.document.fileType!, for: .saveAsOperation) { error in
+                print("SELFTEST info saved in \(ms(Date().timeIntervalSince(start))) \(error.map { "\($0)" } ?? "")")
+                fflush(stdout)
+            }
+        }
+    }
+
+    /// PDFs (`PDFViewer`): a PDF opens on its pages, as wide as
     /// the panel, with its page in the status bar; it zooms; its text is
     /// selected and copied unless the file forbids it; its links go to
     /// their page or ask, and its actions don't run; find, Go to Page, a
@@ -95,7 +134,7 @@ extension SelfTest {
 
     /// Writes a PDF of `pages` pages of 400 × 500 points, each with its
     /// number, a line with "apple" and one that breaks in "red pear".
-    private static func makePDF(at url: URL, pages: Int, text: Bool = true, options: [CFString: Any] = [:],
+    static func makePDF(at url: URL, pages: Int, text: Bool = true, options: [CFString: Any] = [:],
                                 annotate: ((PDFDocument) -> Void)? = nil) -> Bool {
         var box = CGRect(x: 0, y: 0, width: 400, height: 500)
         let target = annotate == nil ? url : url.appendingPathExtension("plain")
@@ -128,11 +167,11 @@ extension SelfTest {
 
     /// The first page's links, one under the other, and a highlight and a
     /// square on it.
-    private static let links: [(name: String, rect: CGRect)] = ["page", "web", "file", "program", "script", "next"].enumerated().map {
+    static let links: [(name: String, rect: CGRect)] = ["page", "web", "file", "program", "script", "next"].enumerated().map {
         ($1, CGRect(x: 40, y: 300 - CGFloat($0) * 30, width: 120, height: 20))
     }
 
-    private static func annotate(_ document: PDFDocument) {
+    static func annotate(_ document: PDFDocument) {
         guard let first = document.page(at: 0) else { return }
         let actions: [PDFAction] = [
             PDFActionURL(url: URL(string: "https://example.com/there")!),
@@ -154,7 +193,7 @@ extension SelfTest {
         first.addAnnotation(square)
     }
 
-    private static func openPDF(_ url: URL, ready: Bool = true) async -> (KiriDocument, DocumentTab, PDFViewer)? {
+    static func openPDF(_ url: URL, ready: Bool = true) async -> (KiriDocument, DocumentTab, PDFViewer)? {
         let document: KiriDocument? = await withCheckedContinuation { done in
             NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { document, _, _ in
                 done.resume(returning: document as? KiriDocument)
@@ -168,11 +207,11 @@ extension SelfTest {
         return (document, tab, pdf)
     }
 
-    private static func waitFor(_ ms: Int = 5000, _ condition: () -> Bool) async {
+    static func waitFor(_ ms: Int = 5000, _ condition: () -> Bool) async {
         for _ in 0..<(ms / 25) where !condition() { await settle(25) }
     }
 
-    private static func status(_ tab: DocumentTab) -> String { tab.model.mediaStatus?.text ?? "" }
+    static func status(_ tab: DocumentTab) -> String { tab.model.mediaStatus?.text ?? "" }
 
     private static func scroll(_ pdf: PDFViewer) -> NSScrollView { pdf.pagesForTests.scroll! }
 
@@ -186,12 +225,12 @@ extension SelfTest {
     }
 
     /// Where a point of a page is in the window.
-    private static func inWindow(_ point: CGPoint, page: Int, _ pdf: PDFViewer) -> NSPoint {
+    static func inWindow(_ point: CGPoint, page: Int, _ pdf: PDFViewer) -> NSPoint {
         let view = pdf.pagesForTests
         return view.convert(view.convert(point, from: view.document!.page(at: page)!), to: nil)
     }
 
-    private static func click(_ point: NSPoint, count: Int = 1, _ pdf: PDFViewer) async {
+    static func click(_ point: NSPoint, count: Int = 1, _ pdf: PDFViewer) async {
         guard let window = pdf.view.window else { return }
         func event(_ type: NSEvent.EventType) -> NSEvent? {
             NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -215,8 +254,9 @@ extension SelfTest {
         await waitFor(1000) { menuItem("Go to Page…") != nil }
         report(menuItem("Go to Page…")?.isEnabled == true && menuItem("Go to Line…") == nil, "Edit ▸ Go to Line is Go to Page")
         report(pdf.pagesForTests.accessibilityLabel() == "PDF, 12 pages", "VoiceOver hears it is a PDF, and its pages")
-        report(document.media?.kind == .pdf && document.isReadOnly && document.text.isEmpty, "a PDF opens as a PDF, read-only")
-        report(!document.validateUserInterfaceItem(save), "a PDF can't be saved")
+        report(document.media?.kind == .pdf && !document.holdsText && document.text.isEmpty, "a PDF opens as a PDF, and holds no text")
+        report(!document.isReadOnly && document.validateUserInterfaceItem(save) && !document.isDocumentEdited,
+               "it can be saved once it is annotated (`-KiriPDFAnnotateTest`)")
         report(pdf.view.window != nil && tab.container.superview == nil, "a PDF shows in its viewer, not the editor")
         report(status(tab).hasPrefix("PDF · Page 1 of 12 · "), "the status bar says the page (\(status(tab)))")
         let view = scroll(pdf)
@@ -242,7 +282,7 @@ extension SelfTest {
         report(drawn?.highlights == 1 && (drawn?.others ?? 0) >= 1, "a highlight and a square are drawn over their page (\(String(describing: drawn)))")
     }
 
-    private static func menuItem(_ title: String) -> NSMenuItem? {
+    static func menuItem(_ title: String) -> NSMenuItem? {
         guard let main = NSApp.mainMenu else { return nil }
         updateMenu(main)
         return main.items.compactMap(\.submenu).flatMap(\.items).first { $0.title == title }

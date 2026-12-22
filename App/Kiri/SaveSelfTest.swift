@@ -57,7 +57,7 @@ extension SelfTest {
 
     private static func exists(_ url: URL?) -> Bool { url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
 
-    private static func wait(_ seconds: Double = 4, until done: () -> Bool) async -> Bool {
+    static func wait(_ seconds: Double = 4, until done: () -> Bool) async -> Bool {
         let clock = ContinuousClock()
         let start = clock.now
         while clock.now - start < .seconds(seconds) {
@@ -131,27 +131,27 @@ extension SelfTest {
         return copy
     }
 
-    private static func buttons(in view: NSView?) -> [NSButton] {
+    static func buttons(in view: NSView?) -> [NSButton] {
         guard let view else { return [] }
         if let button = view as? NSButton { return [button] }
         return view.subviews.flatMap { buttons(in: $0) }
     }
 
-    private static func texts(in view: NSView?) -> [String] {
+    static func texts(in view: NSView?) -> [String] {
         guard let view else { return [] }
         if let field = view as? NSTextField { return field.stringValue.isEmpty ? [] : [field.stringValue] }
         return view.subviews.flatMap { texts(in: $0) }
     }
 
     /// The sheet on `window`, once it is up.
-    private static func sheet(on window: NSWindow) async -> NSWindow? {
+    static func sheet(on window: NSWindow) async -> NSWindow? {
         _ = await wait { window.attachedSheet != nil }
         return window.attachedSheet
     }
 
     /// Presses the sheet's button of that title and waits for the sheet to go.
     @discardableResult
-    private static func press(_ title: String, on window: NSWindow) async -> Bool {
+    static func press(_ title: String, on window: NSWindow) async -> Bool {
         guard let sheet = window.attachedSheet, let button = buttons(in: sheet.contentView).first(where: { $0.title == title }) else {
             return false
         }
@@ -726,6 +726,8 @@ extension SelfTest {
 ///   one, though there is nothing to bring back).
 /// - `position-quit` / `position-check`: tabs come back scrolled where
 ///   they were (`positionQuit`).
+/// - `pdf-crash` (with a PDF) / `pdf-recover`: the same as `crash` and
+///   `recover` for marks on a PDF (`pdfRelaunch`).
 /// - `idle`: does nothing, for the runner to kill.
 extension SelfTest {
     /// A phase that waits for an editor says so if none ever comes.
@@ -738,7 +740,7 @@ extension SelfTest {
         }
     }
 
-    private static var relaunchStarted = false
+    static var relaunchStarted = false
 
     static func relaunch(_ phase: String, _ textView: NSTextView) {
         guard !isKiriItself else {

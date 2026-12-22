@@ -13,6 +13,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case multiLineEditing, addCaretAbove, addCaretBelow
     case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview
     case gitBlame, blameLine
+    case annotationBar, highlightText, underlineText, strikethroughText
     case gitChanges, nextChange, previousChange, showChange, revertChange
     case splitEditor, previewToSide, swapSides, focusLeftSide, focusRightSide, typingAnimations
     case chooseLanguage, byteOrderMark, shiftRight, shiftLeft, toggleComment
@@ -99,6 +100,10 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .shiftRight: Info(title: "Shift Right", menu: .format, keywords: "indent")
         case .shiftLeft: Info(title: "Shift Left", menu: .format, keywords: "outdent unindent")
         case .toggleComment: Info(title: "Toggle Comment", menu: .format, keywords: "comment uncomment")
+        case .annotationBar: Info(title: KiriCommands.annotationBarTitle, menu: .view, keywords: "pdf annotate markup")
+        case .highlightText: Info(title: MarkKind.highlight.name, menu: .format, keywords: "pdf annotate marker")
+        case .underlineText: Info(title: MarkKind.underline.name, menu: .format, keywords: "pdf annotate")
+        case .strikethroughText: Info(title: MarkKind.strikethrough.name, menu: .format, keywords: "pdf annotate strike")
         case .nextTab: Info(title: "Select Next Tab", menu: .window)
         case .previousTab: Info(title: "Select Previous Tab", menu: .window)
         case .moveTabToNewWindow: Info(title: "Move Tab to New Window", menu: .window)
@@ -152,6 +157,9 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         // shows" keys; the caret's line's commit with Option too.
         .gitBlame: KeyCombo("b", [.control, .command]),
         .blameLine: KeyCombo("b", [.option, .control, .command]),
+        // Marks on a PDF's text, by their first letters.
+        .highlightText: KeyCombo("h", [.control, .command]),
+        .underlineText: KeyCombo("u", [.control, .command]),
         // From change to change with Control and Option on the arrows; the
         // caret's change, as committed, with the blame card's three
         // modifiers.

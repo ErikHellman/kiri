@@ -44,6 +44,10 @@ enum Keys {
     static var markdownPreview: KeyboardShortcut? { ShortcutStore.shared.shortcut(.markdownPreview) }
     static var gitBlame: KeyboardShortcut? { ShortcutStore.shared.shortcut(.gitBlame) }
     static var blameLine: KeyboardShortcut? { ShortcutStore.shared.shortcut(.blameLine) }
+    static var annotationBar: KeyboardShortcut? { ShortcutStore.shared.shortcut(.annotationBar) }
+    static var highlightText: KeyboardShortcut? { ShortcutStore.shared.shortcut(.highlightText) }
+    static var underlineText: KeyboardShortcut? { ShortcutStore.shared.shortcut(.underlineText) }
+    static var strikethroughText: KeyboardShortcut? { ShortcutStore.shared.shortcut(.strikethroughText) }
     static var gitChanges: KeyboardShortcut? { ShortcutStore.shared.shortcut(.gitChanges) }
     static var nextChange: KeyboardShortcut? { ShortcutStore.shared.shortcut(.nextChange) }
     static var previousChange: KeyboardShortcut? { ShortcutStore.shared.shortcut(.previousChange) }
@@ -269,6 +273,13 @@ struct ShortcutGroup: Identifiable {
             Item("Find one by name or file extension", "Type rust, rs, yml…"),
             Item("Choose a language / keep it", "↑  ↓  ↩"),
             Item("Close, putting back the one before", "⎋"),
+        ]),
+        ShortcutGroup(title: "PDFs", systemImage: "doc.richtext", items: [
+            Item("Highlight the selected text, or the tool on / off", Keys.highlightText),
+            Item("Underline it, or the tool on / off", Keys.underlineText),
+            Item("Annotation bar", Keys.annotationBar),
+            Item("Delete the selected annotation", "⌫"),
+            Item("Let go of the annotation, then close the bar", "⎋"),
         ]),
         ShortcutGroup(title: "Moving around", systemImage: "arrow.up.and.down.text.horizontal", items: [
             Item("Go to line (or line:column), or to a PDF’s page", Keys.goToLine),
