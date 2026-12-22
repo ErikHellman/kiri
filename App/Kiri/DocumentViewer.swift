@@ -8,8 +8,8 @@ import WebKit
 /// Finder's preview draws it. Read-only.
 ///
 /// - Nothing is made at launch: `QuickLookView` loads Quick Look and makes
-///   the view when the first document shows, and a document in a tab that has not shown yet is not
-///   read. Other processes of macOS read the file and draw most of it.
+///   the view when the first document shows, and a document in a tab that
+///   has not shown yet is not read. Other processes of macOS read the file and draw most of it.
 /// - Quick Look has no way to say that it failed: it shows the file's icon.
 ///   So `DocumentCheck` looks first for what is known to fail, off the main
 ///   thread, and the viewer then says so.
