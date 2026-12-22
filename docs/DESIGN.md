@@ -23,6 +23,7 @@ This file describes how things look and react. [FEATURES.md](FEATURES.md) descri
   [git blame](#git-blame),
   [git changes](#git-changes),
   [Markdown preview](#markdown-preview),
+  [CSV table](#csv-table),
   [viewers](#viewers),
   [PDFs](#pdfs),
   [zoom](#zoom),
@@ -273,6 +274,7 @@ Call `Honey.registerFonts()` one time at launch.
 - **Narrow panels:** the indentation goes first, then the encoding and the line endings, then the language.
 - **Multi-line editing** adds an item after the position, in all widths: "Multi-line · 4 lines", as an `accent-soft` pill. A click goes back to one caret.
 - **Viewers:** for a picture, a video or an archive, the bar shows only what the file is ("PNG · 1920 × 1080 · 100% · 2.4 MB"). For a large file it shows the position, "Read-only", the size and the progress of the line count.
+- **A CSV table** has the language, the separator (a menu) and the number of rows with the `tablecells` symbol. The separator goes first in narrow panels.
 - **A file on a host that Kiri follows** shows "Read-only · Last 10 MB of 3.7 GB · Following". An `accent-soft` pill after it has the action: Load Whole File, Cancel or Try Again.
 - **Items that you can press** show a `surface-2` capsule, 24 pt high, on hover and on keyboard focus. With a solid bar the capsule is `surface-3`. The keyboard also gets the 2 pt `focus` ring. Menus and the language show a small chevron. The space for the chevron is always there, so the bar keeps its width. The language is an `accent-soft` pill with `accent-ink` text.
 - **A steady width:** the position keeps space for the widest text that the document can show, at least "Ln 88, Sel 888", with tabular digits. The length of a selection replaces the column ("Ln 12, Sel 5"). The indentation keeps space for "Spaces: 8".
@@ -521,6 +523,21 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 - Code blocks use the syntax tokens and have a Copy button.
 - The notice about external pictures is at the top of the preview.
 - Mermaid diagrams use the colors of the theme. Their zoom buttons show when the pointer is on the diagram.
+
+### CSV table
+
+`TableView` takes the place of the text on the same paper. It draws its cells itself.
+
+- **Cells** use the font of the editor in `fg`. Rows are 28 pt high at 100%. All sizes follow the text size of the editor.
+- **Header:** Nunito Bold on `current-line`, in the height of its text plus 12 pt. It stays at the top. On hover a column is `surface-2`, and pressed it is `surface-3`.
+- **Lines** between rows, columns and the header are one pixel in `line`. The line numbers have no lines and no background.
+- **Line numbers** use the gutter font in `gutter`, on the baseline of the cells. The number of a selected row is `fg`.
+- **Sort:** the sorted column has its name in `accent-ink`, and an arrow (up or down) before a right-aligned name or after a left-aligned one. The arrow shows the state, not the color alone. A click changes the rows immediately, with no animation.
+- **Selection:** the row is `selection` with the keyboard, and `accent-soft` without it.
+- **Alignment:** a column with only numbers aligns right, and its header does too. All others align left. The space on each side of the text is 10 pt.
+- **Width:** 44 to 360 pt from the content. A drag on the edge of a header can make it wider.
+- **Notice** (a quote that never closes, too many columns): a bar at the top on `accent-soft`, in the look of the notice about external pictures, without buttons.
+- **VoiceOver:** a column header is a button with its name and "Sorted ascending", "Sorted descending" or "Not sorted". A row reads its line and its cells with the names of the columns.
 
 ### Viewers
 

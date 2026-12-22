@@ -49,6 +49,7 @@ Kiri is a native text editor for macOS 26. It is made for quick edits: open a fi
 - **Command palette** for files, tabs, commands and lines.
 - **Git blame**, and **git changes** in the gutter with Revert.
 - **Markdown preview** with tables, task lists, front matter and Mermaid diagrams.
+- **CSV files as a table** that you can sort by a column.
 
 **Look and settings**
 
@@ -108,7 +109,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⌘\\ | Split the editor / close the split |
 | ⌥-click, ⌥↩ | Open a file (sidebar, palette) or a tab to the side |
 | ⌥⌘← / ⌥⌘→ | Move the keyboard to the left / right side |
-| ⌃⌘P | Markdown or SVG preview / text |
+| ⌃⌘P | Markdown, SVG or table preview / text |
 | ⌥⌃⌘P | Preview beside the text |
 | ⌃⌘W | Wrap lines |
 | ⌘+ / ⌘− / ⌘0 | Bigger / smaller / actual size |

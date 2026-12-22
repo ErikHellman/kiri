@@ -27,6 +27,8 @@ cd KiriKit && swift test
 | The font lengths that macOS leaves out of a PDF | `PDFFontLengthsTests` |
 | Toggle Comment | `CommentToggleTests` |
 | Multi-line editing | `MultiCaretTests` |
+| CSV: records, cells, quotes, the separator, copied text; and speed | `CSVTableTests` |
+| CSV: numbers, and the sort | `TableOrderTests` |
 | Palette matching | `FuzzyMatchTests` |
 | Language picker search | `LanguageSearchTests` |
 | Key combinations and the shortcut table | `KeyComboTests` |
@@ -84,6 +86,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
+| [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
 | [`-KiriPDFTest`](#-kiripdftest) | PDFs |
 | [`-KiriPDFAnnotateTest`](#-kiripdfannotatetest) | Marks, notes, text boxes and drawings on a PDF, and saving it |
@@ -269,6 +272,33 @@ The test checks:
 | `-KiriMarkdownPreview YES` | Only shows the preview. Add `-KiriMarkdownLine <n>` for a position |
 | `-KiriMarkdownZoom <percent>` | Zooms the first diagram and shows its buttons |
 | `-KiriMarkdownSnapshot <png>` | Writes the page as WebKit draws it. A window capture of a test launch in the background can miss the page |
+
+### `-KiriTableTest`
+
+The test makes its own CSV files in the temporary folder and opens them in a folder window.
+
+- **Switching:** a CSV file opens as text and makes no table. ⌃⌘P and View ▸ Table Preview show the table, with the keyboard. ⌃⌘P again brings the text back.
+- **Content:** the header, rows with too few and too many cells, line numbers after a cell with two lines, and the status bar.
+- **Sort:** ascending, descending and the order of the file, with numbers, text and empty cells. Equal rows keep their order. The sort stays after a switch to the text. VoiceOver reads it, and can press a header.
+- **Selection:** click, ⇧-click, ⌘-click, arrow keys and Select All. The same rows stay selected after a sort. Copy, Copy Cell, the context menu and the tooltip.
+- **Columns:** a drag on an edge, a double-click on it, and the text size.
+- **Separator and header:** both choices, and the file does not change.
+- **Back to the text:** Find, Go to Line, Undo and another language.
+- **Position:** in both directions, also in a sorted table. The header follows the horizontal scroll.
+- **Side by side:** the table follows the typing and stays sorted. A changed header ends the sort.
+- **Other files:** the preview tab goes to another CSV file and to a Markdown file. A quote that never closes shows the notice. A table with 3,000 columns shows in less than one second.
+
+These flags show the table of the file for a picture or a measurement. They print the times.
+
+| Flag | Effect |
+|---|---|
+| `-KiriTablePreview YES` | Shows the table |
+| `-KiriTableSort <column>` | Sorts by a column. 1 is the first. `<column>:down` sorts descending |
+| `-KiriTableLine <n>` | Scrolls to a line of the file |
+| `-KiriTableSelect <n>` | Selects the first rows |
+| `-KiriTableQuit YES` | Quits after that |
+
+For a measurement, use an optimized build with self-tests.
 
 ### `-KiriViewerTest`
 

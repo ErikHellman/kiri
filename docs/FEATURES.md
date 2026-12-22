@@ -17,6 +17,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - [Git blame](#git-blame)
 - [Git changes](#git-changes)
 - [Markdown preview](#markdown-preview)
+- [CSV files as a table](#csv-files-as-a-table)
 - [Large files and live logs](#large-files-and-live-logs)
 - [Pictures, videos and archives](#pictures-videos-and-archives)
 - [PDFs](#pdfs)
@@ -70,7 +71,7 @@ A window can show two tabs next to each other, under one tab strip.
 - ⌘W, ⌘1–⌘9 and ⌃⇥ act on the side with the keyboard. ⌃⇥ does not stop at the tab on the other side.
 - Drag the gap between the sides to change their widths. Double-click it to make them equal.
 - View ▸ Swap Sides and Window ▸ Move Tab to Other Side change the order.
-- View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown or SVG file with its preview beside it. The preview follows your typing.
+- View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown, SVG or CSV file with its preview beside it. The preview follows your typing.
 - If the window is too narrow, it becomes wider. A split window is split again at the next launch.
 
 ## Folder sidebar
@@ -260,6 +261,23 @@ Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃�
 
 **SVG files** open as a picture, with the same switch to edit the XML text.
 
+## CSV files as a table
+
+A CSV or TSV file opens as text. Use the Text / Table switch in the top bar, View ▸ Table Preview, or ⌃⌘P to see it as a table. The table is read-only. It never changes the file.
+
+- The first row is the header and stays at the top.
+- The column on the left shows the line of each row in the file, also after a sort.
+- Kiri finds the separator: comma, semicolon, tab or `|`. The status bar shows it, and the number of rows. Its menu changes the separator, and has First Row Is Header. These choices stay while the tab is open.
+- **Sort:** click a header to sort ascending, click again to sort descending, and click again for the order of the file. Numbers come before text in the ascending order. Empty cells are always last. Rows with equal cells keep their order.
+- **Numbers** can have thousands separators, and a decimal point or a decimal comma. A column with only numbers aligns right. A cell always shows the exact text of the file.
+- Each row has one line. A cell with line breaks shows its first line and "…". The tooltip has the full text.
+- Drag the edge of a header to change the width of a column. Double-click the edge to fit the cells.
+- Select rows with a click, ⇧-click, ⌘-click, a drag, or the arrow keys. ⌘C copies them with tabs between the cells, for a spreadsheet. A right-click has Copy Row and Copy Cell.
+- When you switch, Kiri keeps your position in the file. The sort stays until you close the tab or change the header row.
+- Find, Go to Line and commands that edit go to the text.
+- Rows with too few or too many cells show too. If a quote never closes, Kiri shows it as plain text, and a notice names its line.
+- A file of 50 MB or more opens in the viewer for large files, which has no table.
+
 ## Large files and live logs
 
 - A file of 50 MB or more opens read-only, after a question. The viewer reads only the lines on the screen. Thus a file of many GB opens immediately and scrolls smoothly.
@@ -359,7 +377,7 @@ Kiri does not annotate these PDFs. The annotation bar shows the reason.
 
 Pinch on the trackpad, or scroll with ⌘.
 
-- **Text** (the editor, a large file, the list of an archive, the page of a Markdown preview): the text size changes in all windows, from 60% to 300%. ⌘+ and ⌘− change it in steps. ⌘0 restores it.
+- **Text** (the editor, a large file, the list of an archive, the page of a Markdown preview, a CSV table): the text size changes in all windows, from 60% to 300%. ⌘+ and ⌘− change it in steps. ⌘0 restores it.
 - **Pictures, videos and SVG pictures** zoom around the pointer. ⌘+, ⌘− and ⌘0 also work. Double-click to fit the picture again. Drag to move a zoomed picture.
 - **PDFs** zoom around the pointer. ⌘+ and ⌘− also work, and ⌘0 shows the actual size. Double-click beside the text to fit the width again.
 - **Mermaid diagrams** zoom separately from the page. Pinch or ⌘-scroll over the diagram, or use the buttons that appear when the pointer is on it. Drag or scroll to move a zoomed diagram. Double-click it, or click the percentage, to restore it. If the diagram has the keyboard (Tab), use +, −, 0 and the arrow keys.
@@ -370,6 +388,7 @@ The status bar floats over the bottom of the text.
 
 - It shows the language, the position of the caret, the indentation, the encoding and the line endings.
 - Click the language for the language picker. Click the position for Go to Line. The encoding and the line endings are menus. The indentation is only a label.
+- For a CSV table it shows the language, the separator (a menu) and the number of rows.
 - A selection shows its length ("Ln 12, Sel 5").
 - The bar fades to about one third while you type or scroll. It returns after one second, or when the pointer comes near. It does not fade with Reduce Motion or Increase Contrast.
 

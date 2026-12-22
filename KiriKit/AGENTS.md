@@ -4,7 +4,7 @@ A Swift package (tools 6.2, macOS 26) with the logic of the app. It is separate 
 
 | Module | Content | Platform |
 |---|---|---|
-| `KiriKit` | The Honey design system, the text model, find, fuzzy matching, layout arithmetic, large files, archives, git blame and changes, multi-line edits | macOS and Linux |
+| `KiriKit` | The Honey design system, the text model, find, fuzzy matching, layout arithmetic, large files, archives, git blame and changes, multi-line edits, CSV tables | macOS and Linux |
 | `KiriSyntax` | Tree-sitter highlighting. The grammars are linked only on macOS | macOS |
 | `KiriMarkdown` | The HTML of the Markdown preview (with swift-markdown), front matter, and the files of the page in `Web/`: `preview.css`, `preview.js`, and copies of `mermaid.min.js` and `purify.min.js` | macOS and Linux |
 

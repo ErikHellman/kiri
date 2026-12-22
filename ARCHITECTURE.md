@@ -24,7 +24,7 @@ Other documents:
 5. [Opening and saving files](#5-opening-and-saving-files), also [on a host](#files-on-a-host)
 6. [The editor](#6-the-editor)
 7. [Viewers and large files](#7-viewers-and-large-files)
-8. [Markdown and SVG preview](#8-markdown-and-svg-preview)
+8. [Previews: Markdown, SVG and CSV tables](#8-previews-markdown-svg-and-csv-tables)
 9. [Git blame and git changes](#9-git-blame-and-git-changes)
 10. [Folder windows](#10-folder-windows)
 11. [Commands, shortcuts and the palette](#11-commands-shortcuts-and-the-palette)
@@ -111,6 +111,7 @@ Rules for dependencies:
 |---|---|
 | Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `CommentToggle`, `TextEdits`, `MultiCaret` |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
+| CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
 | Large files and other file kinds | `LargeFile`, `MediaKind`, `Archive` |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
@@ -189,7 +190,7 @@ classDiagram
     class Viewer {
         LargeFileViewer
         MediaViewer
-        MarkdownPreview
+        TextPreview
     }
     class FolderSession {
         root folder, FileNode tree
@@ -219,7 +220,7 @@ Important points:
 
 - **One window controller for each window.** The controller moves to the document that shows. Because of this, AppKit's title, edited dot, Save command and sheets always use the selected tab.
 - **A window has one or two slots.** The slots have fixed identities. A split shows a second tab, or the preview of the selected tab, in the second slot. `SplitLayout` in KiriKit holds the arithmetic.
-- **A slot shows one view.** It takes the first one that the tab has: large-file viewer, media viewer, Markdown preview, editor.
+- **A slot shows one view.** It takes the first one that the tab has: large-file viewer, media viewer, preview (Markdown, SVG or CSV table), editor.
 - **Undo belongs to the document**, not to the window.
 - **The preview tab** (`PreviewTab.swift`) shows files that the user looks through in the sidebar. An edit, a save, a double-click or Return keeps the tab.
 - **Restoration:** `TabRestoration` stores each tab as a bookmark, a path and a recovery copy, plus the split and the folder. `FrameKeeper` stores the window frame.
@@ -249,7 +250,7 @@ flowchart TD
 - `KiriDocument` reads and writes files of this Mac on the main thread. The size limit of 50 MB keeps this fast enough.
 - `TextFile` (KiriKit) detects the encoding in this order: BOM, UTF-16 without BOM, UTF-8, Windows Latin 1. It also finds the line ending. The editor always uses `\n`. A save writes the original encoding, line ending and BOM again.
 - The file content selects the viewer. The file name does not. A PDF can have other bytes before its header, so `MediaKind` also accepts a header later in the first 512 bytes, but only with a second sign that the file is not text.
-- An SVG file is text. It opens as a preview, and the user can switch to the text.
+- An SVG file is text. It opens as a preview, and the user can switch to the text. A CSV file opens as text, and the user can switch to a table.
 
 ### Saving
 
@@ -470,7 +471,16 @@ flowchart TD
 
 - `ArchiveReader` reads only the list of files: the central directory of a zip, or the headers of a tar. It never unpacks files.
 
-## 8. Markdown and SVG preview
+## 8. Previews: Markdown, SVG and CSV tables
+
+A preview shows the text of a tab in another way. The tab can switch between the text and the preview (⌃⌘P), or show them side by side.
+
+- `TextPreview` (`TextPreview.swift`) is the protocol of a preview. `MarkdownPreview` shows Markdown and SVG files. `TablePreview` shows CSV files.
+- The same file has the part of `DocumentTab` that switches. It gives the preview the text and the line at the top, and gets the top line back.
+- A tab makes its preview when the user switches for the first time, never at launch.
+- Find, Go to Line, an edit by a command and another language go back to the text.
+
+### Markdown and SVG
 
 ```mermaid
 flowchart LR
@@ -489,6 +499,28 @@ flowchart LR
 - Each block has a `data-line` attribute. Kiri uses it to keep the position when the user switches between text and preview.
 - A preview beside its text renders again after a short pause in typing.
 - Section 17 lists the security rules of the preview.
+
+### CSV tables
+
+```mermaid
+flowchart LR
+    Text["Editor text"] --> Bytes["UTF-8 bytes"]
+    Bytes --> CSV["CSVTable<br/>starts of the records"]
+    CSV --> Content["TableContent<br/>names, number formats, widths"]
+    Content --> View["TableView<br/>draws the cells in sight"]
+    View -- "click on a header" --> Order["TableOrder.sorted<br/>order of the records"]
+    Order --> Content
+```
+
+- `CSVTable` (KiriKit) keeps the bytes of the text and where each record starts. It reads a cell only when something needs it. It finds the separator from the first records.
+- A quote that never closes is plain text. `CSVTable` finds this in linear time, and a notice names the line.
+- `TableNumber` (KiriKit) reads a number with a decimal point or a decimal comma. The decimal sign is the same for all cells of a column.
+- `TableOrder` (KiriKit) sorts the numbers of the records, not the text. The sort is stable. A filter can give it fewer records.
+- `TableContent` is one state of the table and does not change. A sort makes a new one with the same `CSVTable`.
+- `TableView` is an `NSScrollView` whose document view (`TableBody`) draws the cells itself. An `NSTableView` with a view for each cell is too slow with hundreds of columns. `TableHeader.swift` has the header and the line numbers. They do not scroll with the rows.
+- `TableBody` and `TableHeader` make their own accessibility elements for rows and column headers.
+- `EditorModel.tableStatus` has the separator and the number of rows for the status bar.
+- The separator, the header choice, the sort and the column widths belong to the tab. Kiri does not store them, and the file does not change.
 
 ## 9. Git blame and git changes
 
@@ -595,7 +627,7 @@ sequenceDiagram
 - `ThemeController` watches the two theme preferences and sets `Honey.theme`. `ThemeFade` crossfades the windows. `ThemePreview` shows a theme without a change to the preference.
 - `Prefs` in `Settings.swift` has the names and defaults of the preferences. Views read them with `@AppStorage`.
 - `HoneyMotion` combines the Motion setting with the system's Reduce Motion. Each animation must use it.
-- `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos, PDFs and diagrams zoom themselves.
+- `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file, a CSV table and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos, PDFs and diagrams zoom themselves.
 
 ## 14. Telemetry, feedback and updates
 
@@ -619,6 +651,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Find in long texts | Queue `se.hellsoft.kiri.find` | Matches. A cancel token stops an old search |
 | Line count and search in large files | Queue `se.hellsoft.kiri.large-file` and all cores | Progress and results in steps |
 | Markdown to HTML | Detached task | HTML for the web view |
+| CSV text to a table, sort, and the width of a column | Detached task | A new `TableContent`. A cancel token stops an old one |
 | Git | Subprocess, off the main thread | Parsed result for the tab |
 | Files on a host | ssh subprocesses. `SSHConnection` is an actor, `SFTPClient` has a lock. Detached tasks | `OnMain.run`, which also works while the app quits. An attempt number stops an old answer |
 | Copy of a followed log | The reading thread of the channel writes the file | The size check of `LargeFileViewer` |
@@ -692,6 +725,11 @@ These values are in the code. Search for the name before you change one, and cor
 | Marked matches in the visible area | 3,000 | `EditorMarks` |
 | Matches kept for a large file | 1,000,000 | `LargeFileSearch` |
 | Characters shown of one line in a large file | 10,000 | `LargeFile` |
+| Columns of a CSV table | 16,384 | `CSVTable` |
+| Text shown of one cell | 1,000 bytes | `CSVTable` |
+| Rows that give the first column widths | 300 | `TableMeasure` |
+| Width of a column: first / after a double-click on its edge | 44 to 360 pt / up to 1,200 pt | `TableMeasure` |
+| A preview beside the text follows after typing stops | 0.15 s | `TextPreview` |
 | Size check of a followed file | 0.25 s | `LargeFileViewer` |
 | Largest PDF that Kiri keeps in memory, and can annotate | 256 MB | `AnnotationLimit` |
 | Largest PDF with a recovery copy | 50 MB | `KiriDocument` |
@@ -753,6 +791,8 @@ flowchart TD
 | Change the folder sidebar | `FolderSidebar.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Web/` |
+| Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
+| Add a preview of a text | `TextPreview.swift` |
 | Add a setting | `Settings.swift` (`Prefs` and the pane) |
 | Add or change a color | `Honey.swift`, then `scripts/themes/make-themes.py`, then `docs/DESIGN.md` §3 |
 | Change the terminal command | `App/CLI/kiri`, `KiriCLI.swift`, `CommandLineHelp.swift` |
