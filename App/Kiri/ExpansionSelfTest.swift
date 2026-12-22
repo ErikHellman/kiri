@@ -125,8 +125,8 @@ extension SelfTest {
         try? Data("x\n".utf8).write(to: root.appendingPathComponent("beta/late.txt"))
         await press("alpha", in: window)
         await press("alpha", in: window)
-        let early = sidebarRows(of: window)
-        report(early.first == "alpha ▸" && early.contains("beta ▸"), "a folder is opened and closed before the others open (\(early))")
+        let rows = sidebarRows(of: window)
+        report(rows.first == "alpha ▸" && rows.contains("beta ▸"), "a folder is opened and closed before the others open (\(rows))")
         let done = await wait { sidebarRows(of: window) == ["alpha ▸", "beta ▾", "  b.txt", "  late.txt", "shut ▾", "  inner ▾", "    x.txt", "top.txt"] }
         report(done, "it stays closed, the others open, and a file made on disk meanwhile is there (\(sidebarRows(of: window)))")
         await closeForExpansion(window)
@@ -144,7 +144,9 @@ extension SelfTest {
         let deep = root.appendingPathComponent("alpha/one/deep.txt").standardizedFileURL
         let found = await wait { busy.cursor == deep && busy.expanded.count >= 3 }
         busy.find.commit()
-        report(field && found && busy.expansion.pending.contains("shut"), "New File… and find open folders before the others are open (field \(field), found \(found))")
+        // (Find can be faster than the reading of the saved list, too.)
+        let early = busy.expanded.map(\.lastPathComponent).sorted()
+        report(field && found && early == ["alpha", "beta", "one"], "New File… and find open folders before the others are open (field \(field), found \(found), \(early) open)")
         let all = ["alpha ▾", "  one ▾", "    deep.txt", "  note.txt", "beta ▾", "  b.txt", "  late.txt", "shut ▾", "  inner ▾", "    x.txt", "top.txt"]
         let whole = await wait { sidebarRows(of: other) == all }
         report(whole && busy.expansion.pending.isEmpty, "and those open too, also after Refresh (\(sidebarRows(of: other)))")
