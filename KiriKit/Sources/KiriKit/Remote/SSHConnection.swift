@@ -164,9 +164,13 @@ public actor SSHConnection {
         return new
     }
 
+    /// The host has what `elevatedFiles` needs: sudo, and an SFTP server
+    /// that it can start.
+    public var offersSudo: Bool { get async { (try? await findServer()) != nil } }
+
     private func findServer() async throws -> String {
         if let serverPath { return serverPath }
-        let script = "for p in \(Self.servers.joined(separator: " ")); do if [ -x \"$p\" ]; then echo \"$p\"; exit 0; fi; done; exit 1"
+        let script = "command -v sudo >/dev/null 2>&1 || exit 1; for p in \(Self.servers.joined(separator: " ")); do if [ -x \"$p\" ]; then echo \"$p\"; exit 0; fi; done; exit 1"
         guard let out = try? await run(script),
               let found = Self.servers.first(where: { String(decoding: out, as: UTF8.self).contains($0) }) else {
             throw SudoError.refused("Kiri found no SFTP server on this host that sudo could start.")

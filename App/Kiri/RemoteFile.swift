@@ -106,7 +106,8 @@ import KiriKit
                 OnMain.run { if self.attempt == attempt { self.phase = .loading } }
                 result = .success(try await Self.read(location, on: client, limit: limit))
             } catch { result = .failure(error) }
-            OnMain.run { if self.attempt == attempt { self.finishLoading(result) } }
+            let offersSudo = await Self.offersSudo(result, on: host)
+            OnMain.run { if self.attempt == attempt { self.finishLoading(result, offersSudo: offersSudo) } }
         }
     }
 
@@ -174,7 +175,13 @@ import KiriKit
         return RemoteLocation(host: location.host, path: home + location.path.dropFirst()) ?? location
     }
 
-    private func finishLoading(_ result: Result<Contents, Error>) {
+    /// The host refused the account, and has a sudo that Kiri can use.
+    nonisolated private static func offersSudo<T>(_ result: Result<T, Error>, on host: RemoteHost) async -> Bool {
+        guard case .failure(SFTPError.permissionDenied) = result else { return false }
+        return await host.connection.offersSudo
+    }
+
+    private func finishLoading(_ result: Result<Contents, Error>, offersSudo: Bool = false) {
         guard let document else { return }
         switch result {
         case .success(.text(let text, let version, let location)):
@@ -198,14 +205,14 @@ import KiriKit
             isElevated = needsSudoToRead
             phase = .idle
         case .failure(let error):
-            let failure = failure(for: error)
+            let failure = failure(for: error, offersSudo: offersSudo)
             // (With sudo it didn't work either: the next try is without.)
             isElevated = needsSudoToRead
             phase = .failed(failure)
         }
     }
 
-    private func failure(for error: Error) -> Failure {
+    private func failure(for error: Error, offersSudo: Bool) -> Failure {
         let name = location.name, host = host.shortName
         switch error {
         case let refusal as Refusal:
@@ -213,7 +220,7 @@ import KiriKit
         case SudoError.refused(let why):
             return Failure(title: "sudo did not open “\(name)”", text: why, offersSudo: true)
         case SFTPError.permissionDenied:
-            return Failure(title: "You can’t open “\(name)”", text: "\(host) does not let this account read it.", offersSudo: !isElevated)
+            return Failure(title: "You can’t open “\(name)”", text: "\(host) does not let this account read it.", offersSudo: offersSudo && !isElevated)
         case SFTPError.noSuchFile:
             return Failure(title: "“\(name)” is not there", text: "\(host) has no folder \(location.parent.path).")
         case SFTPError.closed(let end):
@@ -330,7 +337,8 @@ import KiriKit
             do {
                 result = .success(try await Self.save(data, to: path, replacing: version, on: host, elevated: isElevated))
             } catch { result = .failure(error) }
-            OnMain.run { self.finishSaving(result, token: token) }
+            let offersSudo = await Self.offersSudo(result, on: host)
+            OnMain.run { self.finishSaving(result, token: token, offersSudo: offersSudo) }
         }
     }
 
@@ -352,7 +360,7 @@ import KiriKit
         }
     }
 
-    private func finishSaving(_ result: Result<RemoteVersion, Error>, token: Token) {
+    private func finishSaving(_ result: Result<RemoteVersion, Error>, token: Token, offersSudo: Bool) {
         isSaving = false
         guard let document else { finish(false); return }
         switch result {
@@ -364,7 +372,7 @@ import KiriKit
             if edits != savedEdits, !saves.isEmpty { again(document) } else { finish(true) }
         case .failure(let error):
             if error is RemoteCancelled { finish(false); return }
-            ask(about: error, document)
+            ask(about: error, document, offersSudo: offersSudo)
         }
     }
 
@@ -377,7 +385,7 @@ import KiriKit
     }
 
     /// The save failed: what the person can do about it.
-    private func ask(about error: Error, _ document: KiriDocument) {
+    private func ask(about error: Error, _ document: KiriDocument, offersSudo: Bool) {
         let name = location.name, host = host.shortName
         let alert = NSAlert()
         var actions: [() -> Void] = []
@@ -397,7 +405,7 @@ import KiriKit
                 self.finish(false)
                 self.reload()
             }
-        case SFTPError.permissionDenied where !isElevated:
+        case SFTPError.permissionDenied where offersSudo && !isElevated:
             alert.messageText = "\(host) does not let you save “\(name)”"
             alert.informativeText = "This account may not write to it. With sudo, Kiri can save it as the administrator of the host."
             button("Save with sudo") {

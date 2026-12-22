@@ -19,7 +19,7 @@ extension SelfTest {
         let stages: [(String, () async -> Void)] = [
             ("open", remoteOpen), ("save", remoteSave), ("conflict", remoteConflict), ("lost", remoteLost),
             ("recovery", remoteRecovery), ("close", remoteClose), ("restore", remoteRestore), ("signin", remoteSignIn),
-            ("panel", remotePanel), ("cli", remoteCommandLine), ("folder", remoteFolder), ("folder-restore", remoteFolderRestore),
+            ("panel", remotePanel), ("cli", remoteCommandLine), ("folder", remoteFolder), ("folder-restore", remoteFolderRestore), ("sudo", remoteSudo),
         ]
         for (name, stage) in stages where only == nil || only == name { await stage() }
         if only == "password" { await remotePassword() }
@@ -748,6 +748,107 @@ extension SelfTest {
         report(along, "the tab beside it connects with it (\(String(describing: doc?.remote?.phase)))")
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: files.path + "/tree/locked")
         for doc in back.tabs.list.map(\.document) { await drop(doc) }
+    }
+
+    // MARK: sudo
+
+    private static var sudoLog: [String] {
+        ((try? String(contentsOf: folder.appendingPathComponent("sudo.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+
+    /// Looks into `secret/`, which only the made-up sudo opens.
+    private static func inSecret<T>(_ body: (URL) -> T) -> T {
+        let secret = folder.appendingPathComponent("secret", isDirectory: true)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: secret.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: secret.path) }
+        return body(secret)
+    }
+
+    private static func remoteSudo() async {
+        inSecret { try? Data("honey = 1\n".utf8).write(to: $0.appendingPathComponent("hive.conf")) }
+        let location = RemoteLocation(host: "kiri-test", path: folder.path + "/secret/hive.conf")!
+        func text() -> String? { inSecret { try? String(contentsOf: $0.appendingPathComponent("hive.conf"), encoding: .utf8) } }
+
+        // Reading.
+        let doc = await openRemote(location)
+        _ = await wait(8) { failure(of: doc) != nil }
+        report(failure(of: doc)?.offersSudo == true && sudoLog.isEmpty, "a file the account may not read offers sudo, and sudo is not tried by itself (\(failure(of: doc)?.title ?? "none"))")
+        doc?.remote?.load(elevated: true)
+        var asked = await question()
+        report(asked?.prompt == nil && asked?.canBeRemembered == true && asked?.title.contains("sudo") == true, "Open with sudo asks for the password (\(asked?.title ?? "no question"))")
+        answer("wasps")
+        asked = await question()
+        report(asked?.again == true, "a wrong one is asked for again (\(asked?.wrong ?? "no question"))")
+        answer("bees")
+        let ready = await wait(8) { doc?.remote?.isReady == true }
+        await settle(150)
+        report(ready && editorText(of: doc)?.string == "honey = 1\n", "the right one opens the file (\(String(describing: doc?.remote?.phase)))")
+        let tab = documentTab(of: doc)?.window?.tabs.tabs.first { $0.id == documentTab(of: doc)?.id }
+        report(tab?.detail?.hasSuffix("sudo") == true, "its tab says sudo (\(tab?.detail ?? "none"), \(tab?.tooltip ?? "none"))")
+
+        // Nothing of it on this Mac.
+        await insert("wax = 2\n", in: doc)
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            guard let doc else { c.resume(); return }
+            doc.autosave(withImplicitCancellability: false) { _ in c.resume() }
+        }
+        report(doc?.autosavedContentsFileURL == nil && doc?.isDocumentEdited == true, "its unsaved text has no recovery copy (\(doc?.autosavedContentsFileURL?.path ?? "none"))")
+        doc?.save(nil)
+        let saved = await wait(8) { doc?.isDocumentEdited == false }
+        report(saved && text() == "wax = 2\nhoney = 1\n" && RemoteQuestions.shared.current == nil, "⌘S saves it with sudo, without another question")
+        let left = inSecret { (try? FileManager.default.contentsOfDirectory(atPath: $0.path)) ?? [] }
+        report(left == ["hive.conf"], "nothing is left beside it (\(left))")
+
+        // The channel is for that file only.
+        put("plain.txt", "plain\n")
+        let before = sudoLog.count
+        let plain = await openReady("plain.txt")
+        await insert("a ", in: plain)
+        plain?.save(nil)
+        _ = await wait { plain?.isDocumentEdited == false }
+        report(plain?.remote?.isElevated == false && sudoLog.count == before, "another file of the host does without sudo")
+
+        // Writing: a file that may be read and not written.
+        let url = put("readonly.conf", "one\n")
+        try? FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path)
+        let locked = await openReady("readonly.conf")
+        await insert("two ", in: locked)
+        locked?.save(nil)
+        guard let window = documentTab(of: locked)?.window else { report(false, "a file for Save with sudo"); return }
+        let sheet = await self.sheet(on: window)
+        let titles = buttons(in: sheet?.contentView).map(\.title)
+        report(titles.contains("Save with sudo") && onHost("readonly.conf") == "one\n" && locked?.isDocumentEdited == true, "a save the host refuses offers sudo (\(titles))")
+        await press("Cancel", on: window)
+        report(locked?.remote?.isElevated == false && locked?.isDocumentEdited == true, "Cancel leaves the text unsaved, and no sudo")
+        // (The stand-in runs as this account: it can write once the mode allows it, as root always can.)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path)
+        locked?.save(nil)
+        _ = await self.sheet(on: window)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        await press("Save with sudo", on: window)
+        let through = await wait(8) { onHost("readonly.conf") == "two one\n" && locked?.isDocumentEdited == false }
+        report(through && locked?.remote?.isElevated == true && locked?.remote?.needsSudoToRead == false, "Save with sudo saves it")
+
+        // Cancel, and a host whose sudo asks nothing.
+        let host = doc!.remote!.host
+        for doc in [doc, plain, locked] { await drop(doc) }
+        await host.connection.disconnect()
+        _ = await wait { !host.isConnected }
+        RemoteSecrets.selfTestForgetMemory()
+        let again = await openRemote(location)
+        _ = await wait(8) { failure(of: again) != nil }
+        again?.remote?.load(elevated: true)
+        _ = await question()
+        answer(nil)
+        let idle = await wait(8) { again?.remote?.phase == .idle }
+        report(idle && again?.remote?.isElevated == false && host.isConnected, "Cancel at the password gives up, and the connection stays")
+        FileManager.default.createFile(atPath: folder.path + "/sudo-free", contents: nil)
+        again?.remote?.load(elevated: true)
+        let free = await wait(8) { again?.remote?.isReady == true }
+        report(free && RemoteQuestions.shared.current == nil, "a sudo that needs no password asks for none (\(String(describing: again?.remote?.phase)))")
+        try? FileManager.default.removeItem(atPath: folder.path + "/sudo-free")
+        await drop(again)
     }
 
     /// Quits with unsaved text: the question, Save, and the host has the
