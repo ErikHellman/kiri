@@ -1,7 +1,8 @@
 import Foundation
 
 /// A file Kiri shows in a read-only viewer instead of the editor: a
-/// picture, a video (or a sound), or the list of what an archive holds.
+/// picture, a video (or a sound), a PDF, or the list of what an archive
+/// holds.
 ///
 /// Told from the file's first bytes (`headLength` of them), which say what
 /// a file is whatever it is called; the name only decides for formats whose
@@ -15,6 +16,7 @@ public enum MediaKind: Equatable, Hashable, Sendable {
     /// A movie or a sound, for AVFoundation; the name as for an image
     /// ("MPEG-4", "QuickTime", "MPEG").
     case video(String)
+    case pdf
     case archive(ArchiveFormat)
 
     public enum ArchiveFormat: String, Hashable, Sendable {
@@ -37,15 +39,17 @@ public enum MediaKind: Equatable, Hashable, Sendable {
     public var name: String {
         switch self {
         case .image(let name), .video(let name): name
+        case .pdf: "PDF"
         case .archive(let format): format.name
         }
     }
 
-    /// "image", "video" or "archive", for telemetry.
+    /// "image", "video", "pdf" or "archive", for telemetry.
     public var family: String {
         switch self {
         case .image: "image"
         case .video: "video"
+        case .pdf: "pdf"
         case .archive: "archive"
         }
     }
@@ -63,6 +67,9 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         guard bytes.contains(0) else { return nil }
         if let image = imageExtensions[ext] { return .image(image) }
         if let video = videoExtensions[ext] { return .video(video) }
+        // (Damaged, or with more before its header than `headLength`: the
+        // viewer reads it, or says that it can't.)
+        if ext == "pdf" { return .pdf }
         return nil
     }
 
@@ -121,7 +128,57 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         if starts([0x1F, 0x8B]), ext == "tgz" || name.hasSuffix(".tar.gz") { return .archive(.tarGzip) }
         if ascii("ustar", at: 257) { return .archive(.tar) }
         if ext == "tar", b.contains(0), TarHeader.checksumIsValid(b) { return .archive(.tar) }
+        if isPDF(b, ext: ext) { return .pdf }
         return nil
+    }
+
+    /// A PDF starts with its header, "%PDF-1.7". Some have other bytes
+    /// before it (blank lines, a mail or web server's headers, a MacBinary
+    /// block), which every reader steps over.
+    ///
+    /// Text that only speaks of the header is not a PDF. So a header after
+    /// something else counts only at the start of a line or after a byte
+    /// that is no text, and only with something else to go by: the file's
+    /// name, a NUL (no text has one), or the comment of four or more bytes
+    /// above 127 that a PDF puts on the next line to say that it is binary.
+    private static func isPDF(_ b: [UInt8], ext: String) -> Bool {
+        let marker = Array("%PDF-".utf8)
+        // Where a header is, and where it ends (after "1.7"), from `start`.
+        func header(from start: Int) -> (start: Int, end: Int)? {
+            var i = start
+            while i + marker.count + 3 <= b.count {
+                if b[i] == marker[0], Array(b[i..<i + marker.count]) == marker {
+                    let version = b[(i + marker.count)..<(i + marker.count + 3)]
+                    let digits: ClosedRange<UInt8> = 0x30...0x39
+                    if digits.contains(version[version.startIndex]), version[version.startIndex + 1] == 0x2E,
+                       digits.contains(version[version.startIndex + 2]) {
+                        return (i, i + marker.count + 3)
+                    }
+                }
+                i += 1
+            }
+            return nil
+        }
+        /// The next line is a comment of bytes that are no ASCII.
+        func binaryComment(after end: Int) -> Bool {
+            var i = end
+            while i < b.count, b[i] != 0x0A, b[i] != 0x0D { i += 1 }
+            while i < b.count, b[i] == 0x0A || b[i] == 0x0D { i += 1 }
+            guard i < b.count, b[i] == 0x25 else { return false }
+            return b[(i + 1)...].prefix(4).filter { $0 > 127 }.count == 4
+        }
+        let blank: Set<UInt8> = [0x09, 0x0A, 0x0D, 0x20]
+        var from = 0
+        while let found = header(from: from) {
+            let before = b[..<found.start]
+            // First in the file, but for blanks and a byte order mark.
+            if (before.starts(with: [0xEF, 0xBB, 0xBF]) ? before.dropFirst(3) : before).allSatisfy(blank.contains) { return true }
+            let last = b[found.start - 1]
+            let startsLine = last == 0x0A || last == 0x0D || last < 0x09 || last > 127
+            if startsLine, ext == "pdf" || b.contains(0) || binaryComment(after: found.end) { return true }
+            from = found.end
+        }
+        return false
     }
 
     /// An animated PNG has an `acTL` chunk before its first `IDAT`.
@@ -169,14 +226,15 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         "3gp": "3GPP", "3g2": "3GPP", "m4a": "MPEG-4 Audio", "mp3": "MP3", "wav": "WAVE", "aif": "AIFF", "aiff": "AIFF",
     ]
 
-    /// The file names the folder sidebar marks as pictures, videos and
-    /// archives (`FileIcon`), from the name alone.
+    /// The file names the folder sidebar marks as pictures, videos, PDFs
+    /// and archives (`FileIcon`), from the name alone.
     public static func guess(fileName: String) -> MediaKind? {
         let name = fileName.lowercased()
         let ext = (name as NSString).pathExtension
         if let image = imageExtensions[ext] { return .image(image) }
         // (A `.ts` file is far more often TypeScript than a transport stream.)
         if let video = videoExtensions[ext], ext != "ts" { return .video(video) }
+        if ext == "pdf" { return .pdf }
         if ext == "zip" || ext == "jar" || ext == "aar" || ext == "apk" || ext == "ipa" || ext == "war" { return .archive(.zip) }
         if ext == "tgz" || name.hasSuffix(".tar.gz") { return .archive(.tarGzip) }
         if ext == "tar" { return .archive(.tar) }
@@ -196,6 +254,9 @@ public enum MediaText {
         let h = total / 3600, m = total / 60 % 60, s = total % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
+
+    /// "Page 3 of 12".
+    public static func page(_ page: Int, of count: Int) -> String { "Page \(page) of \(count)" }
 
     /// "1 file", "142 files".
     public static func files(_ count: Int) -> String { count == 1 ? "1 file" : "\(count) files" }

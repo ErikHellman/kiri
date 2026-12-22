@@ -72,12 +72,13 @@ public struct FileIcon: Hashable, Sendable {
     public static func of(_ language: Language) -> FileIcon { byLanguage[language.id] ?? document }
 
     /// The icon for a file, from its name alone (nothing is read): a
-    /// picture, a video or an archive (which Kiri shows in a viewer) by
-    /// its kind, any other by its language.
+    /// picture, a video, a PDF or an archive (which Kiri shows in a viewer)
+    /// by its kind, any other by its language.
     public static func forFile(named name: String) -> FileIcon {
         switch MediaKind.guess(fileName: name) {
         case .image?: image
         case .video?: video
+        case .pdf?: pdf
         case .archive?: archive
         case nil: of(Language.detect(fileName: name))
         }
@@ -86,5 +87,6 @@ public struct FileIcon: Hashable, Sendable {
     // In tints the languages use already (`tints`).
     public static let image = FileIcon(symbol: "photo", tint: .function)
     public static let video = FileIcon(symbol: "film", tint: .keyword)
+    public static let pdf = FileIcon(symbol: "doc.text.image", tint: .tag)
     public static let archive = FileIcon(symbol: "doc.zipper", tint: .property)
 }

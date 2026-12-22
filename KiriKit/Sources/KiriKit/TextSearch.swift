@@ -11,10 +11,14 @@ public struct SearchOptions: Equatable, Sendable {
     /// The query is a regular expression (ICU syntax; `^` and `$` match at
     /// each line), and a replacement may use `$1` for its groups.
     public var regularExpression: Bool
+    /// "art" doesn't find "part" or "arts": no letter, digit or underscore
+    /// goes on at either end of a match.
+    public var wholeWord: Bool
 
-    public init(matchCase: Bool = false, regularExpression: Bool = false) {
+    public init(matchCase: Bool = false, regularExpression: Bool = false, wholeWord: Bool = false) {
         self.matchCase = matchCase
         self.regularExpression = regularExpression
+        self.wholeWord = wholeWord
     }
 }
 
@@ -65,10 +69,21 @@ public struct TextSearch: @unchecked Sendable {
         let pattern = query.isEmpty ? "(?!)"
             : options.regularExpression ? query : NSRegularExpression.escapedPattern(for: query)
         do {
-            regex = try NSRegularExpression(pattern: pattern, options: flags)
+            // (The query on its own first: what isn't a pattern must not
+            // become one inside the pattern for whole words.)
+            let plain = try NSRegularExpression(pattern: pattern, options: flags)
+            regex = options.wholeWord && !query.isEmpty
+                ? try NSRegularExpression(pattern: Self.wholeWord(pattern), options: flags) : plain
         } catch {
             throw InvalidPattern(message: error.localizedDescription)
         }
+    }
+
+    /// `pattern` where no word goes on at either end of the match. An end
+    /// that isn't a letter itself ("C++") needs nothing.
+    private static func wholeWord(_ pattern: String) -> String {
+        let letter = "[\\p{L}\\p{M}\\p{N}_]"
+        return "(?:(?<!\(letter))|(?!\(letter)))(?:\(pattern))(?:(?!\(letter))|(?<!\(letter)))"
     }
 
     // MARK: Finding

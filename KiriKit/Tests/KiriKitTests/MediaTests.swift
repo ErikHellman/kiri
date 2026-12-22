@@ -82,6 +82,53 @@ import Testing
         #expect(MediaKind.detect(fileName: "a.bin", head: bytes([0x00, 0x01, 0x02])) == nil)
     }
 
+    /// A PDF's first lines: its header and the comment that says it is binary.
+    static let pdf = Data("%PDF-1.7\n%".utf8) + Data([0xE2, 0xE3, 0xCF, 0xD3]) + Data("\n1 0 obj\n<< /Type /Catalog >>\n".utf8)
+
+    @Test func pdfByItsHeader() {
+        #expect(MediaKind.detect(fileName: "paper.pdf", head: Self.pdf) == .pdf)
+        // Whatever it is called, and without a binary comment.
+        #expect(MediaKind.detect(fileName: "paper", head: Self.pdf) == .pdf)
+        #expect(MediaKind.detect(fileName: "paper.txt", head: Data("%PDF-1.4\n1 0 obj\n".utf8)) == .pdf)
+        // Blank lines and a byte order mark before it.
+        #expect(MediaKind.detect(fileName: "a", head: Data("\r\n\n  ".utf8) + Data("%PDF-1.4\n1 0 obj\n".utf8)) == .pdf)
+        #expect(MediaKind.detect(fileName: "a", head: Data([0xEF, 0xBB, 0xBF]) + Data("%PDF-2.0\n".utf8)) == .pdf)
+        #expect(MediaKind.pdf.name == "PDF" && MediaKind.pdf.family == "pdf")
+        // Damaged: only the name says so, and the file is no text.
+        #expect(MediaKind.detect(fileName: "broken.pdf", head: bytes([0x01, 0x02])) == .pdf)
+    }
+
+    @Test func pdfAfterOtherBytes() {
+        // A web server's headers, kept in the file.
+        let headers = Data("HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\n\r\n".utf8)
+        #expect(MediaKind.detect(fileName: "download", head: headers + Self.pdf) == .pdf)
+        // Without the binary comment the name has to say it too.
+        let plain = headers + Data("%PDF-1.4\n1 0 obj\n".utf8)
+        #expect(MediaKind.detect(fileName: "download.pdf", head: plain) == .pdf)
+        #expect(MediaKind.detect(fileName: "download", head: plain) == nil)
+        // A block of 128 binary bytes (MacBinary).
+        #expect(MediaKind.detect(fileName: "old", head: Data([UInt8](repeating: 0, count: 128)) + Self.pdf) == .pdf)
+        // Past the first 512 bytes nothing is looked at.
+        let far = Data([UInt8](repeating: 0x20, count: MediaKind.headLength)) + Self.pdf
+        #expect(MediaKind.detect(fileName: "far", head: far) == nil)
+    }
+
+    @Test func textAboutPDFIsText() {
+        func opensAsText(_ name: String, _ text: String) -> Bool { MediaKind.detect(fileName: name, head: Data(text.utf8)) == nil }
+        #expect(opensAsText("notes.md", "A PDF starts with %PDF-1.7 and a line of bytes.\n"))
+        // At the start of a line too, and with letters that aren't ASCII around it.
+        #expect(opensAsText("notes.md", "# The header\n\n%PDF-1.7\n\nis what a file starts with, naïvely.\n"))
+        #expect(opensAsText("notes.txt", "The header is\n%PDF-1.7\n% és a comment\n"))
+        #expect(opensAsText("detect.py", "MAGIC = b'%PDF-'\n"))
+        #expect(opensAsText("magic", "%PDF- is the magic number of a PDF\n"))
+        // Text called .pdf.
+        #expect(opensAsText("fake.pdf", "not a PDF\n"))
+        #expect(MediaKind.detect(fileName: "empty.pdf", head: Data()) == nil)
+        // PostScript and TeX start with a percent sign as well.
+        #expect(opensAsText("a.ps", "%!PS-Adobe-3.0\n"))
+        #expect(opensAsText("a.tex", "%PDFLaTeX\n\\documentclass{article}\n"))
+    }
+
     @Test func namesDecideForBinaryFilesWithoutAMark() {
         #expect(MediaKind.detect(fileName: "x.tga", head: bytes([0x00, 0x00, 0x02])) == .image("TGA"))
         #expect(MediaKind.detect(fileName: "x.mp4", head: bytes([0x00, 0x00, 0x00])) == .video("MPEG-4"))
@@ -93,18 +140,20 @@ import Testing
         #expect(MediaText.duration(3723) == "1:02:03")
         #expect(MediaText.duration(.nan).isEmpty)
         #expect(MediaText.dimensions(1920, 1080) == "1920 × 1080")
+        #expect(MediaText.page(3, of: 12) == "Page 3 of 12")
         #expect(MediaText.files(1) == "1 file" && MediaText.files(3) == "3 files")
     }
 
     @Test func sidebarIcons() {
         #expect(FileIcon.forFile(named: "shot.PNG") == FileIcon.image)
         #expect(FileIcon.forFile(named: "clip.mov") == FileIcon.video)
+        #expect(FileIcon.forFile(named: "Paper.PDF") == FileIcon.pdf)
         #expect(FileIcon.forFile(named: "src.tar.gz") == FileIcon.archive)
         #expect(FileIcon.forFile(named: "lib.jar") == FileIcon.archive)
         // TypeScript keeps its own.
         #expect(FileIcon.forFile(named: "main.ts") == FileIcon.of(.typescript))
         #expect(FileIcon.tints.contains(FileIcon.image.tint!) && FileIcon.tints.contains(FileIcon.video.tint!)
-                && FileIcon.tints.contains(FileIcon.archive.tint!))
+                && FileIcon.tints.contains(FileIcon.archive.tint!) && FileIcon.tints.contains(FileIcon.pdf.tint!))
     }
 }
 
