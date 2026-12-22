@@ -271,7 +271,7 @@ struct ShortcutGroup: Identifiable {
             Item("Close, putting back the one before", "⎋"),
         ]),
         ShortcutGroup(title: "Moving around", systemImage: "arrow.up.and.down.text.horizontal", items: [
-            Item("Go to line (or line:column)", Keys.goToLine),
+            Item("Go to line (or line:column), or to a PDF’s page", Keys.goToLine),
             Item("Keep the line / go back, while a line is typed", "↩  ⎋"),
             Item("Start / end of line", "⌘←  ⌘→"),
             Item("Start / end of document", "⌘↑  ⌘↓"),

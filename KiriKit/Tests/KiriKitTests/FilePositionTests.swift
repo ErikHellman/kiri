@@ -89,4 +89,30 @@ import Testing
         #expect(FilePositionStore.decoded(Data("nonsense".utf8)).count == 0)
         #expect(FilePositionStore.decoded(nil).count == 0)
     }
+
+    @Test func theStoreKeepsAPDFsPage() throws {
+        var store = FilePositionStore(limit: 2)
+        let page = PagePosition(page: 11, x: -4, y: 320.5, zoom: 1.5)
+        let first = store.set(page: page, for: "/a.pdf")
+        let again = store.set(page: page, for: "/a.pdf")
+        #expect(first && !again)
+        #expect(store.page(for: "/a.pdf") == page)
+        #expect(FilePositionStore.decoded(store.encoded()).page(for: "/a.pdf") == page)
+        // How a PDF opens by itself needs no keeping; another zoom of the first page does.
+        #expect(PagePosition(page: 0, y: -12).isStart && !PagePosition(page: 0, zoom: 1).isStart)
+        let forgot = store.set(page: PagePosition(page: 0), for: "/a.pdf")
+        #expect(forgot && store.count == 0)
+        // It counts among the others, and a file that is text now has a text's position.
+        store.set(page: page, for: "/a.pdf")
+        let text = FilePosition(start: .init(line: 4, column: 1), end: .init(line: 4, column: 1))
+        store.set(text, for: "/a.pdf")
+        #expect(store.page(for: "/a.pdf") == nil && store.position(for: "/a.pdf") == text)
+        store.set(page: page, for: "/b.pdf")
+        store.set(page: page, for: "/c.pdf")
+        #expect(store.count == 2 && store.position(for: "/a.pdf") == nil)
+        // What an earlier Kiri saved, without pages, still reads.
+        let old = #"{"entries":{"/x":{"position":{"start":{"line":1,"column":0},"end":{"line":1,"column":0},"topLine":0,"topDelta":0,"scrollX":0},"stamp":1}},"clock":1,"limit":500}"#
+        let read = FilePositionStore.decoded(Data(old.utf8))
+        #expect(read.position(for: "/x")?.start.line == 1 && read.page(for: "/x") == nil)
+    }
 }

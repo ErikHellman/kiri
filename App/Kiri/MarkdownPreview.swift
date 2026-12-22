@@ -388,12 +388,9 @@ final class MarkdownPreview: NSObject {
 
     #if DEBUG || KIRI_SELFTEST
     /// A self-test's own pasteboard for Copy (the person's stays as it is),
-    /// what it is told of links instead of opening them, its answer to
-    /// the question before a link opens an app, and its setting for
-    /// pictures from elsewhere (the saved one stays as it is).
+    /// and its setting for pictures from elsewhere (the saved one stays as
+    /// it is).
     static var pasteboardForTests: NSPasteboard?
-    static var openedForTests: ((URL) -> Void)?
-    static var askedForTests: ((LinkQuestion) -> Bool)?
     static var policyForTests: PreviewExternalContent?
     /// Forgets the answers, as after a new launch.
     static func forgetAnswersForTests() { answers = [:] }
@@ -421,7 +418,9 @@ extension MarkdownPreview: WKNavigationDelegate {
            navigationAction.targetFrame?.isMainFrame == true {
             return .allow
         }
-        if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame == nil { open(url) }
+        if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame == nil {
+            DocumentLink.open(url, from: webView.window)
+        }
         return .cancel
     }
 
@@ -436,72 +435,6 @@ extension MarkdownPreview: WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         loadShell()
-    }
-
-    /// A link (`PreviewLink`): a web page goes to the browser and an
-    /// address to the mail app; a text file opens in Kiri. Anything else
-    /// would open another app, or run one, with something the document's
-    /// author chose, so the person is asked first (`LinkQuestion`).
-    private func open(_ url: URL) {
-        switch PreviewLink(url) {
-        case .web:
-            launch(url)
-        case .file(let file):
-            var isFolder: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) else {
-                #if DEBUG || KIRI_SELFTEST
-                if let opened = Self.openedForTests { return opened(url) }
-                #endif
-                NSSound.beep()
-                return
-            }
-            let type = UTType(filenameExtension: file.pathExtension)
-            let isText = type.map { $0.conforms(to: .text) || $0.conforms(to: .kiriMarkdown) } ?? false
-            if isText, !isFolder.boolValue {
-                #if DEBUG || KIRI_SELFTEST
-                if let opened = Self.openedForTests { return opened(url) }
-                #endif
-                NSDocumentController.shared.openDocument(withContentsOf: file, display: true) { _, _, _ in }
-            } else {
-                ask(LinkQuestion(file: file), thenOpen: file)
-            }
-        case .app:
-            // (A kind of link no app on this Mac opens.)
-            guard let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return NSSound.beep() }
-            ask(LinkQuestion(link: url, app: app), thenOpen: url)
-        }
-    }
-
-    /// Hands `url` to the app for it.
-    private func launch(_ url: URL) {
-        #if DEBUG || KIRI_SELFTEST
-        if let opened = Self.openedForTests { return opened(url) }
-        #endif
-        NSWorkspace.shared.open(url)
-    }
-
-    /// Asks, on the window, and opens `url` only on Open.
-    private func ask(_ question: LinkQuestion, thenOpen url: URL) {
-        #if DEBUG || KIRI_SELFTEST
-        if let asked = Self.askedForTests {
-            if asked(question) { launch(url) }
-            return
-        }
-        #endif
-        let alert = NSAlert()
-        alert.messageText = question.title
-        alert.informativeText = question.detail
-        let openButton = alert.addButton(withTitle: "Open")
-        alert.addButton(withTitle: "Cancel")
-        // Return doesn't run a program: that takes a click on Open.
-        if question.runs { openButton.keyEquivalent = "" }
-        guard let window = webView.window else {
-            if alert.runModal() == .alertFirstButtonReturn { launch(url) }
-            return
-        }
-        Task { @MainActor [weak self] in
-            if await alert.beginSheetModal(for: window) == .alertFirstButtonReturn { self?.launch(url) }
-        }
     }
 
     private static func withoutFragment(_ url: URL) -> String {
@@ -554,58 +487,6 @@ final class PreviewWebView: WKWebView, ZoomTarget {
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         filesWindow(sender)?.performDragOperation(sender) ?? super.performDragOperation(sender)
-    }
-}
-
-/// What a link in the preview would open, put to the person before it
-/// does: a file that isn't text (in its app), an app or another program
-/// (which runs), or another app's own kind of link.
-struct LinkQuestion {
-    var title: String
-    var detail: String
-    /// Opening it runs a program.
-    var runs: Bool
-
-    /// The apps that run what they are given.
-    private static let runners: Set<String> = ["com.apple.Terminal", "com.apple.JavaLauncher", "com.apple.installer"]
-
-    /// For a file or folder that is there.
-    init(file: URL) {
-        let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .isApplicationKey, .isExecutableKey, .contentTypeKey])
-        let app = NSWorkspace.shared.urlForApplication(toOpen: file)
-        let isApp = values?.isApplication == true
-        runs = isApp || values?.contentType?.conforms(to: .executable) == true
-            || (values?.isDirectory != true && values?.isExecutable == true)
-            || app.flatMap { Bundle(url: $0)?.bundleIdentifier }.map(Self.runners.contains) == true
-        let name = file.lastPathComponent
-        if isApp {
-            title = "Open the app “\(file.deletingPathExtension().lastPathComponent)”?"
-        } else if let app, !runs {
-            title = "Open “\(name)” in \(Self.name(of: app))?"
-        } else {
-            title = "Open “\(name)”?"
-        }
-        let path = TabNames.abbreviatingHome(file.path, home: NSHomeDirectory())
-        detail = Self.shortened(path) + "\n\n"
-            + (runs ? "A link in this document points to a program, and opening it runs it. "
-                    : "A link in this document opens it outside Kiri. ")
-            + "Open it only if you trust the document."
-    }
-
-    /// For a link that `app` opens.
-    init(link: URL, app: URL) {
-        runs = false
-        title = "Open this link in \(Self.name(of: app))?"
-        detail = Self.shortened(link.absoluteString) + "\n\n"
-            + "A link in this document opens another app. Open it only if you trust the document."
-    }
-
-    private static func name(of app: URL) -> String { app.deletingPathExtension().lastPathComponent }
-
-    /// The start and the end of a long one.
-    private static func shortened(_ text: String) -> String {
-        guard text.count > 240 else { return text }
-        return String(text.prefix(160)) + "…" + String(text.suffix(60))
     }
 }
 

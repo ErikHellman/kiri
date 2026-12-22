@@ -18,6 +18,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - [Markdown preview](#markdown-preview)
 - [Large files and live logs](#large-files-and-live-logs)
 - [Pictures, videos and archives](#pictures-videos-and-archives)
+- [PDFs](#pdfs)
 - [Zoom](#zoom)
 - [Status bar](#status-bar)
 - [Themes and animations](#themes-and-animations)
@@ -149,6 +150,7 @@ Open a folder with `kiri <folder>` or File ▸ Open Folder…. Its files show in
 **Go to Line** (⌘L)
 
 - This is the palette with a colon in the field. `:42` shows line 42 while you type. `:42:7` also sets the column. Return keeps the position. Esc goes back.
+- In a PDF it is **Go to Page**: `:5` shows page 5.
 
 ## Git blame
 
@@ -211,12 +213,26 @@ These files open read-only in place of the editor. Kiri uses the first bytes of 
 - **Videos and sounds** (MPEG-4, QuickTime, MPEG and other formats of macOS) play in the system's player. The player loads only when a video opens, so the launch stays fast.
 - **Archives** (zip, also `.jar`, `.apk` and similar; tar; tar.gz) show their files as a tree. Each file shows its unpacked size, and each folder shows its total. Kiri does not unpack anything.
 
+## PDFs
+
+A PDF opens read-only in place of the editor. The pages are one below the other, as wide as the window, and white in all themes.
+
+- The status bar shows the current page ("PDF · Page 3 of 12 · 2.4 MB"). ⌘L goes to a page.
+- You can select and copy text, unless the file does not permit it.
+- Find looks through all pages in the background, with match case, regular expressions and whole words. If a PDF has no text, for example a scan, the find bar shows "No text to find".
+- A link in the file goes to its page. A web link opens in the browser. A link to a file or an app asks first. Scripts, programs, forms to send and print commands in a PDF never run.
+- Highlights, notes and form fields of the file show, but you cannot change them.
+- A PDF with a password asks for it. Kiri never keeps the password.
+- A PDF opens at the page and the zoom where you left it. It stays there when another program changes the file.
+- Finder shows Kiri in Open With for PDFs. Kiri does not become the default app.
+
 ## Zoom
 
 Pinch on the trackpad, or scroll with ⌘.
 
 - **Text** (the editor, a large file, the list of an archive, the page of a Markdown preview): the text size changes in all windows, from 60% to 300%. ⌘+ and ⌘− change it in steps. ⌘0 restores it.
 - **Pictures, videos and SVG pictures** zoom around the pointer. ⌘+, ⌘− and ⌘0 also work. Double-click to fit the picture again. Drag to move a zoomed picture.
+- **PDFs** zoom around the pointer. ⌘+ and ⌘− also work, and ⌘0 shows the actual size. Double-click beside the text to fit the width again.
 - **Mermaid diagrams** zoom separately from the page. Pinch or ⌘-scroll over the diagram, or use the buttons that appear when the pointer is on it. Drag or scroll to move a zoomed diagram. Double-click it, or click the percentage, to restore it. If the diagram has the keyboard (Tab), use +, −, 0 and the arrow keys.
 
 ## Status bar

@@ -108,7 +108,7 @@ Rules for dependencies:
 | Area | Files |
 |---|---|
 | Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `CommentToggle`, `TextEdits`, `MultiCaret` |
-| Search | `TextSearch`, `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
+| Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
 | Large files and other file kinds | `LargeFile`, `MediaKind`, `Archive` |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText` |
@@ -232,7 +232,7 @@ flowchart TD
     Open -- no --> Stream{"A stream from kiri - ?"}
     Stream -- yes --> LFV["LargeFileViewer, follows the stream"]
     Stream -- no --> Kind{"MediaKind.detect<br/>first bytes"}
-    Kind -- "picture, video, archive" --> MV["MediaViewer, read-only"]
+    Kind -- "picture, video, PDF, archive" --> MV["MediaViewer, read-only"]
     Kind -- other --> Size{"50 MB or more?"}
     Size -- yes --> Ask{"Open it read-only?"}
     Ask -- yes --> LFV2["LargeFileViewer"]
@@ -244,7 +244,7 @@ flowchart TD
 
 - `KiriDocument` reads and writes on the main thread. The size limit of 50 MB keeps this fast enough.
 - `TextFile` (KiriKit) detects the encoding in this order: BOM, UTF-16 without BOM, UTF-8, Windows Latin 1. It also finds the line ending. The editor always uses `\n`. A save writes the original encoding, line ending and BOM again.
-- The file content selects the viewer. The file name does not.
+- The file content selects the viewer. The file name does not. A PDF can have other bytes before its header, so `MediaKind` also accepts a header later in the first 512 bytes, but only with a second sign that the file is not text.
 - An SVG file is text. It opens as a preview, and the user can switch to the text.
 
 ### Saving
@@ -327,6 +327,8 @@ sequenceDiagram
 
 `FindController` uses `TextSearch` in KiriKit. It searches a short text immediately on the main thread. It searches a longer text on a background queue after a short pause. A new query cancels the old search. The query is the system's shared find text.
 
+In a PDF it uses `PageSearch`, one page at a time on the background queue, from the current page. A match is a page and an offset in the text of that page.
+
 ## 7. Read-only viewers and large files
 
 `KiriDocument.isReadOnly` is true when the document has a `largeFile` or a `media` value. Nothing can save such a document.
@@ -341,6 +343,9 @@ flowchart LR
     MV --> VV["VideoViewer"]
     VV -. "Bundle.load" .-> KV["KiriVideo.framework"]
     MV --> AV["ArchiveViewer<br/>ArchiveReader"]
+    Doc --> PF["PDFFile<br/>PDFKit"]
+    MV --> PV["PDFViewer<br/>PageOverlay"]
+    PV --> PF
 ```
 
 **Large files**
@@ -354,6 +359,14 @@ flowchart LR
 
 - `VideoPlugin` loads `KiriVideo.framework` when the first video opens. It finds the view with `NSClassFromString("KiriVideoView")` and uses selector names.
 - The app and the framework share no Swift types. If you rename something in `KiriVideoView.swift`, change `VideoViewer.swift` also.
+
+**PDFs**
+
+- `KiriDocument` owns the open PDF (`PDFFile`). The viewer only shows it. Thus the PDF stays when its tab moves to another window or side.
+- `PDFFile` reads the file on a background queue. It keeps a file of up to 256 MB in memory, because PDFKit reads the pages later and another program can change the file in the meantime. It also reads the size of each page there, because `PDFView` asks for all of them at once.
+- Find uses a second `PDFDocument` with the same bytes (`PDFPageText`). It never touches the one on the screen.
+- `PageOverlay` draws find's matches and the annotations of the file over each page. PDFKit draws annotations at the size of the page and enlarges them, so they are not sharp. Highlights and matches multiply into the page.
+- PDFKit loads at launch without Kiri, because macOS loads it for the text view. Thus the viewer is part of the app and not a framework, as the video player is.
 
 **Archives**
 
@@ -472,7 +485,7 @@ sequenceDiagram
 - `ThemeController` watches the two theme preferences and sets `Honey.theme`. `ThemeFade` crossfades the windows. `ThemePreview` shows a theme without a change to the preference.
 - `Prefs` in `Settings.swift` has the names and defaults of the preferences. Views read them with `@AppStorage`.
 - `HoneyMotion` combines the Motion setting with the system's Reduce Motion. Each animation must use it.
-- `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos and diagrams zoom themselves.
+- `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos, PDFs and diagrams zoom themselves.
 
 ## 14. Telemetry, feedback and updates
 
@@ -499,6 +512,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Git | Subprocess, off the main thread | Parsed result for the tab |
 | Folder index | Background task | Paths for the palette and for find |
 | Pictures | Decoded off the main thread | An image for the viewer |
+| Reading and unlocking a PDF | Queue `se.hellsoft.kiri.pdf`, one for each file | The open document. A cancel token stops an old reading |
 
 Rules:
 
@@ -512,7 +526,7 @@ Rules:
 |---|---|
 | Settings (`Prefs`) | `UserDefaults` of `se.hellsoft.kiri` |
 | Changed shortcuts | `UserDefaults`, key `keyboardShortcuts` |
-| Position in each file | `UserDefaults`, key `KiriFilePositions`. The key of an entry is the SHA-256 hash of the path |
+| Position in each file, and page and zoom of each PDF | `UserDefaults`, key `KiriFilePositions`. The key of an entry is the SHA-256 hash of the path |
 | Last file or folder | `UserDefaults`, key `KiriLastOpened` |
 | Recovery copies | `~/Library/Autosave Information` |
 | Restored windows | The saved state of AppKit |
@@ -530,7 +544,8 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Markdown preview | The scripts of the file never run. `RawHTML` cleans the HTML. The content security policy starts with `default-src 'none'`. The web view stores nothing |
 | Pictures from other places | Kiri does not load them until the user accepts. The setting has Ask, Always Deny and Always Allow |
 | Files that the preview asks for | `PreviewFiles` serves only pictures (up to 64 MB) and the Nunito font through the `kiri-preview:` scheme. A picture outside the folder needs the user's permission |
-| Links in a preview | A link that opens another app, or a program, asks first |
+| Links in a preview | A link that opens another app, or a program, asks first (`DocumentLink`) |
+| PDFs | A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
 | Mermaid diagrams | DOMPurify cleans the result. The page shows it as an image |
 | Git | No file-system monitor, no text conversion programs and no prompts from the repository's configuration. See section 9 |
 | `kiri://` URL | Only the id of a request that the script wrote. See section 12 |
@@ -554,6 +569,9 @@ These values are in the code. Search for the name before you change one, and cor
 | Matches kept for a large file | 1,000,000 | `LargeFileSearch` |
 | Characters shown of one line in a large file | 10,000 | `LargeFile` |
 | Size check of a followed file | 0.25 s | `LargeFileViewer` |
+| Largest PDF that Kiri keeps in memory | 256 MB | `PDFFile` |
+| Marked matches on one page of a PDF | 2,000 | `PDFViewer` |
+| Read a PDF again after a failure while another program writes it | 0.3, 0.7, 1.5 and 3 s | `PDFFile` |
 | Files in the folder index | 20,000 | `FolderIndex` |
 | File positions kept | 500 | `FilePosition` |
 | Recovery copy after an edit | 5 s | `KiriAppDelegate` |

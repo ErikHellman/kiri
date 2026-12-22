@@ -42,6 +42,14 @@ public enum HoneyGlass: Sendable {
         }
     }
 
+    /// Laid on the glass where what is under it may have any color.
+    var backing: Color {
+        switch self {
+        case .chrome: .honeySurface.opacity(0.84)
+        case .honey, .prominent, .tinted: .clear
+        }
+    }
+
     /// The text and icon color on this glass.
     public var foreground: Color {
         switch self {
@@ -74,6 +82,13 @@ public extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// The glass floats over something that doesn't take the theme's colors
+    /// (a PDF's white pages in a dark theme): `chrome` glass is given most
+    /// of the paper's color, so what is on it can be read all the same.
+    @Entry public var honeyGlassOverAnyColor = false
+}
+
 private struct HoneyGlassModifier<S: Shape>: ViewModifier {
     let kind: HoneyGlass
     let shape: S
@@ -81,6 +96,7 @@ private struct HoneyGlassModifier<S: Shape>: ViewModifier {
     var resting = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.honeyGlassOverAnyColor) private var overAnyColor
 
     func body(content: Content) -> some View {
         if reduceTransparency || contrast == .increased {
@@ -94,6 +110,8 @@ private struct HoneyGlassModifier<S: Shape>: ViewModifier {
                     if resting {
                         shape.fill(kind.solid.opacity(Honey.restOpacity))
                             .overlay(shape.stroke(Color.honeyLine.opacity(Honey.restOpacity), lineWidth: 1))
+                    } else if overAnyColor {
+                        shape.fill(kind.backing)
                     }
                 }
                 .glassEffect(resting ? .identity : kind.glass(interactive: interactive), in: shape)

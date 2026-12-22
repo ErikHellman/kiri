@@ -115,18 +115,20 @@ extension UTType {
     /// The viewer opened the file again (it got shorter on disk).
     func largeFileReopened(_ new: LargeFile) { largeFile = new }
 
-    // MARK: Pictures, videos and archives
+    // MARK: Pictures, videos, PDFs and archives
 
-    /// The file, when it is a picture, a video or an archive: shown in a
+    /// The file, when it is a picture, a video, a PDF or an archive: shown in a
     /// read-only viewer (`MediaViewer`) instead of the editor, and never
     /// read as text (a video of some GB opens at once). `text` is empty
     /// then, and nothing saves.
     private(set) var media: MediaFile?
     /// The viewer that shows it, while a tab does.
     @ObservationIgnored weak var mediaViewer: MediaViewer?
+    /// The open PDF, when it is one: the document's own, not the viewer's.
+    @ObservationIgnored private(set) var pdf: PDFFile?
 
-    /// Nothing saves the document: a large file, or a picture, video or
-    /// archive.
+    /// Nothing saves the document: a large file, or a picture, video, PDF
+    /// or archive.
     var isReadOnly: Bool { largeFile != nil || media != nil }
 
     /// What the file at `url` is, from its first bytes (`MediaKind`), or
@@ -138,7 +140,7 @@ extension UTType {
         return MediaKind.detect(fileName: url.lastPathComponent, head: head)
     }
 
-    /// The document becomes the picture, video or archive `new`: when it
+    /// The document becomes the picture, video, PDF or archive `new`: when it
     /// opens, and again when its file changes on disk (a Revert).
     private func openMedia(_ new: MediaFile) {
         let was = media
@@ -149,6 +151,12 @@ extension UTType {
         encoding = .utf8
         lineEnding = .lf
         hasBOM = false
+        if new.kind == .pdf {
+            if pdf == nil { pdf = PDFFile() }
+            pdf?.load(new.url)
+        } else {
+            closePDF()
+        }
         if let was, was.kind == new.kind {
             mediaViewer?.reload(new)
         } else if was != nil || counted {
@@ -161,6 +169,11 @@ extension UTType {
             counted = true
             DispatchQueue.main.async { Telemetry.mediaOpened(new.kind, bytes: new.size) }
         }
+    }
+
+    private func closePDF() {
+        pdf?.stop()
+        pdf = nil
     }
 
     /// A file of `size` bytes at `url` is too large for the editor: whether
@@ -189,7 +202,10 @@ extension UTType {
     override nonisolated func read(from url: URL, ofType typeName: String) throws {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
         let stream = MainActor.assumeIsolated { (NSDocumentController.shared as? KiriDocumentController)?.isStream(url) == true }
-        // A picture, a video or an archive: its viewer, at any size. (A
+        // A PDF that something is writing anew is empty for a moment: what
+        // shows stays until there is more (another change, then).
+        if size == 0, MainActor.assumeIsolated({ media?.kind == .pdf }) { return }
+        // A picture, a video, a PDF or an archive: its viewer, at any size. (A
         // stream is never one: its first bytes can be read only once.)
         if !stream, let kind = Self.mediaKind(of: url) {
             MainActor.assumeIsolated { openMedia(MediaFile(url: url, kind: kind, size: size)) }
@@ -199,6 +215,7 @@ extension UTType {
         let wasMedia = MainActor.assumeIsolated { () -> Bool in
             guard media != nil else { return false }
             media = nil
+            closePDF()
             return true
         }
         defer {
@@ -283,7 +300,7 @@ extension UTType {
     // MARK: Writing
 
     override func data(ofType typeName: String) throws -> Data {
-        // A large file, a picture, a video or an archive is never written:
+        // A large file, a picture, a video, a PDF or an archive is never written:
         // its text is not here.
         if isReadOnly { throw CocoaError(.fileWriteNoPermission) }
         do { return try contents().data() } catch { throw CocoaError(.fileWriteInapplicableStringEncoding) }
@@ -327,7 +344,7 @@ extension UTType {
     /// being worked on. (A recovery copy is no save.)
     override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
                        completionHandler: @escaping (Error?) -> Void) {
-        // A large file (a picture, a video, an archive) is read-only.
+        // A large file (a picture, a video, a PDF, an archive) is read-only.
         // (Cancelled, so no alert says so: Save is off in the menus and on
         // the toolbar already.)
         if isReadOnly {
@@ -429,7 +446,7 @@ extension UTType {
     func setLineEnding(_ new: LineEnding) { change(\.lineEnding, to: new, actionName: "Change Line Endings") }
     func setByteOrderMark(_ new: Bool) { change(\.hasBOM, to: new, actionName: "Change Byte Order Mark") }
 
-    /// A large file (or a picture, video or archive) has nothing to save,
+    /// A large file (or a picture, video, PDF or archive) has nothing to save,
     /// whatever happens to the (empty, unseen) editor behind it.
     override func updateChangeCount(_ change: NSDocument.ChangeType) {
         if isReadOnly { return }
@@ -505,6 +522,7 @@ extension UTType {
     override func close() {
         largeViewer?.stop()
         mediaViewer?.stop()
+        closePDF()
         if let fileURL { (NSDocumentController.shared as? KiriDocumentController)?.endStream(fileURL) }
         DocumentWindow.documentWillClose(self)
         super.close()

@@ -24,6 +24,7 @@ This file describes how things look and react. [FEATURES.md](FEATURES.md) descri
   [git changes](#git-changes),
   [Markdown preview](#markdown-preview),
   [viewers](#viewers),
+  [PDFs](#pdfs),
   [zoom](#zoom),
   [disk image](#disk-image)
 
@@ -48,6 +49,7 @@ This file describes how things look and react. [FEATURES.md](FEATURES.md) descri
 - Put glass items that are side by side in a `HoneyGlassGroup` (a `GlassEffectContainer` with a 10 pt gap). They then blend and do not stack their blurs.
 - With **Reduce Transparency** or **Increase Contrast**, each glass surface becomes a solid fill (`surface-2`, `accent-soft` or `accent`) with a `line` outline. The outline is 2 pt with Increase Contrast.
 - Never put glass on glass. Never put body text on glass.
+- Glass over content that does not follow the theme, such as the white pages of a PDF in a dark theme, gets a layer of 84% `surface` (`honeyGlassOverAnyColor` in the environment). Thus the text on the glass is always readable.
 
 ## 3. Color tokens
 
@@ -498,6 +500,17 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 - A viewer takes the place of the editor on the same paper. The window, the tabs and the status bar do not change.
 - A picture opens at its actual size, or smaller to fit.
 - An archive is a tree with the rows and icons of the folder sidebar, and the unpacked size at the end. ⌥-click opens or closes all folders in a folder.
+
+### PDFs
+
+`PDFViewer` shows the pages one below the other on the paper (`surface`). The pages are white in all themes. Things that Kiri draws on them use the light colors of the theme.
+
+- **Width:** the widest page is as wide as the panel minus 20 pt on each side, and at most four times its actual size. This stays when the panel changes its size, until the user zooms. A double-click beside the text restores it. The last page scrolls 48 pt clear of the bottom, above the status bar.
+- **Status bar:** "PDF · Page 3 of 12 · 2.4 MB". Its width does not change with the page.
+- **Matches of find** use `accent-soft`. The current match uses `selection` with an `accent` outline, 1.5 pt at all zoom levels. The colors multiply into the page, so the words stay dark. The find bar has one more toggle, whole words, and the lock of a read-only file. "No text to find" is in `fg-muted`, because it is not an error.
+- **Go to Page** uses the design of Go to Line with its own words: "Go to page 5", "of 12", "Not a page".
+- **A locked file** shows, in the center of the paper: the symbol `lock.doc`, "This PDF is locked", a line that says that Kiri does not keep the password, and one row with the password field and a glass Open button. The field is 32 pt high: `surface`, `small` radius, a `line` hairline and the 2 pt `focus` ring. A wrong password empties the field and shows a message below it, in `danger` with a symbol. The space for the message is always there, so nothing moves.
+- **Motion:** none of its own. Find and Go to Page go to their page immediately.
 
 ### Zoom
 

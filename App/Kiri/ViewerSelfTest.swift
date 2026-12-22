@@ -7,8 +7,10 @@ import UniformTypeIdentifiers
 
 extension SelfTest {
     /// A picture, a video or an archive showed in a tab for the first time.
-    /// (`-KiriZoom <percent>` zooms a picture, for a screenshot.)
+    /// (`-KiriZoom <percent>` zooms a picture, for a screenshot; a PDF has
+    /// flags of its own, `pdfShown`.)
     static func mediaShown(_ tab: DocumentTab) {
+        if tab.mediaViewer?.pdf != nil { return pdfShown(tab) }
         guard let percent = UserDefaults.standard.string(forKey: "KiriZoom").flatMap(Double.init),
               let image = tab.mediaViewer?.contentForTests as? ImageViewer else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {

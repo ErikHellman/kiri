@@ -20,6 +20,7 @@ cd KiriKit && swift test
 | Color tokens, contrast, themes, the Save button's shape | `HoneyTests` |
 | Encodings, line endings, line index, languages, fallback lexer | `DocumentModelTests` |
 | Find and replace | `TextSearchTests` |
+| Find in a PDF | `PageSearchTests` |
 | Toggle Comment | `CommentToggleTests` |
 | Multi-line editing | `MultiCaretTests` |
 | Palette matching | `FuzzyMatchTests` |
@@ -33,7 +34,7 @@ cd KiriKit && swift test
 | File icons | `FileIconTests` |
 | Large files: index and search | `LargeFileTests` |
 | File kinds and archives | `MediaTests` |
-| Kept file positions | `FilePositionTests` |
+| Kept file positions, and pages of PDFs | `FilePositionTests` |
 | Git blame parser | `GitBlameTests` |
 | Git changes | `GitChangesTests` |
 | Status bar texts and indentation | `StatusTextTests` |
@@ -76,6 +77,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
+| [`-KiriPDFTest`](#-kiripdftest) | PDFs |
 | [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
 | [`-KiriFeedbackTest`](#-kirifeedbacktest) | Send Feedback |
 | [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new |
@@ -269,6 +271,22 @@ The test checks:
 |---|---|
 | `-KiriViewerVideo <file>` | Adds a video to the test |
 | `-KiriZoom <percent>` | Zooms a picture for a screenshot |
+
+### `-KiriPDFTest`
+
+The test makes its own PDFs in the temporary folder.
+
+- **Opening:** a PDF opens read-only, as wide as the panel. The status bar shows the page and follows the scroll. The last page scrolls clear of the bar. Kiri draws the highlight and the square of the file.
+- **Zoom:** ⌘+, ⌘− and ⌘0, a pinch and ⌘-scroll around the pointer. A double-click beside the text fits the width.
+- **Text:** select and copy work, but not in a file that does not permit it.
+- **Links:** a link in the file, a web link, and a link to a file that asks first. A program, a script and a print command never run.
+- **Find:** its options, the position of its marks, ⌘G and ⌘E, and a PDF without text.
+- **Go to Page:** the preview of the page, and Escape.
+- **Changes on disk:** a file that changes, is empty for a moment, or becomes shorter.
+- **Position:** another window, the side and the preview tab open the PDF where it was.
+- **Password:** a wrong and a correct one. Kiri does not keep it.
+- A damaged file shows a message. A text about PDFs opens as text.
+- A PDF with 3,000 pages opens, and find searches it, while the window continues to react.
 
 ### `-KiriLargeFileTest`
 

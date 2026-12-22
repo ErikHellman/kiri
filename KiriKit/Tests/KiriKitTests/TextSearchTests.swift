@@ -49,6 +49,22 @@ import Testing
         #expect(try ranges("x*", regex, in: "axxb") == [1..<3])
     }
 
+    @Test func wholeWords() throws {
+        let whole = SearchOptions(wholeWord: true)
+        #expect(try ranges("art", whole, in: "art part arts art, Art_ art") == [0..<3, 14..<17, 24..<27])
+        #expect(try ranges("Art", SearchOptions(matchCase: true, wholeWord: true), in: "art Art") == [4..<7])
+        // Letters of any script go on a word; an end that is no letter ends by itself.
+        #expect(try ranges("caf", whole, in: "café caf") == [5..<8])
+        #expect(try ranges("C++", whole, in: "C++11 XC++ C++") == [0..<3, 11..<14])
+        // A regular expression as a whole, its alternatives too, and its groups where they were.
+        let pattern = SearchOptions(regularExpression: true, wholeWord: true)
+        #expect(try ranges("a|bc", pattern, in: "a ab bc abc") == [0..<1, 5..<7])
+        #expect(try TextSearch("(b)c", options: pattern).replacingAll(in: "bc abc", with: "$1").text == "b abc")
+        // What is no pattern by itself stays none.
+        #expect(throws: TextSearch.InvalidPattern.self) { try TextSearch("a)(b", options: pattern) }
+        #expect(try ranges("", whole, in: "a b").isEmpty)
+    }
+
     @Test func anInvalidRegularExpressionSaysSo() {
         #expect(throws: TextSearch.InvalidPattern.self) { try TextSearch("(", options: SearchOptions(regularExpression: true)) }
         #expect(throws: TextSearch.InvalidPattern.self) { try TextSearch("[a-", options: SearchOptions(regularExpression: true)) }

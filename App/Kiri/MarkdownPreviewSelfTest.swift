@@ -84,11 +84,11 @@ extension SelfTest {
         MarkdownPreview.pasteboardForTests = board
         final class Opened { var urls: [URL] = [] }
         let opened = Opened()
-        MarkdownPreview.openedForTests = { opened.urls.append($0) }
+        DocumentLink.openedForTests = { opened.urls.append($0) }
         defer {
             MarkdownPreview.pasteboardForTests = nil
-            MarkdownPreview.openedForTests = nil
-            MarkdownPreview.askedForTests = nil
+            DocumentLink.openedForTests = nil
+            DocumentLink.askedForTests = nil
             MarkdownPreview.policyForTests = nil
             MarkdownPreview.forgetAnswersForTests()
             board.releaseGlobally()
@@ -399,7 +399,7 @@ extension SelfTest {
             var answer = false
         }
         let asked = Asked()
-        MarkdownPreview.askedForTests = { asked.questions.append($0); return asked.answer }
+        DocumentLink.askedForTests = { asked.questions.append($0); return asked.answer }
         MarkdownPreview.policyForTests = .ask
         MarkdownPreview.forgetAnswersForTests()
         /// As the setting changing tells every preview.

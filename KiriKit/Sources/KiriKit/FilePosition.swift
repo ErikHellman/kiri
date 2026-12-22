@@ -83,6 +83,30 @@ public struct FilePosition: Codable, Equatable, Sendable {
     }
 }
 
+/// Where the person was in a PDF: what is at the top left of the viewer,
+/// and how large the pages are shown. In the page's own points, so it is
+/// the same place at any size of the window.
+public struct PagePosition: Codable, Equatable, Sendable {
+    /// 0-based.
+    public var page: Int
+    /// From the page's top left corner, down and to the right. (Negative
+    /// in the room above and beside the page.)
+    public var x: Double
+    public var y: Double
+    /// 1 is the actual size; nil is fitted to the width.
+    public var zoom: Double?
+
+    public init(page: Int, x: Double = 0, y: Double = 0, zoom: Double? = nil) {
+        self.page = page
+        self.x = x
+        self.y = y
+        self.zoom = zoom
+    }
+
+    /// How a PDF opens the first time: its first page, fitted to the width.
+    public var isStart: Bool { page <= 0 && y <= 0 && zoom == nil }
+}
+
 /// The positions of the files opened lately, by a key for each file (the
 /// app uses a hash of its path), for the next time
 /// each opens (also after a relaunch). Only so many are kept: the ones
@@ -90,6 +114,9 @@ public struct FilePosition: Codable, Equatable, Sendable {
 public struct FilePositionStore: Codable, Equatable, Sendable {
     struct Entry: Codable, Equatable, Sendable {
         var position: FilePosition
+        /// A PDF's, whose `position` is the head of the file. (Beside it,
+        /// so a Kiri that knows no PDF still reads what is saved.)
+        var page: PagePosition?
         /// When it was last set, as a count that only goes up.
         var stamp: Int
     }
@@ -113,18 +140,32 @@ public struct FilePositionStore: Codable, Equatable, Sendable {
     /// `key` changed.
     @discardableResult
     public mutating func set(_ position: FilePosition, for key: String) -> Bool {
-        let old = entries[key]?.position
-        if position.isTop {
+        keep(position.isTop ? nil : (position, nil), for: key)
+    }
+
+    /// Where a PDF was, by the same keys.
+    public func page(for key: String) -> PagePosition? { entries[key]?.page }
+
+    /// Keeps `page` for `key`, as `set(_:for:)` does a position; how a PDF
+    /// opens by itself needs no keeping.
+    @discardableResult
+    public mutating func set(page: PagePosition, for key: String) -> Bool {
+        keep(page.isStart ? nil : (.top, page), for: key)
+    }
+
+    private mutating func keep(_ new: (position: FilePosition, page: PagePosition?)?, for key: String) -> Bool {
+        let old = entries[key]
+        guard let new else {
             entries[key] = nil
             return old != nil
         }
         clock += 1
-        entries[key] = Entry(position: position, stamp: clock)
+        entries[key] = Entry(position: new.position, page: new.page, stamp: clock)
         if entries.count > limit {
             let oldest = entries.sorted { $0.value.stamp < $1.value.stamp }.prefix(entries.count - limit)
             for (key, _) in oldest { entries[key] = nil }
         }
-        return old != position
+        return old?.position != new.position || old?.page != new.page
     }
 
     /// As saved between launches.

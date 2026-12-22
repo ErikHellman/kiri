@@ -31,7 +31,7 @@ Kiri is a native text editor for macOS 26. It is made for quick edits: open a fi
 - **All text files.** Kiri detects the encoding and the line endings, and a save keeps them.
 - **Explicit save.** Only a save changes your file. Unsaved text survives a crash.
 - **Large files and live logs.** A log of many GB opens immediately, read-only. Kiri can search it and follow it while it grows.
-- **Pictures, videos and archives**, read-only.
+- **Pictures, videos, PDFs and archives**, read-only. A PDF has find, Go to Page, links and its password field.
 
 **Windows**
 
@@ -51,7 +51,7 @@ Kiri is a native text editor for macOS 26. It is made for quick edits: open a fi
 **Look and settings**
 
 - **Honey and Liquid Glass design** with six color themes, in light, dark and high contrast.
-- **Zoom** with a pinch, or with ⌘ and a scroll, for text, pictures and diagrams.
+- **Zoom** with a pinch, or with ⌘ and a scroll, for text, pictures, PDFs and diagrams.
 - **Custom keyboard shortcuts** for all menu commands.
 - **Accessibility:** Kiri follows Reduce Motion, Reduce Transparency and Increase Contrast, and works with VoiceOver.
 - **Automatic updates** with verified signatures. Crash reports and usage counts are anonymous, and each has a switch. See [what Kiri collects](https://kiri.hellsoft.se/privacy.html).
@@ -80,7 +80,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⌘F / ⌥⌘F | Find / find and replace. In the bar: Return and ⇧Return for next and previous, Tab between the fields, Esc to close |
 | ⌘G / ⇧⌘G | Next / previous match, also when the bar is closed |
 | ⌘E / ⌘J | Use the selection as the search text / scroll to the selection |
-| ⌘L | Go to a line: `:12`, or `:12:5` for line and column |
+| ⌘L | Go to a line: `:12`, or `:12:5` for line and column. In a PDF: go to a page |
 
 **Edit**
 

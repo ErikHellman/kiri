@@ -198,6 +198,21 @@ enum SelfTest {
             }
             return
         }
+        // -KiriPDFTest YES: the PDF viewer's checks (`PDFSelfTest.swift`), in
+        // a launch with any small file.
+        if UserDefaults.standard.bool(forKey: "KiriPDFTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                Task { @MainActor in
+                    await pdfStage()
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE pdf")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriViewerTest YES: the viewers' checks (`ViewerSelfTest.swift`),
         // in a launch with any small file.
         if UserDefaults.standard.bool(forKey: "KiriViewerTest"), !started {

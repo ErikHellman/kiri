@@ -58,8 +58,11 @@ struct KiriCommands: Commands {
     private var tabs: WindowTabs? { FrontEditor.shared.tabs }
     private var document: KiriDocument? { FrontEditor.shared.document }
     private var tab: DocumentTab? { tabs?.selectedTab }
-    /// The front tab shows a picture, a video or an archive: it has no text.
+    /// The front tab shows a picture, a video, a PDF or an archive: it has
+    /// no text to edit.
     private var showsMedia: Bool { editor?.mediaStatus != nil }
+    /// It shows a PDF that can be read.
+    private var showsPDF: Bool { editor?.mediaStatus?.pages != nil }
     /// It shows text that can be edited: no large file, and no preview.
     private var editsText: Bool { editor != nil && !showsMedia && editor?.largeStatus == nil && tab?.showsMarkdownPreview != true }
 
@@ -218,9 +221,10 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.addCaretBelow)
                 .disabled(!editsText)
             Divider()
-            Button("Go to Line…") { editor?.goToLine.open() }
+            // (A PDF's pages.)
+            Button(showsPDF ? "Go to Page…" : "Go to Line…") { editor?.goToLine.open() }
                 .keyboardShortcut(Keys.goToLine)
-                .disabled(editor == nil || showsMedia)
+                .disabled(editor == nil || showsMedia && !showsPDF)
         }
 
         // View. The size is the editor text's (and its line numbers'), not
@@ -232,7 +236,7 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.palette)
                 .disabled(editor == nil)
             Divider()
-            // A picture zooms instead.
+            // A picture or a PDF zooms instead.
             Button("Bigger Text") { if !EditAction.zoomMedia(.bigger) { textScale = Prefs.bigger(textScale) } }
                 .keyboardShortcut(Keys.bigger)
             Button("Smaller Text") { if !EditAction.zoomMedia(.smaller) { textScale = Prefs.smaller(textScale) } }
@@ -473,8 +477,8 @@ enum FileAction {
 /// document's find bar (`FrontEditor`), wherever in that window the
 /// keyboard is.
 enum EditAction {
-    /// View ▸ Bigger Text, Smaller Text and Actual Size zoom the picture or
-    /// the video in the front tab, or an SVG file's picture in its preview;
+    /// View ▸ Bigger Text, Smaller Text and Actual Size zoom the picture,
+    /// the video or the PDF in the front tab, or an SVG file's picture in its preview;
     /// false when there isn't one.
     static func zoomMedia(_ step: MediaZoom) -> Bool {
         if let media = FrontEditor.shared.editor?.media { return media.zoom(step) }
@@ -519,8 +523,9 @@ enum EditAction {
             return
         }
         if action == .show || action == .showReplace { Telemetry.track("find_open", ["replace": action == .showReplace]) }
-        // A picture, a video or an archive has no text to find in.
-        if let editor, editor.mediaStatus != nil {
+        // A picture, a video or an archive has no text to find in, nor has
+        // a PDF that waits for its password.
+        if let editor, let status = editor.mediaStatus, status.pages == nil {
             NSSound.beep()
             return
         }
@@ -544,7 +549,9 @@ enum EditAction {
     /// ⌘J scrolls the editor to its selection, also while the keyboard is
     /// in the find bar.
     static func jumpToSelection() {
-        if let textView = editor?.controller?.textView {
+        if let pdf = editor?.media?.pdf {
+            pdf.showSelection()
+        } else if let textView = editor?.controller?.textView {
             textView.centerSelectionInVisibleArea(nil)
         } else {
             send(#selector(NSText.centerSelectionInVisibleArea(_:)))
