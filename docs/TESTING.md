@@ -77,6 +77,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriBehaviorTest`](#-kiribehaviortest) | The main window and its features |
 | [`-KiriPaletteTest`](#parts-of--kiribehaviortest) | Command palette, language picker, Go to Line |
 | [`-KiriSidebarTest`](#parts-of--kiribehaviortest) | Folder sidebar |
+| [`-KiriSidebarRowsTest`](#-kirisidebarrowstest) | Folder sidebar with thousands of files |
 | [`-KiriSettingsTest`](#parts-of--kiribehaviortest) | Settings ▸ General |
 | [`-KiriPositionTest`](#parts-of--kiribehaviortest) | Kept file positions |
 | [`-KiriReopenTest`](#parts-of--kiribehaviortest) | The last file or folder, Open Recent |
@@ -441,6 +442,15 @@ Use it with `-KiriShowWhatsNew <notes file>`.
 - The first tab shows the notice in place of the first-run hint, with Close and the "Don't show after updates" box. Other tabs do not show it.
 - Escape closes it. Help ▸ What's New in Kiri shows it again. The first typed character ends it.
 - A document from `kiri -w`.
+
+### `-KiriSidebarRowsTest`
+
+The test makes its own folders in the temporary folder: one with 5,000 files, and one with 100 subfolders of 20 files. It is not part of `-KiriBehaviorTest`.
+
+- **The checks count rows.** `SidebarProbe` counts the rows that SwiftUI makes or draws again. An open folder makes only the rows near the visible area. ↓ draws two rows. Find, Home and End make only the rows near their path.
+- The list scrolls to the match of find, also in a closed folder, and each time to the first and the last row.
+- **The times are information.** The lines with `SELFTEST INFO` show the longest block of the main thread, and separately the time to read and sort the folder. They do not fail the test. Use a Release build with `KIRI_SELFTEST` for them.
+- SwiftUI draws only a visible window. Thus the test puts its windows above all others. They are almost transparent and ignore the pointer. If the screen is locked, the test skips its checks.
 
 ### `-KiriPerfTest`
 
