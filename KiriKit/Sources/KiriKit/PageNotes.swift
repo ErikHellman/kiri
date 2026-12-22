@@ -8,10 +8,13 @@ import Foundation
 
 /// What the annotation bar's tools put on a page.
 public enum AnnotationTool: String, CaseIterable, Sendable {
-    case highlight, underline, strikethrough, note, text
+    case highlight, underline, strikethrough, pen, note, text
 
     /// The mark on text that it makes, if it is one.
     public var mark: MarkKind? { MarkKind(rawValue: rawValue) }
+
+    /// It puts one thing where the next click is, and is off again.
+    public var isForOne: Bool { self == .note || self == .text }
 
     public init(_ kind: MarkKind) {
         self = switch kind {
@@ -26,6 +29,7 @@ public enum AnnotationTool: String, CaseIterable, Sendable {
         switch self {
         case .note: "Note"
         case .text: "Text Box"
+        case .pen: "Pen"
         default: mark?.name ?? ""
         }
     }
@@ -38,6 +42,7 @@ public extension MarkColor {
         switch tool {
         case .note: value(for: .highlight)
         case .text: mark.text
+        case .pen: mark.ink
         default: value(for: tool.mark ?? .highlight)
         }
     }
