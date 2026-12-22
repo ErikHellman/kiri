@@ -5,10 +5,18 @@ import KiriKit
 /// The header of a table (`TableView`): the name of each column. A click
 /// sorts by the column, a drag on its right edge makes it wider or
 /// narrower, and a double-click there makes it as wide as its widest cell.
+/// The button at its right end opens the column's filter
+/// (`TableFilterPanel`). With the keyboard here (⌥↓ from the rows), ← and →
+/// go from button to button.
 final class TableHeader: NSView, NSViewToolTipOwner {
     weak var table: TableView?
     private var hovered: Int? { didSet { if hovered != oldValue { needsDisplay = true } } }
     private var pressed: Int? { didSet { if pressed != oldValue { needsDisplay = true } } }
+    /// The columns whose filter button the pointer is on, or presses.
+    private var hoveredButton: Int? { didSet { if hoveredButton != oldValue { needsDisplay = true } } }
+    private var pressedButton: Int? { didSet { if pressedButton != oldValue { needsDisplay = true } } }
+    /// The column whose button has the keyboard, or had it last.
+    private(set) var current = 0
     /// The column whose edge is dragged, and where the drag began.
     private var resizing: (column: Int, x: CGFloat, width: CGFloat)?
 
@@ -43,6 +51,19 @@ final class TableHeader: NSView, NSViewToolTipOwner {
 
     private func column(at point: NSPoint) -> Int? {
         point.x >= left && bounds.contains(point) ? table?.column(at: point.x + offset) : nil
+    }
+
+    /// The filter button of `column`.
+    func button(ofColumn column: Int) -> NSRect {
+        let frame = frame(ofColumn: column), scale = table?.style.scale ?? 1, side = TableMeasure.button * scale
+        return NSRect(x: frame.maxX - TableMeasure.buttonInset * scale - side, y: ((frame.height - side) / 2).rounded(), width: side, height: side)
+    }
+
+    /// The column whose filter button is at `point`: as high as the header.
+    func buttonColumn(at point: NSPoint) -> Int? {
+        guard let column = column(at: point) else { return nil }
+        let button = button(ofColumn: column)
+        return point.x >= button.minX && point.x <= button.maxX ? column : nil
     }
 
     /// How near the edge of a column a press takes hold of it.
@@ -92,10 +113,11 @@ final class TableHeader: NSView, NSViewToolTipOwner {
             let ink = NSColor.honey(sort != nil ? Honey.accentInk : Honey.fg)
             let arrow = sort == nil ? 0 : TableMeasure.arrow * scale
             let isNumeric = content.formats[column].isNumeric
-            let (line, width) = title(content.title(ofColumn: column), room: frame.width - 2 * padding - arrow, font: style.headerFont)
-            // Over the cells: the arrow is on the inner side of the title,
-            // which stays where it is when the arrow comes.
-            let x = isNumeric ? frame.maxX - padding - width : frame.minX + padding
+            let button = button(ofColumn: column), end = button.minX - TableMeasure.buttonGap * scale
+            let (line, width) = title(content.title(ofColumn: column), room: end - frame.minX - padding - arrow, font: style.headerFont)
+            // On the side of the cells: the arrow is on the inner side of
+            // the title, which stays where it is when the arrow comes.
+            let x = isNumeric ? end - width : frame.minX + padding
             ink.setFill()
             context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
             let height = style.headerFont.ascender - style.headerFont.descender
@@ -105,6 +127,7 @@ final class TableHeader: NSView, NSViewToolTipOwner {
                 let center = isNumeric ? x - arrow / 2 - scale : x + width + arrow / 2 + scale
                 draw(arrowUp: sort.ascending, at: NSPoint(x: center, y: bounds.midY), scale: scale, ink)
             }
+            draw(button: button, ofColumn: column, scale: scale)
         }
         context.restoreGState()
         NSColor.honey(Honey.line).setFill()
@@ -135,6 +158,92 @@ final class TableHeader: NSView, NSViewToolTipOwner {
         path.stroke()
     }
 
+    /// Three lines, each shorter than the one above: quiet at rest, on a
+    /// fill under the pointer, and on a filled amber square while the
+    /// column is filtered.
+    private func draw(button: NSRect, ofColumn column: Int, scale: CGFloat) {
+        let isFiltered = table?.asked.filters[column] != nil
+        let isActive = column == hoveredButton || column == pressedButton || column == table?.filterPanel?.column
+        let shape = NSBezierPath(roundedRect: button.insetBy(dx: scale, dy: scale), xRadius: 5 * scale, yRadius: 5 * scale)
+        if isFiltered || isActive {
+            NSColor.honey(isFiltered ? Honey.accent : Honey.surface3).setFill()
+            shape.fill()
+        }
+        NSColor.honey(isFiltered ? Honey.accentFg : isActive || column == hovered ? Honey.fg : Honey.fgMuted).setStroke()
+        for (i, wide) in [4.5, 2.75, 1].enumerated() {
+            let path = NSBezierPath(), y = button.midY + CGFloat(i - 1) * 3.25 * scale
+            path.move(to: NSPoint(x: button.midX - wide * scale, y: y))
+            path.line(to: NSPoint(x: button.midX + wide * scale, y: y))
+            path.lineWidth = 1.5 * scale
+            path.lineCapStyle = .round
+            path.stroke()
+        }
+        if hasKeyboard, column == current {
+            NSColor.honey(Honey.focus).setStroke()
+            let ring = NSBezierPath(roundedRect: button.insetBy(dx: 0.5, dy: 0.5), xRadius: 6 * scale, yRadius: 6 * scale)
+            ring.lineWidth = 2
+            ring.stroke()
+        }
+    }
+
+    // MARK: The keyboard
+
+    private var hasKeyboard: Bool { window?.firstResponder === self }
+
+    // (A click in the header leaves the keyboard where it is.)
+    override var acceptsFirstResponder: Bool { NSApp.currentEvent?.type != .leftMouseDown }
+    override var canBecomeKeyView: Bool { NSApp.isFullKeyboardAccessEnabled && super.canBecomeKeyView }
+
+    /// ⌥↓ in the rows: to the button that had it last, if it is in sight,
+    /// or else the first one.
+    func takeKeyboard() {
+        guard let content = table?.content, content.columnCount > 0 else { return }
+        window?.makeFirstResponder(self)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let whole = columnsInSight.filter { frame(ofColumn: $0).minX >= left - 0.5 }
+        if !whole.contains(current) { current = whole.first ?? columnsInSight.first ?? 0 }
+        needsDisplay = true
+        NSAccessibility.post(element: filterElement(ofColumn: current), notification: .focusedUIElementChanged)
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        needsDisplay = true
+        return true
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard let table, event.modifierFlags.isDisjoint(with: [.command, .control]) else { return super.keyDown(with: event) }
+        switch event.specialKey {
+        case .leftArrow: go(to: current - 1)
+        case .rightArrow: go(to: current + 1)
+        case .downArrow, .carriageReturn, .enter: table.toggleFilterPanel(ofColumn: current)
+        case .upArrow, .tab, .backTab: window?.makeFirstResponder(table.body)
+        default:
+            switch event.charactersIgnoringModifiers {
+            case " ": table.toggleFilterPanel(ofColumn: current)
+            case "\u{1B}": cancelOperation(nil)
+            default: super.keyDown(with: event)
+            }
+        }
+    }
+
+    // (The window can send this for Escape without a key press.)
+    override func cancelOperation(_ sender: Any?) {
+        guard let table else { return }
+        window?.makeFirstResponder(table.body)
+    }
+
+    private func go(to column: Int) {
+        guard let table, let content = table.content, (0..<content.columnCount).contains(column) else { return }
+        current = column
+        table.reveal(column: column)
+        needsDisplay = true
+        NSAccessibility.post(element: filterElement(ofColumn: column), notification: .focusedUIElementChanged)
+    }
+
     // MARK: The pointer
 
     private var hoverArea: NSTrackingArea?
@@ -150,8 +259,14 @@ final class TableHeader: NSView, NSViewToolTipOwner {
     private var pointerIsIn = false
 
     private func updateHover() {
-        guard pointerIsIn, let window else { hovered = nil; return }
-        hovered = column(at: convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        guard pointerIsIn, let window else {
+            hovered = nil
+            hoveredButton = nil
+            return
+        }
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        hovered = column(at: point)
+        hoveredButton = buttonColumn(at: point)
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -161,7 +276,7 @@ final class TableHeader: NSView, NSViewToolTipOwner {
     }
     override func mouseExited(with event: NSEvent) {
         pointerIsIn = false
-        hovered = nil
+        updateHover()
     }
     override func mouseMoved(with event: NSEvent) { updateHover() }
 
@@ -175,6 +290,8 @@ final class TableHeader: NSView, NSViewToolTipOwner {
             }
             return
         }
+        pressedButton = buttonColumn(at: point)
+        guard pressedButton == nil else { return }
         pressed = column(at: point)
     }
 
@@ -188,8 +305,13 @@ final class TableHeader: NSView, NSViewToolTipOwner {
     override func mouseUp(with event: NSEvent) {
         defer {
             pressed = nil
+            pressedButton = nil
             resizing = nil
             updateToolTips()
+        }
+        if let pressedButton {
+            if buttonColumn(at: convert(event.locationInWindow, from: nil)) == pressedButton { table?.toggleFilterPanel(ofColumn: pressedButton) }
+            return
         }
         guard let pressed, column(at: convert(event.locationInWindow, from: nil)) == pressed else { return }
         table?.owner?.sortClicked(pressed)
@@ -197,48 +319,76 @@ final class TableHeader: NSView, NSViewToolTipOwner {
 
     override func scrollWheel(with event: NSEvent) { table?.scroll.scrollWheel(with: event) }
 
-    /// The names that don't show whole have tooltips.
+    /// The filter buttons, and the names that don't show whole, have tooltips.
     private func updateToolTips() {
         removeAllToolTips()
         guard let table, let content = table.content else { return }
-        let padding = TableMeasure.padding * table.style.scale
+        let padding = TableMeasure.padding * table.style.scale, seen = NSRect(x: left, y: 0, width: bounds.width - left, height: bounds.height)
         for column in columnsInSight {
-            let frame = frame(ofColumn: column).intersection(NSRect(x: left, y: 0, width: bounds.width - left, height: bounds.height))
+            let button = button(ofColumn: column), whole = frame(ofColumn: column)
+            var name = whole
+            name.size.width = max(0, button.minX - whole.minX)
             let width = (content.title(ofColumn: column) as NSString).size(withAttributes: [.font: table.style.headerFont]).width
-            if !frame.isEmpty, width > table.width(ofColumn: column) - 2 * padding { addToolTip(frame, owner: self, userData: nil) }
+            if width > name.width - padding, name.intersects(seen) { addToolTip(name.intersection(seen), owner: self, userData: nil) }
+            if button.intersects(seen) { addToolTip(button.intersection(seen), owner: self, userData: nil) }
         }
     }
 
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
-        column(at: point).flatMap { table?.content?.title(ofColumn: $0) } ?? ""
+        if let column = buttonColumn(at: point) { return spokenFilter(ofColumn: column) }
+        return column(at: point).flatMap { table?.content?.title(ofColumn: $0) } ?? ""
     }
 
     // MARK: Accessibility
 
     private var columnElements: [Int: TableColumnElement] = [:]
 
+    private var filterElements: [Int: TableFilterElement] = [:]
+
+    /// The header of each column and its filter button, from left to right.
     override func accessibilityChildren() -> [Any]? {
-        columnsInSight.map { column in
+        columnsInSight.flatMap { column -> [Any] in
             let element = columnElements[column] ?? TableColumnElement(column: column, header: self)
             columnElements[column] = element
-            return element
+            return [element, filterElement(ofColumn: column)]
         }
     }
 
-    /// "Sorted ascending", for VoiceOver.
-    func spokenSort(ofColumn column: Int) -> String {
+    private func filterElement(ofColumn column: Int) -> TableFilterElement {
+        let element = filterElements[column] ?? TableFilterElement(column: column, header: self)
+        filterElements[column] = element
+        return element
+    }
+
+    // (AppKit asks on the main thread, but doesn't say so.)
+    nonisolated override var accessibilityFocusedUIElement: Any? {
+        nonisolated(unsafe) var focused: Any?
+        MainActor.assumeIsolated { focused = hasKeyboard ? filterElement(ofColumn: current) : self }
+        return focused
+    }
+
+    func isFiltered(_ column: Int) -> Bool { table?.asked.filters[column] != nil }
+
+    /// "Sorted ascending, filtered", for VoiceOver.
+    func spokenState(ofColumn column: Int) -> String {
+        spokenSort(ofColumn: column) + (isFiltered(column) ? ", filtered" : "")
+    }
+
+    /// "Filter by City".
+    func spokenFilter(ofColumn column: Int) -> String { "Filter by \(table?.content?.spokenTitle(ofColumn: column) ?? "")" }
+
+    private func spokenSort(ofColumn column: Int) -> String {
         guard let sort = table?.sort, sort.column == column else { return "Not sorted" }
         return sort.ascending ? "Sorted ascending" : "Sorted descending"
     }
 
     /// VoiceOver says what the rows are sorted by now.
     func sortChanged() {
-        guard let table, let window else { return }
+        guard let table else { return }
         let text = table.sort.flatMap { sort in
             table.content.map { "\(spokenSort(ofColumn: sort.column)) by \($0.spokenTitle(ofColumn: sort.column))" }
         } ?? "In the order of the file"
-        NSAccessibility.post(element: window, notification: .announcementRequested,
-                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        table.announce(text)
     }
 }
 
@@ -267,7 +417,7 @@ nonisolated final class TableColumnElement: NSAccessibilityElement {
         ask { header, column in header.table?.content?.spokenTitle(ofColumn: column) ?? "" }
     }
     override func accessibilityValue() -> Any? {
-        let text: String? = ask { header, column in header.spokenSort(ofColumn: column) }
+        let text: String? = ask { header, column in header.spokenState(ofColumn: column) }
         return text
     }
     override func accessibilitySortDirection() -> NSAccessibilitySortDirection {
@@ -285,6 +435,45 @@ nonisolated final class TableColumnElement: NSAccessibilityElement {
     override func accessibilityFrame() -> NSRect {
         ask { header, column in
             let frame = header.frame(ofColumn: column).intersection(header.bounds)
+            return header.window?.convertToScreen(header.convert(frame, to: nil)) ?? .zero
+        } ?? .zero
+    }
+}
+
+/// A column's filter button for VoiceOver.
+nonisolated final class TableFilterElement: NSAccessibilityElement {
+    private let column: Int
+    private weak var header: TableHeader?
+
+    init(column: Int, header: TableHeader) {
+        self.column = column
+        self.header = header
+        super.init()
+        setAccessibilityRole(.button)
+        setAccessibilityParent(header)
+        setAccessibilityHelp("Chooses the rows that show by what this column has")
+    }
+
+    /// AppKit asks on the main thread, but doesn't say so.
+    private func ask<Answer: Sendable>(_ question: @MainActor (TableHeader, Int) -> Answer) -> Answer? {
+        let header = header, column = column
+        return MainActor.assumeIsolated { header.map { question($0, column) } }
+    }
+
+    override func accessibilityLabel() -> String? { ask { header, column in header.spokenFilter(ofColumn: column) } }
+    override func accessibilityValue() -> Any? {
+        let text: String? = ask { header, column in header.isFiltered(column) ? "Filtered" : "Not filtered" }
+        return text
+    }
+    override func accessibilityPerformPress() -> Bool {
+        ask { header, column in
+            header.table?.toggleFilterPanel(ofColumn: column)
+            return true
+        } ?? false
+    }
+    override func accessibilityFrame() -> NSRect {
+        ask { header, column in
+            let frame = header.button(ofColumn: column).intersection(header.bounds)
             return header.window?.convertToScreen(header.convert(frame, to: nil)) ?? .zero
         } ?? .zero
     }

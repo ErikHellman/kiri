@@ -7,8 +7,14 @@ struct TableStatus: Equatable {
     var rows: Int
     var separator: CSVTable.Separator
     var hasHeader: Bool
+    /// How many there are without the filters, while one is on.
+    var total: Int?
 
-    var rowsText: String { "\(rows.formatted()) \(rows == 1 ? "row" : "rows")" }
+    /// "1,204 rows", or "499 of 1,204 rows".
+    var rowsText: String {
+        let all = total ?? rows
+        return "\(total == nil ? "" : "\(rows.formatted()) of ")\(all.formatted()) \(all == 1 ? "row" : "rows")"
+    }
 }
 
 /// A CSV tab's preview: the text as a table, read-only, in the editor's
@@ -16,10 +22,10 @@ struct TableStatus: Equatable {
 /// Text / Table switch in the top bar turn it on and off.
 ///
 /// It keeps what the person chose for the table: the separator, whether
-/// the first row is the header, and the sort. These last while the tab is
-/// open and are never written anywhere. The text is read, and the rows are
-/// sorted, off the main thread; what a newer text or choice makes useless
-/// is cancelled. `TableView` draws it.
+/// the first row is the header, the sort and the filters. These last while
+/// the tab is open and are never written anywhere. The text is read, and
+/// the rows are sorted and filtered, off the main thread; what a newer text
+/// or choice makes useless is cancelled. `TableView` draws it.
 final class TablePreview: TextPreview {
     let table = TableView()
     var view: NSView { table }
@@ -35,8 +41,11 @@ final class TablePreview: TextPreview {
     /// The separator picked in the status bar; nil finds it in the text.
     private var separator: CSVTable.Separator?
     private var hasHeader = true
-    /// The sort asked for. The rows follow it when they are sorted.
-    private(set) var sort: TableSort?
+    /// The sort and the filters asked for. The rows follow once that is done.
+    private(set) var arrangement = TableArrangement()
+    var sort: TableSort? { arrangement.sort }
+    /// The conditions as they are typed, for the filter panel.
+    private var drafts: [Int: TableConditionDraft] = [:]
 
     private(set) var content: TableContent?
     /// The separator asked for when `content` was made.
@@ -47,7 +56,8 @@ final class TablePreview: TextPreview {
     private var pendingLine: Int?
     private var waiting: [() -> Void] = []
     private var loading: LargeFileViewer.Token?
-    private var sorting: LargeFileViewer.Token?
+    private var arranging: LargeFileViewer.Token?
+    private var choosing: LargeFileViewer.Token?
     private var fitting: LargeFileViewer.Token?
 
     init(tab: DocumentTab) {
@@ -61,7 +71,7 @@ final class TablePreview: TextPreview {
             document = tab?.document
             separator = nil
             hasHeader = true
-            sort = nil
+            forgetArrangement()
             table.forgetWidths()
             pendingLine = 1
         }
@@ -84,12 +94,12 @@ final class TablePreview: TextPreview {
     /// Reads the text (or the one that shows, with another choice).
     private func load() {
         loading?.cancel()
-        sorting?.cancel()
-        sorting = nil
+        arranging?.cancel()
+        arranging = nil
         let token = LargeFileViewer.Token()
         loading = token
         let text = pendingText, old = content, oldSeparator = contentSeparator
-        let separator = separator, hasHeader = hasHeader, sort = sort, measure = table.measure
+        let separator = separator, hasHeader = hasHeader, arrangement = arrangement, measure = table.measure
         Task.detached(priority: .userInitiated) { [weak self] in
             let bytes = text.map(CSVTable.bytes(of:)) ?? old?.table.bytes ?? []
             // Switched there and back: the table is read already.
@@ -97,7 +107,7 @@ final class TablePreview: TextPreview {
                 await self?.loaded(nil, separator: separator, token)
                 return
             }
-            guard let new = TableContent(bytes: bytes, separator: separator, hasHeader: hasHeader, sort: sort, before: old,
+            guard let new = TableContent(bytes: bytes, separator: separator, hasHeader: hasHeader, arrangement: arrangement, before: old,
                                          measure: measure, isCancelled: { token.isCancelled }) else { return }
             await self?.loaded(new, separator: separator, token)
         }
@@ -111,13 +121,13 @@ final class TablePreview: TextPreview {
         if let new {
             let sameHeader = content.map { $0.hasHeader == new.hasHeader && $0.names == new.names && $0.columnCount == new.columnCount }
             // Another header: the column that was sorted may be gone.
-            if sameHeader == false { sort = nil }
+            if sameHeader == false { forgetArrangement() }
             content = new
             contentSeparator = separator
-            table.show(new, sort: sort)
+            table.show(new, asked: arrangement)
         }
         // (A header clicked while the text was being read.)
-        if content?.sort != sort { reorder() }
+        if content?.arrangement != arrangement { arrange() }
         if let line = pendingLine {
             pendingLine = nil
             table.scroll(toLine: line)
@@ -135,43 +145,134 @@ final class TablePreview: TextPreview {
     /// A click on the header of `column`.
     func sortClicked(_ column: Int) { setSort(TableSort.next(after: sort, clicked: column)) }
 
-    private func setSort(_ new: TableSort?) {
-        sort = new
-        table.setSort(new)
-        if loading == nil { reorder() }
+    func setSort(_ new: TableSort?) {
+        arrangement.sort = new
+        asked()
     }
 
-    /// Puts the rows in the order of `sort`.
-    private func reorder() {
-        sorting?.cancel()
-        sorting = nil
+    /// What the filter panel shows as the condition of `column`.
+    func draft(ofColumn column: Int) -> TableConditionDraft { drafts[column] ?? TableConditionDraft() }
+
+    func setDraft(_ draft: TableConditionDraft, ofColumn column: Int) {
+        guard let format = content?.formats[column] else { return }
+        drafts[column] = draft.kind == .none ? nil : draft
+        setFilter(ofColumn: column) { $0.condition = draft.condition(in: format) }
+    }
+
+    /// Which values of `column` are ticked.
+    func choice(ofColumn column: Int) -> TableValueChoice { arrangement.filters[column]?.choice ?? .everything }
+
+    func setChoice(_ choice: TableValueChoice, ofColumn column: Int) {
+        choosing?.cancel()
+        choosing = nil
+        setFilter(ofColumn: column) { $0.choice = choice }
+    }
+
+    /// Ticks all values of `column` that `search` finds, or none of them.
+    func setChoice(ofColumn column: Int, search: String, ticked: Bool) {
+        choosing?.cancel()
         guard let content else { return }
-        guard let sort else {
-            self.content = content.unsorted
-            table.reorder(content.unsorted)
-            return
-        }
         let token = LargeFileViewer.Token()
-        sorting = token
+        choosing = token
+        let choice = choice(ofColumn: column), filters = arrangement.filters
         Task.detached(priority: .userInitiated) { [weak self] in
-            guard let new = content.sorted(by: sort, isCancelled: { token.isCancelled }) else { return }
-            await self?.sorted(new, token)
+            guard let new = content.columns.choice(choice, of: column, filters: filters, search: search, ticked: ticked,
+                                                   isCancelled: { token.isCancelled }) else { return }
+            await self?.chosen(new, column, token)
         }
     }
 
-    private func sorted(_ new: TableContent, _ token: LargeFileViewer.Token) {
-        guard sorting === token else { return }
-        sorting = nil
-        content = new
-        table.reorder(new)
+    private func chosen(_ choice: TableValueChoice, _ column: Int, _ token: LargeFileViewer.Token) {
+        guard choosing === token else { return }
+        setChoice(choice, ofColumn: column)
+        table.filterPanel?.arrangementChanged()
     }
 
-    /// The rows show the text, the choices and the sort as they are now.
-    var isSettled: Bool { loading == nil && sorting == nil && fitting == nil }
+    private func setFilter(ofColumn column: Int, _ change: (inout ColumnFilter) -> Void) {
+        var filter = arrangement.filters[column] ?? ColumnFilter()
+        change(&filter)
+        guard filter != arrangement.filters[column] ?? ColumnFilter() else { return }
+        arrangement.filters[column] = filter.isEmpty ? nil : filter
+        asked()
+    }
+
+    func clearFilter(ofColumn column: Int) {
+        choosing?.cancel()
+        choosing = nil
+        drafts[column] = nil
+        setFilter(ofColumn: column) { $0 = ColumnFilter() }
+    }
+
+    func clearFilters() {
+        choosing?.cancel()
+        choosing = nil
+        drafts = [:]
+        arrangement.filters = [:]
+        asked()
+    }
+
+    /// Another file, header or separator: the columns are other ones.
+    private func forgetArrangement() {
+        arrangement = TableArrangement()
+        drafts = [:]
+        choosing?.cancel()
+        choosing = nil
+        table.closeFilterPanel()
+        table.setAsked(arrangement)
+    }
+
+    /// The header shows what is asked for at once, the rows once it is done.
+    private func asked() {
+        table.setAsked(arrangement)
+        if loading == nil { arrange() }
+    }
+
+    /// Sorts and filters the rows as `arrangement` says.
+    private func arrange() {
+        arranging?.cancel()
+        arranging = nil
+        guard let content, content.arrangement != arrangement else { return }
+        let wanted = arrangement
+        guard wanted != TableArrangement() else { return show(content.plain) }
+        let token = LargeFileViewer.Token()
+        arranging = token
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let new = content.arranged(wanted, isCancelled: { token.isCancelled }) else { return }
+            await self?.arranged(new, token)
+        }
+    }
+
+    private func arranged(_ new: TableContent, _ token: LargeFileViewer.Token) {
+        guard arranging === token else { return }
+        arranging = nil
+        show(new)
+    }
+
+    /// The same table, arranged another way.
+    private func show(_ new: TableContent) {
+        let isFilter = content?.arrangement.filters != new.arrangement.filters
+        content = new
+        table.rearrange(new)
+        forgetColumns()
+        guard isFilter else { return }
+        tellTab()
+        if let status = status { table.announceSoon(status.rows == 0 ? "No rows" : status.rowsText) }
+    }
+
+    /// Only the columns that a filter looks at stay in memory, and the one
+    /// of the panel.
+    func forgetColumns() {
+        guard let content else { return }
+        content.columns.keep(Array(arrangement.filters.keys) + [table.filterPanel?.column].compactMap(\.self))
+    }
+
+    /// The rows show the text and the choices as they are now.
+    var isSettled: Bool { loading == nil && arranging == nil && choosing == nil && fitting == nil }
 
     func setSeparator(_ new: CSVTable.Separator) {
         guard new != content?.table.separator || separator != nil && separator != new else { return }
         separator = new
+        forgetArrangement()
         table.forgetWidths()
         load()
     }
@@ -179,6 +280,7 @@ final class TablePreview: TextPreview {
     func setHasHeader(_ new: Bool) {
         guard new != hasHeader else { return }
         hasHeader = new
+        forgetArrangement()
         load()
     }
 
@@ -213,13 +315,17 @@ final class TablePreview: TextPreview {
         return table.hasMoreColumns ? "The table shows the first \(CSVTable.columnLimit.formatted()) columns." : nil
     }
 
+    private var status: TableStatus? {
+        content.map {
+            TableStatus(rows: $0.rowCount, separator: $0.table.separator, hasHeader: hasHeader, total: $0.isFiltered ? $0.totalCount : nil)
+        }
+    }
+
     /// The status bar and the notice follow the table (while it shows).
     func tellTab() {
         guard let tab else { return }
         let shows = tab.showsTextPreview && tab.textPreview === self && isReady
-        let status = shows ? content.map {
-            TableStatus(rows: $0.rowCount, separator: $0.table.separator, hasHeader: hasHeader)
-        } : nil
+        let status = shows ? status : nil
         if tab.model.tableStatus != status { tab.model.tableStatus = status }
         if tab.tableNotice != notice { tab.tableNotice = notice }
     }
