@@ -23,6 +23,7 @@ cd KiriKit && swift test
 | Find in a PDF | `PageSearchTests` |
 | Marks on a PDF: colors, corners, limits, signatures, the check of a saved file | `PageMarksTests` |
 | Notes and text boxes on a PDF: the style in the file, formatted text, places on turned and cropped pages | `PageNotesTests` |
+| The lines of the pen: smooth, few points, the edge of the page, how near a click is | `PageInkTests` |
 | The font lengths that macOS leaves out of a PDF | `PDFFontLengthsTests` |
 | Toggle Comment | `CommentToggleTests` |
 | Multi-line editing | `MultiCaretTests` |
@@ -81,7 +82,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
 | [`-KiriPDFTest`](#-kiripdftest) | PDFs |
-| [`-KiriPDFAnnotateTest`](#-kiripdfannotatetest) | Marks, notes and text boxes on a PDF, and saving it |
+| [`-KiriPDFAnnotateTest`](#-kiripdfannotatetest) | Marks, notes, text boxes and drawings on a PDF, and saving it |
 | [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
 | [`-KiriFeedbackTest`](#-kirifeedbacktest) | Send Feedback |
 | [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new |
@@ -313,10 +314,16 @@ The test makes its own PDFs in the temporary folder.
 - **Looks in the file:** a new color for a note, Undo, Redo and a second Undo, in a recovery copy and in the saved file. Kiri's own note and one of another app, also on a turned page.
 - **Saving while text is typed:** ⌘S, the recovery copy, Undo after the save, and the close question.
 - **Around a card:** scroll and zoom, find, VoiceOver, a narrow panel at the side, and another window.
+- **Pen:** a line, a dot, the widths and the colors, one undo step for each line, no user name. The line looks the same after the mouse button is released. Select near the line, move, color, width, Delete, save and open again.
+- **Pen on turned and cropped pages:** the line is where the mouse was, and is cut at the edge.
+- **Other apps' drawings:** several lines, pressure, dashes, two colors, a transparent and a stretched one. The look stays after a move and a save.
+- **Saving while a line is drawn:** ⌘S, the recovery copy, and a file that changes at that time.
+- **Around the pen:** scroll and zoom, find, the page keys, VoiceOver, a narrow panel.
+- **Speed of the pen:** lines of 2,000 and 10,000 points on a large page, and a page with 500 lines. It prints the time for each event and each frame.
 
 | Flag | Effect |
 |---|---|
-| `-KiriPDFStage <name>` | Runs one part: `mark`, `bar`, `kept`, `failed`, `limit`, `recovery`, `disk`, `places`, `notes`, `boxes`, `turned`, `others`, `looks`, `typing` or `around` |
+| `-KiriPDFStage <name>` | Runs one part: `mark`, `bar`, `kept`, `failed`, `limit`, `recovery`, `disk`, `places`, `notes`, `boxes`, `turned`, `others`, `looks`, `typing`, `around`, `pen`, `lines`, `penturned`, `ink`, `pensave`, `penaround` or `penspeed` |
 | `-KiriPDFKeep <folder>` | Copies the saved PDFs there, to check them with another program |
 
 These flags prepare a screenshot of a PDF:
@@ -327,6 +334,7 @@ These flags prepare a screenshot of a PDF:
 | `-KiriPDFBar YES` | Opens the annotation bar |
 | `-KiriPDFTool <kind>` | Turns a tool on |
 | `-KiriPDFWrite "note blue 380 560 words; text pink 60 300 words"` | Puts notes and text boxes on the current page, in points from its bottom left corner. The last one stays open |
+| `-KiriPDFDraw "blue medium 60,300 80,320 100,300; pink thick 60,200"` | Draws lines on the current page, in points from its bottom left corner. One point is a dot |
 | `-KiriPDFWritten YES` | Closes the last one too |
 | `-KiriPDFSelect <n>` | Selects an annotation of the page. The first one is 0 |
 | `-KiriPDFSaveTo <path>` | Saves as another file and prints the time |
@@ -371,7 +379,7 @@ These tests need two launches, one for each phase.
 | Phases | Check |
 |---|---|
 | `crash`, then `recover` | Unsaved documents return after `kill -9` |
-| `pdf-crash` (with a PDF that contains "apple"), then `pdf-recover` | Unsaved marks on a PDF, and the text of an open note, return after `kill -9` |
+| `pdf-crash` (with a PDF that contains "apple"), then `pdf-recover` | Unsaved marks and drawings on a PDF, and the text of an open note, return after `kill -9` |
 | `frame-set`, then `frame-check` | The window keeps its frame |
 | `restore-quit`, then `restore-check` ¹ | A window that was open returns one time |
 | `tabs-quit` (three files), then `tabs-check` | The window returns with its three tabs in order, and the same tab in front |

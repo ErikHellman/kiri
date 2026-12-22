@@ -243,11 +243,16 @@ nonisolated final class TextBoxAnnotation: PDFAnnotation, @unchecked Sendable {
     }
 }
 
-/// Has PDFKit read notes as Kiri's class, so they can be colored.
+/// Has PDFKit read notes and drawings as Kiri's classes, so they can be
+/// changed.
 nonisolated final class PDFItemClasses: NSObject, PDFDocumentDelegate, Sendable {
     static let shared = PDFItemClasses()
 
     func `class`(forAnnotationType annotationType: String) -> AnyClass {
-        annotationType == "Text" ? NoteAnnotation.self : PDFAnnotation.self
+        switch annotationType {
+        case "Text": NoteAnnotation.self
+        case "Ink": InkAnnotation.self
+        default: PDFAnnotation.self
+        }
     }
 }

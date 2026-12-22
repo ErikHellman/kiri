@@ -8,7 +8,7 @@ import SwiftUI
 ///
 /// A tool for text marks what is selected. With nothing selected, it stays
 /// on, and what is then dragged over is marked, until it is turned off or
-/// the bar closes. Note and Text Box put one on the page, where the next
+/// the bar closes. So does the pen, for line after line. Note and Text Box put one on the page, where the next
 /// click is, and are off again: that click would otherwise be followed by
 /// one more item for each click that only closes it.
 @Observable final class AnnotateController {
@@ -26,6 +26,8 @@ import SwiftUI
         var takesColor: Bool
         /// Of a text box whose text size can be changed.
         var size: Double?
+        /// Of a drawing whose lines can get another width.
+        var width: Double?
     }
 
     /// The bar shows.
@@ -37,6 +39,8 @@ import SwiftUI
     private(set) var color = AnnotateController.lastColor
     /// The next text box's size, in points: the last one picked.
     private(set) var textSize = AnnotateController.lastSize
+    /// The next line's width: the last one picked.
+    private(set) var penWidth = AnnotateController.lastWidth
     /// The tab shows a PDF's pages.
     private(set) var available = false
     /// Why they can't be annotated, if they can't.
@@ -56,6 +60,8 @@ import SwiftUI
         return TextBoxStyle.sizes.contains(size) ? size : TextBoxStyle.usualSize
     }
 
+    private static var lastWidth: PenWidth { PenWidth(rawValue: UserDefaults.standard.double(forKey: Prefs.penWidthKey)) ?? .medium }
+
     var textStyle: TextBoxStyle { TextBoxStyle(size: textSize, color: color.parts(with: .text)) }
 
     // MARK: The bar
@@ -70,6 +76,7 @@ import SwiftUI
         model.palette.close()
         color = Self.lastColor
         textSize = Self.lastSize
+        penWidth = Self.lastWidth
         isOpen = true
         model.overlayChanged()
     }
@@ -123,6 +130,7 @@ import SwiftUI
         } else {
             open()
             tool = pressed
+            hasDrawn = false
             pdf.finishWriting()
             pdf.deselectAnnotation()
             if pressed.mark == nil { pdf.pdfView.clearSelection() }
@@ -165,6 +173,26 @@ import SwiftUI
         UserDefaults.standard.set(size, forKey: Prefs.textBoxSizeKey)
     }
 
+    /// A width's button: the selected drawing's, and the next line's.
+    func pick(_ width: PenWidth) {
+        penWidth = width
+        if selected?.width != nil { pdf?.setWidthOfSelected(width) }
+        #if DEBUG || KIRI_SELFTEST
+        if SelfTest.isTestLaunch { SelfTest.setArgument(Prefs.penWidthKey, "\(width.rawValue)"); return }
+        #endif
+        UserDefaults.standard.set(width.rawValue, forKey: Prefs.penWidthKey)
+    }
+
+    /// A line was drawn. (Counted once each time the pen is taken, not for
+    /// every stroke of a letter.)
+    func drew() {
+        guard !hasDrawn else { return }
+        hasDrawn = true
+        Telemetry.track("pdf_annotate", ["tool": AnnotationTool.pen.rawValue])
+    }
+
+    @ObservationIgnored private var hasDrawn = false
+
     func deleteSelected() { pdf?.deleteSelected() }
 
     func annotateCopy() { model?.controller?.tab?.document.annotateCopy() }
@@ -194,9 +222,9 @@ import SwiftUI
 }
 
 /// The annotation bar: glass over the top of a PDF's pages, one row of the
-/// tools, the five colors, the text size for a text box, Delete while an
-/// annotation is selected, and Close; two rows in a narrow panel. For a PDF that can't be annotated, it
-/// says why.
+/// tools, the five colors, the text size for a text box, the three widths
+/// for the pen, Delete while an annotation is selected, and Close; two rows
+/// in a narrow panel. For a PDF that can't be annotated, it says why.
 struct AnnotateBar: View {
     let annotate: AnnotateController
     @Environment(\.honeyAppearance) private var appearance
@@ -216,6 +244,7 @@ struct AnnotateBar: View {
                         divider
                         colors
                         size
+                        widths
                         delete
                         divider
                         close
@@ -229,6 +258,7 @@ struct AnnotateBar: View {
                         HStack(spacing: 2) {
                             colors
                             size
+                            widths
                             delete
                         }
                     }
@@ -293,6 +323,28 @@ struct AnnotateBar: View {
                     .accessibilityLabel("Text size")
                     .accessibilityValue(shown)
                 sizeButton("Larger Text", "textformat.size.larger", larger: true)
+            }
+            .padding(.leading, 6)
+            .transition(.opacity)
+        }
+    }
+
+    /// Thin, medium and thick, each as a line of that width: for the pen.
+    @ViewBuilder private var widths: some View {
+        if annotate.selected?.width != nil || annotate.selected == nil && annotate.tool == .pen {
+            let shown = annotate.selected.map { $0.width.flatMap(PenWidth.init(near:)) } ?? annotate.penWidth
+            HStack(spacing: 2) {
+                ForEach(PenWidth.allCases, id: \.self) { width in
+                    let on = shown == width
+                    Button { annotate.pick(width) } label: {
+                        Capsule().frame(width: 14, height: width.rawValue)
+                    }
+                    .buttonStyle(BarButtonStyle(isOn: on))
+                    .modifier(BarFocusRing())
+                    .help("\(width.name) line")
+                    .accessibilityLabel("\(width.name) line")
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
             }
             .padding(.leading, 6)
             .transition(.opacity)
@@ -378,6 +430,7 @@ extension AnnotationTool {
         case .highlight: "highlighter"
         case .underline: "underline"
         case .strikethrough: "strikethrough"
+        case .pen: "pencil.tip"
         case .note: "note.text"
         case .text: "character.textbox"
         }
@@ -388,6 +441,7 @@ extension AnnotationTool {
         case .highlight: .highlightText
         case .underline: .underlineText
         case .strikethrough: .strikethroughText
+        case .pen: .drawOnPage
         case .note: .addNote
         case .text: .addTextBox
         }
@@ -395,6 +449,7 @@ extension AnnotationTool {
 
     func help(markSelected: Bool) -> String {
         switch self {
+        case .pen: "Pen: draw on the page"
         case .note: markSelected ? "Note: on the selected mark" : "Note: where you click"
         case .text: "Text Box: where you click, or as wide as you drag"
         default: "\(name): the selected text, or what you drag over"

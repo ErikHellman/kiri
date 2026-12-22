@@ -16,7 +16,7 @@ extension SelfTest {
 
     /// A page that is plain, turned right, cropped, turned left and cropped,
     /// and upside down.
-    private static func turnedPDF(_ url: URL) -> Bool {
+    static func turnedPDF(_ url: URL) -> Bool {
         makePDF(at: url, pages: 6) { document in
             let crop = CGRect(x: 30, y: 50, width: 320, height: 420)
             document.page(at: 1)!.rotation = 90
@@ -78,7 +78,7 @@ extension SelfTest {
 
     /// A part of the first page of a file, as it shows, drawn by a reader
     /// that knows nothing of Kiri's classes.
-    private static func filed(_ url: URL, _ part: CGRect) -> NSBitmapImageRep? {
+    static func filed(_ url: URL, _ part: CGRect) -> NSBitmapImageRep? {
         guard let data = try? Data(contentsOf: url), let page = PDFDocument(data: data)?.page(at: 0), part.width > 0, part.height > 0,
               let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(part.width * 4), pixelsHigh: Int(part.height * 4), bitsPerSample: 8,
                                            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
@@ -93,7 +93,7 @@ extension SelfTest {
 
     /// How far apart the colors of two pictures are, 0 to 1; 1 without one,
     /// or with nothing on them.
-    private static func apart(_ a: NSBitmapImageRep?, _ b: NSBitmapImageRep?) -> Double {
+    static func apart(_ a: NSBitmapImageRep?, _ b: NSBitmapImageRep?) -> Double {
         guard let a, let b, a.pixelsWide == b.pixelsWide, a.pixelsHigh == b.pixelsHigh, let one = a.bitmapData, let other = b.bitmapData else { return 1 }
         var off = 0, drawn = 0
         for y in 0..<a.pixelsHigh {
@@ -660,7 +660,8 @@ extension SelfTest {
         await settle(60)
         report(named("n6").flatMap(pdf.color(of:)) != .purple, "also when asked")
         for (name, what, can) in [("i1", "a drawing with a look of its own", false), ("s1", "a square that can be seen through", false), ("s2", "a plain square", true)] {
-            await click(point(name), pdf)
+            // (A drawing is clicked on its line: beside it is not on it.)
+            await click(name == "i1" ? inWindow(CGPoint(x: 277.5, y: 135), page: 0, pdf) : point(name), pdf)
             annotate.pick(.green)
             await settle(60)
             report(pdf.selectedMark?.annotation === named(name) && annotate.selected?.takesColor == can && (annotate.selected?.color == .green) == can,

@@ -24,6 +24,8 @@ enum Prefs {
     static let markColorKey = "annotationColor"
     /// The size of the next text box's text, in points, absent for 14.
     static let textBoxSizeKey = "annotationTextSize"
+    /// The width of the pen's lines, the last one picked (`PenWidth`).
+    static let penWidthKey = "annotationPenWidth"
     /// Anonymous crash and hang reports (`Telemetry`); absent means on.
     static let crashReportsKey = "crashReports"
     /// Anonymous usage analytics (`Telemetry`); absent means on.

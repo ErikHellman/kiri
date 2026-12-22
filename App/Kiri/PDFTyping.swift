@@ -90,8 +90,10 @@ extension PDFFile {
         onTypingEnd?()
     }
 
-    /// A save: what is typed so far is a step, and the typing goes on.
+    /// A save: what is typed so far is a step, and the typing goes on. A
+    /// line that is being drawn ends there.
     func commitTyping() {
+        finishDrawing?()
         guard let typing, typing.changed else { return }
         if typing.isBlank {
             endTyping()
