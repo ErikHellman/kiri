@@ -116,7 +116,7 @@ import Testing
             bodies += stream.head + [UInt8](repeating: 0, count: 512 - stream.head.count)
         }
         list += [UInt8](repeating: 0, count: 512 - list.count)
-        return Data(header + table + list + bodies)
+        return Data([header, table, list, bodies].flatMap(\.self))
     }
 
     @Test func anOldFileIsCheckedByItsVersion() throws {
@@ -164,14 +164,24 @@ import Testing
 enum TestZip {
     static func stored(_ files: [(name: String, text: String)]) -> Data {
         func le(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8(v >> (8 * $0) & 0xFF) } }
+        // (Each field is added on its own: the compiler of Linux gives up on one long sum.)
+        func record(_ signature: [UInt8], _ fields: [(value: Int, bytes: Int)]) -> [UInt8] {
+            signature + fields.flatMap { le($0.value, $0.bytes) }
+        }
         var body: [UInt8] = [], list: [UInt8] = []
         for file in files {
             let name = Array(file.name.utf8), data = Array(file.text.utf8)
-            let sizes = le(0, 4) + le(data.count, 4) + le(data.count, 4) + le(name.count, 2) + le(0, 2)
-            list += [0x50, 0x4B, 1, 2] + le(20, 2) + le(20, 2) + le(0x800, 2) + le(0, 6) + sizes + le(0, 10) + le(body.count, 4) + name
-            body += [0x50, 0x4B, 3, 4] + le(20, 2) + le(0x800, 2) + le(0, 6) + sizes + name + data
+            let sizes: [(value: Int, bytes: Int)] = [(0, 4), (data.count, 4), (data.count, 4), (name.count, 2), (0, 2)]
+            list += record([0x50, 0x4B, 1, 2], [(20, 2), (20, 2), (0x800, 2), (0, 6)])
+            list += record([], sizes)
+            list += record([], [(0, 10), (body.count, 4)])
+            list += name
+            body += record([0x50, 0x4B, 3, 4], [(20, 2), (0x800, 2), (0, 6)])
+            body += record([], sizes)
+            body += name
+            body += data
         }
-        return Data(body + list + [0x50, 0x4B, 5, 6] + le(0, 4) + le(files.count, 2) + le(files.count, 2) + le(list.count, 4)
-            + le(body.count, 4) + le(0, 2))
+        let end = record([0x50, 0x4B, 5, 6], [(0, 4), (files.count, 2), (files.count, 2), (list.count, 4), (body.count, 4), (0, 2)])
+        return Data(body + list + end)
     }
 }
