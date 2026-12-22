@@ -11,13 +11,13 @@ import SwiftUI
 /// size, and a double-click beside the text fits the width again.
 ///
 /// The document is `PDFFile`'s, which belongs to the `KiriDocument`; this
-/// only shows it. Find (`FindController`) and Go to Page (`GoToLineController`)
+/// only shows it, and what is marked on it (`PDFMarking`). Find (`FindController`) and Go to Page (`GoToLineController`)
 /// work through it. Where it is, and how large, is kept for the next time
 /// the file opens (`FilePositions`).
 final class PDFViewer: NSObject, MediaContent {
     let file: PDFFile
-    private weak var model: EditorModel?
-    private let pdfView = PagesView()
+    private(set) weak var model: EditorModel?
+    let pdfView = PagesView()
     private let root: ViewerContainer
     var onDetails: (([String]) -> Void)?
 
@@ -50,6 +50,8 @@ final class PDFViewer: NSObject, MediaContent {
     private var overlays: [ObjectIdentifier: PageOverlay] = [:]
     private var matches: [Range<Int>] = []
     private var currentMatch: Range<Int>?
+    /// The annotation that is selected.
+    var selectedMark: PDFFile.Mark?
 
     init(file: PDFFile, model: EditorModel) {
         self.file = file
@@ -86,18 +88,24 @@ final class PDFViewer: NSObject, MediaContent {
     func load(_ url: URL) {
         self.url = url
         file.onChange = { [weak self] in self?.fileChanged() }
+        file.onMarksChange = { [weak self] in self?.marksChanged(on: $0) }
         fileChanged()
     }
+
+    /// The same file, somewhere else (Save As).
+    func moved(to url: URL) { self.url = url }
 
     func stop() {
         rememberPosition()
         remembering?.cancel()
         waiting?.cancel()
         file.onChange = nil
+        file.onMarksChange = nil
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         pdfView.stop()
         model?.find.pdfGone()
+        model?.annotate.pagesGone()
     }
 
     private func fileChanged() {
@@ -140,13 +148,17 @@ final class PDFViewer: NSObject, MediaContent {
         pdfView.document = nil
         overlays = [:]
         saidPage = nil
+        selectedMark = nil
         model?.find.pdfGone()
+        model?.annotate.pagesGone()
     }
 
     private func showPages() {
         guard let document = file.document, shown !== document else { return }
         let again = shown != nil
         shown = document
+        selectedMark = nil
+        model?.annotate.select(nil)
         overlays = [:]
         matches = []
         currentMatch = nil
@@ -163,6 +175,7 @@ final class PDFViewer: NSObject, MediaContent {
         pending = start
         goToPending()
         pageChanged()
+        model?.annotate.pagesShown(limit: file.limit)
         model?.find.pdfReplaced()
     }
 
@@ -225,7 +238,13 @@ final class PDFViewer: NSObject, MediaContent {
         let page = currentPage
         guard page != saidPage else { return }
         saidPage = page
-        onDetails?([MediaText.page(page + 1, of: pageCount)])
+        publishDetails()
+    }
+
+    /// "Page 3 of 12", "4 annotations".
+    func publishDetails() {
+        guard isReady, let page = saidPage else { return }
+        onDetails?([MediaText.page(page + 1, of: pageCount)] + (file.annotationCount > 0 ? [MediaText.annotations(file.annotationCount)] : []))
     }
 
     /// Where page `index` is among the pages.
@@ -648,12 +667,16 @@ extension PDFViewer: PDFPageOverlayViewProvider {
         overlay.show(at: pdfView.scaleFactor)
         overlays[key] = overlay
         mark(overlay)
+        if let selectedMark, selectedMark.page === page { overlay.select(Self.lines(of: selectedMark.annotation)) }
         return overlay
     }
 
     func pdfView(_ pdfView: PDFView, willEndDisplayingOverlayView overlayView: NSView, for page: PDFPage) {
         overlays[ObjectIdentifier(page)] = nil
     }
+
+    /// What is drawn over a page near what shows.
+    func overlay(of page: PDFPage) -> PageOverlay? { overlays[ObjectIdentifier(page)] }
 
     /// The colors changed (another theme).
     fileprivate func appearanceChanged() {
@@ -736,11 +759,29 @@ final class PagesView: PDFView, NSMenuItemValidation {
         let area = areaOfInterest(for: convert(event.locationInWindow, from: nil))
         // Forms show, and aren't filled in.
         if !area.isDisjoint(with: [.controlArea, .textFieldArea]) { return }
-        if event.clickCount == 2, area.isDisjoint(with: [.textArea, .linkArea, .iconArea, .popupArea]) {
+        if event.clickCount == 2, area.isDisjoint(with: [.textArea, .linkArea, .iconArea, .popupArea]),
+           viewer?.annotation(at: event.locationInWindow) == nil {
             viewer?.fitWidth()
             return
         }
+        pressed = event.locationInWindow
         super.mouseDown(with: event)
+        // (Over text PDFKit follows the mouse itself, until it is let go.)
+        if NSEvent.pressedMouseButtons & 1 == 0 { letGo() }
+    }
+
+    /// Where the mouse went down on the pages, until it is let go.
+    private var pressed: NSPoint?
+
+    override func mouseUp(with event: NSEvent) {
+        super.mouseUp(with: event)
+        letGo()
+    }
+
+    private func letGo() {
+        guard let point = pressed else { return }
+        pressed = nil
+        viewer?.clicked(at: point)
     }
 
     override func perform(_ action: PDFAction) { viewer?.follow(action) }
@@ -749,6 +790,7 @@ final class PagesView: PDFView, NSMenuItemValidation {
         guard viewer?.isReady == true else { return nil }
         let menu = NSMenu()
         menu.addItem(withTitle: "Copy", action: #selector(copy(_:)), keyEquivalent: "").target = self
+        viewer?.addItems(to: menu, at: event.locationInWindow)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Actual Size", action: #selector(PDFViewer.showActualSize), keyEquivalent: "").target = viewer
         menu.addItem(withTitle: "Fit Width", action: #selector(PDFViewer.fitWidth), keyEquivalent: "").target = viewer
@@ -793,8 +835,22 @@ final class PagesView: PDFView, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action == #selector(copy(_:)) ? viewer?.canCopy == true : viewer?.isReady == true
+        switch item.action {
+        case #selector(copy(_:)): viewer?.canCopy == true
+        case #selector(delete(_:)): viewer?.selectedMark != nil
+        default: viewer?.isReady == true
+        }
     }
+
+    /// Edit ▸ Delete.
+    @objc func delete(_ sender: Any?) { viewer?.deleteSelected() }
+
+    /// The document's: what is done to a page is undone with it.
+    override var undoManager: UndoManager? { viewer?.file.owner?.undoManager ?? super.undoManager }
+
+    // MARK: VoiceOver
+
+    override func accessibilityChildren() -> [Any]? { (super.accessibilityChildren() ?? []) + (viewer?.spokenMarks ?? []) }
 
     // MARK: Keys
 
@@ -815,8 +871,12 @@ final class PagesView: PDFView, NSMenuItemValidation {
     }
 
     override func keyDown(with event: NSEvent) {
-        // (Escape.)
-        if event.keyCode == 53 { cancelOperation(nil) } else { super.keyDown(with: event) }
+        switch event.keyCode {
+        // Escape; Delete and Forward Delete.
+        case 53: cancelOperation(nil)
+        case 51, 117: if viewer?.selectedMark != nil { viewer?.deleteSelected() } else { super.keyDown(with: event) }
+        default: super.keyDown(with: event)
+        }
     }
 
     override func cancelOperation(_ sender: Any?) {
@@ -827,6 +887,10 @@ final class PagesView: PDFView, NSMenuItemValidation {
             model.palette.cancel()
         } else if model.goToLine.isOpen {
             model.goToLine.cancel()
+        } else if viewer?.selectedMark != nil {
+            viewer?.deselectAnnotation()
+        } else if model.annotate.isOpen {
+            model.annotate.close()
         } else if WhatsNew.shared.shows(in: model) {
             WhatsNew.shared.close()
         }

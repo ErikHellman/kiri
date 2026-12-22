@@ -565,7 +565,7 @@ extension DocumentTab {
     /// file's name or picked), or it is an SVG file (shown as XML), and it
     /// isn't a large file (read-only).
     var canPreviewMarkdown: Bool {
-        (model.language == .markdown || isSVG && model.language == .xml) && !document.isReadOnly
+        (model.language == .markdown || isSVG && model.language == .xml) && document.holdsText
     }
 
     /// The file is an SVG: its preview is its picture.

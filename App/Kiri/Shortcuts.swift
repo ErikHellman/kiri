@@ -44,6 +44,10 @@ enum Keys {
     static var markdownPreview: KeyboardShortcut? { ShortcutStore.shared.shortcut(.markdownPreview) }
     static var gitBlame: KeyboardShortcut? { ShortcutStore.shared.shortcut(.gitBlame) }
     static var blameLine: KeyboardShortcut? { ShortcutStore.shared.shortcut(.blameLine) }
+    static var annotationBar: KeyboardShortcut? { ShortcutStore.shared.shortcut(.annotationBar) }
+    static var highlightText: KeyboardShortcut? { ShortcutStore.shared.shortcut(.highlightText) }
+    static var underlineText: KeyboardShortcut? { ShortcutStore.shared.shortcut(.underlineText) }
+    static var strikethroughText: KeyboardShortcut? { ShortcutStore.shared.shortcut(.strikethroughText) }
     static var gitChanges: KeyboardShortcut? { ShortcutStore.shared.shortcut(.gitChanges) }
     static var nextChange: KeyboardShortcut? { ShortcutStore.shared.shortcut(.nextChange) }
     static var previousChange: KeyboardShortcut? { ShortcutStore.shared.shortcut(.previousChange) }

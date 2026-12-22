@@ -181,12 +181,15 @@ private struct TabPanel: View {
                     CommandPalette(palette: model.palette, lineCount: model.mediaStatus?.pages ?? model.lineCount,
                                    rowsThatFit: CommandPalette.rowsThatFit(in: panelSize.height), panelWidth: panelSize.width)
                         .padding(.top, EditorBar.topPadding).transition(arrive)
+                } else if model.annotate.isOpen {
+                    AnnotateBar(annotate: model.annotate).padding(.top, EditorBar.topPadding).transition(arrive)
                 }
             }
             // (A PDF's pages are white in every theme.)
             .environment(\.honeyGlassOverAnyColor, model.mediaStatus?.pages != nil)
             .animation(motion.shape, value: model.find.isOpen)
             .animation(motion.shape, value: model.palette.isOpen)
+            .animation(motion.shape, value: model.annotate.isOpen)
             // The hint fades out; with reduced motion it is simply gone.
             .animation(motion.reduced ? nil : motion.quick, value: model.showsStartHint && !model.palette.isOpen)
             .animation(motion.reduced ? nil : motion.quick, value: whatsNew.shows(in: model))

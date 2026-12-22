@@ -178,6 +178,9 @@ private struct TabScreen: View {
             if model.blameAvailable {
                 BlameButton(model: model).transition(.opacity)
             }
+            if model.annotate.available {
+                AnnotateButton(annotate: model.annotate).transition(.opacity)
+            }
             if tab.canPreviewMarkdown {
                 MarkdownSwitch(tab: tab).transition(.opacity)
             }
@@ -224,6 +227,21 @@ private struct BlameButton: View {
         }
         .buttonStyle(.honeyIcon)
         .help(Keys.help(on ? "Hide who last changed each line" : "Show who last changed each line (git blame)", .gitBlame))
+    }
+}
+
+/// The annotation bar on and off, for a PDF (View ▸ Annotation Bar).
+private struct AnnotateButton: View {
+    let annotate: AnnotateController
+
+    var body: some View {
+        let on = annotate.isOpen
+        Button { annotate.toggle() } label: {
+            Label(on ? "Hide Annotation Bar" : "Show Annotation Bar", systemImage: "pencil.tip.crop.circle")
+                .symbolVariant(on ? .fill : .none)
+        }
+        .buttonStyle(.honeyIcon)
+        .help(Keys.help(on ? "Hide the annotation bar" : "Annotate: highlight, underline or strike through text", .annotationBar))
     }
 }
 

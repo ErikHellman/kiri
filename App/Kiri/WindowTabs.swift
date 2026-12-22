@@ -88,8 +88,8 @@ import SwiftUI
     /// (it grew past the limit, or became a picture, or text again), and
     /// was read again: the viewer or the editor takes the other's place.
     func documentChangedKind() {
-        // (Read-only files have no preview.)
-        if document.isReadOnly { showsMarkdownPreview = false }
+        // (Only text has a preview.)
+        if !document.holdsText { showsMarkdownPreview = false }
         updateViewer()
         controller.blame?.documentChanged(document)
         controller.gitChanges?.documentChanged(document)

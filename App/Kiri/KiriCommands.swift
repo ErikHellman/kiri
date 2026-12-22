@@ -41,6 +41,8 @@ struct KiriCommands: Commands {
     /// View ▸ Git Blame and Show Blame for Line (`EditorBlame`).
     nonisolated static let gitBlameTitle = "Git Blame"
     nonisolated static let blameLineTitle = "Show Blame for Line"
+    /// View ▸ Annotation Bar (`AnnotateBar`).
+    nonisolated static let annotationBarTitle = "Annotation Bar"
     /// View ▸ Git Changes and the items under it (`EditorChanges`).
     nonisolated static let gitChangesTitle = "Git Changes"
     nonisolated static let nextChangeTitle = "Next Change"
@@ -260,6 +262,11 @@ struct KiriCommands: Commands {
             Button(Self.blameLineTitle) { editor?.controller?.blame?.showCardForCaret() }
                 .keyboardShortcut(Keys.blameLine)
                 .disabled(!(editor?.blameAvailable ?? false))
+            // Marking a PDF's text (the top bar's button).
+            Toggle(Self.annotationBarTitle, isOn: Binding(get: { editor?.annotate.isOpen ?? false },
+                                                          set: { _ in editor?.annotate.toggle() }))
+                .keyboardShortcut(Keys.annotationBar)
+                .disabled(!(editor?.annotate.available ?? false))
             // The lines changed since the last commit, marked in the gutter
             // (for every file), and from one change to the next.
             Toggle(Self.gitChangesTitle, isOn: $gitChanges)
@@ -344,6 +351,18 @@ struct KiriCommands: Commands {
             Button("Toggle Comment") { editor?.controller?.toggleComment() }
                 .keyboardShortcut(Keys.toggleComment)
                 .disabled(editor?.language.comment == nil || showsMedia)
+            Divider()
+            // Marks on a PDF's text: what is selected, or, with nothing
+            // selected, what is dragged over next.
+            Button(MarkKind.highlight.name, systemImage: MarkKind.highlight.symbol) { editor?.annotate.press(.highlight) }
+                .keyboardShortcut(Keys.highlightText)
+                .disabled(!(editor?.annotate.available ?? false))
+            Button(MarkKind.underline.name, systemImage: MarkKind.underline.symbol) { editor?.annotate.press(.underline) }
+                .keyboardShortcut(Keys.underlineText)
+                .disabled(!(editor?.annotate.available ?? false))
+            Button(MarkKind.strikethrough.name, systemImage: MarkKind.strikethrough.symbol) { editor?.annotate.press(.strikethrough) }
+                .keyboardShortcut(Keys.strikethroughText)
+                .disabled(!(editor?.annotate.available ?? false))
         }
 
         // Window: Kiri draws its own tab strip, so it gets Safari's keys

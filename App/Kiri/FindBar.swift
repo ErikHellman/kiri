@@ -126,7 +126,7 @@ struct FindBar: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.honeyMuted)
                 .frame(width: 26, height: Self.rowHeight)
-                .help(find.searchesPDF ? "Read-only: a PDF can be searched, not changed"
+                .help(find.searchesPDF ? "A PDF’s text can be searched, not changed"
                       : "Read-only: large files can be searched, not changed")
                 .accessibilityLabel("Read-only")
           } else {
@@ -266,7 +266,7 @@ struct BarTextField: View {
 /// A button inside a glass bar: no glass of its own (never glass on glass),
 /// a soft fill on hover and press, and for a toggle that is on an amber
 /// pill with an outline, so the shape says it and not only the color.
-private struct BarButtonStyle: ButtonStyle {
+struct BarButtonStyle: ButtonStyle {
     var isOn = false
     /// A resting fill, for buttons that are words.
     var filled = false
@@ -329,7 +329,7 @@ private struct BarToggleStyle: ToggleStyle {
 }
 
 /// The Honey focus ring around a bar button while the keyboard is on it.
-private struct BarFocusRing: ViewModifier {
+struct BarFocusRing: ViewModifier {
     @FocusState private var focused: Bool
 
     func body(content: Content) -> some View {

@@ -200,6 +200,7 @@ import Observation
         textView.carets.collapse()
         model?.goToLine.cancel(focusEditor: false)
         model?.palette.close(focusEditor: false)
+        model?.annotate.close(focusPages: false)
         adoptBoard()
         if let selected = selectedText(oneLine: true) { quietly { query = selected } }
         if replace { showsReplace = true }
@@ -702,6 +703,7 @@ extension FindController {
     fileprivate func showLarge() {
         model?.goToLine.cancel(focusEditor: false)
         model?.palette.close(focusEditor: false)
+        model?.annotate.close(focusPages: false)
         adoptBoard()
         if let selected = selectedText(oneLine: true) { quietly { query = selected } }
         showsReplace = false
@@ -910,6 +912,7 @@ extension FindController {
     fileprivate func showPDF() {
         model?.goToLine.cancel(focusEditor: false)
         model?.palette.close(focusEditor: false)
+        model?.annotate.close(focusPages: false)
         adoptBoard()
         if let selected = selectedText(oneLine: true) { quietly { query = selected } }
         showsReplace = false

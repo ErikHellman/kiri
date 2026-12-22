@@ -24,6 +24,9 @@ final class PageOverlay: NSView {
     private var outlines: [CALayer] = []
     private var matchRects: [NSRect] = []
     private var currentRects: [NSRect] = []
+    /// Around the annotation that is selected, line by line.
+    private var selectedOutlines: [CALayer] = []
+    private var selectedRects: [NSRect] = []
     /// How large the page shows: the outline is as thin at any size.
     private var scale: CGFloat = 1
 
@@ -33,15 +36,26 @@ final class PageOverlay: NSView {
         wantsLayer = true
         tint.wantsLayer = true
         tint.compositingFilter = CIFilter(name: "CIMultiplyBlendMode")
+        annotationsChanged()
+    }
+
+    /// The page has other annotations, or one has another color. (How they
+    /// are drawn here is only `displaysAnnotations`, which isn't written to
+    /// a file.)
+    func annotationsChanged() {
+        tintNotes?.removeFromSuperview()
+        tintNotes = nil
+        notes?.removeFromSuperview()
+        notes = nil
         // Only on a page that has some to draw: PDFKit does links itself.
         let drawn = page.annotations.filter { $0.shouldDisplay && $0.type != "Popup" }
-        if drawn.contains(where: { $0.type != "Link" }) {
-            page.displaysAnnotations = false
-            let highlights = drawn.filter { $0.type == "Highlight" }
-            if !highlights.isEmpty { tintNotes = add(highlights, to: tint) }
-            let others = drawn.filter { $0.type != "Highlight" }
-            if !others.isEmpty { notes = add(others, to: self) }
-        }
+        let draws = drawn.contains { $0.type != "Link" }
+        if page.displaysAnnotations == draws { page.displaysAnnotations = !draws }
+        guard draws else { return }
+        let highlights = drawn.filter { $0.type == "Highlight" }
+        if !highlights.isEmpty { tintNotes = add(highlights, to: tint) }
+        let others = drawn.filter { $0.type != "Highlight" }
+        if !others.isEmpty { notes = add(others, to: self) }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not made from a nib") }
@@ -109,7 +123,15 @@ final class PageOverlay: NSView {
         place()
     }
 
+    /// Outlines the selected annotation (rects on the page), or nothing.
+    func select(_ rects: [NSRect]) {
+        guard rects != selectedRects else { return }
+        selectedRects = rects
+        place()
+    }
+
     #if DEBUG || KIRI_SELFTEST
+    var selectedForTests: [NSRect] { selectedRects }
     var marksForTests: (matches: [NSRect], current: [NSRect]) { (matchRects, currentRects) }
     var drawsAnnotationsForTests: (highlights: Int, others: Int) { (tintNotes?.annotations.count ?? 0, notes?.annotations.count ?? 0) }
     #endif
@@ -123,6 +145,7 @@ final class PageOverlay: NSView {
         put(&fills, matchRects.map { here($0).insetBy(dx: -1, dy: 0) }, in: under)
         put(&currentFills, currentRects.map { here($0).insetBy(dx: -1, dy: 0) }, in: under)
         put(&outlines, currentRects.map { here($0).insetBy(dx: -1 - 1.5 / scale, dy: -1.5 / scale) }, in: layer)
+        put(&selectedOutlines, selectedRects.map { here($0).insetBy(dx: -4 / scale, dy: -4 / scale) }, in: layer)
         CATransaction.commit()
         updateColors()
     }
@@ -141,12 +164,13 @@ final class PageOverlay: NSView {
     /// The theme's colors for matches as in the editor (`EditorMarks`), its
     /// light ones: the page is white in every theme.
     func updateColors() {
-        guard !fills.isEmpty || !outlines.isEmpty else { return }
-        var match: CGColor?, current: CGColor?, outline: CGColor?
+        guard !fills.isEmpty || !outlines.isEmpty || !selectedOutlines.isEmpty else { return }
+        var match: CGColor?, current: CGColor?, outline: CGColor?, focus: CGColor?
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
             match = NSColor.honey(Honey.accentSoft).cgColor
             current = NSColor.honey(Honey.selection).cgColor
             outline = NSColor.honey(Honey.accent).cgColor
+            focus = NSColor.honey(Honey.focus).cgColor
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -156,6 +180,11 @@ final class PageOverlay: NSView {
             $0.borderColor = outline
             $0.borderWidth = 1.5 / scale
             $0.cornerRadius = 2.5 + 1.5 / scale
+        }
+        selectedOutlines.forEach {
+            $0.borderColor = focus
+            $0.borderWidth = 2 / scale
+            $0.cornerRadius = 4 / scale
         }
         CATransaction.commit()
     }

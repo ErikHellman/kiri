@@ -435,6 +435,7 @@ struct PaletteRow: Equatable, Identifiable {
             controller.textView?.carets.collapse()
             // One bar at a time.
             model.find.close(focusEditor: false)
+            model.annotate.close(focusPages: false)
             inBackground = false
             watchWindow()
         }

@@ -198,6 +198,21 @@ enum SelfTest {
             }
             return
         }
+        // -KiriPDFAnnotateTest YES: marking and saving PDFs
+        // (`PDFAnnotateSelfTest.swift`), in a launch with any small file.
+        if UserDefaults.standard.bool(forKey: "KiriPDFAnnotateTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                Task { @MainActor in
+                    await pdfAnnotateStage()
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE pdf-annotate")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriPDFTest YES: the PDF viewer's checks (`PDFSelfTest.swift`), in
         // a launch with any small file.
         if UserDefaults.standard.bool(forKey: "KiriPDFTest"), !started {

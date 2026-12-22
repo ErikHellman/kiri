@@ -20,6 +20,8 @@ enum Prefs {
     /// How wide the folder sidebar is, in points (`SidebarWidth`): set by
     /// dragging its edge, absent until then.
     static let sidebarWidthKey = "sidebarWidth"
+    /// The color of the next mark on a PDF (`MarkColor`), absent for yellow.
+    static let markColorKey = "annotationColor"
     /// Anonymous crash and hang reports (`Telemetry`); absent means on.
     static let crashReportsKey = "crashReports"
     /// Anonymous usage analytics (`Telemetry`); absent means on.
