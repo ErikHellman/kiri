@@ -49,6 +49,21 @@ enum SelfTest {
             }
             return
         }
+        // -KiriSidebarRowsTest YES: the sidebar with very many rows
+        // (`SidebarRowsSelfTest.swift`), in a launch with any small file.
+        if UserDefaults.standard.bool(forKey: "KiriSidebarRowsTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                Task { @MainActor in
+                    await sidebarRowsStage()
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE sidebar-rows")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriSettingsTest YES: Settings' checks alone (part of
         // -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriSettingsTest"), !started {

@@ -253,7 +253,7 @@ extension FolderSession {
     /// The row of the folder at `url`, if the tree has read that far.
     func node(at url: URL) -> FileNode? {
         if url == root.url { return root }
-        return visibleRows().first { $0.node.url == url }?.node
+        return rows.row(at: url)?.node
     }
 }
 
@@ -307,22 +307,18 @@ extension FileNode {
     }
 }
 
-/// The line for `FileNode.remoteState`. It gets the words and not the node:
-/// a node is not observed, and SwiftUI doesn't draw a view again that has
-/// the same node as before.
+/// The line for `FileNode.remoteState` (`SidebarLine.state`).
 struct RemoteNodeState: View {
-    let words: String?
+    let words: String
     let depth: Int
 
     var body: some View {
-        if let words {
-            Text(words)
-                .font(.honey(.caption, weight: .semibold))
-                .foregroundStyle(Color.honeyMuted)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, 6 + CGFloat(depth) * 14 + 38)
-                .padding(.trailing, 6)
-                .frame(minHeight: 22)
-        }
+        Text(words)
+            .font(.honey(.caption, weight: .semibold))
+            .foregroundStyle(Color.honeyMuted)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 6 + CGFloat(depth) * 14 + 38)
+            .padding(.trailing, 6)
+            .frame(minHeight: 22)
     }
 }
