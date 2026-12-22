@@ -68,7 +68,7 @@ import SwiftUI
 
     func refresh() {
         if let remote {
-            remote.refresh()
+            remote.refresh(isAsked: true)
             index.refreshIfInUse()
             return
         }

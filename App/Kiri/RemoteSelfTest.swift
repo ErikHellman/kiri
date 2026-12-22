@@ -525,7 +525,9 @@ extension SelfTest {
 
         // As after a relaunch.
         let host = doc!.remote!.host
-        func again() async {
+        let firstDoc = doc
+        func again(_ doc: KiriDocument? = nil) async {
+            let doc = doc ?? firstDoc
             await drop(doc)
             await host.connection.disconnect()
             _ = await wait { !host.isConnected }
@@ -550,6 +552,27 @@ extension SelfTest {
         let idle = await wait(8) { third?.remote?.phase == .idle }
         report(idle && RemoteQuestions.shared.current == nil, "Cancel gives up, with the tab still there (\(String(describing: third?.remote?.phase)))")
         await drop(third)
+
+        // Wrong each time: ssh goes on to the next key, which gets in.
+        await again(third)
+        let fourth = await openRemote(place("locked.txt", on: "kiri-locked"))
+        for text in ["one", "two", "three"] {
+            _ = await question()
+            answer(text, remember: true)
+            await settle(100)
+        }
+        ready = await wait(8) { fourth?.remote?.isReady == true }
+        await settle(500)
+        let wrongKept = RemoteSecrets.inKeychain(key)
+        await drop(fourth)
+        await host.connection.disconnect()
+        _ = await wait { !host.isConnected }
+        let fifth = await openRemote(place("locked.txt", on: "kiri-locked"))
+        asked = await question()
+        report(ready && wrongKept == nil && asked?.again == false, "a wrong passphrase is not kept when another key got in (\(wrongKept ?? "nothing kept"), asked \(asked != nil))")
+        answer(nil)
+        _ = await wait(8) { fifth?.remote?.phase == .idle }
+        await drop(fifth)
 
         // A host that is new to this Mac.
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("known_hosts_new"))
@@ -672,6 +695,31 @@ extension SelfTest {
         let doc = NSDocumentController.shared.document(for: place("lines.txt").url) as? KiriDocument
         let model = documentTab(of: doc)?.model
         report(model?.line == 12 && model?.column == 3, "kiri host:/path:12:3 goes to the line (\(model?.line ?? 0):\(model?.column ?? 0))")
+
+        // kiri -w for a file that is open already, by a path that only the
+        // host can tell is the same: "way/.." is not where the link is.
+        let manager = FileManager.default
+        try? manager.createDirectory(at: files.appendingPathComponent("far/deep"), withIntermediateDirectories: true)
+        try? manager.createSymbolicLink(atPath: files.path + "/way", withDestinationPath: "far/deep")
+        put("far/lines.txt", "far\n")
+        // (By its real path, which /tmp is not.)
+        let far = await openRemote(RemoteLocation(host: "kiri-test", path: "/private" + place("far/lines.txt").path)!)
+        _ = await wait(8) { far?.remote?.isReady == true }
+        try? manager.createDirectory(at: KiriCLI.requestDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let marker = KiriCLI.requestDirectory.appendingPathComponent("selftest-\(getpid()).wait")
+        manager.createFile(atPath: marker.path, contents: nil)
+        KiriCLI.open(KiriCLI.Request(waitMarker: marker, entries: [.remote(place("way/../lines.txt"), line: 0, column: 0)]))
+        let count = NSDocumentController.shared.documents.count
+        _ = await wait(3) { NSDocumentController.shared.documents.count > count }
+        let alone = await wait(8) { NSDocumentController.shared.documents.count { ($0 as? KiriDocument)?.remote?.location.name == "lines.txt" } == 2 }
+        await settle(500)
+        let waits = far.map { Waits.shared.isWaiting(on: $0) } ?? false
+        report(alone && waits && manager.fileExists(atPath: marker.path) && editorText(of: far)?.string == "far\n",
+               "kiri -w waits for a file that is open already by another path (one tab \(alone), waits \(waits))")
+        await drop(far)
+        let over = await wait { !manager.fileExists(atPath: marker.path) }
+        report(over, "until its tab closes")
+        try? manager.removeItem(at: marker)
         await drop(doc)
     }
 
@@ -883,6 +931,21 @@ extension SelfTest {
         let doc = NSDocumentController.shared.document(for: location.child("README.md")!.url) as? KiriDocument
         let along = await wait(8) { doc?.remote?.isReady == true }
         report(along, "the tab beside it connects with it (\(String(describing: doc?.remote?.phase)))")
+
+        // Refresh, when the host has gone: what is there stays, and it says why.
+        setPort(true)
+        await host.connection.disconnect()
+        _ = await wait { !host.isConnected }
+        let before = names(FolderSessions.session(for: back)!)
+        tree.checkForChanges()
+        await settle(300)
+        report(back.attachedSheet == nil, "nothing is said when nobody asked")
+        FolderSessions.session(for: back)?.refresh()
+        let sheet = await self.sheet(on: back)
+        report(texts(in: sheet?.contentView).contains("“tree” could not be read again") && names(FolderSessions.session(for: back)!) == before && tree.phase == .ready,
+               "Refresh says that the host is out of reach, and the rows stay (\(texts(in: sheet?.contentView)))")
+        setPort(false)
+        if sheet != nil { await press("OK", on: back) }
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: files.path + "/tree/locked")
         for doc in back.tabs.list.map(\.document) { await drop(doc) }
     }
@@ -1066,6 +1129,18 @@ extension SelfTest {
         append("one more\n", to: url)
         followed = await wait(5) { lastLine(of: viewer) == "one more" }
         report(followed, "it goes on following")
+
+        // It is cut while it loads.
+        let start = Data(text.prefix(20_000 * 60))
+        RemoteLog.selfTestBeforeReading = { try? start.write(to: url) }
+        log.start(whole: true)
+        let ended = await wait(12) { log.progress == nil }
+        RemoteLog.selfTestBeforeReading = nil
+        await settle(300)
+        report(ended && log.isWhole && log.state == .following && viewer.file.size == 20_000 * 60, "Load Whole File ends when the file gets shorter meanwhile (\(viewer.file.size) bytes, \(log.progress ?? -1))")
+        log.giveUp()
+        append("one more\n", to: url)
+        _ = await wait(5) { lastLine(of: viewer) == "one more" }
 
         // The connection goes.
         await remote.host.connection.disconnect()

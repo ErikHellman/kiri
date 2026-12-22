@@ -50,6 +50,9 @@ import KiriKit
     @ObservationIgnored private var loaded: [() -> Void] = []
     /// Counts the tries to load: an answer to one that was given up is dropped.
     @ObservationIgnored private var attempt = 0
+    /// Where saves that failed half-way left the text on the host. The next
+    /// one that works deletes them.
+    @ObservationIgnored private var leftovers: [String] = []
     /// Counts the document's edits, and those the last save had.
     @ObservationIgnored private var edits = 0
     @ObservationIgnored private var savedEdits = 0
@@ -144,7 +147,7 @@ import KiriKit
     }
 
     nonisolated private static func read(_ asked: RemoteLocation, on client: SFTPClient, limit: Int) async throws -> Contents {
-        let location = try await resolved(asked, on: client)
+        let location = try await RemoteFiles.resolve(asked, on: client)
         let path = location.path
         let attributes: SFTPAttributes
         do {
@@ -187,13 +190,6 @@ import KiriKit
         guard MediaKind.detect(fileName: location.name, head: head) != nil else { return }
         throw Refusal(title: "“\(location.name)” can’t be shown here",
                       text: "On a host, Kiri opens text. Copy the file to this Mac to see a picture, a video, a PDF or an archive.")
-    }
-
-    /// `location` with the home folder's path in it.
-    nonisolated static func resolved(_ location: RemoteLocation, on client: SFTPClient) async throws -> RemoteLocation {
-        guard location.isInHome else { return location }
-        let home = try await client.realpath(".")
-        return RemoteLocation(host: location.host, path: home + location.path.dropFirst()) ?? location
     }
 
     /// The host refused the account, and has a sudo that Kiri can use.
@@ -419,11 +415,11 @@ import KiriKit
         // Answers to a load that is still under way are of no use now.
         attempt += 1
         let token = Token(value: document.changeCountToken(for: .saveOperation))
-        let host = host, path = location.path, isElevated = isElevated
+        let host = host, path = location.path, isElevated = isElevated, leftovers = leftovers
         Task.detached {
             let result: Result<RemoteVersion, Error>
             do {
-                result = .success(try await Self.save(data, to: path, replacing: version, on: host, elevated: isElevated))
+                result = .success(try await Self.save(data, to: path, replacing: version, on: host, elevated: isElevated, leftovers: leftovers))
             } catch { result = .failure(error) }
             let offersSudo = await Self.offersSudo(result, on: host)
             OnMain.run { self.finishSaving(result, token: token, offersSudo: offersSudo) }
@@ -431,11 +427,14 @@ import KiriKit
     }
 
     nonisolated private static func save(_ data: Data, to path: String, replacing version: RemoteVersion?, on host: RemoteHost,
-                                         elevated: Bool) async throws -> RemoteVersion {
+                                         elevated: Bool, leftovers: [String]) async throws -> RemoteVersion {
         let client = try await host.files(elevated: elevated)
         do {
-            return try await RemoteFiles.save(data, to: path, replacing: version, on: client) { from, to in
-                _ = try await host.connection.run(RemoteScripts.copy(from, into: to), elevated: elevated, password: elevated ? host.password : nil)
+            return try await RemoteFiles.save(data, to: path, replacing: version, on: client, leftovers: leftovers) { from, to in
+                let script = RemoteScripts.copy(from, into: to)
+                if elevated {
+                    try await host.withSudo { _ = try await host.connection.run(script, elevated: true, password: $0) }
+                } else { _ = try await host.connection.run(script) }
             }
         } catch RemoteSaveError.changedOnHost {
             // A save whose confirmation was lost with the connection: the
@@ -455,6 +454,7 @@ import KiriKit
         case .success(let version):
             let isNew = isNew
             self.version = version
+            leftovers = []
             document.remoteSaved(token.value, isNew: isNew)
             // More was typed, and saved, while the text was on its way.
             if edits != savedEdits, !saves.isEmpty { again(document) } else { finish(true) }
@@ -503,7 +503,10 @@ import KiriKit
             }
             button("Cancel", cancel)
         default:
-            if case RemoteSaveError.incomplete = error { version = nil }
+            if case RemoteSaveError.incomplete(let copy, _) = error {
+                version = nil
+                leftovers.append(copy)
+            }
             alert.messageText = "“\(name)” was not saved on \(host)"
             alert.informativeText = Self.reason(error) + " Your changes are still here."
             button("Try Again") { self.again(document) }

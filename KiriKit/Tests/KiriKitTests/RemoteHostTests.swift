@@ -96,6 +96,79 @@ struct RemoteHostTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: server.files.path).count == 3)
     }
 
+    @Test("A file that grows right after the save is saved, and has changed since")
+    func growsAfterTheSave() async throws {
+        let server = try TestServer(sftpArguments: ["-P", "copy-data"])
+        let connection = server.connection()
+        let client = try await connection.files()
+        try server.write("one\n", to: "log")
+        let path = server.path("log"), new = Data("one\ntwo\n".utf8)
+        let saved = try await RemoteFiles.save(new, to: path, replacing: nil, on: client) { from, to in
+            _ = try await connection.run(RemoteScripts.copy(from, into: to) + "; echo three >> \(ShellQuote.quote(to))")
+        }
+        #expect(server.read("log") == "one\ntwo\nthree\n")
+        #expect(saved.attributes?.size == UInt64(new.count) && saved.contents == new)
+        #expect(try await RemoteFiles.hasChanged(path, since: saved, on: client))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: server.files.path) == ["log"])
+        // Longer, but not with the text at its start: that is no save.
+        await #expect(throws: RemoteSaveError.self) {
+            _ = try await RemoteFiles.save(new, to: path, replacing: nil, on: client) { _, to in
+                _ = try await connection.run("echo something else altogether > \(ShellQuote.quote(to))")
+            }
+        }
+    }
+
+    @Test("What an incomplete save left on the host goes with the next one that works")
+    func removesWhatWasLeft() async throws {
+        let server = try TestServer(sftpArguments: ["-P", "copy-data"])
+        let connection = server.connection()
+        let client = try await connection.files()
+        try server.write("one\n", to: "file")
+        var left: [String] = []
+        do {
+            _ = try await RemoteFiles.save(Data("two\n".utf8), to: server.path("file"), replacing: nil, on: client) { _, to in
+                _ = try await connection.run("echo x > \(ShellQuote.quote(to))")
+            }
+        } catch RemoteSaveError.incomplete(let copy, _) { left = [copy] }
+        #expect(left.count == 1 && FileManager.default.contents(atPath: left.first ?? "") == Data("two\n".utf8))
+        _ = try await RemoteFiles.save(Data("two\n".utf8), to: server.path("file"), replacing: nil, on: client, leftovers: left) { from, to in
+            _ = try await connection.run(RemoteScripts.copy(from, into: to))
+        }
+        #expect(server.read("file") == "two\n")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: server.files.path) == ["file"])
+    }
+
+    @Test("The host says where .. leads: out of the folder that a link is to")
+    func resolvesDots() async throws {
+        let server = try TestServer()
+        let client = try await server.connection().files()
+        for name in ["here", "there/deep"] {
+            try FileManager.default.createDirectory(at: server.files.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        try FileManager.default.createSymbolicLink(atPath: server.path("here/link"), withDestinationPath: "../there/deep")
+        func resolved(_ path: String) async throws -> String {
+            try await RemoteFiles.resolve(try #require(RemoteLocation(host: "h", path: path)), on: client).path
+        }
+        // (/tmp is a link itself on macOS.)
+        let there = try await client.realpath(server.path("there"))
+        #expect(there.hasSuffix("/files/there"))
+        #expect(try await resolved(server.path("here/link/../a/link")) == there + "/a/link")
+        #expect(try await resolved(server.path("here/link/..")) == there)
+        // A path without ".." stays as it was asked for, with its links.
+        #expect(try await resolved(server.path("here/link/new.txt")) == server.path("here/link/new.txt"))
+        #expect(try await resolved("/../..") == "/")
+        #expect(try await resolved("~") == client.realpath("."))
+        await #expect(throws: SFTPError.noSuchFile) { _ = try await resolved(server.path("none/../here")) }
+    }
+
+    @Test("ssh says how often it asks for a password")
+    func passwordTries() async throws {
+        let server = try TestServer()
+        #expect(await server.connection().passwordTries() == 3)
+        #expect(SSHCommand.passwordTries(in: "port 22\nnumberofpasswordprompts 1\n") == 1)
+        #expect(SSHCommand.passwordTries(in: "port 22\n") == nil)
+    }
+
     @Test func conflictsAndNewFiles() async throws {
         let server = try TestServer()
         let client = try await server.connection().files()

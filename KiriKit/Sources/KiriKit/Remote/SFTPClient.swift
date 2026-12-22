@@ -276,7 +276,7 @@ public final class SFTPClient: @unchecked Sendable {
     /// - Parameter limit: a file that is longer throws `tooLarge`.
     @discardableResult
     public func read(_ handle: Handle, limit: Int, sink: (Int, ArraySlice<UInt8>) throws -> Void) async throws -> Int {
-        let expected = (try? await fstatSize(handle)) ?? 0
+        let expected = (try? await size(of: handle)) ?? 0
         let chunk = lock.withLock { maxRead }
         // The size is a hint only: a file of /proc says 0, and a log grows.
         return try await withThrowingTaskGroup(of: (Int, Int, ArraySlice<UInt8>?).self) { group in
@@ -314,8 +314,8 @@ public final class SFTPClient: @unchecked Sendable {
         }
     }
 
-    private func fstatSize(_ handle: Handle) async throws -> Int {
-        // FSTAT, which has no other use here.
+    /// The size of an open file.
+    public func size(of handle: Handle) async throws -> Int {
         var reader = try expect(.attributes, try await request(.fstat) { $0.string(handle.id) })
         guard let size = try reader.attributes().size, size < UInt64(Int.max) else { return 0 }
         return Int(size)

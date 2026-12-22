@@ -4,6 +4,9 @@ import Foundation
 public protocol SSHLauncher: Sendable {
     func channel(_ session: SSHCommand.Session, on host: String) -> any ByteChannel
     func disconnect(_ host: String)
+    /// How often ssh asks for the same password or passphrase when the
+    /// answer is wrong; nil if that can't be told.
+    func passwordTries(on host: String) async -> Int?
 }
 
 extension SSHCommand: SSHLauncher {}
@@ -63,6 +66,9 @@ public actor SSHConnection {
 
     /// There is a connection, or was one a moment ago.
     public var isConnected: Bool { client.map { !$0.isClosed } ?? false }
+
+    /// See `SSHLauncher.passwordTries`.
+    public func passwordTries() async -> Int? { await launcher.passwordTries(on: host) }
 
     /// Ends the connection and everything on it.
     public func disconnect() {

@@ -9,8 +9,9 @@ struct RemoteLocationTests {
         ("erik@my-host:~/site", "erik@my-host", "~/site"),
         ("host:~", "host", "~"),
         ("host:/", "host", "/"),
-        ("host:/a//b/./c/../d/", "host", "/a/b/d"),
-        ("host:/../..", "host", "/"),
+        // (Where ".." leads only the host knows: "c" can be a link.)
+        ("host:/a//b/./c/../d/", "host", "/a/b/c/../d"),
+        ("host:/../..", "host", "/../.."),
         ("host:~/../x", "host", "~/../x"),
         ("a@[fe80::1]:/x", "a@fe80::1", "/x"),
         ("[::1]:/x", "::1", "/x"),

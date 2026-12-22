@@ -48,6 +48,7 @@ extension KiriDocument {
         guard let remote, let other = NSDocumentController.shared.documents.first(where: {
             $0 !== self && ($0 as? KiriDocument)?.remote?.location == remote.location
         }) else { return false }
+        Waits.shared.handOver(from: self, to: other)
         close()
         other.showWindows()
         return true

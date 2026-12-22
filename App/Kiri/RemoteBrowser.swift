@@ -168,7 +168,7 @@ final class RemoteBrowser {
             let result: Result<(at: RemoteLocation, entries: [SFTPEntry]), Error>
             do {
                 let client = try await host.files()
-                let at = try await RemoteFile.resolved(folder, on: client)
+                let at = try await RemoteFiles.resolve(folder, on: client)
                 result = .success((at, try await client.list(at.path).sorted(by: RemoteBrowser.order)))
             } catch { result = .failure(error) }
             OnMain.run {

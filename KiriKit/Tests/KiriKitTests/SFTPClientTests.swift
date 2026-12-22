@@ -168,8 +168,10 @@ struct SFTPProtocolTests {
         await #expect(throws: SFTPError.badMessage) { try await client.stat("/y") }
     }
 
-    @Test("The file is not emptied before the host copies the new text into it")
-    func savesWithoutEmptying() async throws {
+    /// (After a shorter text nothing is cut: what is over then was added by
+    /// something else meanwhile.)
+    @Test("The file is not emptied before the host copies the new text into it", arguments: [100, 3])
+    func savesWithoutEmptying(old: UInt64) async throws {
         let log = Log()
         let text = Data("short".utf8)
         let channel = ScriptedChannel { kind, id, body, channel in
@@ -178,10 +180,9 @@ struct SFTPProtocolTests {
                 $0.string("copy-data")
                 $0.string("1")
             }
-            case SFTPKind.stat.rawValue: channel.reply(.attributes, id) {
-                // (Longer than the new text, until it is cut.)
+            case SFTPKind.stat.rawValue, SFTPKind.fstat.rawValue: channel.reply(.attributes, id) {
                 $0.byte32(1)
-                $0.byte64(log.has("size 5") ? 5 : 100)
+                $0.byte64(log.has("size 5") || (old < 5 && log.has("copy")) ? 5 : old)
             }
             case SFTPKind.open.rawValue:
                 var reader = SFTPReader(body)
@@ -203,7 +204,7 @@ struct SFTPProtocolTests {
         let client = try await SFTPClient.start(on: channel)
         _ = try await RemoteFiles.save(text, to: "/x", replacing: nil, on: client) { _, _ in }
         // (The first is the question whether it may be written.)
-        #expect(log.lines == ["open", "open", "copy", "size 5"])
+        #expect(log.lines == ["open", "open", "copy"] + (old > 5 ? ["size 5"] : []))
     }
 
     /// What a server was asked, in order.

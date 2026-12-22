@@ -384,6 +384,8 @@ final class Waits {
     }
     private struct WeakDocument { weak var doc: NSDocument? }
     private var waits: [Wait] = []
+    /// What `handOver` was told, for a wait that is added only after it.
+    private var handedOver: [(old: WeakDocument, new: WeakDocument)] = []
     private var started = false
 
     func start() {
@@ -403,6 +405,7 @@ final class Waits {
     }
 
     func add(marker: URL, documents: [NSDocument]) {
+        let documents = documents.map { document in handedOver.last { $0.old.doc === document }?.new.doc ?? document }
         waits.append(Wait(marker: marker, documents: documents.map { WeakDocument(doc: $0) }))
         // Not in the middle of a commit message: What's new waits.
         WhatsNew.shared.waiting(on: documents)
@@ -426,6 +429,8 @@ final class Waits {
     /// `old` was only there until it was known what to open: `new` is what
     /// is waited for.
     func handOver(from old: NSDocument, to new: NSDocument) {
+        handedOver.removeAll { $0.old.doc == nil || $0.new.doc == nil }
+        handedOver.append((WeakDocument(doc: old), WeakDocument(doc: new)))
         waits = waits.map { wait in
             Wait(marker: wait.marker, documents: wait.documents.map { $0.doc === old ? WeakDocument(doc: new) : $0 })
         }

@@ -65,6 +65,35 @@ public struct SSHCommand: Sendable {
         ProcessChannel(executable: executable, arguments: arguments(for: session, on: host), environment: environment)
     }
 
+    /// `NumberOfPasswordPrompts` of the person's configuration, which `ssh -G`
+    /// prints without connecting.
+    public func passwordTries(on host: String) async -> Int? {
+        let channel = ProcessChannel(executable: executable, arguments: options + ["-G", "--", host], environment: environment)
+        let output = await withCheckedContinuation { (c: CheckedContinuation<Data, Never>) in
+            let collected = Output()
+            channel.start { event in
+                switch event {
+                case .data(let data): collected.data.append(data)
+                case .errorOutput: break
+                case .ended: c.resume(returning: collected.data)
+                }
+            }
+            channel.closeInput()
+        }
+        return Self.passwordTries(in: String(decoding: output, as: UTF8.self))
+    }
+
+    /// (The events of a channel come one at a time.)
+    private final class Output: @unchecked Sendable { var data = Data() }
+
+    static func passwordTries(in configuration: String) -> Int? {
+        for line in configuration.split(whereSeparator: \.isNewline) {
+            let words = line.split(separator: " ")
+            if words.count == 2, words[0] == "numberofpasswordprompts" { return Int(words[1]) }
+        }
+        return nil
+    }
+
     /// Ends the shared connection to `host`, and with it everything on it.
     /// Returns at once.
     public func disconnect(_ host: String) {

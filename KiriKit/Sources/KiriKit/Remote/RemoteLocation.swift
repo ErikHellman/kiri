@@ -50,15 +50,12 @@ public struct RemoteLocation: Hashable, Sendable {
         return parts.count <= 2 && parts.allSatisfy { !$0.isEmpty && !$0.hasPrefix("-") }
     }
 
-    /// Without "." and "..", doubled slashes and a slash at the end.
+    /// Without ".", doubled slashes and a slash at the end. ".." stays: the
+    /// folder before it can be a link, and then only the host knows where it
+    /// leads (`RemoteFiles.resolve`).
     static func tidy(_ path: String) -> String {
         let home = path.hasPrefix("~")
-        var parts: [Substring] = []
-        for part in (home ? path.dropFirst() : Substring(path)).split(separator: "/") where part != "." {
-            // (".." from the home folder goes to a place only the host knows.)
-            if part == "..", let last = parts.last, last != ".." { parts.removeLast() } else if part != ".." || home { parts.append(part) }
-        }
-        let joined = parts.joined(separator: "/")
+        let joined = (home ? path.dropFirst() : Substring(path)).split(separator: "/").filter { $0 != "." }.joined(separator: "/")
         return home ? (joined.isEmpty ? "~" : "~/" + joined) : "/" + joined
     }
 

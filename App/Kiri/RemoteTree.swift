@@ -37,6 +37,8 @@ extension RemoteLocation {
     @ObservationIgnored private unowned let session: FolderSession
     /// What waits for a folder that is being read.
     @ObservationIgnored private var waiting: [URL: [() -> Void]] = [:]
+    /// The person waits for the folder to be read again (Refresh).
+    @ObservationIgnored private var saysProblem = false
     /// A name that was given is on its way to the host.
     @ObservationIgnored private var isNaming = false
 
@@ -67,8 +69,11 @@ extension RemoteLocation {
     func hostConnected() { if phase != .ready { load() } }
 
     /// Reads the folder and the open ones in it again.
-    func refresh() {
+    /// - Parameter isAsked: the person asked for it, and hears when the
+    ///   folder can't be read.
+    func refresh(isAsked: Bool = false) {
         guard phase == .ready else { load(); return }
+        if isAsked { saysProblem = true }
         read(session.root)
         for row in session.visibleRows() where row.node.isDirectory && session.expanded.contains(row.node.url) { read(row.node) }
     }
@@ -94,7 +99,7 @@ extension RemoteLocation {
             let result: Result<[(url: URL, isFolder: Bool)], Error>
             do {
                 let client = try await host.files()
-                let at = try await RemoteFile.resolved(folder, on: client)
+                let at = try await RemoteFiles.resolve(folder, on: client)
                 result = .success(try await client.list(at.path).filter { !hidden.contains($0.name) }.sorted(by: RemoteBrowser.order)
                     .compactMap { entry in folder.child(entry.name).map { ($0.url, entry.attributes.kind == .folder) } })
             } catch { result = .failure(error) }
@@ -107,6 +112,7 @@ extension RemoteLocation {
         let isRoot = node === session.root
         switch result {
         case .success(let entries):
+            if isRoot { saysProblem = false }
             // (A folder that is still there keeps what it has read.)
             let old = Dictionary(node.children.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
             node.take(entries.map { entry in
@@ -116,6 +122,10 @@ extension RemoteLocation {
             if isRoot, phase != .ready { phase = .ready }
         case .failure(let error):
             // What was read before stays, when the host is out of reach.
+            if isRoot, saysProblem {
+                saysProblem = false
+                if node.hasRead, !(error is RemoteCancelled) { tell(error) }
+            }
             if !node.hasRead {
                 node.problem = error is RemoteCancelled ? nil : RemoteFiles.describe(error)
                 if isRoot {
@@ -128,6 +138,16 @@ extension RemoteLocation {
         }
         session.treeChanged()
         for then in waiting.removeValue(forKey: node.url) ?? [] { then() }
+    }
+
+    private func tell(_ error: Error) {
+        guard let window = FolderSessions.window(of: session), window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "“\(location.name)” could not be read again"
+        alert.informativeText = if case SFTPError.closed(let end) = error { RemoteFile.failure(for: end, host: host.shortName).text } else {
+            RemoteFiles.describe(error)
+        }
+        alert.beginSheetModal(for: window)
     }
 
     /// Opens the folders on the way to `path`, one after another as each is
@@ -150,7 +170,7 @@ extension RemoteLocation {
     /// (or prints too much), over SFTP from the top.
     nonisolated static func files(under folder: RemoteLocation, on host: RemoteHost) async throws -> (paths: [String], cut: Bool) {
         let client = try await host.files()
-        let root = try await RemoteFile.resolved(folder, on: client).path
+        let root = try await RemoteFiles.resolve(folder, on: client).path
         let skipped = FolderIndex.skippedFolders, skippedFiles = FolderIndex.skippedFiles, most = 8 << 20
         if let output = try? await host.connection.run(RemoteScripts.files(under: root, skipping: skipped), limit: most), output.count < most {
             return RemoteScripts.paths(in: output, limit: FolderIndex.limit, skipping: skippedFiles)

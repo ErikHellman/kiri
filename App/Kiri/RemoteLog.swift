@@ -37,6 +37,11 @@ import KiriKit
     /// A copy could not be had. What showed before still does.
     @ObservationIgnored var failed: (Error) -> Void = { _ in }
 
+    #if DEBUG || KIRI_SELFTEST
+    /// Runs after the size was asked for and before the file is read.
+    nonisolated(unsafe) static var selfTestBeforeReading: (@Sendable () -> Void)?
+    #endif
+
     init(_ location: RemoteLocation, on host: RemoteHost, elevated: Bool, size: Int) {
         self.location = location
         self.host = host
@@ -58,9 +63,14 @@ import KiriKit
                 if isWhole { try RemoteCopy.makeSureOfRoom(for: size) }
                 let copy = try RemoteCopy(dropsFirstLine: !isWhole)
                 do {
+                    #if DEBUG || KIRI_SELFTEST
+                    Self.selfTestBeforeReading?()
+                    #endif
                     let script = RemoteScripts.follow(path, from: isWhole ? .offset(0) : .last(Self.part))
-                    copy.fill(from: try await host.connection.shell(script, keepsInput: true, elevated: isElevated,
-                                                                    password: isElevated ? host.password : nil))
+                    let channel = if isElevated {
+                        try await host.withSudo { try await host.connection.shell(script, keepsInput: true, elevated: true, password: $0) }
+                    } else { try await host.connection.shell(script, keepsInput: true) }
+                    copy.fill(from: channel)
                 } catch {
                     copy.stop()
                     throw error
@@ -91,6 +101,7 @@ import KiriKit
     private func wait(for copy: RemoteCopy, whole: Bool, patient: Bool) {
         coming = copy
         let wanted = whole ? size : min(size, Self.part), began = ContinuousClock.now
+        var last = (received: 0, at: began)
         let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] timer in
             nonisolated(unsafe) let timer = timer
             MainActor.assumeIsolated {
@@ -98,14 +109,42 @@ import KiriKit
                 let received = copy.received
                 if received < wanted {
                     if let end = copy.end { self.fail(SFTPError.closed(end)); return }
-                    if patient { self.progress = Double(received) / Double(wanted) }
-                    if patient || ContinuousClock.now - began < .seconds(1) { return }
+                    guard patient else {
+                        if ContinuousClock.now - began < .seconds(1) { return }
+                        self.take(copy, whole: whole)
+                        return
+                    }
+                    self.progress = Double(received) / Double(wanted)
+                    if received != last.received { last = (received, .now) }
+                    // Nothing comes: perhaps this is all there is by now.
+                    if ContinuousClock.now - last.at > .seconds(1) {
+                        last.at = .now
+                        self.takeIfShorter(copy)
+                    }
+                    return
                 }
                 self.take(copy, whole: whole)
             }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+
+    /// Asks how long the file is now. If it was cut while it was loaded, all
+    /// that is left of it can be here already.
+    private func takeIfShorter(_ copy: RemoteCopy) {
+        let host = host, isElevated = isElevated, path = location.path
+        Task.detached {
+            let now: Int
+            do {
+                now = Int(clamping: try await host.files(elevated: isElevated).stat(path).size ?? .max)
+            } catch SFTPError.noSuchFile { now = 0 } catch { return }
+            OnMain.run {
+                guard self.coming === copy, copy.end == nil, now <= copy.received else { return }
+                self.size = now
+                self.take(copy, whole: true)
+            }
+        }
     }
 
     private func take(_ new: RemoteCopy, whole: Bool) {

@@ -32,6 +32,19 @@ public enum RemoteSaveError: Error, Equatable, Sendable {
 
 /// Reading and saving a file on a host.
 public enum RemoteFiles {
+    /// `location` as a path from the root, without "..": both take the host
+    /// to know. Links that no ".." comes after stay in it, as they were asked for.
+    public static func resolve(_ location: RemoteLocation, on client: SFTPClient) async throws -> RemoteLocation {
+        var path = location.path
+        if location.isInHome { path = try await client.realpath(".") + path.dropFirst() }
+        let parts = path.split(separator: "/")
+        if let last = parts.lastIndex(of: "..") {
+            path = ([try await client.realpath("/" + parts[...last].joined(separator: "/"))] + parts[(last + 1)...].map(String.init)).joined(separator: "/")
+        }
+        guard let resolved = RemoteLocation(host: location.host, path: path) else { throw SFTPError.badMessage }
+        return resolved
+    }
+
     /// Whether the file at `path` differs from `version`.
     public static func hasChanged(_ path: String, since version: RemoteVersion, on client: SFTPClient) async throws -> Bool {
         let now: SFTPAttributes
@@ -51,10 +64,13 @@ public enum RemoteFiles {
     /// - Parameters:
     ///   - version: what the file was when it was read; if it is no longer
     ///     that, `changedOnHost` is thrown. Nil writes over it whatever it is.
+    ///   - leftovers: what `incomplete` named in saves before this one. They
+    ///     are deleted when this one has worked.
     ///   - copy: copies one file into another with a command, for a host
     ///     whose SFTP server can't.
-    /// - Returns: the file as it is now.
-    public static func save(_ data: Data, to path: String, replacing version: RemoteVersion?, on client: SFTPClient,
+    /// - Returns: the file as it was saved. If something has added to it
+    ///   since, that is a change after this version.
+    public static func save(_ data: Data, to path: String, replacing version: RemoteVersion?, on client: SFTPClient, leftovers: [String] = [],
                             copy: (_ from: String, _ to: String) async throws -> Void) async throws -> RemoteVersion {
         var exists = true
         do {
@@ -66,7 +82,9 @@ public enum RemoteFiles {
         if exists {
             // Whether it may be written is asked before anything is sent.
             try await client.close(try await client.open(path, .write))
-            try await replace(path, with: data, on: client, copy: copy)
+            let saved = try await replace(path, with: data, on: client, copy: copy)
+            for file in leftovers { try? await client.remove(file) }
+            return RemoteVersion(attributes: saved, contents: data)
         } else {
             let handle = try await client.open(path, [.write, .create, .exclusive])
             do {
@@ -79,15 +97,28 @@ public enum RemoteFiles {
                 throw error
             }
         }
-        let now = try await client.stat(path)
-        guard now.size == nil || now.size == UInt64(data.count) else {
-            throw SFTPError.failure("The file on the host does not have the size of the text that was saved.")
+        let saved = try await written(data, to: path, on: client)
+        for file in leftovers { try? await client.remove(file) }
+        return RemoteVersion(attributes: saved, contents: data)
+    }
+
+    /// Makes sure that the file has `data`, by its size. One that is longer
+    /// has it at its start: a log that grew in the meantime.
+    /// - Returns: its attributes, with the size of `data`.
+    private static func written(_ data: Data, to path: String, on client: SFTPClient) async throws -> SFTPAttributes {
+        var now = try await client.stat(path)
+        let count = UInt64(data.count)
+        if let size = now.size, size != count {
+            guard size > count, try await client.head(of: path, count: data.count) == data else {
+                throw SFTPError.failure("The host did not write all of the file.")
+            }
+            now.size = count
         }
-        return RemoteVersion(attributes: now, contents: data)
+        return now
     }
 
     private static func replace(_ path: String, with data: Data, on client: SFTPClient,
-                                copy: (String, String) async throws -> Void) async throws {
+                                copy: (String, String) async throws -> Void) async throws -> SFTPAttributes {
         let (temporary, handle) = try await makeTemporary(beside: path, on: client)
         do {
             try await client.write(data, to: handle)
@@ -97,14 +128,16 @@ public enum RemoteFiles {
             try? await client.remove(temporary)
             throw error
         }
+        let saved: SFTPAttributes
         do {
             if client.copiesData {
                 let source = try await client.open(temporary, .read)
                 // (Not emptied first: a line that breaks right then would
-                // leave nothing. What is over at the end goes after.)
+                // leave nothing. What is over of the old text goes after.)
                 let target = try await client.open(path, .write)
+                let old = try await client.size(of: target)
                 try await client.copyData(from: source, to: target)
-                try await client.setSize(target, data.count)
+                if old > data.count { try await client.setSize(target, data.count) }
                 try await client.close(target)
                 try? await client.close(source)
             } else {
@@ -119,14 +152,13 @@ public enum RemoteFiles {
                     try await client.close(target)
                 }
             }
-            guard try await client.stat(path).size ?? UInt64(data.count) == UInt64(data.count) else {
-                throw SFTPError.failure("The host did not write all of the file.")
-            }
+            saved = try await written(data, to: path, on: client)
         } catch {
             // The file may have been emptied already: the text stays beside it.
             throw RemoteSaveError.incomplete(copy: temporary, reason: Self.describe(error))
         }
         try? await client.remove(temporary)
+        return saved
     }
 
     /// A new file that only the account can read, in the folder of `path`,

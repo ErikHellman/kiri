@@ -27,15 +27,21 @@ nonisolated struct RemoteCancelled: Error {}
     /// The window that asked for the host last: its questions show there.
     @ObservationIgnored weak var window: DocumentNSWindow?
 
-    /// What this try to connect has asked so far (`RemoteAskpass`).
-    @ObservationIgnored private var asked: Set<RemoteSecrets.Key> = []
-    /// Answers that are kept once the host has taken them.
-    @ObservationIgnored private var given: [RemoteSecrets.Key: (secret: String, remember: Bool)] = [:]
+    /// What this try to connect has asked so far (`RemoteAskpass`), and how often.
+    @ObservationIgnored private var asked: [RemoteSecrets.Key: Int] = [:]
+    /// What the person answered last to each, and to which time of asking.
+    @ObservationIgnored private var given: [RemoteSecrets.Key: (answer: Answer, time: Int)] = [:]
     /// A one-time code was asked for after the password.
     @ObservationIgnored private var askedForCode = false
     /// The questions of a try that is over are being taken away.
     @ObservationIgnored private var isEnding = false
     @ObservationIgnored nonisolated private let cancelled = RemoteFlag()
+
+    /// A secret that the person typed.
+    nonisolated struct Answer: Sendable {
+        let secret: String
+        let remember: Bool
+    }
 
     fileprivate init(name: String, launcher: SSHCommand) {
         self.name = name
@@ -72,7 +78,7 @@ nonisolated struct RemoteCancelled: Error {}
     nonisolated func elevatedFiles() async throws -> SFTPClient {
         _ = try await files()
         do {
-            let client = try await connection.elevatedFiles(password: password)
+            let client = try await withSudo { try await connection.elevatedFiles(password: $0) }
             OnMain.run { self.attemptEnded(connected: true) }
             return client
         } catch SudoError.cancelled {
@@ -88,14 +94,22 @@ nonisolated struct RemoteCancelled: Error {}
         elevated ? try await elevatedFiles() : try await files()
     }
 
-    /// The password for sudo (`SSHConnection.Password`).
-    nonisolated var password: SSHConnection.Password {
-        { again in
+    /// Does something with sudo. It gets what to ask the password with, and
+    /// what the person typed last is kept when all of it has worked: then it
+    /// is the one that sudo took.
+    nonisolated func withSudo<T: Sendable>(_ work: (@escaping SSHConnection.Password) async throws -> T) async throws -> T {
+        let typed = SudoAnswer()
+        let result = try await work { again in
             await withCheckedContinuation { c in
-                OnMain.run { self.askForSudo(again: again) { c.resume(returning: $0) } }
+                OnMain.run { self.askForSudo(again: again, typed) { c.resume(returning: $0) } }
             }
         }
+        OnMain.run { if let answer = typed.last { RemoteSecrets.keep(answer.secret, for: .sudo(on: self.name), inKeychain: answer.remember) } }
+        return result
     }
+
+    /// What the person typed last for one use of sudo.
+    private final class SudoAnswer { var last: Answer? }
 
     private func attemptEnded(connected: Bool) {
         if connected, !isConnected {
@@ -103,9 +117,9 @@ nonisolated struct RemoteCancelled: Error {}
             // Folder windows that came back at launch and wait for it.
             for tree in FolderSessions.remote where tree.host === self { tree.hostConnected() }
         }
-        if connected { for (key, answer) in given { RemoteSecrets.keep(answer.secret, for: key, inKeychain: answer.remember) } }
+        if connected { keep(given) }
         given = [:]
-        asked = []
+        asked = [:]
         askedForCode = false
         if notice != nil { notice = nil }
         // Whatever ssh still asks, nobody waits for. (That is no Cancel of
@@ -114,6 +128,23 @@ nonisolated struct RemoteCancelled: Error {}
         RemoteQuestions.shared.drop(from: self)
         isEnding = false
         cancelled.clear()
+    }
+
+    /// Keeps the secrets that ssh has taken. That there is a connection does
+    /// not say it: another key may have got in after them. But ssh asks again
+    /// for a wrong one, up to its number of tries. So the last thing typed
+    /// was right if ssh could have asked once more. The answer to its last
+    /// try is not kept: nobody can tell.
+    private func keep(_ given: [RemoteSecrets.Key: (answer: Answer, time: Int)]) {
+        guard !given.isEmpty else { return }
+        Task.detached { [connection] in
+            guard let tries = await connection.passwordTries() else { return }
+            OnMain.run {
+                for (key, typed) in given where typed.time < tries && !typed.answer.secret.isEmpty {
+                    RemoteSecrets.keep(typed.answer.secret, for: key, inKeychain: typed.answer.remember)
+                }
+            }
+        }
     }
 
     /// The person gives up connecting.
@@ -142,28 +173,42 @@ nonisolated struct RemoteCancelled: Error {}
         }
     }
 
-    private func askForSudo(again: Bool, reply: @escaping @MainActor @Sendable (String?) -> Void) {
+    private func askForSudo(again: Bool, _ typed: SudoAnswer, reply: @escaping @MainActor @Sendable (String?) -> Void) {
         let key = RemoteSecrets.Key.sudo(on: name)
-        if !again { asked.remove(key) }
-        ask(nil, key: key, reply: reply)
+        func askPerson() {
+            RemoteQuestions.shared.ask(RemoteQuestion(host: self, prompt: nil, again: again) { answer, remember in
+                typed.last = answer.map { Answer(secret: $0, remember: remember) }
+                reply(answer)
+            })
+        }
+        if again {
+            RemoteSecrets.forget(key)
+            askPerson()
+            return
+        }
+        RemoteSecrets.find(key) { secret in
+            if let secret { reply(secret) } else { askPerson() }
+        }
     }
 
-    /// - Parameter prompt: ssh's question; nil for the password of sudo.
-    private func ask(_ prompt: SSHPrompt?, key: RemoteSecrets.Key?, reply: @escaping @MainActor @Sendable (String?) -> Void) {
+    private func ask(_ prompt: SSHPrompt, key: RemoteSecrets.Key?, reply: @escaping @MainActor @Sendable (String?) -> Void) {
+        let time = key.map { (asked[$0] ?? 0) + 1 } ?? 1
         func askPerson(again: Bool) {
             RemoteQuestions.shared.ask(RemoteQuestion(host: self, prompt: prompt, again: again) { [weak self] answer, remember in
-                if let key, let answer { self?.given[key] = (answer, remember) }
+                if let key, let answer { self?.given[key] = (Answer(secret: answer, remember: remember), time) }
                 reply(answer)
             })
         }
         guard let key else {
-            if prompt?.kind == .code { askedForCode = true }
+            if prompt.kind == .code { askedForCode = true }
             askPerson(again: false)
             return
         }
         let codeCameAfter = askedForCode
         askedForCode = false
-        guard asked.insert(key).inserted else {
+        asked[key] = time
+        guard time == 1 else {
+            given[key] = nil
             // A host that asks for both again doesn't say which was wrong:
             // most often it is the code, so a password that is kept stays.
             if codeCameAfter {
@@ -171,7 +216,6 @@ nonisolated struct RemoteCancelled: Error {}
                 return
             }
             RemoteSecrets.forget(key)
-            given[key] = nil
             askPerson(again: true)
             return
         }

@@ -98,7 +98,7 @@ cat > "$folder/fake-ssh" <<'SSH'
 #!/bin/bash
 here=$(dirname "$0")
 for arg in "$@"; do
-  [ "$arg" = -O ] && exec /usr/bin/ssh "$@"
+  case $arg in -O | -G) exec /usr/bin/ssh "$@" ;; esac
   case $arg in ControlPath=*) socket=${arg#ControlPath=}; socket=${socket//\"/} ;; esac
 done
 if [ ! -S "${socket:-}" ]; then

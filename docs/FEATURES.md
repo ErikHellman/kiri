@@ -117,7 +117,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 **Signing in**
 
 - Kiri uses the `ssh` of macOS, with your configuration, your keys and your agent.
-- If the host needs a password, the passphrase of a key or a one-time code, Kiri asks in a sheet. **Remember in my Keychain** keeps a password or a passphrase. Without it, Kiri forgets them when it quits. Kiri never keeps a one-time code.
+- If the host needs a password, the passphrase of a key or a one-time code, Kiri asks in a sheet. **Remember in my Keychain** keeps a password or a passphrase. Without it, Kiri forgets them when it quits. Kiri never keeps a one-time code. It also does not keep the answer to the last try that ssh permits (usually the third), because another key can give access after it.
 - Kiri shows the fingerprint of a host that is new to your Mac, and connects only if you accept it. If the key of a known host changed, Kiri does not connect.
 
 **Saving**
@@ -136,7 +136,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 
 - The sidebar works as for a folder on your Mac: the preview tab, find, New File… and Rename…. Reveal in Finder is not available.
 - ⌘K finds the files of the folder by name.
-- Kiri does not see changes on the host immediately. It reads the open folders again when you return to Kiri, or with the button at the top of the sidebar.
+- Kiri does not see changes on the host immediately. It reads the open folders again when you return to Kiri, or with the button at the top of the sidebar. If you use the button and the host is not available, a message tells you why, and the rows stay.
 
 **Logs**
 

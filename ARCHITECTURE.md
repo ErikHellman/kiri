@@ -305,7 +305,9 @@ flowchart TD
 ```
 
 - The host copies over the old text and then cuts the file to the new length. Thus the file is never empty during the copy. A host without the SFTP extension `copy-data` does the copy with `cat`, which empties the file first.
-- A connection that breaks while Kiri sends the text does not change the file. If the copy on the host fails, `.kiri-xxxx` stays, and the message names it.
+- A connection that breaks while Kiri sends the text does not change the file. If the copy on the host fails, `.kiri-xxxx` stays, and the message names it. The next save that works deletes it.
+- A file that is longer than the saved text is saved if it starts with that text: a program added to it during the save. Kiri then treats the addition as a change on the host.
+- Kiri keeps `..` in a path. `RemoteFiles.resolve` asks the host where it leads, because the folder before it can be a link.
 - Kiri never renames a file over the original. Thus the owner, the group, the permissions and the links stay.
 - For a file of up to 1 MB Kiri compares the content before a save. For a larger file it compares the size and the time.
 - **sudo:** `SSHConnection.elevatedFiles` starts the SFTP server of the host with `sudo`, on a channel of its own. The password goes through the input of ssh, never through the arguments. Only the file that the user selects uses this channel.
@@ -314,7 +316,7 @@ flowchart TD
 **Logs on a host** (`RemoteLog`)
 
 - For a file of 50 MB or more, `tail -c … -F` on the host sends the last 10 MB and then each new line. `RemoteCopy` writes this to a private temporary file, and `LargeFileViewer` follows that file.
-- Load Whole File starts a second copy from the first byte. When it is complete, it replaces the first copy in the viewer.
+- Load Whole File starts a second copy from the first byte. When it is complete, it replaces the first copy in the viewer. If no data comes for one second, Kiri asks the host for the size again. Thus the load also ends when the file becomes shorter.
 - Kiri deletes the copy when the tab closes and when Kiri quits. After a crash, the next use of a host deletes what is left.
 
 ## 6. The editor
@@ -655,7 +657,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Git | No file-system monitor, no text conversion programs and no prompts from the repository's configuration. See section 9 |
 | Hosts | ssh of macOS checks the key of the host. Kiri shows the fingerprint of a new host and refuses a changed key. A host name cannot start with `-`, and `--` comes before it. Each path in a script is quoted. Agent, X11 and port forwarding are off. Kiri never writes to `~/.ssh/config` |
 | Text from a host | SFTP messages have a size limit. Kiri ignores text that the shell of the host prints first. Control characters are removed from messages |
-| Passwords for hosts and sudo | In memory until Kiri quits, or in the Keychain with Remember. Kiri keeps a password only after it worked, and never keeps a one-time code. `kiri-askpass` reaches Kiri only through a socket in a private folder |
+| Passwords for hosts and sudo | In memory until Kiri quits, or in the Keychain with Remember. Kiri keeps a password or a passphrase only when it is sure that ssh or sudo accepted it. ssh asks again for a wrong one, up to `NumberOfPasswordPrompts` (`ssh -G`). Thus Kiri does not keep the answer to the last try. It never keeps a one-time code. `kiri-askpass` reaches Kiri only through a socket in a private folder |
 | Files opened with sudo | No recovery copy. The copy of a followed log is in a private folder and Kiri deletes it when the tab closes |
 | `kiri://` URL | Only the id of a request that the script wrote. See section 12 |
 | Archives | Kiri reads only the list. It does not unpack files |
