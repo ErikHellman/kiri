@@ -15,6 +15,8 @@ extension SelfTest {
     /// `-KiriPDFWrite "note blue 100 200 words; text pink 60 300 words"` puts
     /// notes and text boxes on it (from its bottom left corner), the last of
     /// them still being typed unless `-KiriPDFWritten YES`,
+    /// `-KiriPDFDraw "blue medium 60,300 80,320 100,300; pink thick 60,200"`
+    /// draws a line through places of it,
     /// `-KiriPDFSelect <n>` selects the page's nth annotation, and
     /// `-KiriPDFSaveTo <path>` saves as another file and says how long it took.
     static func pdfShown(_ tab: DocumentTab) {
@@ -59,6 +61,15 @@ extension SelfTest {
         }
     }
 
+    /// A line as the pen makes it, without a mouse.
+    static func drawn(_ places: [CGPoint], _ width: PenWidth, _ color: MarkColor, _ page: PDFPage, _ pdf: PDFViewer) {
+        guard let first = places.first else { return }
+        var pen = PagePen(at: first, width: width.rawValue, scale: Double(pdf.pagesForTests.scaleFactor), page: page.bounds(for: .cropBox))
+        for place in places.dropFirst() { pen.move(to: place) }
+        guard let ink = InkAnnotation.new(pen.strokes, width: width.rawValue, color: color.nsColor(with: .pen), on: page) else { return }
+        pdf.file.add([PDFFile.Mark(page: page, annotation: ink)], named: "Add Drawing")
+    }
+
     private static func pdfMarked(_ tab: DocumentTab, _ pdf: PDFViewer) {
         let defaults = UserDefaults.standard, annotate = tab.model.annotate
         for mark in defaults.string(forKey: "KiriPDFMark")?.components(separatedBy: ";") ?? [] {
@@ -71,6 +82,13 @@ extension SelfTest {
             annotate.press(AnnotationTool(kind))
         }
         if defaults.bool(forKey: "KiriPDFBar") { annotate.open() }
+        for item in defaults.string(forKey: "KiriPDFDraw")?.components(separatedBy: "; ") ?? [] {
+            let parts = item.split(separator: " ").map(String.init)
+            let places = parts.dropFirst(2).map { $0.split(separator: ",").compactMap { Double($0) } }.filter { $0.count == 2 }.map { CGPoint(x: $0[0], y: $0[1]) }
+            let width: PenWidth? = switch parts.dropFirst().first { case "thin": .thin; case "medium": .medium; case "thick": .thick; default: nil }
+            guard let width, let color = MarkColor(rawValue: parts[0]), let page = pdf.pagesForTests.document?.page(at: pdf.currentPage) else { continue }
+            drawn(places, width, color, page, pdf)
+        }
         for item in defaults.string(forKey: "KiriPDFWrite")?.components(separatedBy: "; ") ?? [] {
             let parts = item.split(separator: " ", maxSplits: 4).map(String.init)
             guard parts.count == 5, let tool = AnnotationTool(rawValue: parts[0]), let color = MarkColor(rawValue: parts[1]),
