@@ -114,7 +114,8 @@ extension SelfTest {
 
         // Off, and only for a file in a repository.
         guard let tab = await open(file), let blame = tab.controller.blame else { report(false, "the blame test's file opens"); return }
-        let ready = await wait { tab.model.blameAvailable }
+        // (SwiftUI brings the menu item up to date a turn after the model.)
+        let ready = await wait { tab.model.blameAvailable && menuItem(KiriCommands.gitBlameTitle)?.isEnabled == true }
         let toggle = menuItem(KiriCommands.gitBlameTitle)
         report(ready && toggle?.isEnabled == true && toggle?.state == .off && toggle?.keyEquivalent == "b"
                && toggle?.keyEquivalentModifierMask == [.control, .command],
