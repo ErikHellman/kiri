@@ -43,6 +43,24 @@ extension SelfTest {
         report(headings == ["Appearance", "Editor", "Motion", "Updates", "Privacy", "Command line tool"] && shown,
                "Settings is in six groups, Appearance, Editor, Motion, Updates, Privacy and Command line tool, and shows the text size as \(percent) (\(headings), \(shown))")
 
+        // Reopen subfolders, under Reopen at launch: the switch turns it off
+        // and on (here among the launch's arguments).
+        let switches = elements.map(\.name).filter { $0.hasPrefix("Reopen the ") }
+        if let toggle = elements.first(where: { $0.name == "Reopen the subfolders that were open in the sidebar" }) {
+            let givenBefore = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Prefs.reopenSubfoldersKey]
+            let on = FolderExpansion.enabled
+            toggle.press()
+            await settle(100)
+            let off = !FolderExpansion.enabled
+            accessibilityElements(of: settings).first { $0.name == toggle.name }?.press()
+            await settle(100)
+            report(on && off && FolderExpansion.enabled && switches.first == "Reopen the last file or folder at launch" && switches.contains(toggle.name),
+                   "the switch Reopen subfolders, below Reopen at launch, is on, and turns it off and on (\(on), \(off), \(FolderExpansion.enabled), \(switches))")
+            setArgument(Prefs.reopenSubfoldersKey, plist: givenBefore)
+        } else {
+            report(false, "Settings has the switch Reopen subfolders (\(switches))")
+        }
+
         // The pointer: on a swatch its theme shows, on the next one that
         // one (entered before the last says it was left), off them the
         // chosen theme again.

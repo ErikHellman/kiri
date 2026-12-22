@@ -36,7 +36,7 @@ extension RemoteLocation {
     /// close before the host answers.)
     @ObservationIgnored private unowned let session: FolderSession
     /// What waits for a folder that is being read.
-    @ObservationIgnored private var waiting: [URL: [() -> Void]] = [:]
+    @ObservationIgnored private var waiting: [URL: [(Error?) -> Void]] = [:]
     /// The person waits for the folder to be read again (Refresh).
     @ObservationIgnored private var saysProblem = false
     /// A name that was given is on its way to the host.
@@ -91,9 +91,9 @@ extension RemoteLocation {
     static var selfTestDelay: Duration?
     #endif
 
-    /// Reads one folder of the tree. `then` runs once that is done, whether
-    /// or not it could be read.
-    func read(_ node: FileNode, then: (() -> Void)? = nil) {
+    /// Reads one folder of the tree. `then` runs once that is done, and gets
+    /// why the folder could not be read, if it couldn't.
+    func read(_ node: FileNode, then: ((Error?) -> Void)? = nil) {
         guard let folder = node.url.remote else { return }
         let isRead = waiting[node.url] != nil
         waiting[node.url, default: []] += then.map { [$0] } ?? []
@@ -121,6 +121,7 @@ extension RemoteLocation {
     private func finish(_ node: FileNode, _ result: Result<[(url: URL, isFolder: Bool)], Error>) {
         node.isReading = false
         let isRoot = node === session.root
+        var problem: Error?
         switch result {
         case .success(let entries):
             if isRoot { saysProblem = false }
@@ -132,6 +133,7 @@ extension RemoteLocation {
             })
             if isRoot, phase != .ready { phase = .ready }
         case .failure(let error):
+            problem = error
             // What was read before stays, when the host is out of reach.
             if isRoot, saysProblem {
                 saysProblem = false
@@ -144,11 +146,12 @@ extension RemoteLocation {
                         node.problem.map { .failed(.init(title: "“\(location.name)” did not open", text: $0)) } ?? .idle
                     }
                 }
-                if !isRoot, node.problem == nil { session.expanded.remove(node.url) }
+                if !isRoot, node.problem == nil, session.expanded.remove(node.url) != nil { session.expansion.didNotOpen(node.url) }
             }
         }
         session.treeChanged()
-        for then in waiting.removeValue(forKey: node.url) ?? [] { then() }
+        if problem == nil, isRoot || session.expanded.contains(node.url) { session.expansion.folderWasRead() }
+        for then in waiting.removeValue(forKey: node.url) ?? [] { then(problem) }
     }
 
     private func tell(_ error: Error) {
@@ -168,8 +171,8 @@ extension RemoteLocation {
         func next(_ node: FileNode) {
             guard let name = names.popFirst(), !names.isEmpty else { done(); return }
             guard let child = node.children.first(where: { $0.name == name }), child.isDirectory else { done(); return }
-            session.expanded.insert(child.url)
-            if child.hasRead { next(child) } else { read(child) { next(child) } }
+            if session.expanded.insert(child.url).inserted { session.expansion.opened(child.url) }
+            if child.hasRead { next(child) } else { read(child) { _ in next(child) } }
         }
         next(session.root)
     }
@@ -241,7 +244,7 @@ extension RemoteLocation {
         }
         if session.editing == edit { session.cancelEdit() }
         let parent = session.node(at: new.parent.url) ?? session.root
-        read(parent) { [session] in session.cursor = new.url }
+        read(parent) { [session] _ in session.cursor = new.url }
         if old == nil, let window { SidebarOpen.open(new.url, keep: true, from: window, keyboard: .editor) }
     }
 }

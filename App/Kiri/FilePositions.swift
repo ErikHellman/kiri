@@ -25,7 +25,7 @@ enum FilePositions {
     /// The key a file's position is kept under: a SHA-256 hash of its path
     /// (the same however it was reached), so the preferences hold no list
     /// of the files opened.
-    static func key(for url: URL) -> String {
+    nonisolated static func key(for url: URL) -> String {
         let path = url.remote?.description ?? url.standardizedFileURL.resolvingSymlinksInPath().path
         return SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()
     }

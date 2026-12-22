@@ -37,6 +37,9 @@ enum Prefs {
     /// A plain launch reopens the last file or folder (`LastOpened`);
     /// absent means on.
     static let reopenAtLaunchKey = "reopenAtLaunch"
+    /// A folder opens with the subfolders that were open the last time
+    /// (`FolderExpansion`); absent means on.
+    static let reopenSubfoldersKey = "reopenSubfolders"
     /// What's new after an update (`WhatsNew`); absent means on.
     static let whatsNewKey = "whatsNewAfterUpdates"
     /// The version whose notes What's new last showed, or that last
@@ -53,7 +56,7 @@ enum Prefs {
 
 /// Kiri ▸ Settings…, in two panes. General has six groups: Appearance
 /// (the color theme, light or dark), Editor (font, text size, wrapping,
-/// reopening at launch), Motion, Updates, Privacy (crash reports,
+/// reopening at launch, reopening subfolders), Motion, Updates, Privacy (crash reports,
 /// analytics, what previews load from elsewhere, feedback) and the
 /// command line tool. Shortcuts has
 /// every command's key (`ShortcutsPane`).
@@ -71,6 +74,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.previewExternalKey) private var previewExternal = PreviewExternalContent.ask
     @AppStorage(Prefs.whatsNewKey) private var whatsNew = true
     @AppStorage(Prefs.reopenAtLaunchKey) private var reopenAtLaunch = true
+    @AppStorage(Prefs.reopenSubfoldersKey) private var reopenSubfolders = true
     @State private var commandLineTool = CommandLineTool.shared
     @State private var editorFont = EditorFont.shared
     @State private var updater = Updater.shared
@@ -243,6 +247,10 @@ struct SettingsView: View {
             }
             row("Reopen at launch", detail: "Started without a file or folder, Kiri opens the last one it showed.") {
                 Toggle("Reopen the last file or folder at launch", isOn: $reopenAtLaunch).toggleStyle(.switch).labelsHidden()
+            }
+            row("Reopen subfolders", detail: "A folder opens with the subfolders that were open in its sidebar the last time.") {
+                Toggle("Reopen the subfolders that were open in the sidebar",
+                       isOn: Binding(get: { reopenSubfolders }, set: { FolderExpansion.turn(on: $0) })).toggleStyle(.switch).labelsHidden()
             }
         }
     }

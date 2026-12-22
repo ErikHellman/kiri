@@ -386,7 +386,7 @@ Settings (⌘,) is one window. Its size follows its content, up to the height of
 | Group | Rows |
 |---|---|
 | Appearance | Theme (the swatches), Light or dark (System, Light, Dark) |
-| Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Reopen at launch |
+| Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Reopen at launch; Reopen subfolders |
 | Motion | Motion (System, Full, Reduced, Off); Typing animations |
 | Updates | Check automatically, with Check Now and the version; What's new |
 | Privacy | Crash reports; Usage analytics; Pictures from elsewhere in previews (Ask, Always Deny, Always Allow); a link to what Kiri collects; Send Feedback… |

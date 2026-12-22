@@ -31,6 +31,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - Kiri shows its first window after about 0.3 s on a Mac with an M-series chip. `-KiriLaunchTiming YES` measures this.
 - If macOS keeps windows when you quit, a window comes back with all its tabs. The macOS setting is System Settings ▸ Desktop & Dock ▸ "Close windows when quitting an application" (off).
 - If macOS does not keep windows, Kiri opens the last folder or file that it showed. This occurs only when you start Kiri without a file: from the Dock, from Finder, or with `kiri` alone. For a folder, the file that was in front opens too. If the file or folder is gone, Kiri shows an empty editor. To turn this off, use Settings ▸ Editor ▸ Reopen at launch.
+- A folder comes back with its open subfolders. See [Folder sidebar](#folder-sidebar).
 - An empty untitled document shows a hint with these lines: Open a file, Open a folder, Everything else (the command palette), and Install the kiri command (until it is installed). Below them are the five most recent files and folders. Each line is a button. The hint goes away when you type.
 
 ## Files, encodings and saving
@@ -96,6 +97,16 @@ Open a folder with `kiri <folder>` or File ▸ Open Folder…. Its files show in
 - ⌘G and ⇧⌘G (or ↓ and ↑) go to the next and the previous match. Return keeps the keyboard on the match. Escape goes back to the row where you started.
 - The sidebar has its own search text. It is not the text of the editor's find bar.
 
+**Open subfolders**
+
+- When you open a folder again, the subfolders that were open in its sidebar open too. This applies after a relaunch, and with Open Recent, Open Folder…, Open Remote… and `kiri <folder>`.
+- The top of the folder shows first. The subfolders open immediately after it.
+- If a subfolder is in a closed folder, it opens when you open that folder.
+- Kiri ignores a subfolder that was deleted or renamed.
+- If a folder is open in two windows, each window has its own open subfolders. Kiri remembers the last change in either window.
+- Kiri remembers up to 100 open subfolders for each folder, for the 50 folders that you used last.
+- To turn this off, use Settings ▸ Editor ▸ Reopen subfolders. Folders then open with only their top level, and Kiri deletes the list of open subfolders.
+
 **Changes and width**
 
 - The sidebar shows files that Finder, git, a build or another editor creates, renames or deletes.
@@ -137,6 +148,8 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 
 - The sidebar works as for a folder on your Mac: the preview tab, find, New File… and Rename…. Reveal in Finder is not available.
 - ⌘K finds the files of the folder by name.
+- After a restart, a folder window comes back without a connection. When you select Connect, the folder shows, and then the subfolders that were open open again.
+- If the host refuses to show a subfolder, that subfolder stays closed. Open it to see the reason. If the connection is lost or you cancel the sign-in, the subfolders open after the next successful connection.
 - Kiri does not see changes on the host immediately. It reads the open folders again when you return to Kiri, or with the button at the top of the sidebar. If you use the button and the host is not available, a message tells you why, and the rows stay.
 
 **Logs**
@@ -377,7 +390,7 @@ Settings (⌘,) has two panes.
 | Group | Settings |
 |---|---|
 | Appearance | Theme, light or dark |
-| Editor | Font, text size, wrap lines, reopen at launch |
+| Editor | Font, text size, wrap lines, reopen at launch, reopen subfolders |
 | Motion | Motion, typing animations |
 | Updates | Automatic checks, What's new |
 | Privacy | Crash reports, usage analytics, pictures from elsewhere in previews, Send Feedback… |
