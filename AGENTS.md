@@ -1,30 +1,90 @@
 # Kiri
 
-A native macOS text editor for quick edits (SwiftUI and AppKit, TextKit 2, macOS 26). The README's Layout section lists the folders. `App/`, `KiriKit/` and `site/` each have an AGENTS.md with the rules for that folder.
+A native macOS text editor for quick edits (SwiftUI and AppKit, TextKit 2, macOS 26).
+
+Read these first:
+
+- `ARCHITECTURE.md`: modules, main objects, data flows, threads, storage and limits.
+- The AGENTS.md of the folder that you change: `App/`, `KiriKit/` and `site/` each have one.
+- `docs/DESIGN.md` before you change UI.
+
+## Keep the documentation up to date
+
+**A pull request that changes the code also updates the documentation that describes it.** Do this in the same pull request, not later. Before you open the pull request, compare your diff with these files:
+
+| File | Update it when you change |
+|---|---|
+| `ARCHITECTURE.md` | A module, a main type or a file that it names; a data flow or a diagram; a thread or a queue; stored data; a limit or a timing; a security rule; a dependency; CI or the release process |
+| `README.md` (root) | A feature in its list, a keyboard shortcut, the `kiri` command, the build, the folder layout |
+| `docs/FEATURES.md` | Any behavior that a user can see |
+| `docs/DESIGN.md` | A color, a size, an animation, a component or a new UI pattern |
+| `docs/TESTING.md` | A unit test file, a self-test or a `-Kiri…` flag |
+| `docs/RELEASING.md` | The release process, a secret or an update setting |
+| `site/privacy.html` | An analytics event, or any data that Kiri sends |
+| `AGENTS.md` files | A rule or a convention of the repository |
+
+- If the change makes nothing in `ARCHITECTURE.md` and `README.md` wrong or incomplete, do not edit them. Say in the pull request that you checked them.
+- If you find an old mistake in a document, correct it.
+
+### How to write documentation
+
+The readers are experienced software engineers. Many are not native English speakers. Write in Simplified Technical English:
+
+- Use short sentences, with one idea in each sentence.
+- Use the active voice and the present tense.
+- Use one term for one thing, and the same term as the code.
+- Use lists and tables for more than two parallel facts.
+- Do not use idioms, jokes or long subordinate clauses.
+- Describe the current state, not the history.
+
+Comments in the code are plain prose that says what a thing is for and why.
 
 ## What builds where
 
-`KiriKit` and `KiriMarkdown` (in `KiriKit/`) are plain Foundation, so they build and test on Linux: `cd KiriKit && swift test` with Swift 6.2, as CI's `linux` job does. `KiriSyntax` (Tree-sitter) and everything in `App/` need macOS 26 and Xcode 26; with no Mac, CI's `macos` job is the build check. SwiftLint runs anywhere its pinned image runs (`lint` job in `.github/workflows/ci.yml`).
+| Code | Where it builds |
+|---|---|
+| `KiriKit` and `KiriMarkdown` (in `KiriKit/`) | macOS and Linux: `cd KiriKit && swift test` with Swift 6.2. The `linux` job in CI does the same |
+| `KiriSyntax` (Tree-sitter) and `App/` | macOS 26 with Xcode 26. If you have no Mac, the `macos` job in CI is the build check |
+| SwiftLint | Anywhere that its pinned image runs (the `lint` job in `.github/workflows/ci.yml`) |
 
 ## Changes
 
-- Work on a branch and open a pull request to `main`; `main` takes no direct pushes. CI (`lint`, `linux`, `macos`) must pass.
-- Swift packages are locked to exact commits in `App/Package.resolved` and `KiriKit/Package.resolved`. After a version change in `App/project.yml` or `KiriKit/Package.swift`, run `scripts/packages.sh update` on a Mac and commit both files. Dependabot updates only KiriKit's, so its pull requests fail the `macos` job until `App/Package.resolved` is updated the same way.
-- A change people can see keeps the README in step (Features, Keyboard shortcuts, the Tests list), follows `docs/DESIGN.md` for new UI (and adds to it for a new pattern), and gets a self-test (`App/AGENTS.md`).
-- Comments and docs are plain prose that says what a thing is for and why, as in the code around them.
+- Work on a branch and open a pull request to `main`. `main` accepts no direct pushes. The CI jobs `lint`, `linux` and `macos` must pass.
+- `App/Package.resolved` and `KiriKit/Package.resolved` lock each Swift package to a commit. After you change a version in `App/project.yml` or `KiriKit/Package.swift`, run `scripts/packages.sh update` on a Mac and commit both files.
+- Dependabot updates only the lockfile of KiriKit. Its pull requests fail the `macos` job until you update `App/Package.resolved` in the same way.
+- A change that a user can see gets a self-test. See `App/AGENTS.md`.
 
 ## Concurrency
 
-The app targets (Kiri, KiriVideo) default to the main actor (`SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor` in `App/project.yml`), so they need no `@MainActor`. Work that must stay off the main thread (reading files and folders, the large-file index and search, highlighting, find, archives, image decoding, the Markdown render) is marked `nonisolated`, or `@concurrent` for an async function, and so is anything it hands across (tokens, results). Callbacks AppKit or a queue calls (`@Sendable` closures, KVO) are not main-actor: they keep `MainActor.assumeIsolated`. Approachable concurrency stays off, so a `nonisolated async` function runs off the main actor. KiriKit is not main-actor by default: it is plain logic that also builds on Linux.
+- **The app targets** (Kiri, KiriVideo) use the main actor by default (`SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor` in `App/project.yml`). They need no `@MainActor`.
+- **Work off the main thread** is marked `nonisolated`, or `@concurrent` for an async function. Examples: reading files and folders, the index and the search of large files, highlighting, find, archives, image decoding, the Markdown render. The types that this work receives and returns (tokens, results) are also `nonisolated`.
+- **Callbacks** from AppKit or a queue (`@Sendable` closures, KVO) are not on the main actor. They keep `MainActor.assumeIsolated`.
+- **Approachable concurrency stays off.** Thus a `nonisolated async` function runs off the main actor.
+- **KiriKit** has no default actor. It is plain logic that also builds on Linux.
 
 ## Lint and warnings
 
-Warnings are errors in CI, in the Debug build, the nightly Release build and KiriKit's tests (`KIRI_WARNINGS_AS_ERRORS=YES`); `KIRI_WARNINGS_AS_ERRORS=YES scripts/build.sh` does the same locally, as does `KIRI_WARNINGS_AS_ERRORS=YES swift test` in KiriKit; `xcodebuild` needs it as a build setting argument (`xcodebuild … KIRI_WARNINGS_AS_ERRORS=YES`), since `App/project.yml` sets it to NO. CI also runs SwiftLint (`.swiftlint.yml`, a small rule set; `KiriKit/Tests/.swiftlint.yml` allows force unwraps in tests) with `swiftlint lint --strict` from the repository root, at the version pinned in `.github/workflows/ci.yml`; install it with `brew install swiftlint` and run the same before pushing. A justified exception is a targeted `// swiftlint:disable:next <rule> - <reason>`; only the self-test files turn a rule (force unwrapping) off for the whole file. The README's Tests section lists the KiriKit tests and the Debug self-tests.
+- Warnings are errors in CI: in the Debug build, in the nightly Release build and in the tests of KiriKit. To do the same on your machine:
+  - `KIRI_WARNINGS_AS_ERRORS=YES scripts/build.sh`
+  - `KIRI_WARNINGS_AS_ERRORS=YES swift test` in `KiriKit/`
+  - `xcodebuild … KIRI_WARNINGS_AS_ERRORS=YES`. Here it must be a build setting argument, because `App/project.yml` sets it to NO.
+- Run `swiftlint lint --strict` in the root folder before you push (`brew install swiftlint`). The rules are in `.swiftlint.yml`. CI uses the version that `.github/workflows/ci.yml` names. `KiriKit/Tests/.swiftlint.yml` permits force unwraps in tests.
+- For a justified exception, use `// swiftlint:disable:next <rule> - <reason>`. Only the self-test files turn off a rule (force unwrapping) for the whole file.
 
 ## Periphery
 
-Periphery finds unused code: `scripts/periphery.sh` (needs `brew install xcodegen periphery`) builds the app and KiriKit's tests in its own generated project (`App/periphery.yml`, `.periphery.yml`) and lists what nothing uses. Run it before tagging a release, after removing or replacing a feature, and after a large refactor. It is not in CI: code reached only by name at run time (`NSClassFromString`, `@objc` names in Info.plist, selectors, `$binding` uses) shows up as unused, so grep before deleting anything it lists. Keep such code with `// periphery:ignore - <why>` (or `// periphery:ignore:parameters <names> - <why>`) above the declaration; `@objc` declarations are kept by the config.
+`scripts/periphery.sh` finds unused code. It needs `brew install xcodegen periphery`. It builds the app and the tests of KiriKit in its own generated project (`App/periphery.yml`, `.periphery.yml`).
+
+- Run it before you tag a release, after you remove or replace a feature, and after a large refactor. It is not in CI.
+- It also lists code that is reached only by name at run time: `NSClassFromString`, `@objc` names in Info.plist, selectors, `$binding` uses. Search for a name with grep before you delete it.
+- To keep such code, write `// periphery:ignore - <why>` or `// periphery:ignore:parameters <names> - <why>` above the declaration. The configuration keeps `@objc` declarations.
 
 ## Releases
 
-Follow `docs/RELEASING.md`. Every release has written release notes: before tagging, write `docs/release-notes/<version>.md` covering every user-visible change since the previous tag, one short bullet (one or two sentences) per change, merge it to `main`, then tag that merged commit. The release workflow stops without them, and the same text becomes the GitHub release, the Sparkle update window and Kiri's What's new notice.
+Follow `docs/RELEASING.md`.
+
+1. Write `docs/release-notes/<version>.md`. Include each change since the previous tag that a user can see, as one short bullet of one or two sentences.
+2. Merge it to `main`.
+3. Tag the merged commit.
+
+The release workflow stops without the notes. The same text is the GitHub release, the update window of Sparkle and the What's new notice in Kiri. The app bundles the folder `docs/release-notes/`, so do not put other files in it.

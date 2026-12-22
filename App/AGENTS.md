@@ -1,35 +1,54 @@
 # App
 
-The macOS app. `project.yml` is the XcodeGen spec: `Kiri.xcodeproj` and `Kiri/Info.plist` are generated from it and not checked in (`cd App && xcodegen && ../scripts/packages.sh lock`). `scripts/build.sh` makes a Release build. Everything here needs macOS 26 and Xcode 26.
+The macOS app. Everything here needs macOS 26 and Xcode 26. `ARCHITECTURE.md` in the root folder describes how the parts work together.
 
-- `Kiri/` the app: `NSDocument` documents as tabs (`KiriDocument`, `DocumentWindow`, `WindowTabs`), the TextKit 2 editor (`EditorTextView`, `EditorView`, `Editor*.swift`), the viewers, palette, sidebar, settings and menus.
-- `KiriVideo/` the video player, a framework the app embeds but does not link (see Launch time).
-- `CLI/kiri` the `kiri` command, a POSIX shell script in the bundle. KiriKit's `CommandLineHelp` must match its `--help` (a test checks this), so change both together.
+- `project.yml` is the XcodeGen spec. `Kiri.xcodeproj` and `Kiri/Info.plist` are generated from it and are not in git: `cd App && xcodegen && ../scripts/packages.sh lock`.
+- `scripts/build.sh` makes a Release build.
+
+| Folder | Content |
+|---|---|
+| `Kiri/` | The app: `NSDocument` documents as tabs (`KiriDocument`, `DocumentWindow`, `WindowTabs`), the TextKit 2 editor (`EditorTextView`, `EditorView`, `Editor*.swift`), the viewers, the palette, the sidebar, the settings and the menus |
+| `KiriVideo/` | The video player. The app embeds this framework but does not link it. See [Launch time](#launch-time) |
+| `CLI/kiri` | The `kiri` command, a POSIX shell script in the bundle. `CommandLineHelp` in KiriKit must match its `--help`, and a test checks this. Change both together |
+
+## Documentation
+
+Update `ARCHITECTURE.md` and the root `README.md` in the same pull request as the code. The table in the root `AGENTS.md` says which change needs which file. In this folder, check these most often:
+
+- a new, renamed or removed type or file that `ARCHITECTURE.md` names;
+- a change to the launch, to how a file opens or saves, or to work on a queue;
+- a new preference or other stored data (section 16);
+- a changed limit or delay (section 18).
 
 ## Launch time
 
-Kiri must launch fast, and no change may make launch slower. Do not load a framework or do work at launch for something people open later: load it the first time it is needed. `KiriVideo` shows how: embedded with `link: false`, loaded with `Bundle.load` and reached by name only, so AVKit never loads at launch (CI checks that no binary links it). `-KiriLaunchTiming YES` prints the time to the first window; compare a Release build of `main` and of the branch over many runs.
+Kiri must launch fast. **No change may make the launch slower.**
+
+- Do not load a framework or do work at launch for something that the user opens later. Load it when the user needs it first.
+- `KiriVideo` is the example: it is embedded with `link: false`, loaded with `Bundle.load`, and reached only by name. Thus AVKit never loads at launch. CI checks that no binary links it.
+- `-KiriLaunchTiming YES` prints the time to the first window. Compare a Release build of `main` with a Release build of your branch, over many runs.
 
 ## Commands and keys
 
 A new menu command needs:
 
-- a `ShortcutCommand` case in `ShortcutStore.swift`, with its `Info` (title, menu, search keywords) and its default key in `ShortcutCommand.defaults` (Settings ▸ Shortcuts lists it from there);
-- a `Keys` accessor and an item in `ShortcutGroup.all` (the Help ▸ Keyboard Shortcuts window) in `Shortcuts.swift`;
-- a menu item in `KiriCommands.swift` that uses `Keys` (the command palette reads its rows from the menu bar);
-- a line in the README's Keyboard shortcuts.
+1. A `ShortcutCommand` case in `ShortcutStore.swift`, with its `Info` (title, menu, search keywords) and its default key in `ShortcutCommand.defaults`. Settings ▸ Shortcuts reads it from there.
+2. A `Keys` accessor and an item in `ShortcutGroup.all` in `Shortcuts.swift`, for the Keyboard Shortcuts window.
+3. A menu item in `KiriCommands.swift` that uses `Keys`. The command palette reads its rows from the menu bar.
+4. A line in the keyboard shortcuts of the root `README.md`, and its behavior in `docs/FEATURES.md`.
 
 ## Preferences, motion and look
 
-- Preference keys live in `Prefs` (`Settings.swift`).
-- Colors, type, spacing and timing come from KiriKit's Honey tokens (`Honey.*`, `docs/DESIGN.md`), never literal values, so the six color themes and light and dark work.
-- Animation follows the Motion setting and Reduce Motion (`HoneyMotionLevel`): with motion off, the end state shows at once.
-- Telemetry (`Telemetry.swift`) is anonymous: never send a file's name, path or text. Each analytics event and what it carries is listed on `site/privacy.html`: change that page with them.
+- The keys of the preferences are in `Prefs` (`Settings.swift`).
+- Colors, type, spacing and timing come from the Honey tokens of KiriKit (`Honey.*`, `docs/DESIGN.md`). Never use literal values. Then the six themes and light and dark work.
+- Animations follow the Motion setting and Reduce Motion (`HoneyMotionLevel`). With motion off, the end state shows immediately.
+- Telemetry (`Telemetry.swift`) is anonymous. Never send the name, the path or the text of a file. `site/privacy.html` lists each event and its content. Change that page together with the events.
 
 ## Self-tests
 
-Debug builds (and Release with `KIRI_SELFTEST`) have launch-time smoke tests that drive the real app through the event loop, in `*SelfTest.swift`, inside `#if DEBUG || KIRI_SELFTEST`. A feature gets one, with a `-Kiri<Name>Test YES` flag (most start from `SelfTest.run`), and the README's Tests section describes what it checks.
+Debug builds, and Release builds with `KIRI_SELFTEST`, contain self-tests that run the real app through the event loop. They are in `*SelfTest.swift`, inside `#if DEBUG || KIRI_SELFTEST`.
 
-Run one as `Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreState YES`. Without the last argument a test launch refuses to run. Each check prints `SELFTEST PASS …` or `SELFTEST FAIL …` (`SelfTest.report`), and the run ends with `SELFTEST DONE`.
-
-A test must not touch the person's things: it works in files and folders of its own in the temporary folder, uses a pasteboard of its own, writes nothing to the saved preferences (and checks that), and stays in the background.
+- Each feature gets a self-test with a `-Kiri<Name>Test YES` flag. Most start from `SelfTest.run`. Describe what it checks in `docs/TESTING.md`.
+- To run one: `Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreState YES`. Without the last argument, a test launch refuses to run.
+- Each check prints `SELFTEST PASS …` or `SELFTEST FAIL …` (`SelfTest.report`). The run ends with `SELFTEST DONE`.
+- **A test must not touch the user's data.** It uses its own files in the temporary folder and its own pasteboard. It writes nothing to the saved preferences, and checks this. It stays in the background.
