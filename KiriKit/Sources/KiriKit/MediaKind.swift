@@ -1,12 +1,13 @@
 import Foundation
 
 /// A file Kiri shows in a read-only viewer instead of the editor: a
-/// picture, a video (or a sound), a PDF, or the list of what an archive
-/// holds.
+/// picture, a video (or a sound), a PDF, a document of Office or iWork, or
+/// the list of what an archive holds.
 ///
 /// Told from the file's first bytes (`headLength` of them), which say what
 /// a file is whatever it is called; the name only decides for formats whose
-/// first bytes say little (a `.bmp`, a `.tar.gz`, an old `.tar`). A file
+/// first bytes say little (a `.bmp`, a `.tar.gz`, an old `.tar`), and tells
+/// a document from the zip or OLE file that it is inside. A file
 /// that is text is never media: SVG, which is text, opens in the editor
 /// and has a preview of its own.
 public enum MediaKind: Equatable, Hashable, Sendable {
@@ -18,6 +19,8 @@ public enum MediaKind: Equatable, Hashable, Sendable {
     case video(String)
     case pdf
     case archive(ArchiveFormat)
+    /// A Word, Excel, PowerPoint, Pages, Numbers or Keynote document.
+    case document(DocumentFormat)
 
     public enum ArchiveFormat: String, Hashable, Sendable {
         case zip, tar, tarGzip
@@ -41,16 +44,18 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         case .image(let name), .video(let name): name
         case .pdf: "PDF"
         case .archive(let format): format.name
+        case .document(let format): format.name
         }
     }
 
-    /// "image", "video", "pdf" or "archive", for telemetry.
+    /// "image", "video", "pdf", "archive" or "document", for telemetry.
     public var family: String {
         switch self {
         case .image: "image"
         case .video: "video"
         case .pdf: "pdf"
         case .archive: "archive"
+        case .document: "document"
         }
     }
 
@@ -121,10 +126,11 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         if ascii("caff") { return .video("CAF") }
         if ascii("ID3") || (b.count > 1 && b[0] == 0xFF && b[1] & 0xE0 == 0xE0 && ext == "mp3") { return .video("MP3") }
 
-        // Archives.
+        // Archives, and the documents that are one inside.
         if starts([0x50, 0x4B, 0x03, 0x04]) || starts([0x50, 0x4B, 0x05, 0x06]) || starts([0x50, 0x4B, 0x07, 0x08]) {
-            return .archive(.zip)
+            return DocumentFormat.of(ext: ext, container: .zip).map(MediaKind.document) ?? .archive(.zip)
         }
+        if starts(DocumentFormat.oleMagic) { return DocumentFormat.of(ext: ext, container: .ole).map(MediaKind.document) }
         if starts([0x1F, 0x8B]), ext == "tgz" || name.hasSuffix(".tar.gz") { return .archive(.tarGzip) }
         if ascii("ustar", at: 257) { return .archive(.tar) }
         if ext == "tar", b.contains(0), TarHeader.checksumIsValid(b) { return .archive(.tar) }
@@ -226,8 +232,8 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         "3gp": "3GPP", "3g2": "3GPP", "m4a": "MPEG-4 Audio", "mp3": "MP3", "wav": "WAVE", "aif": "AIFF", "aiff": "AIFF",
     ]
 
-    /// The file names the folder sidebar marks as pictures, videos, PDFs
-    /// and archives (`FileIcon`), from the name alone.
+    /// The file names the folder sidebar marks as pictures, videos, PDFs,
+    /// documents and archives (`FileIcon`), from the name alone.
     public static func guess(fileName: String) -> MediaKind? {
         let name = fileName.lowercased()
         let ext = (name as NSString).pathExtension
@@ -238,7 +244,7 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         if ext == "zip" || ext == "jar" || ext == "aar" || ext == "apk" || ext == "ipa" || ext == "war" { return .archive(.zip) }
         if ext == "tgz" || name.hasSuffix(".tar.gz") { return .archive(.tarGzip) }
         if ext == "tar" { return .archive(.tar) }
-        return nil
+        return DocumentFormat.guess(ext: ext).map(MediaKind.document)
     }
 }
 
