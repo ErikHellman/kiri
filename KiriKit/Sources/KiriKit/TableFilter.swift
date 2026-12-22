@@ -341,8 +341,11 @@ extension TableColumn {
         let total = withNumber.count + withText.count + (hasEmpty ? 1 : 0)
         // (Without a limit nobody looks at the order.)
         if limit < .max {
-            withNumber = Smallest.of(withNumber.map { (numbers[$0], $0) }, limit, isCancelled: isCancelled) { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
-                .map(\.1)
+            // (With its types spelled out: the compiler on Linux gives up otherwise.)
+            let numbered: [(Double, Int)] = withNumber.map { (numbers[$0], $0) }
+            withNumber = Smallest.of(numbered, limit, isCancelled: isCancelled) { (a: (Double, Int), b: (Double, Int)) -> Bool in
+                a.0 != b.0 ? a.0 < b.0 : a.1 < b.1
+            }.map(\.1)
             withText = Smallest.of(withText, limit - withNumber.count, isCancelled: isCancelled, made: { (self.value($0).text, $0) }) { a, b in
                 switch TextRanks.compare(a.0, b.0) {
                 case .orderedAscending: true
