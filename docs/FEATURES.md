@@ -264,7 +264,9 @@ Highlight (⌃⌘H), Underline (⌃⌘U) and Strikethrough are also in the menu 
 
 - There are five colors. Kiri uses the last one again for the next annotation.
 - Click an annotation to select it, also one that another app made. Then select another color, or press ⌫ to delete it. You cannot change the color where Kiri could lose a part of the look, for example of a stamp, a transparent shape or a drawing with pressure. A deleted note takes the replies to it along.
-- Drag a note, a text box or a drawing to move it, or use the arrow keys (with ⇧, ten times as far). It cannot leave its page. You cannot move the few from other apps that would get another shape in the file.
+- Drag a note, a text box or a drawing to move it, or use the arrow keys (with ⇧, ten times as far). It cannot leave its page. You cannot move the few from other apps that would get another shape in the file. You also cannot change their color, or the text of such a text box.
+- Undo of a new color brings back the old color. A highlight or a shape of another app can then look a little different in the file, for example with rounder ends.
+- In a few PDFs, an annotation of another app has no stored look, and each app draws it in its own way. When you change such an annotation, or delete it and use Undo, macOS stores a look for it. This look can be without a part, for example the line of a text box to a place on the page.
 - Kiri does not change text that has a look that it cannot keep, for example a bold word or a border. A card says this. You can move and delete such notes and text boxes. A text box with a line to a place on the page can only be deleted.
 - In a PDF that Kiri does not annotate, you can still open and read the notes.
 - Escape first releases the selected annotation. Then it closes the bar and turns the tool off.

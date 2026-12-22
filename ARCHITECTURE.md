@@ -375,7 +375,8 @@ flowchart LR
 - `PDFDrawing.swift` follows the mouse while the pen draws. `PagePen` (KiriKit) makes the line smooth with each event. It leaves out the points that do not change the shape. `LiveLine` shows the line in layers over the page, and only the last layer changes. Thus the time for each event does not depend on the length of the line or on the other annotations. The pressure is not used.
 - A line becomes an `InkAnnotation` (`PDFInk.swift`), with the same curves as on the screen. A save first ends a line that is being drawn. A recovery copy does not: the next one has the line.
 - `InkReader` reads how a drawing of another app looks. Kiri changes its color or width only if it knows the complete look. If not, PDFKit would lose a part, for example the pressure.
-- PDFKit loses the proportions of an annotation whose look is stretched to fit. Kiri does not move such an annotation (`PDFDetails.isStretched`).
+- PDFKit draws an annotation again when its color changes, also when the old color comes back. Thus a note keeps a copy of itself from before the first new color (`NoteAnnotation.keepLook`). After Undo, this copy draws the look into the file. It is never on a page.
+- PDFKit loses the proportions of an annotation whose look is stretched to fit. Kiri does not move such an annotation, or change its color (`PDFDetails.isStretched`).
 - A text box is never changed in place. Kiri puts a new one in its place (`PDFFile.replace`), so Undo brings back the original with all that the file says about it.
 - `PDFTyping.swift` keeps the text that the user types. The annotation has the text after each key, so a save and a recovery copy have it too. The undo step comes when the typing ends or with ⌘S. Until then `KiriDocument` reports the change itself (`isDocumentEdited`, `hasUnautosavedChanges`).
 - PDFKit does not tell about formatted text, replies, borders and callouts. `PDFDetails.swift` reads them with Core Graphics, for one page when it is needed.

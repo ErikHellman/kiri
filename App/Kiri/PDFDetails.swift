@@ -98,6 +98,8 @@ nonisolated extension PDFContents {
         let locked = (number(entry, "F").map { Int($0) } ?? 0) & 512 != 0
         details.editable = plain && !locked
         details.isStretched = isStretched(entry)
+        // (Kiri would write a text box without the stretch.)
+        if details.isStretched, name(entry, "Subtype") == "FreeText" { details.editable = false }
         var hasWords: CGPDFBoolean = 0
         _ = CGPDFDictionaryGetBoolean(entry, "Cap", &hasWords)
         if name(entry, "Subtype") != "Highlight", (number(entry, "CA") ?? 1) < 1 || dictionary(entry, "BE") != nil || hasWords != 0 { details.takesColor = false }

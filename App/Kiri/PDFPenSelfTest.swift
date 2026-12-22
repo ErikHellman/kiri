@@ -439,7 +439,14 @@ extension SelfTest {
         await undo(document)
         report(named("pressure") != nil, "and comes back")
         _ = await save(document)
+        // All of it undone, each looks in the file as it did.
+        while document.undoManager?.canUndo == true { await undo(document) }
+        _ = await save(document)
         keep(url, as: "ink-undone.pdf")
+        let first = folder.appendingPathComponent("ink-first.pdf")
+        try? inkPDF().write(to: first)
+        let off = drawings(0, pdf).map { ($0.value(forAnnotationKey: PDFAnnotationKey(rawValue: "/NM")) as? String ?? "?", apart(filed(first, $0.bounds), filed(url, $0.bounds))) }
+        report(off.count == 15 && off.allSatisfy { $0.1 < 0.03 }, "undone, all look in the file as they did (\(off.filter { $0.1 >= 0.005 }))")
         document.close()
         await settle(150)
     }
