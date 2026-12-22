@@ -16,12 +16,15 @@ extension PDFViewer {
     static let step: CGFloat = 1
     static let largeStep: CGFloat = 10
 
-    /// It can be moved. (Not a callout: its line would stay behind.)
+    /// It can be moved. (Not a callout: its line would stay behind. Nor one
+    /// that is stretched: it would get another form in the file.)
     func canMove(_ mark: PDFFile.Mark) -> Bool {
         guard canAnnotate, Self.canChange(mark.annotation) else { return false }
         switch mark.annotation.type {
-        case "Text", "Ink": return true
-        case "FreeText": return !file.details(of: mark.annotation, on: mark.page).isCallout
+        case "Text", "Ink": return !file.details(of: mark.annotation, on: mark.page).isStretched
+        case "FreeText":
+            let details = file.details(of: mark.annotation, on: mark.page)
+            return !details.isCallout && !details.isStretched
         default: return false
         }
     }

@@ -143,4 +143,20 @@ import Testing
         #expect(AnnotationTool.pen.mark == nil && !AnnotationTool.pen.isForOne && AnnotationTool.note.isForOne)
         #expect(PenWidth(near: 3.01) == .medium && PenWidth(near: 4) == nil)
     }
+
+    /// The check before a save swaps the files: a line that lost its points,
+    /// or its width, is not the same drawing.
+    @Test func aWrittenLineIsComparedByItsPointsAndWidth() {
+        let points = [CGPoint(x: 10, y: 10), CGPoint(x: 50, y: 40), CGPoint(x: 90, y: 10)]
+        func one(_ points: [CGPoint], _ width: Double = 3) -> [AnnotationPrint] {
+            [AnnotationPrint(subtype: "Ink", rect: CGRect(x: 8, y: 8, width: 84, height: 34), ink: .init(points: points, width: width))]
+        }
+        #expect(AnnotationPrint.agree(one(points), one(points.map { CGPoint(x: $0.x + 0.004, y: $0.y - 0.004) }, 3.001)))
+        #expect(!AnnotationPrint.agree(one(points), one([points[0], CGPoint(x: 50, y: 41), points[2]])))
+        #expect(!AnnotationPrint.agree(one(points), one(Array(points.dropLast()))))
+        #expect(!AnnotationPrint.agree(one(points), one([])))
+        #expect(!AnnotationPrint.agree(one(points), one(points, 1.5)))
+        // Another app's, which is not compared by its points.
+        #expect(AnnotationPrint.agree(one(points), [AnnotationPrint(subtype: "Ink", rect: CGRect(x: 8, y: 8, width: 84, height: 34))]))
+    }
 }

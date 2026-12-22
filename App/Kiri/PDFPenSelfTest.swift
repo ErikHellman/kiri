@@ -407,7 +407,9 @@ extension SelfTest {
             await key(124, "\u{F703}", pdf)
             await key(124, "\u{F703}", pdf)
             let moved = points(of: one)[0]
-            report(abs(one.bounds.minX - old.minX - 2) < 0.01 && abs(moved.x - place.x - 2) < 0.01, "\(name) moves (\(old) → \(one.bounds))")
+            // (Not one that is stretched: macOS would write it in other proportions.)
+            let by = name == "squashed" ? 0.0 : 2.0
+            report(abs(one.bounds.minX - old.minX - by) < 0.01 && abs(moved.x - place.x - by) < 0.01, "\(name) \(by == 0 ? "stays" : "moves") (\(old) → \(one.bounds))")
             let same = before.flatMap { b in picture(name).map { difference(b, $0) } } ?? 1
             report(same < 0.03, "and looks as it did (\(same))")
             guard can else {
