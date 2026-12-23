@@ -229,7 +229,7 @@ Kiri updates itself with [Sparkle](https://sparkle-project.org) 2 (`App/Kiri/Upd
 
 ## Crash reports
 
-Kiri sends crashes and hangs to [Vaka](https://vaka.hellsoft.se), project `kiri-macos` (`App/Kiri/Telemetry.swift`). The privacy page of the website, `site/privacy.html`, lists what Kiri collects.
+Kiri sends crashes and hangs to [Vaka](https://vaka.hellman.cloud), project `kiri-macos` (`App/Kiri/Telemetry.swift`). The privacy page of the website, `site/privacy.html`, lists what Kiri collects.
 
 Release builds have no symbols, so a report contains only addresses. The release workflow uploads the dSYMs for the version of the tag. Vaka then shows function names, files and lines. Without the `VAKA_TOKEN` secret, the workflow only shows a warning.
 

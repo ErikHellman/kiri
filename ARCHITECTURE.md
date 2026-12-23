@@ -605,8 +605,9 @@ Rules for `GitRunner`:
 
 - It uses Homebrew's git, or Apple's git if the developer tools are installed. It never causes the macOS dialog that offers to install the tools.
 - It sets `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0` and `core.fsmonitor=false`. Thus git does not write to the repository, ask for a password or start a program that the repository names.
-- `git status` also compares files through the filters of the configuration (`filter.<name>.clean`). Kiri turns off the filters that the repository itself names (`filterOverrides`, `GitFilters`), and keeps the filters of the user, for example Git LFS. It does not look into submodules, because git would start there with the configuration of the submodule.
-- For a command that needs no server, use `GitRunner.offline`.
+- `git status` and `git blame` also compare files through the filters of the configuration (`filter.<name>.clean`). Kiri turns off the filters that the repository itself names (`filterOverrides`, `GitFilters`), and keeps the filters of the user, for example Git LFS. `git status` does not look into submodules, because git would start there with the configuration of the submodule.
+- All git commands go through `GitRunner.offline`, so git connects to no server. Thus a partial clone has no changes and no blame for a file whose text is not on the Mac.
+- `git show` gets the message of a commit with `--no-show-signature`, because git can start another program to check a signature.
 - Each run has a time limit and can be cancelled.
 
 **The branch in the top bar**
@@ -793,7 +794,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
 | Documents of Office and iWork | Quick Look draws them, and macOS decides what it loads. In tests it loaded no picture and no template from the network. A web link opens in the browser without a question. Links to files, to mail and to other apps did nothing. Kiri cannot check a link before it opens, because the public API has no call for it. An iWork file from before 2013 shows a PDF in another process: `DocumentShield` takes all clicks on it. Kiri does not get the password |
 | Mermaid diagrams | DOMPurify cleans the result. The page shows it as an image |
-| Git | No file-system monitor, no text conversion programs, no filters for `git status` and no prompts from the repository's configuration. See section 9 |
+| Git | No file-system monitor, no text conversion programs, no filters, no server, no signature programs and no prompts from the repository's configuration. See section 9 |
 | Hosts | ssh of macOS checks the key of the host. Kiri shows the fingerprint of a new host and refuses a changed key. A host name cannot start with `-`, and `--` comes before it. Each path in a script is quoted. Agent, X11 and port forwarding are off. Kiri never writes to `~/.ssh/config` |
 | Text from a host | SFTP messages have a size limit. Kiri ignores text that the shell of the host prints first. Control characters are removed from messages |
 | Passwords for hosts and sudo | In memory until Kiri quits, or in the Keychain with Remember. Kiri keeps a password or a passphrase only when it is sure that ssh or sudo accepted it. ssh asks again for a wrong one, up to `NumberOfPasswordPrompts` (`ssh -G`). If there are jump hosts (`ProxyJump`), the smallest number counts. Thus Kiri does not keep the answer to the last try. It never keeps a one-time code. `kiri-askpass` reaches Kiri only through a socket in a private folder |
