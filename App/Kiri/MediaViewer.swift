@@ -33,7 +33,8 @@ enum MediaZoom { case bigger, smaller, actualSize }
 /// One kind of viewer: a picture (`ImageViewer`), a video (`VideoViewer`),
 /// a PDF (`PDFViewer`), a document of Office or iWork (`DocumentViewer`), an
 /// archive's contents (`ArchiveViewer`), a program's symbols (`ProgramViewer`),
-/// music as notes (`MIDIViewer`).
+/// music as notes (`MIDIViewer`), a font (`FontViewer`) or a certificate
+/// (`CertificateViewer`).
 @MainActor protocol MediaContent: AnyObject {
     /// What goes in the editor's place.
     var view: NSView { get }
@@ -80,6 +81,8 @@ final class MediaViewer {
         case .document(let format): content = DocumentViewer(format: format)
         case .program: content = ProgramViewer(place: document.programPlace)
         case .midi: content = MIDIViewer()
+        case .font: content = FontViewer()
+        case .certificate(let format): content = CertificateViewer(format: format)
         }
         view = ViewerContainer(content: content.view)
         view.zoomHandler = { [weak content] event in content?.zoomGesture(event) }
@@ -158,6 +161,8 @@ final class MediaViewer {
         case .document(let format): FileIcon.document(format.family).symbol
         case .program: FileIcon.program.symbol
         case .midi: FileIcon.midi.symbol
+        case .font: FileIcon.font.symbol
+        case .certificate: FileIcon.certificate.symbol
         }
     }
 
@@ -174,6 +179,8 @@ final class MediaViewer {
         case .archive: "Read-only: what the archive holds, with each file’s size unpacked."
         case .document(let format): "Read-only, as macOS draws it: \(format.name) may show it differently."
         case .midi: "Read-only: the Mac’s own instruments play it. Space plays and pauses."
+        case .font: "Read-only: the font isn’t installed. Click a character to see its name; \(keys(.hex)) shows the file’s bytes."
+        case .certificate: "Read-only: what it says. Kiri doesn’t check whether it is to be trusted."
         case .program: "Read-only: the functions and data in it, and what it uses. \(keys(.hex)) shows its bytes."
         }
     }

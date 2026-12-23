@@ -153,7 +153,7 @@ public enum CalendarPage {
             out += "<div class=\"cal-body\"><h2>\(escape(item.text("SUMMARY") ?? "Untitled event"))"
             if cancelled { out += " <span class=\"badge\">Cancelled</span>" }
             if item.text("STATUS")?.uppercased() == "TENTATIVE" { out += " <span class=\"badge\">Tentative</span>" }
-            if item.first("RECURRENCE-ID") != nil { out += " <span class=\"badge\">Changed date</span>" }
+            if item.has("RECURRENCE-ID") { out += " <span class=\"badge\">Changed date</span>" }
             out += "</h2>"
             if let when = when(entry) { out += "<p class=\"cal-when\">\(escape(when))</p>" }
             if let elsewhere = elsewhere(entry) { out += "<p class=\"quiet\">\(escape(elsewhere))</p>" }
@@ -221,7 +221,7 @@ public enum CalendarPage {
         // MARK: A to-do
 
         private func row(_ task: CalendarFile.Component) -> String {
-            let done = task.text("STATUS")?.uppercased() == "COMPLETED" || task.first("COMPLETED") != nil
+            let done = task.text("STATUS")?.uppercased() == "COMPLETED" || task.has("COMPLETED")
             var out = "<li class=\"cal-task\(done ? " done" : "")\" data-line=\"\(task.line)\"><span class=\"mark\" role=\"img\" aria-label=\"\(done ? "Done" : "Not done")\"></span><div>"
             out += "<b>\(escape(task.text("SUMMARY") ?? "Untitled to-do"))</b>"
             if let due = task.first("DUE").flatMap({ CalendarDates.moment($0, zones: zones) }) {

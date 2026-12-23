@@ -88,6 +88,8 @@ public struct FileIcon: Hashable, Sendable {
         case .document(let format)?: document(format.family)
         case .program?: program
         case .midi?: midi
+        case .font?: font
+        case .certificate?: certificate
         case nil: of(Language.detect(fileName: name))
         }
     }
@@ -97,6 +99,8 @@ public struct FileIcon: Hashable, Sendable {
     public static let video = FileIcon(symbol: "film", tint: .keyword)
     public static let pdf = FileIcon(symbol: "doc.text.image", tint: .tag)
     public static let archive = FileIcon(symbol: "doc.zipper", tint: .property)
+    public static let font = FileIcon(symbol: "textformat", tint: .heading)
+    public static let certificate = FileIcon(symbol: "checkmark.seal", tint: .number)
     public static let midi = FileIcon(symbol: "pianokeys", tint: .keyword)
     public static let program = FileIcon(symbol: "cpu", tint: .number)
 

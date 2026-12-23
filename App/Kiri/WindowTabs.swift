@@ -66,7 +66,7 @@ import SwiftUI
     @ObservationIgnored private(set) var hexViewer: HexViewer?
     /// The preview beside the text renders again a moment after the last key.
     @ObservationIgnored var besideRender: DispatchWorkItem?
-    /// The tab opened on an SVG file's picture, which isn't drawn yet: the
+    /// The tab opened on the preview of its file (SVG, RTF), which isn't drawn yet: the
     /// slot shows the paper until it is, not the text (`TabEditorSlot.show`).
     @ObservationIgnored var opensInPreview = false
 
@@ -89,7 +89,7 @@ import SwiftUI
         // Where the file was the last time it was open (`FilePositions`).
         controller.restorePosition()
         trackLocation()
-        openSVGAsPicture()
+        openOnPreview()
         if arriving { arrive() }
     }
 
@@ -141,14 +141,6 @@ import SwiftUI
         }
     }
 
-    /// An SVG file opens on its picture (the Text / Preview switch, as for
-    /// Markdown, goes to its text).
-    func openSVGAsPicture() {
-        guard document.remote?.isReady != false, isSVG, canPreviewText, !showsTextPreview else { return }
-        opensInPreview = true
-        setTextPreview(true)
-    }
-
     /// The text fades in: now, if the tab shows, or when it next does.
     func arrive() {
         arriving = true
@@ -173,7 +165,7 @@ import SwiftUI
         controller.restorePosition()
         languageFor = new.place
         trackLocation()
-        openSVGAsPicture()
+        openOnPreview()
         arrive()
     }
 

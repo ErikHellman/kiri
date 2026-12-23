@@ -284,6 +284,21 @@ enum SelfTest {
             }
             return
         }
+        // -KiriFormatsTest YES: the checks of MIDI, calendars, mails, fonts, 7z,
+        // RTF and certificates (`FormatsSelfTest.swift`), in a launch with any small file.
+        if UserDefaults.standard.bool(forKey: "KiriFormatsTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                Task { @MainActor in
+                    await formatsStage()
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE formats")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriViewerTest YES: the viewers' checks (`ViewerSelfTest.swift`),
         // in a launch with any small file.
         if UserDefaults.standard.bool(forKey: "KiriViewerTest"), !started {

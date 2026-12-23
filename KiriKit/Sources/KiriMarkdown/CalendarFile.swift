@@ -30,6 +30,7 @@ struct CalendarFile {
 
         func all(_ name: String) -> [Property] { properties.filter { $0.name == name } }
         func first(_ name: String) -> Property? { properties.first { $0.name == name } }
+        func has(_ name: String) -> Bool { properties.contains { $0.name == name } }
         /// A text property's value, nil when it is empty.
         func text(_ name: String) -> String? { first(name).map(\.text).flatMap { $0.isEmpty ? nil : $0 } }
     }

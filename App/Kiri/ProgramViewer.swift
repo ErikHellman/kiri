@@ -334,6 +334,7 @@ final class ProgramView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     let table = SymbolTable()
     var showInHex: ((Int) -> Void)?
     private var scale: Double = 0
+    private var roomForColumns: CGFloat = 0
 
     init(model: ProgramModel) {
         self.model = model
@@ -349,9 +350,9 @@ final class ProgramView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         table.gridStyleMask = []
         table.allowsMultipleSelection = true
         table.allowsColumnReordering = false
-        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        table.columnAutoresizingStyle = .noColumnAutoresizing
         table.setAccessibilityLabel("Symbols")
-        for (column, title, width) in [(SymbolList.Column.name, "Name", 460.0), (.kind, "Kind", 76), (.scope, "Where", 190), (.address, "Address", 130)] {
+        for (column, title, width) in [(SymbolList.Column.name, "Name", 460.0), (.kind, "Kind", 76), (.scope, "Where", 190), (.address, "Address", 140)] {
             let item = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(String(column.rawValue)))
             item.headerCell = SymbolHeaderCell(textCell: title)
             item.width = width
@@ -396,6 +397,16 @@ final class ProgramView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not made from a nib") }
 
     override var isFlipped: Bool { true }
+
+    /// The names take the width that the other columns leave.
+    override func layout() {
+        super.layout()
+        let room = scroll.contentSize.width
+        guard room != roomForColumns, let name = table.tableColumns.first else { return }
+        roomForColumns = room
+        let others = table.tableColumns.dropFirst().reduce(0) { $0 + $1.width }
+        name.width = max(200, room - others - table.intercellSpacing.width * CGFloat(table.numberOfColumns) - 4)
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

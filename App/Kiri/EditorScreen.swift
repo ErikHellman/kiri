@@ -261,7 +261,7 @@ private struct ProgramSwitch: View {
     }
 }
 
-/// Text or Preview, for a Markdown, SVG, calendar or mail file, and Text or
+/// Text or Preview, for a Markdown, SVG, calendar, mail or RTF file, and Text or
 /// Table for a CSV file (View ▸ Markdown Preview, ⌃⌘P).
 private struct PreviewSwitch: View {
     let tab: DocumentTab

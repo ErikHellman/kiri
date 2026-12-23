@@ -144,7 +144,7 @@ final class MarkdownPreview: NSObject, TextPreview {
             switch kind {
             case .calendar: (html, hasMermaid) = (CalendarPage.html(text), false)
             case .mail: (html, hasMermaid) = (MailPage.html(text), false)
-            case .markdown, .svg, .table:
+            case .markdown, .svg, .table, .richText:
                 let rendering = MarkdownHTML.render(text, highlight: MarkdownPreview.highlight)
                 (html, hasMermaid) = (rendering.html, rendering.hasMermaid)
             }

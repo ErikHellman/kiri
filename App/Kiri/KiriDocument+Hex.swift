@@ -271,7 +271,7 @@ extension DocumentTab {
             controller.setLanguage(model.language)
         }
         controller.restorePosition()
-        openSVGAsPicture()
+        openOnPreview()
         controller.focus()
     }
 }

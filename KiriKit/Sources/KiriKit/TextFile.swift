@@ -136,7 +136,10 @@ public struct TextFile: Equatable, Sendable {
         let body = Data(bytes[bomLength...])
         guard let raw = String(data: body, encoding: encoding.foundation) else { throw TextFileError.binary }
         // NUL is legal text but a sure sign of a binary file in UTF-8 / Latin 1.
-        if !encoding.isUnicode || encoding == .utf8, raw.utf8.contains(0) { throw TextFileError.binary }
+        // (Some programs end RTF, which is text, with one.)
+        if !encoding.isUnicode || encoding == .utf8, raw.utf8.contains(0), !(raw.hasPrefix("{\\rtf") && raw.utf8.dropLast().contains(0) == false) {
+            throw TextFileError.binary
+        }
         self.init(text: LineEnding.normalize(raw), encoding: encoding, lineEnding: LineEnding.detect(in: raw),
                   hasBOM: bomLength > 0)
     }

@@ -199,7 +199,7 @@ extension DocumentTab {
         if model.language != language { model.language = language }
         controller.setLanguage(language)
         controller.restorePosition()
-        openSVGAsPicture()
+        openOnPreview()
         arrive()
     }
 }
