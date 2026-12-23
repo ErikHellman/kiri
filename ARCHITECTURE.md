@@ -151,6 +151,7 @@ sequenceDiagram
 - `KiriApp` (`KiriApp.swift`) is the SwiftUI entry point. Its scenes are only the secondary windows: Settings, Keyboard Shortcuts and Command Line Tool. Debug builds also have the Style Gallery. These scenes do not open at launch.
 - `KiriAppDelegate` creates the AppKit side. Editor windows are not SwiftUI scenes.
 - `LaunchDocument` decides what a launch without a file shows. It acts only after the launch **and** the window restoration are complete.
+- SwiftUI makes all items of the menu bar at launch. Format ▸ Language is the longest list, so at launch it has only the language of the front document. `LanguageMenu` adds the others when the menu bar opens, when the palette reads it, or two seconds after the launch.
 - `-KiriLaunchTiming YES` prints the launch times (`LaunchTimer`).
 
 **Rule:** do not add work to the launch path. Load a feature when the user uses it first.

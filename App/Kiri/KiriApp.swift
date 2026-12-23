@@ -96,6 +96,7 @@ final class KiriAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        LanguageMenu.shared.launched()
         // What Kiri was launched for: simply to be opened (the "open
         // application" event is being handled now), or to open documents or
         // a kiri:// request, which then come by themselves a moment later

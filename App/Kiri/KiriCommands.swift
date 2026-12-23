@@ -349,7 +349,7 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.chooseLanguage)
                 .disabled(editor == nil || !showsLines)
             Picker(Self.languageMenu[1], selection: languageBinding) {
-                ForEach(Language.all) { Text($0.name).tag($0) }
+                ForEach(LanguageMenu.shared.isFilled ? Language.all : [editor?.language ?? .plainText]) { Text($0.name).tag($0) }
             }
             .disabled(editor == nil || !showsLines)
             Divider()

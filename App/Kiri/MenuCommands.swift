@@ -49,6 +49,7 @@ enum MenuCommands {
     /// takes it): what is on or off in the Edit menu depends on who has it.
     static func all() -> [MenuCommand] {
         guard let main = NSApp.mainMenu else { return [] }
+        LanguageMenu.shared.fill()
         MainMenu.refresh()
         var found: [MenuCommand] = []
         for (index, top) in main.items.enumerated() {

@@ -54,6 +54,9 @@ import SwiftUI
                 if let window = object as? NSWindow { FrontEditor.shared.windowResignedMain(window) }
             }
         }
+        center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { LanguageMenu.shared.fill() }
+        }
         // SwiftUI brings a menu's items up to date when the menu is about
         // to open, and a key equivalent doesn't open it: ⌘S in a window
         // that has just come forward would find Save as it was for the
@@ -101,6 +104,27 @@ import SwiftUI
         if editor != nil { editor = nil }
         if tabs != nil { tabs = nil }
         if document != nil { document = nil }
+    }
+}
+
+/// Whether Format ▸ Language has all of its languages yet. SwiftUI makes
+/// every item of the menu bar at launch, open or not, and this is its
+/// longest list by far: until someone can see it, it has only the language
+/// of the front document, and the first window comes sooner.
+@Observable final class LanguageMenu {
+    static let shared = LanguageMenu()
+
+    private(set) var isFilled = false
+
+    /// The menu bar opens, or is read (`MenuCommands`).
+    func fill() {
+        if !isFilled { isFilled = true }
+    }
+
+    /// Kiri has launched. The menu is filled a little later in any case, for what
+    /// reads the menu bar without opening it (VoiceOver, automation).
+    func launched() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { LanguageMenu.shared.fill() } }
     }
 }
 
