@@ -69,13 +69,14 @@ struct EditorStatusBar: View {
         var large: Bool?
         var log: [String]?
         var table: TableStatus?
+        var hex: String?
     }
 
     private var arrangement: Arrangement {
         Arrangement(language: model.language.name, multiLine: model.multiLineCount, indent: model.indent.label,
                encoding: encodingLabel, lineEnding: document.lineEnding.label,
                media: model.mediaStatus?.text, large: model.largeStatus.map { $0.counting == nil },
-               log: log.map { [logState($0), logAction($0)?.title ?? ""] }, table: model.tableStatus)
+               log: log.map { [logState($0), logAction($0)?.title ?? ""] }, table: model.tableStatus, hex: model.hexStatus?.state)
     }
 
     var body: some View {
@@ -106,7 +107,16 @@ struct EditorStatusBar: View {
 
     private func bar(_ items: Set<Item>, _ resting: Bool) -> some View {
         HoneyStatusBar(resting: resting) {
-            if let media = model.mediaStatus {
+            if let hex = model.hexStatus {
+                // The bytes: where the caret is, and whether they can be changed.
+                hexPosition(hex).transition(arrive)
+                if items.contains(.encoding) { hexState(hex).transition(arrive) }
+                if !hex.isEditing, items.contains(.language) {
+                    HoneyStatusButton("Enable Editing", tone: .accent, onFocusChange: focusChanged) { document.enableHexEditing() }
+                        .help("Type over the bytes of this file")
+                        .transition(arrive)
+                }
+            } else if let media = model.mediaStatus {
                 // A picture, a video, a PDF, a document or an archive: what it is, and no more.
                 mediaFile(media).transition(arrive)
             } else if let large = model.largeStatus {
@@ -166,6 +176,29 @@ struct EditorStatusBar: View {
             .help("The table is for reading. Switch to the text to change it")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(status.rowsText)
+            .accessibilityAddTraits(.isStaticText)
+    }
+
+    /// "0x1F0 (496)", which opens Go to Offset.
+    private func hexPosition(_ status: HexStatus) -> some View {
+        let last = max(0, status.size - 1)
+        return HoneyStatusButton(status.position, systemImage: "text.cursor",
+                                 reserving: status.selected == 0 ? [HexStatus(offset: last, selected: 0, size: 0, isEditing: false).position] : [],
+                                 onFocusChange: focusChanged) {
+            model.goToLine.open()
+        }
+        .contentTransition(rolling)
+        .animation(motion.quick, value: status.position)
+        .help(Keys.help("Go to Offset", .goToLine))
+        .accessibilityLabel("Go to Offset")
+        .accessibilityValue(status.position)
+    }
+
+    private func hexState(_ status: HexStatus) -> some View {
+        HoneyStatusItem(status.state, systemImage: status.isEditing ? "pencil" : "lock")
+            .help(status.isEditing ? "What you type goes over the bytes that are there" : "The bytes can be read and searched")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(status.state.replacingOccurrences(of: " · ", with: ", "))
             .accessibilityAddTraits(.isStaticText)
     }
 

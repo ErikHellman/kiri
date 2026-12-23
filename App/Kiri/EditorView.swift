@@ -50,6 +50,11 @@ import SwiftUI
     /// What the status bar says of it: the tab shows no text, so it has
     /// no position, language or format either.
     var mediaStatus: MediaStatus?
+    /// The view of the file's bytes, while the tab shows them: find and Go
+    /// to Offset work on it.
+    @ObservationIgnored weak var hex: HexViewer?
+    /// What the status bar says of them.
+    var hexStatus: HexStatus?
     /// What the status bar says of a CSV file while the tab shows it as a
     /// table (`TablePreview`).
     var tableStatus: TableStatus?
@@ -120,6 +125,7 @@ struct EditorView: NSViewRepresentable {
         tab.container.textView.setAnimation(animation)
         c.setCrossfade(animation != .none)
         tab.largeViewer?.view.applyFont(family: fontFamily, scale: fontScale)
+        tab.hexViewer?.view.applyFont(family: fontFamily, scale: fontScale)
         if tab.showsTextPreview { tab.textPreview?.restyle() }
         // (Now its font and wrapping are the settings', a position kept
         // for the file can be put back: in `show`.)
@@ -191,8 +197,12 @@ final class TabEditorSlot: NSView {
 
     func show(_ tab: DocumentTab) {
         showsPreviewBeside = false
+        if let hex = tab.hexViewer {
+            showLines(tab, hex.view)
+            return
+        }
         if let large = tab.largeViewer {
-            showLarge(tab, large.view)
+            showLines(tab, large.view)
             return
         }
         if let media = tab.mediaViewer {
@@ -240,21 +250,23 @@ final class TabEditorSlot: NSView {
         #endif
     }
 
-    /// A large file's viewer goes in the editor's place. Its text doesn't
-    /// fade in: nothing of a large file animates.
-    private func showLarge(_ tab: DocumentTab, _ view: LargeFileView) {
+    /// A large file's viewer, or the view of a file's bytes, goes in the
+    /// editor's place. It doesn't fade in: nothing of them animates.
+    private func showLines(_ tab: DocumentTab, _ view: NSView) {
         tab.arriving = false
-        guard self.tab !== tab || view.superview !== self else { return }
-        for other in subviews where other !== view { other.removeFromSuperview() }
-        self.tab = tab
-        view.frame = bounds
-        view.autoresizingMask = [.width, .height]
-        if view.superview !== self { addSubview(view) }
+        if self.tab !== tab || view.superview !== self {
+            for other in subviews where other !== view { other.removeFromSuperview() }
+            self.tab = tab
+            view.frame = bounds
+            view.autoresizingMask = [.width, .height]
+            if view.superview !== self { addSubview(view) }
+        }
+        // (The slot may get its window only after it has the view.)
         if !tab.installed, window != nil {
             tab.installed = true
             LaunchTimer.editorShown()
             #if DEBUG || KIRI_SELFTEST
-            SelfTest.largeFileShown(tab)
+            if tab.hexViewer != nil { SelfTest.hexShown(tab) } else { SelfTest.largeFileShown(tab) }
             #endif
         }
     }
@@ -293,7 +305,7 @@ final class TabEditorSlot: NSView {
     /// `tab`'s text fades in (`Arrival`).
     func arrive(_ tab: DocumentTab) {
         tab.arriving = false
-        guard tab.largeViewer == nil else { return }
+        guard tab.largeViewer == nil, tab.hexViewer == nil else { return }
         let shown: NSView = tab.mediaViewer?.view ?? tab.container
         guard arrival != .none, shown.superview === self else { return }
         shown.wantsLayer = true
@@ -666,7 +678,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     private var canEditSeveralLines: Bool {
         guard let tab else { return false }
-        return tab.largeViewer == nil && tab.mediaViewer == nil && !tab.showsTextPreview
+        return tab.document.holdsText && !tab.showsTextPreview
     }
 
     /// Wraps long lines at the editor's edge, or scrolls sideways.
@@ -697,6 +709,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     /// Moves the caret to a 1-based line (and column) and scrolls to it.
     func goTo(line: Int, column: Int = 1) {
+        // Bytes have no lines: Go to Line goes to an offset there.
+        if tab?.hexViewer != nil { return }
         // A picture has no lines; a PDF has pages.
         if let media = tab?.mediaViewer {
             guard let pdf = media.pdf else { return }
@@ -722,6 +736,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// and marked (a pulse, or a steady band without motion), while the
     /// keyboard stays in the Go to Line field.
     func previewLine(_ line: Int, column: Int = 1) {
+        if tab?.hexViewer != nil { return }
         if let media = tab?.mediaViewer {
             media.pdf?.go(toPage: line - 1)
             return
@@ -755,7 +770,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// ⌘] / ⌘[: indents or outdents every line the selection touches, as
     /// one undoable edit, with the file's own indent (a tab, or its spaces).
     func shiftLines(right: Bool) {
-        guard let textView, let storage = textView.textStorage else { return }
+        guard tab?.document.holdsText != false, let textView, let storage = textView.textStorage else { return }
         if textView.carets.shiftLines(right: right, indent: IndentStyle.detect(in: storage.string)) { return }
         let ns = storage.string as NSString
         let sel = textView.selectedRange()
@@ -811,7 +826,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// (`CommentToggle`), in the language's own way. One undoable edit;
     /// the selection stays on the text it was on.
     func toggleComment() {
-        guard let textView, let storage = textView.textStorage, let syntax = model.language.comment else { return }
+        guard tab?.document.holdsText != false, let textView, let storage = textView.textStorage, let syntax = model.language.comment else { return }
         if textView.carets.toggleComment(syntax) { return }
         let ns = storage.string as NSString
         let sel = textView.selectedRange()
@@ -833,6 +848,10 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     }
 
     func focus() {
+        if let hex = tab?.hexViewer?.view {
+            hex.window?.makeFirstResponder(hex)
+            return
+        }
         if let large = tab?.largeViewer?.view {
             large.window?.makeFirstResponder(large)
             return

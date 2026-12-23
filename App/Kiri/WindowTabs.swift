@@ -62,6 +62,8 @@ import SwiftUI
     /// The read-only viewer that shows a picture, a video, a PDF, a document or an archive in
     /// the editor's place (`KiriDocument.media`).
     @ObservationIgnored private(set) var mediaViewer: MediaViewer?
+    /// The view of the file's bytes, in the editor's place (`KiriDocument.hex`).
+    @ObservationIgnored private(set) var hexViewer: HexViewer?
     /// The preview beside the text renders again a moment after the last key.
     @ObservationIgnored var besideRender: DispatchWorkItem?
     /// The tab opened on an SVG file's picture, which isn't drawn yet: the
@@ -96,7 +98,10 @@ import SwiftUI
     /// was read again: the viewer or the editor takes the other's place.
     func documentChangedKind() {
         // (Only text has a preview.)
-        if !document.holdsText { showsTextPreview = false }
+        if !document.holdsText {
+            if previewsBeside { window?.tabs.endSplit() }
+            showsTextPreview = false
+        }
         updateViewer()
         controller.blame?.documentChanged(document)
         controller.gitChanges?.documentChanged(document)
@@ -104,8 +109,18 @@ import SwiftUI
     }
 
     /// A large file shows in a viewer of its own, as does a picture, a
-    /// video, a PDF, a document or an archive; any other file in the editor.
+    /// video, a PDF, a document, an archive and a file in hex; any other
+    /// file in the editor.
     private func updateViewer() {
+        if let file = document.hex {
+            if hexViewer?.document !== document {
+                hexViewer?.stop()
+                hexViewer = HexViewer(document: document, file: file, model: model)
+            }
+        } else if let viewer = hexViewer {
+            viewer.stop()
+            hexViewer = nil
+        }
         if let file = document.largeFile {
             if largeViewer?.document !== document {
                 largeViewer?.stop()
@@ -154,7 +169,7 @@ import SwiftUI
         updateViewer()
         // One viewer after another is no change that SwiftUI sees in
         // `EditorView`, so the slot is told.
-        if mediaViewer != nil, let slot = window?.slot(for: self), slot.tab === self { slot.show(self) }
+        if mediaViewer != nil || hexViewer != nil, let slot = window?.slot(for: self), slot.tab === self { slot.show(self) }
         controller.restorePosition()
         languageFor = new.place
         trackLocation()
@@ -166,7 +181,7 @@ import SwiftUI
     /// in the editor's place (a viewer, a preview).
     func holds(_ responder: NSResponder?) -> Bool {
         guard let view = responder as? NSView else { return false }
-        let mine: [NSView?] = [container, textPreview?.view, largeViewer?.view, mediaViewer?.view]
+        let mine: [NSView?] = [container, textPreview?.view, largeViewer?.view, mediaViewer?.view, hexViewer?.view]
         return mine.contains { $0.map(view.isDescendant(of:)) ?? false }
     }
 

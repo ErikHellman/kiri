@@ -198,7 +198,7 @@ private struct TabPanel: View {
                 if model.find.isOpen {
                     FindBar(find: model.find).padding(.top, EditorBar.topPadding).transition(arrive)
                 } else if model.palette.isOpen {
-                    CommandPalette(palette: model.palette, lineCount: model.mediaStatus?.pages ?? model.lineCount,
+                    CommandPalette(palette: model.palette, lineCount: model.mediaStatus?.pages ?? model.hexStatus?.size ?? model.lineCount,
                                    rowsThatFit: CommandPalette.rowsThatFit(in: panelSize.height), panelWidth: panelSize.width)
                         .padding(.top, EditorBar.topPadding).transition(arrive)
                 } else if model.annotate.isOpen {

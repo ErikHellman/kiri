@@ -13,7 +13,8 @@ import Glibc
 // blocks (they end at a line's end, so it can't run across lines then
 // either, unless it reaches past a line on purpose).
 //
-// Offsets are byte offsets into the file.
+// Offsets are byte offsets into the file. The hex view searches its
+// `HexFile` with the same code, for text or for bytes.
 
 /// One query, ready to run on a large file.
 public struct LargeFileSearch: @unchecked Sendable {
@@ -50,6 +51,17 @@ public struct LargeFileSearch: @unchecked Sendable {
         }
     }
 
+    /// Looks for `bytes`, for the hex view. ASCII letters in them are found
+    /// in either case unless `matchCase`.
+    public init(bytes: [UInt8], matchCase: Bool = true) {
+        query = String(decoding: bytes, as: UTF8.self)
+        options = SearchOptions(matchCase: matchCase)
+        regex = nil
+        let folded = matchCase ? bytes : bytes.map(Self.lower)
+        needle = folded
+        anchor = folded.indices.min { Self.commonness(folded[$0]) < Self.commonness(folded[$1]) } ?? 0
+    }
+
     /// What a search found.
     public struct Result: Equatable, Sendable {
         /// The matches, in the order they stand in the file, at most the
@@ -80,8 +92,20 @@ public struct LargeFileSearch: @unchecked Sendable {
     public func run(in file: LargeFile, range: Range<Int>? = nil, limit: Int = LargeFileSearch.defaultLimit,
                     isCancelled: @Sendable () -> Bool = { false },
                     progress: (Result, Int) -> Void = { _, _ in }) -> Result {
+        run(over: file, range: range, limit: limit, isCancelled: isCancelled, progress: progress)
+    }
+
+    /// The same in the bytes of the hex view, as they are with its changes.
+    /// (There are no lines: `lineStarts` stays empty.)
+    public func run(in file: HexFile, limit: Int = LargeFileSearch.defaultLimit, isCancelled: @Sendable () -> Bool = { false },
+                    progress: (Result, Int) -> Void = { _, _ in }) -> Result {
+        run(over: file, range: nil, limit: limit, isCancelled: isCancelled, progress: progress)
+    }
+
+    private func run(over file: any ByteSource, range: Range<Int>?, limit: Int, isCancelled: @Sendable () -> Bool,
+                     progress: (Result, Int) -> Void) -> Result {
         var result = Result()
-        guard !query.isEmpty else { return result }
+        guard regex != nil || !needle.isEmpty else { return result }
         let whole = range ?? 0..<file.size
         guard !whole.isEmpty else { return result }
         let blocks = self.blocks(of: whole, in: file)
@@ -120,9 +144,9 @@ public struct LargeFileSearch: @unchecked Sendable {
 
     /// Where the blocks of `range` start and end. For a regular expression
     /// they end at a line's end.
-    private func blocks(of range: Range<Int>, in file: LargeFile) -> [Range<Int>] {
+    private func blocks(of range: Range<Int>, in file: any ByteSource) -> [Range<Int>] {
         let size = LargeFile.blockSize
-        guard regex != nil else {
+        guard regex != nil, let file = file as? LargeFile else {
             return stride(from: range.lowerBound, to: range.upperBound, by: size).map {
                 $0..<min($0 + size, range.upperBound)
             }
@@ -146,7 +170,7 @@ public struct LargeFileSearch: @unchecked Sendable {
 
     /// The matches that start in `block`: those kept (at most `keep`) and
     /// how many there are.
-    private func search(_ block: Range<Int>, of whole: Range<Int>, in file: LargeFile,
+    private func search(_ block: Range<Int>, of whole: Range<Int>, in file: any ByteSource,
                         keep: Int) -> ([Range<Int>], [Int], Int) {
         // A plain match that starts in the block may end past it.
         let over = regex == nil ? max(0, needle.count - 1) : 0
@@ -163,6 +187,7 @@ public struct LargeFileSearch: @unchecked Sendable {
             if !options.matchCase { Self.lowercase(bytes) }
             (ranges, count) = find(in: UnsafeBufferPointer(bytes), startsBefore: block.count, at: block.lowerBound, keep: keep)
         }
+        guard let file = file as? LargeFile else { return (ranges, [], count) }
         return (ranges, Self.lineStarts(of: ranges, in: UnsafeBufferPointer(bytes), at: block.lowerBound, file: file), count)
     }
 

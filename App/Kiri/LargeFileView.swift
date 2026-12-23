@@ -60,9 +60,7 @@ final class LargeFileView: NSView, NSMenuItemValidation {
     }
     private var cache: [Int: Line] = [:]
 
-    private var scrollerShown: CGFloat = 0
-    private var scrollerFade: Timer?
-    private var draggingScroller: (start: CGFloat, top: Double)?
+    private lazy var scroller = OverlayScroller(view: self, topInset: topInset / 2, bottomInset: bottomInset)
     nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
 
     init(file: LargeFile) {
@@ -236,7 +234,11 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         guard clamped != topLine else { return }
         topLine = clamped
         needsDisplay = true
-        showScroller()
+        scroller.show()
+    }
+
+    private var scrollerPosition: OverlayScroller.Position {
+        .init(top: topLine, maxTop: maxTop(), visible: Double(visibleLineCount))
     }
 
     private func setScrollX(_ value: CGFloat) {
@@ -377,7 +379,7 @@ final class LargeFileView: NSView, NSMenuItemValidation {
             s.draw(at: NSPoint(x: gutter - size.width - 12, y: baseline - gutterFont.ascender), withAttributes: attrs)
         }
 
-        drawScroller()
+        scroller.draw(scrollerPosition)
     }
 
     private func drawMatches(in l: Line, line i: Int, layout: CTLine, left: CGFloat, top: CGFloat) {
@@ -409,40 +411,6 @@ final class LargeFileView: NSView, NSMenuItemValidation {
             } else {
                 NSColor.honey(Honey.accentSoft).setFill()
                 path.fill()
-            }
-        }
-    }
-
-    // MARK: The scroller
-
-    private var scrollerTrack: CGRect {
-        CGRect(x: bounds.width - 12, y: topInset / 2, width: 12, height: bounds.height - topInset / 2 - bottomInset)
-    }
-
-    private var scrollerKnob: CGRect? {
-        let total = maxTop()
-        guard total > 0 else { return nil }
-        let track = scrollerTrack
-        let visible = Double(visibleLineCount)
-        let height = max(28, track.height * CGFloat(visible / (visible + total)))
-        let y = track.minY + (track.height - height) * CGFloat(topLine / total)
-        return CGRect(x: track.maxX - 9, y: y, width: 7, height: height)
-    }
-
-    private func drawScroller() {
-        guard scrollerShown > 0, let knob = scrollerKnob else { return }
-        NSColor.honey(Honey.gutter).withAlphaComponent(0.55 * scrollerShown).setFill()
-        NSBezierPath(roundedRect: knob, xRadius: 3.5, yRadius: 3.5).fill()
-    }
-
-    private func showScroller() {
-        scrollerShown = 1
-        scrollerFade?.invalidate()
-        scrollerFade = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.draggingScroller == nil else { return }
-                self.scrollerShown = 0
-                self.needsDisplay = true
             }
         }
     }
@@ -489,14 +457,8 @@ final class LargeFileView: NSView, NSMenuItemValidation {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
-        if let knob = scrollerKnob, scrollerTrack.contains(point) {
-            if knob.contains(point) {
-                draggingScroller = (point.y, topLine)
-            } else {
-                // A click in the track pages there.
-                setTop(topLine + (point.y < knob.minY ? -1 : 1) * Double(visibleLineCount))
-            }
-            showScroller()
+        if let top = scroller.press(at: point, scrollerPosition) {
+            setTop(top)
             return
         }
         var p = position(at: point)
@@ -524,11 +486,8 @@ final class LargeFileView: NSView, NSMenuItemValidation {
 
     override func mouseDragged(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if let drag = draggingScroller, let knob = scrollerKnob {
-            let room = scrollerTrack.height - knob.height
-            guard room > 0 else { return }
-            setTop(drag.top + Double((point.y - drag.start) / room) * maxTop())
-            showScroller()
+        if scroller.isDragging {
+            if let top = scroller.drag(to: point, scrollerPosition) { setTop(top) }
             return
         }
         // Past the top or the bottom, the text scrolls along.
@@ -539,15 +498,10 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         setSelection(anchor: anchor, caret: position(at: point))
     }
 
-    override func mouseUp(with event: NSEvent) {
-        if draggingScroller != nil {
-            draggingScroller = nil
-            showScroller()
-        }
-    }
+    override func mouseUp(with event: NSEvent) { scroller.release() }
 
     override func resetCursorRects() {
-        let track = scrollerTrack
+        let track = scroller.track
         addCursorRect(CGRect(x: gutterWidth, y: 0, width: track.minX - gutterWidth, height: bounds.height), cursor: .iBeam)
     }
 

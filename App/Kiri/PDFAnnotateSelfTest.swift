@@ -535,13 +535,13 @@ extension SelfTest {
         report(error == nil && written(url, page: 1).count == 1 && !back.isDocumentEdited && !FileManager.default.fileExists(atPath: left.path),
                "and are saved to it, and the copy goes (\(error.map { "\($0)" } ?? "no error"))")
         // One that is too large has none, and is as unsaved as it was.
-        let largest = KiriDocument.largestRecoveredPDF
-        KiriDocument.largestRecoveredPDF = 100
+        let largest = KiriDocument.largestRecoveredFile
+        KiriDocument.largestRecoveredFile = 100
         select("apple", page: 0, again)
         DocumentWindow.tab(of: back)?.model.annotate.press(.highlight)
         await settle(60)
         let none = await recoveryCopy(back)
-        KiriDocument.largestRecoveredPDF = largest
+        KiriDocument.largestRecoveredFile = largest
         report(none == nil && back.isDocumentEdited, "a very large PDF gets no recovery copy, and still has changes to save")
         // Duplicate: the marks come along, and it has a file of its own to get.
         let twin = try? back.duplicate() as? KiriDocument

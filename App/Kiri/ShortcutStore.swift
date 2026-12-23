@@ -12,6 +12,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case makeUpperCase, makeLowerCase, capitalize, goToLine
     case multiLineEditing, addCaretAbove, addCaretBelow
     case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview
+    case hex, enableHexEditing
     case followFile
     case gitBlame, blameLine
     case annotationBar, highlightText, underlineText, strikethroughText, drawOnPage, addNote, addTextBox
@@ -71,7 +72,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .makeUpperCase: Info(title: "Make Upper Case", menu: .edit, submenu: "Transformations", keywords: "capitals")
         case .makeLowerCase: Info(title: "Make Lower Case", menu: .edit, submenu: "Transformations")
         case .capitalize: Info(title: "Capitalize", menu: .edit, submenu: "Transformations")
-        case .goToLine: Info(title: "Go to Line…", menu: .edit, keywords: "jump number")
+        case .goToLine: Info(title: "Go to Line…", menu: .edit, menuTitles: ["Go to Line…", "Go to Page…", "Go to Offset…"], keywords: "jump number page offset")
         case .multiLineEditing: Info(title: KiriCommands.multiLineTitle, menu: .edit, keywords: "multiple cursors carets column block select")
         case .addCaretAbove: Info(title: KiriCommands.addCaretAboveTitle, menu: .edit, keywords: "multiple cursors multi-line column")
         case .addCaretBelow: Info(title: KiriCommands.addCaretBelowTitle, menu: .edit, keywords: "multiple cursors multi-line column")
@@ -85,6 +86,8 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .wrapLines: Info(title: "Wrap Lines", menu: .view, keywords: "soft wrap")
         case .markdownPreview: Info(title: "Markdown / SVG / Table Preview", menu: .view,
                                     menuTitles: ["Markdown Preview", "SVG Preview", "Table Preview"], keywords: "render csv")
+        case .hex: Info(title: KiriCommands.hexTitle, menu: .view, keywords: "binary bytes hexadecimal dump")
+        case .enableHexEditing: Info(title: KiriCommands.enableHexEditingTitle, menu: .view, keywords: "binary bytes write change")
         case .followFile: Info(title: KiriCommands.followFileTitle, menu: .view, keywords: "tail log remote ssh host")
         case .gitBlame: Info(title: KiriCommands.gitBlameTitle, menu: .view, keywords: "git annotate author commit history")
         case .blameLine: Info(title: KiriCommands.blameLineTitle, menu: .view, keywords: "git annotate author commit history")
@@ -161,6 +164,8 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         // P for preview, with the Control of the other "how this
         // document shows" keys. (⌘P is Go to File.)
         .markdownPreview: KeyCombo("p", [.control, .command]),
+        // X for hex, with the Control of the same keys.
+        .hex: KeyCombo("x", [.control, .command]),
         // B for blame, with the Control of the other "how this document
         // shows" keys; the caret's line's commit with Option too.
         .gitBlame: KeyCombo("b", [.control, .command]),

@@ -254,6 +254,21 @@ enum SelfTest {
             }
             return
         }
+        // -KiriHexTest YES: the hex view's checks (`HexSelfTest.swift`), in a
+        // launch with any small file.
+        if UserDefaults.standard.bool(forKey: "KiriHexTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                Task { @MainActor in
+                    await hexStage()
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE hex")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriViewerTest YES: the viewers' checks (`ViewerSelfTest.swift`),
         // in a launch with any small file.
         if UserDefaults.standard.bool(forKey: "KiriViewerTest"), !started {

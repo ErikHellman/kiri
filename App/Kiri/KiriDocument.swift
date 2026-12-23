@@ -166,15 +166,62 @@ extension UTType {
     /// (`PDFFile.limit`): known once it has been read.
     private(set) var annotatable = false
 
+    // MARK: Hex
+
+    /// The file's bytes, while the document shows them (`HexView`): any
+    /// file when the person asks for it (`setHex`), and one that is neither
+    /// text nor anything a viewer shows from the start. Nothing else of the
+    /// file is here then: `text`, `largeFile`, `media` and `pdf` are empty,
+    /// and the file is read again when hex closes.
+    private(set) var hex: HexFile?
+    /// The person has been warned, and let the bytes be changed.
+    var hexEditing = false
+    /// The file has nothing else to show.
+    var hexOnly = false
+    /// What to select once the bytes show.
+    @ObservationIgnored var hexTarget: Range<Int>?
+    /// The bytes that were typed last, one undo step while the typing goes on.
+    @ObservationIgnored var hexTyping: HexOverwrite?
+    /// The view that shows them, while a tab does.
+    @ObservationIgnored weak var hexViewer: HexViewer?
+
+    /// The document becomes the bytes `new`, or gets them again (after a
+    /// save, or a change on disk).
+    func becomeHex(_ new: HexFile) {
+        hexTyping = nil
+        media = nil
+        closePDF()
+        largeFile = nil
+        file = TextFile()
+        text = ""
+        encoding = .utf8
+        lineEnding = .lf
+        hasBOM = false
+        hex = new
+        if let hexViewer {
+            hexViewer.show(new)
+        } else if counted {
+            editor?.load(self)
+            DocumentWindow.tab(of: self)?.documentChangedKind()
+        }
+        counted = true
+    }
+
+    /// Hex closes: what the file is instead is read next.
+    func leaveHex() {
+        hexTyping = nil
+        hex = nil
+    }
+
     /// The document is text, in the editor. A large file, a picture, a
-    /// video, a PDF, a document and an archive aren't: they have no encoding, no
-    /// language, no lines to blame.
-    var holdsText: Bool { largeFile == nil && media == nil }
+    /// video, a PDF, a document, an archive and a file in hex aren't: they
+    /// have no encoding, no language, no lines to blame.
+    var holdsText: Bool { largeFile == nil && media == nil && hex == nil }
 
     /// Nothing saves the document: a large file, a picture, a video, an
-    /// archive, a PDF that can't be annotated, or a file on a host that
-    /// isn't here yet.
-    var isReadOnly: Bool { !holdsText && !annotatable || remote?.isReady == false }
+    /// archive, a PDF that can't be annotated, a file in hex that isn't
+    /// being edited, or a file on a host that isn't here yet.
+    var isReadOnly: Bool { !holdsText && !annotatable && !canEditHex || remote?.isReady == false }
 
     /// What the file at `url` is, from its first bytes (`MediaKind`), or
     /// nil for a file the editor opens.
@@ -298,6 +345,20 @@ extension UTType {
         now.removeAllCachedResourceValues()
         let size = (try? now.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
         let stream = MainActor.assumeIsolated { (NSDocumentController.shared as? KiriDocumentController)?.isStream(url) == true }
+        // In hex: the bytes again, whatever they are now. And changed bytes
+        // that come back from their recovery copy.
+        let bytes = MainActor.assumeIsolated { () -> Bool in
+            if isHexCopy(url) { hexEditing = true } else if hex == nil { return false }
+            return true
+        }
+        if bytes {
+            let file = try HexFile(url: url)
+            MainActor.assumeIsolated {
+                becomeHex(file)
+                undoManager?.removeAllActions()
+            }
+            return
+        }
         // A PDF that something is writing anew is empty for a moment: what
         // shows stays until there is more (another change, then). With
         // changes of its own, going back to an empty file, to one that can't
@@ -325,23 +386,31 @@ extension UTType {
         defer {
             if wasMedia { MainActor.assumeIsolated { DocumentWindow.tab(of: self)?.documentChangedKind() } }
         }
+        // A large file with NUL in its first bytes is no text to read: hex,
+        // without a question. (Nor is UTF-16, at that size.)
+        let isLarge = MainActor.assumeIsolated { size >= Self.largeFileThreshold || isLargeFile }
+        if isLarge, !stream, Self.holdsNUL(url) {
+            try showAsHex(url)
+            return
+        }
         let large = MainActor.assumeIsolated { () -> Bool? in
             guard size >= Self.largeFileThreshold || isLargeFile || stream else { return nil }
             return openLargeFile(at: url, size: size)
         }
         switch large {
         case nil:
-            try super.read(from: url, ofType: typeName)
+            do {
+                try super.read(from: url, ofType: typeName)
+            } catch let error as CocoaError where error.code == .fileReadUnknownStringEncoding {
+                // Not text, and nothing a viewer shows: its bytes.
+                guard MainActor.assumeIsolated({ remote == nil }) else { throw error }
+                try showAsHex(url)
+            }
         case false?:
             throw CocoaError(.userCancelled)
         case true?:
-            // NUL in the first bytes: a binary file, as the editor says
-            // of a smaller one (or UTF-16, which large files don't read).
-            let head = (try? FileHandle(forReadingFrom: url)).flatMap { handle in
-                defer { try? handle.close() }
-                return try? handle.read(upToCount: 64 << 10)
-            } ?? Data()
-            if head.contains(0) { throw CocoaError(.fileReadUnknownStringEncoding) }
+            // (A stream can't be read twice, so not in hex either.)
+            if stream, Self.holdsNUL(url) { throw CocoaError(.fileReadUnknownStringEncoding) }
             let opened = try LargeFile(url: url)
             MainActor.assumeIsolated {
                 let wasLarge = isLargeFile
@@ -364,6 +433,22 @@ extension UTType {
                     DispatchQueue.main.async { Telemetry.fileOpened(language: .plainText, bytes: size) }
                 }
             }
+        }
+    }
+
+    /// NUL is among the first bytes of the file at `url`: it isn't text.
+    private nonisolated static func holdsNUL(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 64 << 10))?.contains(0) ?? false
+    }
+
+    /// The file has no other view: it shows in hex.
+    private nonisolated func showAsHex(_ url: URL) throws {
+        let file = try HexFile(url: url)
+        MainActor.assumeIsolated {
+            hexOnly = true
+            becomeHex(file)
         }
     }
 
@@ -427,6 +512,14 @@ extension UTType {
 
     override nonisolated func write(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
                                     originalContentsURL absoluteOriginalContentsURL: URL?) throws {
+        // The bytes: a copy of the file with the changes in it, which
+        // AppKit then puts in the file's place in one step.
+        let isHex = try MainActor.assumeIsolated { () throws -> Bool in
+            guard let hex else { return false }
+            try write(hex, to: url, isRecoveryCopy: saveOperation == .autosaveElsewhereOperation)
+            return true
+        }
+        if isHex { return }
         // A PDF, checked before it is put where it is to go.
         let isPDF = try MainActor.assumeIsolated { () throws -> Bool in
             guard let pdf else { return false }
@@ -473,6 +566,7 @@ extension UTType {
                     PreviewTabs.keep(self)
                     self.pdf?.saved()
                     self.mediaMoved()
+                    self.hexSaved()
                 }
             }
             completionHandler(error)
@@ -483,7 +577,10 @@ extension UTType {
     /// what was typed before a save (or a recovery copy, or a reload) it
     /// would be no change to AppKit: the document would show as saved, close
     /// without a question, and have no new recovery copy.
-    func endTyping() { editor?.textView?.breakUndoCoalescing() }
+    func endTyping() {
+        editor?.textView?.breakUndoCoalescing()
+        hexTyping = nil
+    }
 
     // MARK: Recovery copies
 
@@ -495,11 +592,11 @@ extension UTType {
     /// bookmarks, so it finds them wherever they are.
     override func autosave(withImplicitCancellability autosavingIsImplicitlyCancellable: Bool,
                            completionHandler: @escaping (Error?) -> Void) {
-        if let pdf {
-            // A large PDF has none: it would be written whole, every few
-            // seconds of annotating.
-            guard pdf.size <= Self.largestRecoveredPDF else {
-                pdf.typing?.isWritten = true
+        if let size = pdf?.size ?? hex?.size {
+            // A large one has none: it would be written whole, every few
+            // seconds of annotating (or of typing, in hex).
+            guard size <= Self.largestRecoveredFile else {
+                pdf?.typing?.isWritten = true
                 super.updateChangeCount(.changeAutosaved)
                 completionHandler(nil)
                 return
@@ -546,11 +643,11 @@ extension UTType {
         unsafeBitCast(delegate.method(for: selector), to: Answer.self)(delegate, selector, self, yes, contextInfo)
     }
 
-    /// The largest PDF (50 MB) that a recovery copy is kept of.
+    /// The largest PDF, or file in hex, (50 MB) that a recovery copy is kept of.
     #if DEBUG || KIRI_SELFTEST
-    static var largestRecoveredPDF = 50 << 20
+    static var largestRecoveredFile = 50 << 20
     #else
-    private static let largestRecoveredPDF = 50 << 20
+    private static let largestRecoveredFile = 50 << 20
     #endif
 
     // MARK: Where the file is

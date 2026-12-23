@@ -210,12 +210,13 @@ extension SelfTest {
         report(reopened?.isLargeFile == true, "a large file AppKit reopens (a restored window) opens without asking")
         reopened?.close()
 
-        // A binary file over the limit is refused, as the editor refuses one.
+        // A binary file over the limit shows in hex, without a question.
         LargeFileAnswer.forTests = true
         let binary = folder.appendingPathComponent("disk.img")
         try? Data([0x00, 0x01, 0x02] + [UInt8](repeating: 0x41, count: 8192)).write(to: binary)
         let refused = await open(binary)
-        report(refused == nil, "a binary file over the limit doesn't open")
+        report(refused?.hex != nil && refused?.isLargeFile == false, "a binary file over the limit opens in hex")
+        refused?.close()
 
         // A file open in the editor that grows past the limit while it is
         // open: read again, read-only, in the viewer.
