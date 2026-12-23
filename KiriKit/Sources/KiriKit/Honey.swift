@@ -31,6 +31,18 @@ public enum Honey {
             case (true, true): hcDark
             }
         }
+
+        /// This color with a `share` (0 to 1) of `other`, in every mode.
+        public func mixed(with other: Token, _ share: Double) -> Token {
+            func mix(_ a: UInt32, _ b: UInt32) -> UInt32 {
+                [16, 8, 0].reduce(0) { sum, shift in
+                    let x = Double(a >> shift & 0xFF), y = Double(b >> shift & 0xFF)
+                    return sum | UInt32((x + (y - x) * share).rounded()) << shift
+                }
+            }
+            return Token(name, light: mix(light, other.light), dark: mix(dark, other.dark),
+                         hcLight: mix(hcLight, other.hcLight), hcDark: mix(hcDark, other.hcDark))
+        }
     }
 
     // MARK: Colors (§3), the same values as Ting.
