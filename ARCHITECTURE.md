@@ -570,13 +570,21 @@ flowchart LR
     FC --> FS["FolderSession<br/>FileNode tree"]
     FC --> FI["FolderIndex<br/>all file paths"]
     FE["FolderExpansion<br/>saved open folders"] <--> FS
-    FS --> Side["FolderSidebar"]
+    FS --> SR["SidebarRows<br/>flat list of lines"]
+    SR --> Side["FolderSidebar"]
+    SR --> SF
     FI --> SF["SidebarFind"]
     FI --> Pal["Command palette"]
 ```
 
 - `FolderSession` belongs to the window. All tabs of the window use it.
-- `FileNode` reads the content of a folder when the user opens that folder.
+- `FileNode` reads the content of a folder when the user opens that folder. For a folder on this Mac, the read and the sort run on the main thread.
+- `SidebarRows` is the visible part of the tree as one flat list, from top to bottom. A folder with thousands of files must not block the main thread, so these rules apply:
+  - Each line (`SidebarLine`) is exactly one view: a file or a folder, the field of New File…, or the state of a folder on a host. SwiftUI then makes only the views near the visible area. Do not put the rows of a folder into the view of that folder.
+  - The identifier of a line is also the target of `scrollTo`. Thus the list can scroll to a line that has no view yet.
+  - `FolderSession.rows` keeps the list. It makes the list again after a change of `expanded`, of `generation` or of a value in `FileNode` that the list uses: the content, `isReading` and `problem`. `FileNode.changes` counts the changes of these values. If the list uses a new value of `FileNode`, count its changes too.
+  - The sidebar does not observe a `FileNode`, so a change there does not draw the sidebar again. A change of `expanded` or `generation` does. Thus code that reads a folder again calls `treeChanged()`.
+  - `FileRow` gets plain values and does not read the session while it draws. Thus an arrow key draws two rows again. `-KiriSidebarRowsTest` checks this and the number of views.
 - `FolderIndex` reads all paths in the background for the palette and for find in the sidebar. It skips `.git`, `node_modules`, build folders and similar folders.
 - `FolderWatcher` uses FSEvents. The tree reads only the changed folders again. The index, if it is in use, reads the whole folder again.
 - The palette and the find of the sidebar also refresh the index when they open. The old index stays in use until the new one is ready.
@@ -816,7 +824,7 @@ flowchart TD
 | Change how a file opens | `KiriDocument.swift`, `TextFile.swift`, `MediaKind.swift` |
 | Add a read-only viewer | `MediaViewer.swift` (protocol `MediaContent`), `MediaKind.swift` |
 | Change tabs or the split | `WindowTabs.swift`, `EditorPanels.swift`, `TabLayout.swift`, `SplitLayout.swift` |
-| Change the folder sidebar | `FolderSidebar.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
+| Change the folder sidebar | `FolderSidebar.swift`, `SidebarRows.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Web/` |
 | Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |

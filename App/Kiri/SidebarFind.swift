@@ -49,6 +49,9 @@ import SwiftUI
     /// order: put in order off the main thread after each reading of the
     /// folder (20 000 files take a moment), and until then none.
     @ObservationIgnored private var indexed: [SidebarSearch.Entry]?
+    /// The rows that show, as entries in the sidebar's order, and the rows
+    /// they were made of: every key typed in the field asks for them.
+    @ObservationIgnored private var shown: (rows: SidebarRows, entries: [SidebarSearch.Entry])?
     /// Which reading of the folder `indexed` is being made for.
     @ObservationIgnored private var ordering: Int?
     @ObservationIgnored private var readings = 0
@@ -204,21 +207,28 @@ import SwiftUI
     /// find began on.
     private func search(jump: Bool) {
         orderIndex()
-        let shown = SidebarSearch.ordered(session.visibleRows().compactMap { row in
-            relativePath(row.node.url).map { SidebarSearch.Entry(path: $0, isFolder: row.node.isDirectory) }
-        })
         found = SidebarSearch.merged(SidebarSearch.find(query, inOrdered: indexed ?? []),
-                                     SidebarSearch.find(query, inOrdered: shown))
+                                     SidebarSearch.find(query, inOrdered: shownEntries()))
         if !jump || !go(from: entry(at: origin), .atOrAfter) {
             current = entry(at: session.cursor).flatMap { found.firstIndex(of: $0) }
         }
         if isOpen { announce() }
     }
 
+    private func shownEntries() -> [SidebarSearch.Entry] {
+        let rows = session.rows
+        if let shown, shown.rows === rows { return shown.entries }
+        let entries = SidebarSearch.ordered(rows.all.compactMap { row in
+            relativePath(row.node.url).map { SidebarSearch.Entry(path: $0, isFolder: row.node.isDirectory) }
+        })
+        shown = (rows, entries)
+        return entries
+    }
+
     /// The row at `url` as an entry, if it is one under the folder.
     private func entry(at url: URL?) -> SidebarSearch.Entry? {
         guard let url, let path = relativePath(url) else { return nil }
-        let isFolder = session.visibleRows().first { $0.node.url == url }?.node.isDirectory
+        let isFolder = session.rows.row(at: url)?.node.isDirectory
             ?? (session.remote == nil ? nil : found.first { $0.path == path }?.isFolder ?? false)
             ?? ((try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false)
         return SidebarSearch.Entry(path: path, isFolder: isFolder)
@@ -264,6 +274,7 @@ import SwiftUI
             if child == nil {
                 // Made since the folder was last read in the tree.
                 node.reload()
+                session.treeChanged()
                 child = node.children.first { $0.name == name }
             }
             guard let child else { return nil }

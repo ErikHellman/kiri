@@ -8,11 +8,14 @@ import SwiftUI
 @Observable final class FolderSession {
     let root: FileNode
     var sidebarVisible = true
-    var expanded: Set<URL> = []
+    var expanded: Set<URL> = [] { didSet { keptRows = nil } }
     /// The keyboard's row in the sidebar (↑ ↓ move it, Return opens it).
     var cursor: URL?
-    /// Bumped by Refresh, so rows reread their folders.
-    private(set) var generation = 0
+    /// Bumped when folders were read again (or could not be), so the sidebar
+    /// shows how they are now.
+    private(set) var generation = 0 { didSet { keptRows = nil } }
+    /// `rows` as they were made last, and `FileNode.changes` then.
+    @ObservationIgnored private var keptRows: (rows: SidebarRows, changes: Int)?
     /// The name being typed in place: Rename… or New File… (`SidebarMenu`).
     private(set) var editing: SidebarEdit?
     /// The tab whose sidebar the name is typed in. Every tab of the window
@@ -230,22 +233,27 @@ import SwiftUI
 
     struct Row {
         let node: FileNode
+        /// How many folders it is in, below the session's.
+        let depth: Int
         let parent: URL?
     }
 
-    /// The rows as shown, top to bottom: the root's children and the
-    /// contents of every expanded folder.
-    func visibleRows() -> [Row] {
-        var rows: [Row] = []
-        func walk(_ nodes: [FileNode], parent: URL?) {
-            for node in nodes {
-                rows.append(Row(node: node, parent: parent))
-                if node.isDirectory, expanded.contains(node.url) { walk(node.children, parent: node.url) }
-            }
-        }
-        walk(root.children, parent: nil)
+    /// The rows as shown, top to bottom. They are made again when a folder
+    /// has opened or closed, its contents were read, or its reading began,
+    /// ended or failed, and kept meanwhile: every key press asks for them.
+    var rows: SidebarRows {
+        // (Read here, so that a view that shows the rows follows them.)
+        _ = generation
+        let expanded = expanded
+        if let keptRows, keptRows.changes == FileNode.changes { return keptRows.rows }
+        let rows = SidebarRows(root: root, expanded: expanded)
+        // (Making them can read folders, which is a change too.)
+        keptRows = (rows, FileNode.changes)
         return rows
     }
+
+    /// The files and folders among them.
+    func visibleRows() -> [Row] { rows.all }
 }
 
 /// Which window shows which folder. The tabs of a folder window, opened
@@ -435,12 +443,17 @@ struct SidebarEdge: View {
 final class FileNode: Identifiable {
     let url: URL
     let isDirectory: Bool
-    private var loaded: [FileNode]?
+    private var loaded: [FileNode]? { didSet { Self.changes += 1 } }
+    /// Counts the changes to what rows are made from, in every tree: what is
+    /// read and let go of, and what a folder on a host says of its reading
+    /// (`remoteState`). Rows made before the last change may not be the ones
+    /// to show (`FolderSession.rows`).
+    private(set) static var changes = 0
     /// It is on a host: `RemoteTree` reads it, and nothing here does.
     let isRemote: Bool
-    var isReading = false
+    var isReading = false { didSet { if isReading != oldValue { Self.changes += 1 } } }
     /// Why it could not be read.
-    var problem: String?
+    var problem: String? { didSet { if problem != oldValue { Self.changes += 1 } } }
 
     nonisolated var id: URL { url }
     let name: String
@@ -464,7 +477,12 @@ final class FileNode: Identifiable {
         guard isDirectory else { return [] }
         if let loaded { return loaded }
         if isRemote { return [] }
-        let list = (Self.contents(of: url) ?? []).map { FileNode(url: $0.url, isDirectory: $0.isFolder) }
+        #if DEBUG || KIRI_SELFTEST
+        let found = SidebarProbe.read { Self.contents(of: url) ?? [] }
+        #else
+        let found = Self.contents(of: url) ?? []
+        #endif
+        let list = found.map { FileNode(url: $0.url, isDirectory: $0.isFolder) }
         loaded = list
         return list
     }
@@ -607,22 +625,20 @@ struct FolderSidebar: View {
             if let remote = session.remote, remote.phase != .ready { RemoteTreeState(tree: remote) }
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 1) {
-                        // swiftlint:disable:next redundant_discardable_let - a view builder takes no `_ =`
-                        let _ = session.generation
-                        let marks = tabs.openFiles
-                        ForEach(session.root.children) { node in
-                            FileRow(node: node, depth: 0, session: session, tabs: tabs, currentFile: currentFile, marks: marks,
-                                    keyboardFocus: showsKeyboard, open: { open($0, keep: $1, toSide: $2) })
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.bottom, 8)
+                    list
+                        .padding(.horizontal, 6)
+                        .padding(.bottom, 8)
                 }
                 .scrollIndicators(.automatic)
                 .onChange(of: session.cursor) { _, url in
                     guard let url, focused else { return }
-                    withAnimation(HoneyMotion(appearance, systemReduced: reduce).quick) { proxy.scrollTo(url) }
+                    // A turn later: SwiftUI drops some of the long animated
+                    // jumps (Home, End) that begin while the change that
+                    // moved the row is still being drawn.
+                    DispatchQueue.main.async {
+                        guard session.cursor == url else { return }
+                        withAnimation(HoneyMotion(appearance, systemReduced: reduce).quick) { proxy.scrollTo(SidebarLine.ID.row(url)) }
+                    }
                 }
                 // Find moved the row: into view, wherever it is.
                 .onChange(of: session.find.scrollRequest) {
@@ -641,7 +657,7 @@ struct FolderSidebar: View {
                 // New File… in a folder of the list: its field comes into view.
                 .onChange(of: session.editing(in: tabs.window)) { _, editing in
                     guard case .newFile(let folder) = editing, folder != session.root.url else { return }
-                    DispatchQueue.main.async { proxy.scrollTo(NameRow.newFileID) }
+                    DispatchQueue.main.async { proxy.scrollTo(SidebarLine.ID.newFile) }
                 }
             }
         }
@@ -696,8 +712,8 @@ struct FolderSidebar: View {
         }
         .onChange(of: focused) { _, now in
             updateHasFocus()
-            if now, session.cursor == nil || !rows.contains(where: { $0.node.url == session.cursor }) {
-                session.cursor = rows.first(where: { $0.node.url == currentFile })?.node.url ?? rows.first?.node.url
+            if now, cursorIndex == nil {
+                session.cursor = session.rows.row(at: currentFile)?.node.url ?? rows.first?.node.url
             }
         }
         // The find field is the sidebar's too: ⌘G there is the sidebar's,
@@ -716,6 +732,18 @@ struct FolderSidebar: View {
         .accessibilityLabel("Files in \(session.name)")
     }
 
+    private var list: some View {
+        let editing = session.editing(in: tabs.window)
+        var naming: URL?, renamed: URL?
+        switch editing {
+        case .newFile(let folder): naming = folder
+        case .rename(let url): renamed = url
+        case nil: break
+        }
+        return SidebarList(rows: session.rows, naming: naming, renamed: renamed, session: session, tabs: tabs, currentFile: currentFile,
+                           marks: tabs.openFiles, showsKeyboard: showsKeyboard)
+    }
+
     // MARK: Keyboard
 
     private var rows: [FolderSession.Row] { session.visibleRows() }
@@ -729,27 +757,10 @@ struct FolderSidebar: View {
     /// The find field shows in this window's sidebar.
     private var findShown: Bool { session.find.isOpen(in: tabs.window) }
 
-    /// Scrolls the row at `url` into view. A match may be deep in a folder
-    /// that has only now opened: its row is there a turn later, and the
-    /// list knows it once the top-level row it is in has been made. Far
-    /// down a long list the first scroll lands where the rows not yet made
-    /// were guessed to be; once they are made, a second lands on the row.
+    /// Scrolls the row at `url` into view, a turn later: a match may be deep
+    /// in a folder that has only now opened, and the list has its row then.
     private func scrollToMatch(_ url: URL, _ proxy: ScrollViewProxy) {
-        let top = topLevelRow(of: url)
-        DispatchQueue.main.async {
-            if top != url { proxy.scrollTo(top) }
-            DispatchQueue.main.async { proxy.scrollTo(url) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                if session.cursor == url { proxy.scrollTo(url) }
-            }
-        }
-    }
-
-    /// The row at the top of the tree that `url` is in (or is).
-    private func topLevelRow(of url: URL) -> URL {
-        let root = session.root.url.pathComponents, parts = url.pathComponents
-        guard parts.count > root.count + 1, Array(parts.prefix(root.count)) == root else { return url }
-        return session.root.url.below(parts[root.count])
+        DispatchQueue.main.async { proxy.scrollTo(SidebarLine.ID.row(url)) }
     }
 
     /// The keyboard's row shows the Honey focus ring: only while the
@@ -773,7 +784,7 @@ struct FolderSidebar: View {
             || findShown && (tabs.window?.firstResponder as? NSTextView)?.isFieldEditor == true
     }
 
-    private var cursorIndex: Int? { rows.firstIndex { $0.node.url == session.cursor } }
+    private var cursorIndex: Int? { session.rows.index(of: session.cursor) }
 
     private func move(_ by: Int) -> KeyPress.Result {
         let rows = rows
@@ -823,23 +834,11 @@ struct FolderSidebar: View {
         if node.isDirectory {
             withAnimation(HoneyMotion(appearance, systemReduced: reduce).quick) { session.toggle(node) }
         } else if toSide {
-            open(node.url, keep: true, toSide: true)
+            FileRow.open(node.url, keep: true, toSide: true, in: tabs)
         } else if let window = tabs.window {
             SidebarOpen.open(node.url, keep: thenEdit, from: window, keyboard: thenEdit ? .editor : .sidebar)
         }
         return .handled
-    }
-
-    /// A click on a file's row shows it in the preview tab; the second
-    /// click of a double-click keeps it. ⌥-click opens it to the side, to
-    /// stay, with the keyboard in its editor.
-    private func open(_ url: URL, keep: Bool, toSide: Bool = false) {
-        guard let window = tabs.window else { return }
-        if toSide {
-            SidebarOpen.open(url, keep: true, from: window, keyboard: .editor, toSide: .sidebar)
-        } else {
-            SidebarOpen.open(url, keep: keep, from: window)
-        }
     }
 
     /// Typing a name's first letters jumps to the next row that starts with
@@ -867,128 +866,188 @@ struct FolderSidebar: View {
     }
 }
 
+/// The rows, one flat list. SwiftUI goes through all of its lines when the
+/// list itself is drawn again, which takes a while for thousands: so it does
+/// not follow the keyboard's row, and a press of ↓ leaves it alone.
+private struct SidebarList: View {
+    let rows: SidebarRows
+    /// The folder in which New File… asks for a name, and the file that
+    /// Rename… does, in this window.
+    let naming: URL?
+    let renamed: URL?
+    let session: FolderSession
+    let tabs: WindowTabs
+    let currentFile: URL?
+    /// The files open in the window's tabs.
+    let marks: [URL: WindowTabs.FileMark]
+    /// The keyboard's row has its ring.
+    let showsKeyboard: Bool
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 1) {
+            ForEach(rows.lines(namingIn: naming)) { line in
+                SidebarLineView(line: line, list: self)
+            }
+        }
+    }
+
+    /// One line. It follows the keyboard's row and the open folders, and
+    /// gives its row plain values, so only the rows that change are drawn.
+    struct SidebarLineView: View {
+        let line: SidebarLine
+        let list: SidebarList
+
+        var body: some View {
+            // (In a stack: one view, whichever line it is. With a bare
+            // `switch`, the list would make every line to count its views.)
+            VStack(alignment: .leading, spacing: 0) {
+                switch line {
+                case .row(let row):
+                    let url = row.node.url, isFolder = row.node.isDirectory
+                    FileRow(node: row.node, depth: row.depth, session: list.session, tabs: list.tabs,
+                            isExpanded: isFolder && list.session.expanded.contains(url), isCurrent: url == list.currentFile,
+                            hasCursor: list.showsKeyboard && url == list.session.cursor, isRenamed: url == list.renamed,
+                            mark: isFolder ? nil : list.marks[url])
+                case .newFile(let depth):
+                    NameRow(session: list.session, depth: depth)
+                case .state(let words, _, let depth):
+                    RemoteNodeState(words: words, depth: depth)
+                }
+            }
+        }
+    }
+}
+
+/// A file or a folder. It gets what it shows as values and reads nothing of
+/// the session while it is drawn: SwiftUI then draws it again only when one
+/// of them has changed.
 private struct FileRow: View {
     let node: FileNode
     let depth: Int
     let session: FolderSession
     let tabs: WindowTabs
-    let currentFile: URL?
-    /// The files open in the window's tabs: an open file's name is bold
+    /// A folder that is open.
+    let isExpanded: Bool
+    /// The file that the window shows.
+    let isCurrent: Bool
+    /// The keyboard is on it, and the ring says so.
+    let hasCursor: Bool
+    /// Rename…: a field is in its place.
+    let isRenamed: Bool
+    /// How the file is open in the window's tabs, if it is: its name is bold
     /// (slanted while it is the preview), and one with unsaved changes has
     /// the tabs' amber dot at the row's end.
-    let marks: [URL: WindowTabs.FileMark]
-    let keyboardFocus: Bool
-    /// Shows the file; `keep` for a double-click, `toSide` for a ⌥-click.
-    let open: (URL, Bool, Bool) -> Void
+    let mark: WindowTabs.FileMark?
     @State private var hovering = false
     @Environment(\.honeyAppearance) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        let expanded = session.expanded.contains(node.url)
-        let current = node.url == currentFile
-        let cursor = keyboardFocus && node.url == session.cursor
-        let mark = node.isDirectory ? nil : marks[node.url]
-        let isOpen = current || mark != nil
-        VStack(alignment: .leading, spacing: 1) {
-            if session.editing(in: tabs.window) == .rename(node.url) {
-                // Rename…: a field in the row's place (not in the button:
-                // a click in the field is the field's).
-                NameRow(session: session, depth: depth, icon: FileIcon.forFile(named: node.name),
-                        name: node.name, label: "Name of \(node.name)")
-                    .id(node.url)
-            } else {
-                Button {
-                    session.cursor = node.url
-                    if node.isDirectory {
-                        withAnimation(HoneyMotion(appearance, systemReduced: reduce).quick) { session.toggle(node) }
-                    } else {
-                        // ⌥-click: to the side, to stay.
-                        open(node.url, false, NSEvent.modifierFlags.contains(.option))
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Group {
-                            if node.isDirectory {
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 9, weight: .heavy))
-                                    .rotationEffect(.degrees(expanded ? 90 : 0))
-                                    .foregroundStyle(Color.honeyMuted)
-                            } else {
-                                Color.clear
-                            }
-                        }
-                        .frame(width: 10)
-                        // A folder is amber; a file has its kind's shape in its
-                        // language's syntax color (`FileIcon`), from its name alone.
-                        let icon = node.isDirectory ? nil : FileIcon.forFile(named: node.name)
-                        Image(systemName: icon?.symbol ?? "folder.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(node.isDirectory ? Color.honeyAccentInk : icon?.tint.map { Color.honey($0.token) } ?? Color.honeyMuted)
-                            .frame(width: 16)
-                        Text(node.name)
-                            .font(mark?.preview == true ? .honeyOblique(.subheadline, weight: .bold)
-                                  : .honey(.subheadline, weight: isOpen ? .bold : .semibold))
-                            .foregroundStyle(isOpen ? Color.honeyFg : Color.honeyFg.opacity(0.85))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 0)
-                        if mark?.edited == true {
-                            Circle().fill(Color.honeyAccent).frame(width: 7, height: 7)
-                                .padding(.trailing, 4)
-                                .transition(.scale.combined(with: .opacity))
-                        }
-                    }
-                    .animation(HoneyMotion(appearance, systemReduced: reduce).quick, value: mark?.edited)
-                    .padding(.leading, 6 + CGFloat(depth) * 14)
-                    .padding(.trailing, 6)
-                    .frame(height: 26)
-                    .background {
-                        if cursor {
-                            Capsule().fill(current ? Color.honeyAccentSoft : Color.honeySurface2)
-                                .overlay { Capsule().strokeBorder(Color.honeyFocus, lineWidth: 2) }
-                        } else if current {
-                            Capsule().fill(Color.honeyAccentSoft)
-                        } else if hovering {
-                            Capsule().fill(Color.honeySurface2.opacity(0.7))
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                // A double-click keeps the file's tab. Beside the button, not in
-                // its place: the first click shows the file at once.
-                .simultaneousGesture(TapGesture(count: 2).onEnded { if !node.isDirectory { open(node.url, true, false) } })
-                .modifier(KeepOpenAction(isFile: !node.isDirectory, keep: { open(node.url, true, false) },
-                                         toSide: { open(node.url, true, true) }))
-                .contextMenu {
-                    SidebarMenuItems(groups: SidebarMenu.groups(for: node.isDirectory ? .folder(node.url) : .file(node.url),
-                                                                session: session, window: tabs.window))
-                }
-                .focusable(false) // the sidebar takes the keys, not each row
-                .id(node.url)
-                .onHover { hovering = $0 }
-                .help(node.url.remote?.description ?? node.url.path)
-                // The tree in words, since SwiftUI has no outline to say
-                // it is: a folder is open or closed, and a row inside one
-                // says how deep it is.
-                .accessibilityLabel(node.isDirectory ? "\(node.name), folder" : node.name)
-                .accessibilityValue(Self.spokenState(folderExpanded: node.isDirectory ? expanded : nil, mark: mark, depth: depth))
-                .accessibilityAddTraits(current ? .isSelected : [])
-            }
+        #if DEBUG || KIRI_SELFTEST
+        // swiftlint:disable:next redundant_discardable_let - a view builder takes no `_ =`
+        let _ = SidebarProbe.draw(node.url)
+        #endif
+        if isRenamed {
+            // Rename…: a field in the row's place (not in the button: a
+            // click in the field is the field's).
+            NameRow(session: session, depth: depth, icon: FileIcon.forFile(named: node.name),
+                    name: node.name, label: "Name of \(node.name)")
+        } else {
+            row
+        }
+    }
 
-            if node.isDirectory, expanded {
-                // swiftlint:disable:next redundant_discardable_let - a view builder takes no `_ =`
-                let _ = session.generation
-                if session.editing(in: tabs.window) == .newFile(in: node.url) {
-                    NameRow(session: session, depth: depth + 1).id(NameRow.newFileID)
+    private var row: some View {
+        let isOpen = isCurrent || mark != nil
+        return Button {
+            session.cursor = node.url
+            if node.isDirectory {
+                withAnimation(HoneyMotion(appearance, systemReduced: reduce).quick) { session.toggle(node) }
+            } else {
+                // ⌥-click: to the side, to stay.
+                open(keep: false, toSide: NSEvent.modifierFlags.contains(.option))
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Group {
+                    if node.isDirectory {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .heavy))
+                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                            .foregroundStyle(Color.honeyMuted)
+                    } else {
+                        Color.clear
+                    }
                 }
-                RemoteNodeState(words: node.remoteState, depth: depth)
-                ForEach(node.children) { child in
-                    FileRow(node: child, depth: depth + 1, session: session, tabs: tabs, currentFile: currentFile, marks: marks,
-                            keyboardFocus: keyboardFocus, open: open)
+                .frame(width: 10)
+                // A folder is amber; a file has its kind's shape in its
+                // language's syntax color (`FileIcon`), from its name alone.
+                let icon = node.isDirectory ? nil : FileIcon.forFile(named: node.name)
+                Image(systemName: icon?.symbol ?? "folder.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(node.isDirectory ? Color.honeyAccentInk : icon?.tint.map { Color.honey($0.token) } ?? Color.honeyMuted)
+                    .frame(width: 16)
+                Text(node.name)
+                    .font(mark?.preview == true ? .honeyOblique(.subheadline, weight: .bold)
+                          : .honey(.subheadline, weight: isOpen ? .bold : .semibold))
+                    .foregroundStyle(isOpen ? Color.honeyFg : Color.honeyFg.opacity(0.85))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+                if mark?.edited == true {
+                    Circle().fill(Color.honeyAccent).frame(width: 7, height: 7)
+                        .padding(.trailing, 4)
+                        .transition(.scale.combined(with: .opacity))
                 }
             }
+            .animation(HoneyMotion(appearance, systemReduced: reduce).quick, value: mark?.edited)
+            .padding(.leading, 6 + CGFloat(depth) * 14)
+            .padding(.trailing, 6)
+            .frame(height: 26)
+            .background {
+                if hasCursor {
+                    Capsule().fill(isCurrent ? Color.honeyAccentSoft : Color.honeySurface2)
+                        .overlay { Capsule().strokeBorder(Color.honeyFocus, lineWidth: 2) }
+                } else if isCurrent {
+                    Capsule().fill(Color.honeyAccentSoft)
+                } else if hovering {
+                    Capsule().fill(Color.honeySurface2.opacity(0.7))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // A double-click keeps the file's tab. Beside the button, not in
+        // its place: the first click shows the file at once.
+        .simultaneousGesture(TapGesture(count: 2).onEnded { if !node.isDirectory { open(keep: true) } })
+        .modifier(KeepOpenAction(isFile: !node.isDirectory, keep: { open(keep: true) },
+                                 toSide: { open(keep: true, toSide: true) }))
+        .contextMenu {
+            SidebarMenuItems(groups: SidebarMenu.groups(for: node.isDirectory ? .folder(node.url) : .file(node.url),
+                                                        session: session, window: tabs.window))
+        }
+        .focusable(false) // the sidebar takes the keys, not each row
+        .onHover { hovering = $0 }
+        .help(node.url.remote?.description ?? node.url.path)
+        // The tree in words, since SwiftUI has no outline to say
+        // it is: a folder is open or closed, and a row inside one
+        // says how deep it is.
+        .accessibilityLabel(node.isDirectory ? "\(node.name), folder" : node.name)
+        .accessibilityValue(Self.spokenState(folderExpanded: node.isDirectory ? isExpanded : nil, mark: mark, depth: depth))
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+
+    private func open(keep: Bool, toSide: Bool = false) { Self.open(node.url, keep: keep, toSide: toSide, in: tabs) }
+
+    /// A click on a file's row shows it in the preview tab; the second
+    /// click of a double-click keeps it. ⌥-click opens it to the side, to
+    /// stay, with the keyboard in its editor.
+    static func open(_ url: URL, keep: Bool, toSide: Bool = false, in tabs: WindowTabs) {
+        guard let window = tabs.window else { return }
+        if toSide {
+            SidebarOpen.open(url, keep: true, from: window, keyboard: .editor, toSide: .sidebar)
+        } else {
+            SidebarOpen.open(url, keep: keep, from: window)
         }
     }
 }
@@ -1065,9 +1124,6 @@ private struct NameRow: View {
     var icon = FileIcon.document
     var name = ""
     var label = "Name of the new file"
-
-    /// What the list scrolls to when New File… puts its row in a folder.
-    static let newFileID = "se.hellsoft.kiri.sidebar.new-file"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {

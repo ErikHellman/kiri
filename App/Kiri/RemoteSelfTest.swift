@@ -999,9 +999,11 @@ extension SelfTest {
         RemoteTree.selfTestDelay = .milliseconds(700)
         defer { RemoteTree.selfTestDelay = nil }
 
-        let docs = location.child("docs")!, sub = docs.child("sub")!
+        let docs = location.child("docs")!, sub = docs.child("sub")!, unread = docs.child("unread")!
         try? FileManager.default.createDirectory(at: files.appendingPathComponent("tree/docs/sub"), withIntermediateDirectories: true)
         put("tree/docs/sub/leaf.txt", "leaf\n")
+        try? FileManager.default.createDirectory(at: files.appendingPathComponent("tree/docs/unread"), withIntermediateDirectories: true)
+        put("tree/docs/unread/seed.txt", "seed\n")
         guard let node = session.node(at: docs.url) else { report(false, "a folder for the states"); return }
         session.toggle(node)
         let first = await wait { readings() == 1 }
@@ -1015,6 +1017,16 @@ extension SelfTest {
         _ = await wait { inner.hasRead }
         await settle(300)
         report(second && shows("leaf.txt") && readings() == 0, "in a folder in it, too (\(second), \(readings()) left)")
+
+        // New File… opens a closed folder, which has not been read yet.
+        guard let fresh = session.node(at: unread.url), !fresh.hasRead else { report(false, "a folder that has not been read"); return }
+        session.beginNewFile(in: unread.url, in: window)
+        let fourth = await wait(0.6) { readings() == 1 }
+        _ = await wait { fresh.hasRead }
+        await settle(300)
+        report(fourth && shows("seed.txt") && readings() == 0 && session.editing == .newFile(in: unread.url),
+               "New File… in a folder that has not been read says that it is being read, until its rows are there (\(fourth), \(readings()) left)")
+        session.cancelEdit()
 
         // One that can't be read, and then can.
         guard let locked = session.node(at: location.child("locked")!.url) else { report(false, "the locked folder"); return }
@@ -1035,7 +1047,8 @@ extension SelfTest {
         try? FileManager.default.removeItem(at: files.appendingPathComponent("tree/locked/open.txt"))
         try? FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: files.path + "/tree/locked")
         try? FileManager.default.removeItem(at: files.appendingPathComponent("tree/docs/sub"))
-        for node in [inner, node, locked] { session.toggle(node) }
+        try? FileManager.default.removeItem(at: files.appendingPathComponent("tree/docs/unread"))
+        for node in [inner, fresh, node, locked] { session.toggle(node) }
         RemoteTree.selfTestDelay = nil
         session.refresh()
         await settle(500)
