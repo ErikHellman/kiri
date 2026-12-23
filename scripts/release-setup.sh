@@ -196,7 +196,7 @@ fi
 
 echo
 echo "6. The Vaka API token, for the debug symbols of crash reports (optional)"
-echo "   Make one in the Vaka admin UI, https://vaka.fly.dev/ui, with write access to kiri-macos."
+echo "   Make one in the Vaka admin UI, https://vaka.hellman.cloud/ui, with write access to kiri-macos."
 if ask "   Store a token as VAKA_TOKEN?"; then
     TOKEN=$(secret_prompt "   The token")
     [ -n "$TOKEN" ] || { echo "   No token given" >&2; exit 1; }
