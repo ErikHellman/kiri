@@ -40,8 +40,9 @@ env:
   SPARKLE_VERSION: 2.10.1
   SPARKLE_SHA256: 1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
   # Vaka, where crash reports go (App/Kiri/Telemetry.swift): the debug
-  # symbols are uploaded there.
-  VAKA_URL: https://vaka.fly.dev
+  # symbols are uploaded there. It must match Telemetry.endpoint (checked
+  # below), as VAKA_TOKEN is sent to it.
+  VAKA_URL: https://vaka.hellman.cloud
 
 # Four jobs, so the signing secrets are never on a machine that compiles
 # third-party code or installs tools:
@@ -124,6 +125,10 @@ jobs:
           fi
           grep -qF "github.com/$RELEASES_REPO/releases/latest/download/appcast.xml" App/project.yml || {
             echo "::error::KIRI_FEED_URL in App/project.yml isn't $RELEASES_REPO's appcast"
+            exit 1
+          }
+          grep -qF "static let endpoint = URL(string: \"$VAKA_URL\")!" App/Kiri/Telemetry.swift || {
+            echo "::error::Telemetry.endpoint in App/Kiri/Telemetry.swift isn't $VAKA_URL"
             exit 1
           }
           # Sparkle downloads without signing in: a private repo's

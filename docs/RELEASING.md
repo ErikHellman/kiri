@@ -157,7 +157,7 @@ To do the steps by hand:
 | `NOTARY_KEY_ID` | The ID of the API key, such as `XXXXXXXXXX` | Step 4 |
 | `NOTARY_ISSUER_ID` | The issuer ID, a UUID | Step 4 |
 | `SPARKLE_PRIVATE_KEY` | The exported EdDSA private key | `pbcopy < sparkle-private-key` |
-| `VAKA_TOKEN` (optional, in `symbols`) | A Vaka API token with write access to the project `kiri-macos`, to upload the dSYMs | The Vaka admin UI, https://vaka.fly.dev/ui |
+| `VAKA_TOKEN` (optional, in `symbols`) | A Vaka API token with write access to the project `kiri-macos`, to upload the dSYMs | The Vaka admin UI, https://vaka.hellman.cloud/ui |
 
 `KIRI_FEED_URL` in `App/project.yml` must point to the releases of this repository. If it does not, for example in a fork, the workflow does not run.
 
@@ -238,6 +238,6 @@ For a release from your Mac, upload the dSYMs yourself:
 ```sh
 for f in build/DerivedData/Build/Products/Release/*.dSYM/Contents/Resources/DWARF/*; do
   curl -H "Authorization: Bearer $VAKA_TOKEN" --form-string kind=native --form-string release=<version> \
-    -F "file=@$f" https://vaka.fly.dev/api/v1/projects/kiri-macos/artifacts
+    -F "file=@$f" https://vaka.hellman.cloud/api/v1/projects/kiri-macos/artifacts
 done
 ```

@@ -21,7 +21,10 @@ import KiriKit
 enum Telemetry {
     /// The Vaka project's ingest key: write-only, made to be shipped in an app.
     static let ingestKey = "vk_be95d83d8fd244a69f26743ff3882b06"
-    static let endpoint = URL(string: "https://vaka.fly.dev")!
+    /// A name under a domain of Hellman Software, never a hosting service's
+    /// shared one: every installed copy keeps sending here, so nobody else
+    /// may ever get to claim it. release.yml's VAKA_URL must be the same.
+    static let endpoint = URL(string: "https://vaka.hellman.cloud")!
     /// What is collected and how to turn it off, in words.
     static let privacyPage = URL(string: "https://kiri.hellsoft.se/privacy.html")!
 
