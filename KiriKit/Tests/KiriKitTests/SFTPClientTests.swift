@@ -164,6 +164,9 @@ struct SFTPProtocolTests {
         }
         let client = try await SFTPClient.start(on: channel)
         await #expect(throws: SFTPError.badMessage) { try await client.stat("/x") }
+        // (Who waits hears of the end a moment before the channel is closed.)
+        let start = ContinuousClock.now
+        while !channel.isClosed, ContinuousClock.now - start < timeLimit(.seconds(2)) { try await Task.sleep(for: .milliseconds(5)) }
         #expect(client.isClosed && channel.isClosed)
         await #expect(throws: SFTPError.badMessage) { try await client.stat("/y") }
     }

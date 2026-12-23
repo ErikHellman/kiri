@@ -22,6 +22,7 @@ This file describes how things look and react. [FEATURES.md](FEATURES.md) descri
   [command palette](#the-command-palette),
   [git blame](#git-blame),
   [git changes](#git-changes),
+  [git branch](#git-branch),
   [Markdown preview](#markdown-preview),
   [CSV table](#csv-table),
   [viewers](#viewers),
@@ -532,6 +533,15 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 | Deleted | `danger` | A wedge between two lines |
 
 **The peek** (`ChangePeek`) is a card below the change, over the text. It has the `card` radius, a 3 pt strip in the color of the change on its left edge, the committed lines, Revert, and buttons for the previous change, the next change and close. It moves with the text. Escape, an edit or the close button closes it.
+
+### Git branch
+
+`BranchLabel` is in the top row, before the buttons on the right. It has no glass, because it is not a button. A drag on it moves the window.
+
+- **Content:** the symbol `arrow.triangle.branch` and the name, 13 pt, Nunito 600, in `fg-muted`. A name has at most 28 characters and loses its middle.
+- **Uncommitted changes:** a 7 pt `accent-ink` dot after the name. Without changes there is no dot, so color is not the only sign. The dot scales in and out with `Honey.shape`. With reduced motion it fades.
+- **Narrow windows:** below 760 pt for the row, only the symbol and the dot stay.
+- **The tooltip** has the full name, and "Uncommitted changes" or "No uncommitted changes". VoiceOver reads "Git branch" with the value "main, uncommitted changes".
 
 ### Markdown preview
 

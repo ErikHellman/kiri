@@ -25,7 +25,7 @@ Other documents:
 6. [The editor](#6-the-editor)
 7. [Viewers and large files](#7-viewers-and-large-files)
 8. [Previews](#8-previews)
-9. [Git blame and git changes](#9-git-blame-and-git-changes)
+9. [Git](#9-git)
 10. [Folder windows](#10-folder-windows)
 11. [Commands, shortcuts and the palette](#11-commands-shortcuts-and-the-palette)
 12. [The `kiri` command](#12-the-kiri-command)
@@ -115,7 +115,7 @@ Rules for dependencies:
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
 | Large files and other file kinds | `LargeFile`, `MediaKind`, `OfficeDocument` (the formats of Office and iWork, and the check for files that Quick Look cannot show), `DocumentGaps` (what Quick Look leaves out of a document), `Archive` (zip and tar), `SevenZip` (7z, with a decoder for LZMA), `InstallerPackage` (pkg), `MIDIFile`, `CertificateFile` (certificates and provisioning profiles) |
 | Bytes and programs | `HexFile` (reads bytes, keeps the changes, saves), `HexText` (offsets, digits, copied text), `ProgramFile` (what a program is), `MachO`, `ELF`, `PE`, `StaticLibrary` (the readers), `SymbolList` (filter and sort) |
-| Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff), `GitStatus` (parser, the mark of each file and folder), `GitFilters` (the programs that a repository names) |
+| Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff), `GitState` (branch and uncommitted changes), `GitStatus` (parser, the mark of each file and folder), `GitFilters` (the programs that a repository names) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText` |
 | Folder and position | `FolderChanges`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
@@ -587,19 +587,19 @@ flowchart LR
 - `EditorModel.tableStatus` has the separator and the number of rows for the status bar.
 - The separator, the header choice, the sort, the filters and the column widths belong to the tab. Kiri does not store them, and the file does not change.
 
-## 9. Git blame and git changes
+## 9. Git
 
-`GitRunner` starts git as a subprocess. KiriKit parses the output (`GitBlame`, `GitStatus`) and compares the lines (`GitChanges`).
+`GitRunner` starts git as a subprocess. KiriKit parses the output (`GitBlame`, `GitState`, `GitStatus`) and compares the lines (`GitChanges`).
 
-| | Blame | Changes | Marks of the sidebar |
-|---|---|---|---|
-| Controller | `EditorBlame` | `EditorChanges` | `FolderGit`, one for each `FolderSession` |
-| Scope | One tab, off by default | All windows, on by default | The same setting as Changes |
-| Git command | `git blame --porcelain` with the current text | `git cat-file blob HEAD:./<name>` | `git status --porcelain=v1 -z` in the folder of the window |
-| Runs when | The column shows, typing stops, Kiri becomes active | The file opens, Kiri becomes active | 0.2 s after the sidebar shows first, after a change that `FolderWatcher` reports, Kiri becomes active |
-| Between runs | Changed lines show as not committed | Kiri compares the committed text with the editor text after each edit | The old marks stay |
+| | Blame | Changes | Marks of the sidebar | Branch in the top bar |
+|---|---|---|---|---|
+| Controller | `EditorBlame` | `EditorChanges` | `FolderGit`, one for each `FolderSession` | `WindowBranch`, and `RepositoryState`, one for each repository |
+| Scope | One tab, off by default | All windows, on by default | The same setting as Changes | All windows, always on |
+| Git command | `git blame --porcelain` with the current text | `git cat-file blob HEAD:./<name>` | `git status --porcelain=v1 -z` in the folder of the window | `git status --porcelain=v2 --branch` |
+| Runs when | The column shows, typing stops, Kiri becomes active | The file opens, Kiri becomes active | 0.2 s after the sidebar shows first, after a change that `FolderWatcher` reports, Kiri becomes active | A file of the repository shows, after a change that `FolderWatcher` reports, Kiri becomes active |
+| Between runs | Changed lines show as not committed | Kiri compares the committed text with the editor text after each edit | The old marks stay | The old branch stays |
 
-`FolderGit` runs git once at a time. After an answer it waits at least 1 s, or five times as long as git needed. Changes during this time cause one more run.
+`FolderGit` and `RepositoryState` each run git once at a time. After an answer they wait at least 1 s, or five times as long as git needed. Changes during this time cause one more run.
 
 Rules for `GitRunner`:
 
@@ -608,6 +608,13 @@ Rules for `GitRunner`:
 - `git status` also compares files through the filters of the configuration (`filter.<name>.clean`). Kiri turns off the filters that the repository itself names (`filterOverrides`, `GitFilters`), and keeps the filters of the user, for example Git LFS. It does not look into submodules, because git would start there with the configuration of the submodule.
 - For a command that needs no server, use `GitRunner.offline`.
 - Each run has a time limit and can be cancelled.
+
+**The branch in the top bar**
+
+- `WindowBranch` belongs to `WindowTabs`. It finds the repository of the file that shows. Without a file, it uses the folder of the window. A file on a host has no branch.
+- `RepositoryState` keeps the last `GitState`. `BranchLabel` shows it.
+- `FolderWatcher` reports changes in the repository. `GitRepository.affectsState` ignores the objects of git and the folders that `FolderIndex` skips. In a worktree or a submodule, a second watcher follows the git folder.
+- For a repository that contains the home folder, Kiri does not look for untracked files and watches only the git folder. Without this rule, macOS asks for access to Documents, Photos and other folders.
 
 ## 10. Folder windows
 
@@ -734,7 +741,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | The symbols of a program | Queue `se.hellsoft.kiri.program` | A list, or the reason that there is none. A cancel token stops an old reading |
 | Fonts, certificates, MIDI files and RTF | A global queue | The content. A number stops an old answer |
 | CSV text to a table, sort, filter, value lists, and the width of a column | Detached task. The filter also uses all cores | A new `TableContent`. A cancel token stops an old one |
-| Git | Subprocess, off the main thread | Parsed result for the tab |
+| Git | Subprocess, off the main thread | Parsed result for the tab or the repository |
 | Files on a host | ssh subprocesses. `SSHConnection` is an actor, `SFTPClient` has a lock. Detached tasks | `OnMain.run`, which also works while the app quits. An attempt number stops an old answer |
 | Copy of a followed log | The reading thread of the channel writes the file | The size check of `LargeFileViewer` |
 | Keychain | Queue `se.hellsoft.kiri.keychain` | `OnMain.run` |
@@ -844,7 +851,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Saved subfolders of a host that Kiri reads at a time | 8 | `FolderExpansion` |
 | Recovery copy after an edit | 5 s | `KiriAppDelegate` |
 | Git time limit | 20 s | `GitRunner` |
-| Pause between two runs of `git status` for the sidebar | 1 s, or 5 times the last run | `FolderGit` |
+| Pause between two runs of `git status` | 1 s, or 5 times the last run | `FolderGit`, `RepositoryState` |
 | Part of a log on a host that shows first | 10 MB | `RemoteLog` |
 | Free disk space that must stay after Load Whole File | 500 MB | `RemoteCopy` |
 | A lost connection to a host is known after | 10 to 15 s | `SSHCommand` |

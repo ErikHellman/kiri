@@ -129,11 +129,12 @@ private struct TabScreen: View {
             whatsNew.offer(model, document: document)
         }
         .onChange(of: ObjectIdentifier(document)) { saveState = .idle }
+        .onChange(of: WindowBranch.folder(of: document, in: tabs.folder), initial: true) { _, folder in tabs.branch.follow(folder) }
     }
 
     /// The toolbar row on the canvas, level with the traffic lights: in a
     /// folder window the sidebar's button, then the tab strip, a new-tab
-    /// button and Save.
+    /// button, the git branch and Save.
     ///
     /// Save says whether there is anything to save by its shape: a glass
     /// circle while the document is as its file is, the amber pill once it
@@ -175,6 +176,9 @@ private struct TabScreen: View {
                 }
             }
             Spacer(minLength: 0)
+            if let state = tabs.branch.repository?.state {
+                BranchLabel(state: state, compact: rowWidth < BranchLabel.fullWidth).transition(.opacity)
+            }
             if model.blameAvailable {
                 BlameButton(model: model).transition(.opacity)
             }

@@ -51,7 +51,7 @@ Kiri is a native text editor for macOS 26. It is made for quick edits: open a fi
 - **Multi-line editing** with many carets.
 - **Find and replace** with regular expressions.
 - **Command palette** for files, tabs, commands and lines.
-- **Git blame**, and **git changes** in the gutter with Revert, and in the sidebar.
+- **Git blame**, **git changes** in the gutter with Revert and in the sidebar, and the **git branch** in the top bar.
 - **Markdown preview** with tables, task lists, front matter and Mermaid diagrams.
 - **CSV files as a table** that you can sort and filter by its columns.
 - **Previews of calendars (`.ics`), mails (`.eml`) and RTF.**

@@ -149,6 +149,23 @@ enum SelfTest {
             }
             return
         }
+        // -KiriBranchTest YES: the checks of the branch in the top bar alone
+        // (`BranchSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriBranchTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the branch checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await branchStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE branch")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriIndentTest YES: the indentation's checks alone
         // (`IndentSelfTest.swift`; part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriIndentTest"), !started {
@@ -2469,6 +2486,7 @@ enum SelfTest {
                         await reopenStage(window)
                         await blameStage(window)
                         await changesStage(window)
+                        await branchStage(window)
                         await indentStage(window)
                         await multiCaretStage(window)
                         await manyFiles(window)
