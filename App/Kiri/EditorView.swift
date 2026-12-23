@@ -357,6 +357,9 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// units): it only grows, so the status bar's width does too.
     private var longestLine = 0
     private var indentWork: DispatchWorkItem?
+    /// The text is another one than `Indentation.detected` was read from:
+    /// loaded, or put in place of all there was.
+    private var indentAfresh = true
     private var configLookup: Task<Void, Never>?
     /// `load` is putting the document's text in.
     private var loading = false
@@ -442,6 +445,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         loading = false
         longestLine = lineIndex.longestLine
         updateReserve()
+        indentAfresh = true
         detectIndent()
         readEditorConfig()
         untouched = storage.length == 0
@@ -597,6 +601,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         updateReserve()
         // The indentation is read from the head of the text: once typing
         // pauses, or a key needs it.
+        if range.length == lineIndex.length { indentAfresh = true }
         indentWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.detectIndent() }
         indentWork = work
@@ -625,7 +630,19 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         indentWork = nil
         guard let storage = textView?.textStorage else { return }
         let detected = IndentStyle.detect(in: storage.string)
-        if detected != model.indentation.detected { model.indentation.detected = detected }
+        var indentation = model.indentation
+        if indentAfresh { indentation.detected = detected } else { indentation.textEdited(shows: detected) }
+        indentAfresh = false
+        if indentation != model.indentation { model.indentation = indentation }
+    }
+
+    /// Kiri just indented or outdented with `style`: the text is still
+    /// indented with that, however wide a step the lines now show.
+    func didIndent(with style: IndentStyle) {
+        // (Nothing to outdent: no edit.)
+        guard indentWork != nil else { return }
+        indentAfresh = false
+        if model.indentation.detected == nil, model.indentation.picked == nil { model.indentation.detected = style }
     }
 
     /// The setting, for a file that nothing else decides for.
@@ -830,8 +847,10 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             shiftLines(right: true)
             return true
         }
-        guard let typed = caret.tabbing(indent: indent, in: text)?.edits.edits.first?.text else { return false }
+        let style = indent
+        guard let typed = caret.tabbing(indent: style, in: text)?.edits.edits.first?.text else { return false }
         textView.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
+        didIndent(with: style)
         return true
     }
 
@@ -842,6 +861,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard tab?.document.holdsText != false, let textView, let storage = textView.textStorage else { return }
         // As the status bar names it.
         let style = indent
+        defer { didIndent(with: style) }
         if textView.carets.shiftLines(right: right, indent: style) { return }
         let ns = storage.string as NSString
         let sel = textView.selectedRange()

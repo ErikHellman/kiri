@@ -99,8 +99,9 @@ extension SelfTest {
         await pressTab(tab)
         report(shown() == "if a {⏎        one⏎        two⏎}⏎", "Tab indents the lines a selection reaches over (\(shown()))")
         await pressTab(tab, .shift)
+        report(shown() == "if a {⏎    one⏎    two⏎}⏎", "⇧Tab takes that one level off each of them (\(shown()))")
         await pressTab(tab, .shift)
-        report(shown() == "if a {⏎one⏎two⏎}⏎", "⇧Tab takes a level off each of them, twice (\(shown()))")
+        report(shown() == "if a {⏎one⏎two⏎}⏎", "and the next one after it (\(shown()))")
         await undo()
         await undo()
         await undo()
@@ -163,8 +164,8 @@ extension SelfTest {
         report(read && file.model.indentation.source == "from .editorconfig",
                "an .editorconfig goes before the text (\(file.model.indentation.style.label), \(file.model.indentation.source))")
         write("[*]\nindent_style = tab\n", to: configured.appendingPathComponent(".editorconfig"))
-        file.window?.makeFirstResponder(nil)
-        file.window?.makeFirstResponder(file.container.textView)
+        _ = file.window?.makeFirstResponder(nil)
+        _ = file.window?.makeFirstResponder(file.container.textView)
         read = await indentWait { file.model.indentation.style == .tabs }
         report(read, "a change to it counts when the editor gets the keyboard again (\(file.model.indentation.style.label))")
         await closeIndentTab(file)

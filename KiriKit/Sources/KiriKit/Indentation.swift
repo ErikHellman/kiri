@@ -150,6 +150,17 @@ public struct Indentation: Equatable, Sendable {
 
     public var style: IndentStyle { picked ?? automatic }
 
+    /// The text was edited and now shows `now` (`IndentStyle.detect`). A
+    /// line that goes two levels in at once looks like one wide step, and a
+    /// text with no indented line left shows nothing: neither says that the
+    /// indentation known before has changed. (Any step is a multiple of a
+    /// single space, so that one always gives way.)
+    public mutating func textEdited(shows now: IndentStyle?) {
+        guard let now else { return }
+        if let known = detected?.spaces, known > 1, let step = now.spaces, step.isMultiple(of: known) { return }
+        detected = now
+    }
+
     /// Without the one picked: the first of the others that says something.
     public var automatic: IndentStyle {
         let guess = detected ?? language ?? setting

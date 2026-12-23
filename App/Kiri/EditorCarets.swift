@@ -195,6 +195,7 @@ final class EditorCarets {
             } else {
                 make(carets.tabbing(indent: indent, in: document), .typing)
             }
+            controller?.didIndent(with: indent)
         case .move(let move, let extending):
             run = nil
             carets.move(move, extending: extending, in: document)

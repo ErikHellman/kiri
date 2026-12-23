@@ -372,6 +372,7 @@ The effects are Core Animation layers above or below the text. They never change
 `EditorModel.indentation` has all that Kiri knows about the indentation of the file. `Indentation.style` selects from it, in this order: the user's selection in the status bar, `.editorconfig`, the text, the language, the setting. Tab, ⇧Tab, Shift Right, Shift Left and the status bar use `EditorController.indent` or this style.
 
 - `IndentStyle.detect` reads the start of the text when a file loads and when typing pauses. If a key needs the style before the pause, `EditorController.indent` reads the text first.
+- An edit that only adds a wider step, such as 8 spaces in a file with 4, does not change the detected style (`Indentation.textEdited`). Thus a second Tab adds one level again. A text that replaces all of the text is read as a new one.
 - `EditorConfig` reads the files off the main thread, so a file opens without a wait for them. Kiri reads them again when the document moves and when the editor gets the keyboard.
 - The files can come from anywhere. The time to match a pattern is limited by its length and the length of the path.
 

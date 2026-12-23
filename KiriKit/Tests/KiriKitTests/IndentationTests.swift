@@ -104,6 +104,27 @@ import Testing
         #expect(picked.automatic == .spaces(2))
     }
 
+    @Test func anEditThatSkipsALevel() {
+        // Tab twice on a line: one step of two levels.
+        #expect(IndentStyle.detect(in: "if a {\n        one\n    two\n}\n") == .spaces(8))
+        func after(_ detected: IndentStyle?, _ now: IndentStyle?) -> IndentStyle? {
+            var all = known(detected: detected)
+            all.textEdited(shows: now)
+            return all.detected
+        }
+        #expect(after(.spaces(4), .spaces(8)) == .spaces(4))
+        #expect(after(.spaces(2), .spaces(6)) == .spaces(2))
+        // The last indented line outdented.
+        #expect(after(.spaces(2), nil) == .spaces(2))
+        #expect(after(.tabs, nil) == .tabs)
+        // What can't be levels of the one before is another indentation.
+        #expect(after(.spaces(4), .spaces(2)) == .spaces(2))
+        #expect(after(.spaces(4), .tabs) == .tabs)
+        #expect(after(.tabs, .spaces(4)) == .spaces(4))
+        #expect(after(nil, .spaces(8)) == .spaces(8))
+        #expect(after(.spaces(1), .spaces(4)) == .spaces(4))
+    }
+
     @Test func anEditorConfigThatSaysHalf() {
         // Spaces, but not how many: what is known besides.
         #expect(known(config: .init(style: .space), detected: .spaces(2)).style == .spaces(2))
