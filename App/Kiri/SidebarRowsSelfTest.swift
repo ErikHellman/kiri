@@ -135,6 +135,10 @@ extension SelfTest {
         }
         write("large/big", 5000)
         write("large", 5)
+        // Every file has a git mark (`FolderGit`): the counts are with them.
+        let large = dir.appendingPathComponent("large")
+        let hasGit = runGit(["init", "-q"], in: large) && runGit(["add", "."], in: large)
+        if !hasGit { print("SELFTEST SKIP the git marks of 5000 files: no git on this Mac") }
         for i in 0..<100 { write(String(format: "many/folder-%03d", i), 20) }
 
         let big = dir.appendingPathComponent("large/big").standardizedFileURL
@@ -203,6 +207,25 @@ extension SelfTest {
         let opened = await cost { withAnimation(quick) { session.toggle(node) } }
         say("a folder of 5000 files opens", opened)
         report(opened.rows > 0 && opened.rows <= most, "a folder of 5000 files makes only the rows near those that show (\(opened.rows), at most \(most))")
+
+        // Git's answer: every row of 5 000 files gets its mark, or loses it.
+        if let marks = session.git, GitRunner.executable() != nil {
+            let marked = await wait(10) { marks.mark(of: node) == .added }
+            let cleared = await cost {
+                await Task.detached { _ = runGit(["commit", "-q", "-m", "All"], in: root) }.value
+                _ = await wait(10) { marks.status?.isEmpty == true }
+            }
+            say("the git marks of 5000 files go", cleared)
+            let gone = marks.status?.isEmpty == true
+            let back = await cost {
+                // The commit is taken back, and its files are new again.
+                await Task.detached { _ = runGit(["update-ref", "-d", "HEAD"], in: root) }.value
+                _ = await wait(10) { marks.mark(of: node) == .added }
+            }
+            say("the git marks of 5000 files come", back)
+            report(marked && gone && marks.mark(of: node) == .added && cleared.rows <= most && back.rows <= most,
+                   "git marks of 5000 files draw only the rows near those that show (\(cleared.rows) when they go, \(back.rows) when they come, at most \(most); \(marked) \(gone))")
+        }
 
         // ↓: one row loses the keyboard's ring and one gets it. (The first
         // of them stay in view.)

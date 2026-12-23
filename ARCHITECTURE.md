@@ -115,7 +115,7 @@ Rules for dependencies:
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
 | Large files and other file kinds | `LargeFile`, `MediaKind`, `OfficeDocument` (the formats of Office and iWork, and the check for files that Quick Look cannot show), `DocumentGaps` (what Quick Look leaves out of a document), `Archive` (zip and tar), `SevenZip` (7z, with a decoder for LZMA), `InstallerPackage` (pkg), `MIDIFile`, `CertificateFile` (certificates and provisioning profiles) |
 | Bytes and programs | `HexFile` (reads bytes, keeps the changes, saves), `HexText` (offsets, digits, copied text), `ProgramFile` (what a program is), `MachO`, `ELF`, `PE`, `StaticLibrary` (the readers), `SymbolList` (filter and sort) |
-| Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
+| Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff), `GitStatus` (parser, the mark of each file and folder), `GitFilters` (the programs that a repository names) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText` |
 | Folder and position | `FolderChanges`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
@@ -589,20 +589,24 @@ flowchart LR
 
 ## 9. Git blame and git changes
 
-`GitRunner` starts git as a subprocess. KiriKit parses the output (`GitBlame`) and compares the lines (`GitChanges`).
+`GitRunner` starts git as a subprocess. KiriKit parses the output (`GitBlame`, `GitStatus`) and compares the lines (`GitChanges`).
 
-| | Blame | Changes |
-|---|---|---|
-| Controller | `EditorBlame` | `EditorChanges` |
-| Scope | One tab, off by default | All windows, on by default |
-| Git command | `git blame --porcelain` with the current text | `git cat-file blob HEAD:./<name>` |
-| Runs when | The column shows, typing stops, Kiri becomes active | The file opens, Kiri becomes active |
-| Between runs | Changed lines show as not committed | Kiri compares the committed text with the editor text after each edit |
+| | Blame | Changes | Marks of the sidebar |
+|---|---|---|---|
+| Controller | `EditorBlame` | `EditorChanges` | `FolderGit`, one for each `FolderSession` |
+| Scope | One tab, off by default | All windows, on by default | The same setting as Changes |
+| Git command | `git blame --porcelain` with the current text | `git cat-file blob HEAD:./<name>` | `git status --porcelain=v1 -z` in the folder of the window |
+| Runs when | The column shows, typing stops, Kiri becomes active | The file opens, Kiri becomes active | 0.2 s after the sidebar shows first, after a change that `FolderWatcher` reports, Kiri becomes active |
+| Between runs | Changed lines show as not committed | Kiri compares the committed text with the editor text after each edit | The old marks stay |
+
+`FolderGit` runs git once at a time. After an answer it waits at least 1 s, or five times as long as git needed. Changes during this time cause one more run.
 
 Rules for `GitRunner`:
 
 - It uses Homebrew's git, or Apple's git if the developer tools are installed. It never causes the macOS dialog that offers to install the tools.
 - It sets `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0` and `core.fsmonitor=false`. Thus git does not write to the repository, ask for a password or start a program that the repository names.
+- `git status` also compares files through the filters of the configuration (`filter.<name>.clean`). Kiri turns off the filters that the repository itself names (`filterOverrides`, `GitFilters`), and keeps the filters of the user, for example Git LFS. It does not look into submodules, because git would start there with the configuration of the submodule.
+- For a command that needs no server, use `GitRunner.offline`.
 - Each run has a time limit and can be cancelled.
 
 ## 10. Folder windows
@@ -614,6 +618,8 @@ flowchart LR
     FC --> FS["FolderSession<br/>FileNode tree"]
     FC --> FI["FolderIndex<br/>all file paths"]
     FE["FolderExpansion<br/>saved open folders"] <--> FS
+    FC --> FG["FolderGit<br/>git status"]
+    FG --> Side
     FS --> SR["SidebarRows<br/>flat list of lines"]
     SR --> Side["FolderSidebar"]
     SR --> SF
@@ -628,6 +634,7 @@ flowchart LR
   - The identifier of a line is also the target of `scrollTo`. Thus the list can scroll to a line that has no view yet.
   - `FolderSession.rows` keeps the list. It makes the list again after a change of `expanded`, of `generation` or of a value in `FileNode` that the list uses: the content, `isReading` and `problem`. `FileNode.changes` counts the changes of these values. If the list uses a new value of `FileNode`, count its changes too.
   - The sidebar does not observe a `FileNode`, so a change there does not draw the sidebar again. A change of `expanded` or `generation` does. Thus code that reads a folder again calls `treeChanged()`.
+  - The line reads the git mark of its file from `FolderGit`, and the list does not. Thus a new answer of git draws only the rows near the visible area whose mark changes.
   - `FileRow` gets plain values and does not read the session while it draws. Thus an arrow key draws two rows again. `-KiriSidebarRowsTest` checks this and the number of views.
 - `FolderIndex` reads all paths in the background for the palette and for find in the sidebar. It skips `.git`, `node_modules`, build folders and similar folders.
 - `FolderWatcher` uses FSEvents. The tree reads only the changed folders again. The index, if it is in use, reads the whole folder again.
@@ -779,7 +786,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
 | Documents of Office and iWork | Quick Look draws them, and macOS decides what it loads. In tests it loaded no picture and no template from the network. A web link opens in the browser without a question. Links to files, to mail and to other apps did nothing. Kiri cannot check a link before it opens, because the public API has no call for it. An iWork file from before 2013 shows a PDF in another process: `DocumentShield` takes all clicks on it. Kiri does not get the password |
 | Mermaid diagrams | DOMPurify cleans the result. The page shows it as an image |
-| Git | No file-system monitor, no text conversion programs and no prompts from the repository's configuration. See section 9 |
+| Git | No file-system monitor, no text conversion programs, no filters for `git status` and no prompts from the repository's configuration. See section 9 |
 | Hosts | ssh of macOS checks the key of the host. Kiri shows the fingerprint of a new host and refuses a changed key. A host name cannot start with `-`, and `--` comes before it. Each path in a script is quoted. Agent, X11 and port forwarding are off. Kiri never writes to `~/.ssh/config` |
 | Text from a host | SFTP messages have a size limit. Kiri ignores text that the shell of the host prints first. Control characters are removed from messages |
 | Passwords for hosts and sudo | In memory until Kiri quits, or in the Keychain with Remember. Kiri keeps a password or a passphrase only when it is sure that ssh or sudo accepted it. ssh asks again for a wrong one, up to `NumberOfPasswordPrompts` (`ssh -G`). If there are jump hosts (`ProxyJump`), the smallest number counts. Thus Kiri does not keep the answer to the last try. It never keeps a one-time code. `kiri-askpass` reaches Kiri only through a socket in a private folder |
@@ -836,6 +843,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Saved subfolders of a host that Kiri reads at a time | 8 | `FolderExpansion` |
 | Recovery copy after an edit | 5 s | `KiriAppDelegate` |
 | Git time limit | 20 s | `GitRunner` |
+| Pause between two runs of `git status` for the sidebar | 1 s, or 5 times the last run | `FolderGit` |
 | Part of a log on a host that shows first | 10 MB | `RemoteLog` |
 | Free disk space that must stay after Load Whole File | 500 MB | `RemoteCopy` |
 | A lost connection to a host is known after | 10 to 15 s | `SSHCommand` |
@@ -881,7 +889,7 @@ flowchart TD
 | Change how a file opens | `KiriDocument.swift`, `TextFile.swift`, `MediaKind.swift` |
 | Add a read-only viewer | `MediaViewer.swift` (protocol `MediaContent`), `MediaKind.swift` |
 | Change tabs or the split | `WindowTabs.swift`, `EditorPanels.swift`, `TabLayout.swift`, `SplitLayout.swift` |
-| Change the folder sidebar | `FolderSidebar.swift`, `SidebarRows.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
+| Change the folder sidebar | `FolderSidebar.swift`, `SidebarRows.swift`, `FolderGit.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Web/` |

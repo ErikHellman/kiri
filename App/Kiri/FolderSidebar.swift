@@ -35,6 +35,8 @@ import SwiftUI
     /// Opens the folders that were open the last time, and keeps those that
     /// are for the next.
     @ObservationIgnored private(set) var expansion: FolderExpansion!
+    /// What differs from the last commit. Nil for a folder on a host.
+    @ObservationIgnored private(set) var git: FolderGit?
 
     /// Files made, renamed and deleted outside Kiri: the folders the tree
     /// shows read again, and the index too (`changed(_:root:)`).
@@ -54,6 +56,7 @@ import SwiftUI
             remote = RemoteTree(location, session: self)
             return
         }
+        git = FolderGit(root: root.url)
         watch()
         Telemetry.track("folder_open")
     }
@@ -84,6 +87,7 @@ import SwiftUI
         root.reload()
         generation += 1
         index.refreshIfInUse()
+        git?.refresh()
     }
 
     // MARK: Changes outside Kiri
@@ -118,8 +122,10 @@ import SwiftUI
         }
         var reread = false
         var reachesIndex = false
+        var places: [[String]] = []
         for folder in folders {
             guard let names = FolderChanges.names(of: folder, under: real) ?? FolderChanges.names(of: folder, under: root.url.path) else { continue }
+            places.append(names)
             if FolderChanges.reachesIndex(names, skipping: FolderIndex.skippedFolders) { reachesIndex = true }
             if let node = root.readFolder(at: names) {
                 node.reload()
@@ -130,6 +136,7 @@ import SwiftUI
         }
         if reread { generation += 1 }
         if reachesIndex { indexSoon() }
+        git?.changed(in: places)
     }
 
     /// The index reads the whole folder, so it reads it once for the
@@ -706,7 +713,10 @@ struct FolderSidebar: View {
         .onChange(of: session.editing(in: tabs.window)) { old, new in
             if old != nil, new == nil { focused = true }
         }
-        .onAppear { session.expansion.sidebarAppeared() }
+        .onAppear {
+            session.expansion.sidebarAppeared()
+            session.git?.sidebarAppeared()
+        }
         .onChange(of: showsKeyboard, initial: true) { _, now in
             if model.sidebarShowsKeyboard != now { model.sidebarShowsKeyboard = now }
         }
@@ -891,8 +901,9 @@ private struct SidebarList: View {
         }
     }
 
-    /// One line. It follows the keyboard's row and the open folders, and
-    /// gives its row plain values, so only the rows that change are drawn.
+    /// One line. It follows the keyboard's row, the open folders and what git
+    /// says, and gives its row plain values, so only the rows that change are
+    /// drawn.
     struct SidebarLineView: View {
         let line: SidebarLine
         let list: SidebarList
@@ -907,7 +918,7 @@ private struct SidebarList: View {
                     FileRow(node: row.node, depth: row.depth, session: list.session, tabs: list.tabs,
                             isExpanded: isFolder && list.session.expanded.contains(url), isCurrent: url == list.currentFile,
                             hasCursor: list.showsKeyboard && url == list.session.cursor, isRenamed: url == list.renamed,
-                            mark: isFolder ? nil : list.marks[url])
+                            mark: isFolder ? nil : list.marks[url], git: list.session.git?.mark(of: row.node))
                 case .newFile(let depth):
                     NameRow(session: list.session, depth: depth)
                 case .state(let words, _, let depth):
@@ -938,6 +949,10 @@ private struct FileRow: View {
     /// (slanted while it is the preview), and one with unsaved changes has
     /// the tabs' amber dot at the row's end.
     let mark: WindowTabs.FileMark?
+    /// How it differs from the last commit: the name has the mark's color,
+    /// with a letter at the end of a file's row and a ring at the end of a
+    /// folder's.
+    let git: GitStatus.Mark?
     @State private var hovering = false
     @Environment(\.honeyAppearance) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -959,6 +974,7 @@ private struct FileRow: View {
 
     private var row: some View {
         let isOpen = isCurrent || mark != nil
+        let ink = git.map { Color(nsColor: .honeyFixed($0.ink(in: Honey.theme))) }
         return Button {
             session.cursor = node.url
             if node.isDirectory {
@@ -990,10 +1006,22 @@ private struct FileRow: View {
                 Text(node.name)
                     .font(mark?.preview == true ? .honeyOblique(.subheadline, weight: .bold)
                           : .honey(.subheadline, weight: isOpen ? .bold : .semibold))
-                    .foregroundStyle(isOpen ? Color.honeyFg : Color.honeyFg.opacity(0.85))
+                    .foregroundStyle(ink ?? (isOpen ? Color.honeyFg : Color.honeyFg.opacity(0.85)))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
+                if let git, let ink {
+                    Group {
+                        if node.isDirectory {
+                            // (Not a dot: that is a file's unsaved changes.)
+                            Circle().strokeBorder(ink, lineWidth: 1.5).frame(width: 7, height: 7)
+                        } else {
+                            Text(git.letter).font(.honey(.caption, weight: .bold)).foregroundStyle(ink)
+                        }
+                    }
+                    .frame(width: 14)
+                    .transition(.opacity)
+                }
                 if mark?.edited == true {
                     Circle().fill(Color.honeyAccent).frame(width: 7, height: 7)
                         .padding(.trailing, 4)
@@ -1001,6 +1029,7 @@ private struct FileRow: View {
                 }
             }
             .animation(HoneyMotion(appearance, systemReduced: reduce).quick, value: mark?.edited)
+            .animation(HoneyMotion(appearance, systemReduced: reduce).quick, value: git)
             .padding(.leading, 6 + CGFloat(depth) * 14)
             .padding(.trailing, 6)
             .frame(height: 26)
@@ -1028,12 +1057,12 @@ private struct FileRow: View {
         }
         .focusable(false) // the sidebar takes the keys, not each row
         .onHover { hovering = $0 }
-        .help(node.url.remote?.description ?? node.url.path)
+        .help((node.url.remote?.description ?? node.url.path) + (git.map { "\nGit: \($0.words(isFolder: node.isDirectory))" } ?? ""))
         // The tree in words, since SwiftUI has no outline to say
         // it is: a folder is open or closed, and a row inside one
         // says how deep it is.
         .accessibilityLabel(node.isDirectory ? "\(node.name), folder" : node.name)
-        .accessibilityValue(Self.spokenState(folderExpanded: node.isDirectory ? isExpanded : nil, mark: mark, depth: depth))
+        .accessibilityValue(Self.spokenState(folderExpanded: node.isDirectory ? isExpanded : nil, mark: mark, git: git, depth: depth))
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 
@@ -1055,11 +1084,13 @@ private struct FileRow: View {
 extension FileRow {
     /// What VoiceOver hears after a row's name: "expanded" or "collapsed"
     /// for a folder, "Open", "Open, edited" or "Preview" for a file in a
-    /// tab, and "level 2" and deeper for a row inside a folder.
-    static func spokenState(folderExpanded: Bool?, mark: WindowTabs.FileMark?, depth: Int) -> String {
+    /// tab, "modified" and so on for one that differs from the last commit,
+    /// and "level 2" and deeper for a row inside a folder.
+    static func spokenState(folderExpanded: Bool?, mark: WindowTabs.FileMark?, git: GitStatus.Mark?, depth: Int) -> String {
         var parts: [String] = []
         if let folderExpanded { parts.append(folderExpanded ? "expanded" : "collapsed") }
         if let mark { parts.append(mark.preview ? "Preview" : mark.edited ? "Open, edited" : "Open") }
+        if let git { parts.append(git.words(isFolder: folderExpanded != nil)) }
         if depth > 0 { parts.append("level \(depth + 1)") }
         return parts.joined(separator: ", ")
     }
