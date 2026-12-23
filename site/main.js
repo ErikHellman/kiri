@@ -100,8 +100,12 @@ function load(video) {
 
 function update(video) {
   const wanted = video.dataset.visible && !video.dataset.stopped && !reduce.matches;
-  if (wanted) video.play().catch(() => {});
-  else video.pause();
+  if (!wanted) return video.pause();
+  // A jump to a section can show a clip before the loader has seen it. A new
+  // source stops the clip, so set the source first.
+  near.add(video);
+  load(video);
+  video.play().catch(() => {});
 }
 
 const loader = new IntersectionObserver((entries) => {

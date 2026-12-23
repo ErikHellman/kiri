@@ -20,6 +20,6 @@ The website of Kiri, https://kiri.hellsoft.se. It is static HTML and CSS with tw
 - `node scripts/promo/promo.mjs` (Node and Playwright) writes `assets/` from the window captures in `docs/promo/shots`. Change the script or the captures and run it again. Do not edit the images.
 - `scripts/promo/videos.sh` (ffmpeg and cwebp) writes `assets/video/` from the finished promo videos. Those videos are not in the repository. Git keeps each version of a clip, so make only the clips that change: `scripts/promo/videos.sh remote`.
 - A clip loads when it is near the screen and plays while it is on the screen. It has a pause button. With Reduce Motion it does not start by itself. Say in the text beside a clip what the clip shows.
-- To check clips, serve the folder (`python3 -m http.server`) and use Safari or the WebKit of Playwright. Fonts do not load from `file://`.
+- To check clips, serve the folder (`python3 -m http.server`) and use Safari or the WebKit of Playwright, and also Chrome. Jump to a section from the navigation and reload a few times: the clip must play each time. Fonts do not load from `file://`.
 - The startup time on the page is a measurement of a release (`-KiriLaunchTiming YES`). Measure again before you change it, and correct the root `README.md` and `docs/FEATURES.md` too.
 - When a feature changes, compare `index.html` with the root `README.md` and `docs/FEATURES.md`. If the change affects how the site is built or published, update `ARCHITECTURE.md` (section 19) and the root `README.md` in the same pull request.
