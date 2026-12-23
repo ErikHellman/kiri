@@ -346,8 +346,25 @@ A folder window shows its tree in a `chrome` glass panel beside the editor (`Fol
 | In the preview tab | The same, slanted |
 | Unsaved changes | A 7 pt `accent` dot at the end |
 | The file that the window shows | An `accent-soft` capsule |
+| Differs from the last commit | The name in the color of its git mark, and a letter at the end (12 pt, 700) |
+| A folder that contains such files | The same color, and a 7 pt ring at the end |
 
 The marks come from the items of the tab strip (`WindowTabs.openFiles`), so they change together with the tabs. VoiceOver reads "Open", "Open, edited" or "Preview", and the current file as selected.
+
+**Git marks** (`GitStatus.Mark`, `FolderGit`)
+
+| Mark | Color | Letter |
+|---|---|---|
+| Changed | `accent-ink` | M |
+| Added | `ok` | A |
+| Untracked | `ok` | U |
+| Conflict | `danger` | ! |
+
+- The colors are those of the marks in the gutter. For the small text of a row, each color has 15% of `fg` in it (`Mark.ink`). `GitStatusTests` checks a contrast of 4.5:1 on `surface-2`, `canvas`, `surface` and `accent-soft`, and 7:1 with high contrast, in all themes.
+- The letter shows the mark without the color. In Matcha, `accent-ink` and `ok` are both green.
+- The mark of a folder is a ring and not a dot, because a dot means unsaved changes.
+- A mark that comes, goes or changes fades in `Honey.quick`.
+- VoiceOver reads "modified", "added", "untracked" or "conflict" after the state of the tab, and for a folder "contains changes". The help tag of the row shows the same words below the path.
 
 **Context menus** (`SidebarMenu`) are system menus:
 

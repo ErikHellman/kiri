@@ -94,6 +94,7 @@ Open a folder with `kiri <folder>` or File ▸ Open Folder…. Its files show in
 
 - Each file has an icon for its type, in the color of its language. Folders are amber.
 - The name of an open file is bold. The name of the file in the preview tab is also slanted. A file with unsaved changes has an amber dot.
+- In a git repository, a file that differs from the last commit has a color and a letter. See [Git changes](#git-changes).
 - The context menu has Open in New Window, Reveal in Finder, Copy Path and Copy Relative Path. A file also has Open to the Side and Rename…. A folder and the empty area have New File….
 - You type a new name in the row itself. Return accepts the name and Escape cancels. Kiri refuses a name that exists. The tab of a renamed file changes with it.
 
@@ -261,6 +262,23 @@ View ▸ Git Changes is on by default. It marks the lines that differ from the l
 - Click a mark, or press ⌥⌃⌘C (View ▸ Show Change), to see the committed lines below the change. **Revert** puts them back as one edit that you can undo.
 - ⌃⌥↓ and ⌃⌥↑ go to the next and the previous change. View ▸ Revert Change reverts the change at the caret.
 - Kiri reads the committed file when the file opens and when you return to Kiri. A file that git does not track has no marks.
+
+**In the sidebar**
+
+If the folder of the window is in a git repository, the sidebar shows which files differ from the last commit:
+
+| Name and letter | Meaning |
+|---|---|
+| Amber, `M` | Changed |
+| Green, `A` | Added: a new file that is part of the next commit |
+| Green, `U` | Untracked: a new file that git does not know |
+| Red, `!` | A conflict from a merge |
+
+- The color for changed files is the accent color of the theme. Thus it is amber only in Honey.
+- A folder has a small ring and the color of what is in it. If it contains different kinds, a conflict comes first, then a change, then a new file. A deleted file counts as a change of its folder.
+- The marks follow a save, `git add`, a commit and a checkout, usually in less than two seconds. If the repository of the folder is above the folder of the window, some of them show when you return to Kiri.
+- Ignored files have no mark. The files in a submodule have no marks, and neither do the files of a repository inside a folder that is not in a repository.
+- View ▸ Git Changes turns these marks off together with the marks in the text.
 
 ## Git branch
 

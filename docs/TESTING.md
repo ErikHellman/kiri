@@ -57,7 +57,8 @@ cd KiriKit && swift test
 | Git blame parser | `GitBlameTests` |
 | Git changes | `GitChangesTests` |
 | Git branch and uncommitted changes | `GitStateTests` |
-| Filters of a repository that must not run | `GitFiltersTests` |
+| Git marks of the sidebar: what git writes, folders, colors, 20,000 files | `GitStatusTests` |
+| Filters that a repository names | `GitFiltersTests` |
 | Status bar texts | `StatusTextTests` |
 | Indentation: reading it from a text, and the order of its sources | `IndentationTests` |
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
@@ -93,6 +94,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriPaletteTest`](#parts-of--kiribehaviortest) | Command palette, language picker, Go to Line |
 | [`-KiriSidebarTest`](#parts-of--kiribehaviortest) | Folder sidebar |
 | [`-KiriSidebarRowsTest`](#-kirisidebarrowstest) | Folder sidebar with thousands of files |
+| [`-KiriSidebarGitTest`](#-kirisidebargittest) | Git marks of the folder sidebar |
 | [`-KiriSettingsTest`](#parts-of--kiribehaviortest) | Settings ▸ General |
 | [`-KiriPositionTest`](#parts-of--kiribehaviortest) | Kept file positions |
 | [`-KiriReopenTest`](#parts-of--kiribehaviortest) | The last file or folder, Open Recent |
@@ -115,7 +117,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
 | [`-KiriRemoteTest`](#-kiriremotetest) | Files, folders and logs on a host. Use `scripts/test-remote.sh` |
 | [`-KiriFeedbackTest`](#-kirifeedbacktest) | Send Feedback |
-| [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new |
+| [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new. Needs a notes file and no `<file>` |
 | [`-KiriPerfTest`](#-kiriperftest) | Cost of typing, scrolling and find. Use a large file |
 | [`-KiriRelaunchTest <phase>`](#-kirirelaunchtest) | What only a second launch shows |
 
@@ -248,6 +250,16 @@ The test makes its own repositories in the temporary folder. It is also part of 
 - A file outside a repository has no branch. The branch comes back with the first tab.
 - A filter in the configuration of the repository does not run.
 - A long name is shortened. The narrow form has only the symbol and the dot.
+
+### `-KiriSidebarGitTest`
+
+The test makes its own repository in the temporary folder. It is also part of `-KiriBehaviorTest`.
+
+- The marks of a changed, an added, an untracked and a conflicting file, and of the folders that they are in. A deleted file marks its folder.
+- Git does not run a filter that the configuration of the repository names.
+- What VoiceOver reads for a file and for a folder.
+- The marks follow a change on the disk and a commit.
+- View ▸ Git Changes off and on. A folder outside a repository has no marks.
 
 ### `-KiriIndentTest`
 
@@ -526,7 +538,11 @@ For a picture, use `-KiriShowFeedback general|crash` with `-KiriFeedbackText <te
 
 ### `-KiriWhatsNewTest`
 
-Use it with `-KiriShowWhatsNew <notes file>`.
+Give it a notes file, for example `docs/release-notes/0.10.0.md`, and no document. With a document there is no first-run hint, and without the notes there is nothing to show. Checks then fail.
+
+```sh
+Kiri.app/Contents/MacOS/Kiri -KiriShowWhatsNew <notes file> -KiriWhatsNewTest YES -ApplePersistenceIgnoreState YES
+```
 
 - The first tab shows the notice in place of the first-run hint, with Close and the "Don't show after updates" box. Other tabs do not show it.
 - Escape closes it. Help ▸ What's New in Kiri shows it again. The first typed character ends it.
@@ -537,6 +553,7 @@ Use it with `-KiriShowWhatsNew <notes file>`.
 The test makes its own folders in the temporary folder: one with 5,000 files, and one with 100 subfolders of 20 files. It is not part of `-KiriBehaviorTest`.
 
 - **The checks count rows.** `SidebarProbe` counts the rows that SwiftUI makes or draws again. An open folder makes only the rows near the visible area. ↓ draws two rows. Find, Home and End make only the rows near their path.
+- All 5,000 files have a git mark. When the marks go and come back, only the rows near the visible area are drawn.
 - The list scrolls to the match of find, also in a closed folder, and each time to the first and the last row.
 - **The times are information.** The lines with `SELFTEST INFO` show the longest block of the main thread, and separately the time to read and sort the folder. They do not fail the test. Use a Release build with `KIRI_SELFTEST` for them.
 - SwiftUI draws only a visible window. Thus the test puts its windows above all others. They are almost transparent and ignore the pointer. If the screen is locked, the test skips its checks.

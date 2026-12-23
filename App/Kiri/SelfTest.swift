@@ -64,6 +64,23 @@ enum SelfTest {
             }
             return
         }
+        // -KiriSidebarGitTest YES: the git marks of the sidebar alone
+        // (`SidebarGitSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriSidebarGitTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the sidebar's git checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await sidebarGitStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE sidebar-git")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriSettingsTest YES: Settings' checks alone (part of
         // -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriSettingsTest"), !started {
@@ -2460,6 +2477,7 @@ enum SelfTest {
                         await paletteStage(window)
                         await dropStage(window)
                         await sidebarStage(window)
+                        await sidebarGitStage(window)
                         await themeFadeStage(window)
                         await themePreviewStage(window)
                         await settingsStage(window)
