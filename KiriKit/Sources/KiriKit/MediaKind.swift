@@ -1,8 +1,8 @@
 import Foundation
 
 /// A file Kiri shows in a read-only viewer instead of the editor: a
-/// picture, a video (or a sound), a PDF, a document of Office or iWork, or
-/// the list of what an archive holds.
+/// picture, a video (or a sound), a PDF, a document of Office or iWork, the
+/// list of what an archive holds, or the symbols of a program.
 ///
 /// Told from the file's first bytes (`headLength` of them), which say what
 /// a file is whatever it is called; the name only decides for formats whose
@@ -21,6 +21,23 @@ public enum MediaKind: Equatable, Hashable, Sendable {
     case archive(ArchiveFormat)
     /// A Word, Excel, PowerPoint, Pages, Numbers or Keynote document.
     case document(DocumentFormat)
+    /// A program or library, whose symbols the viewer lists.
+    case program(ProgramFormat)
+
+    public enum ProgramFormat: String, Hashable, Sendable {
+        case machO, elf, pe, coff, library
+
+        /// "Mach-O", "ELF", "PE", "COFF", "Static library".
+        public var name: String {
+            switch self {
+            case .machO: "Mach-O"
+            case .elf: "ELF"
+            case .pe: "PE"
+            case .coff: "COFF"
+            case .library: "Static library"
+            }
+        }
+    }
 
     public enum ArchiveFormat: String, Hashable, Sendable {
         case zip, tar, tarGzip
@@ -45,10 +62,11 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         case .pdf: "PDF"
         case .archive(let format): format.name
         case .document(let format): format.name
+        case .program(let format): format.name
         }
     }
 
-    /// "image", "video", "pdf", "archive" or "document", for telemetry.
+    /// "image", "video", "pdf", "archive", "document" or "program", for telemetry.
     public var family: String {
         switch self {
         case .image: "image"
@@ -56,6 +74,7 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         case .pdf: "pdf"
         case .archive: "archive"
         case .document: "document"
+        case .program: "program"
         }
     }
 
@@ -85,6 +104,10 @@ public enum MediaKind: Equatable, Hashable, Sendable {
             b.count >= offset + prefix.count && Array(b[offset..<offset + prefix.count]) == prefix
         }
         func ascii(_ s: String, at offset: Int = 0) -> Bool { starts(Array(s.utf8), at: offset) }
+
+        if let program = programFormat(b) { return .program(program) }
+        // (Only its processor starts an object file of Windows.)
+        if ext == "obj", b.contains(0), isObjectFile(b) { return .program(.coff) }
 
         // Pictures.
         if starts([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) { return .image(isAnimatedPNG(b) ? "APNG" : "PNG") }
@@ -187,6 +210,27 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         return false
     }
 
+    /// An object file for Windows: a processor, and a few sections.
+    static func isObjectFile(_ b: [UInt8]) -> Bool {
+        guard b.count >= 20 else { return false }
+        return PE.architecture(Int(b[0]) | Int(b[1]) << 8) != nil && b[3] == 0 && b[16] == 0 && b[17] == 0
+    }
+
+    /// The kind of program or library that starts with `b`.
+    static func programFormat(_ b: [UInt8]) -> ProgramFormat? {
+        if ProgramHead.isMachO(b) { return .machO }
+        if b.starts(with: [0x7F, 0x45, 0x4C, 0x46]) { return .elf }
+        // (A package of Debian is the same kind of file, with an archive in it.)
+        if b.starts(with: "!<arch>\n".utf8), !b.dropFirst(8).starts(with: "debian-binary".utf8) { return .library }
+        if b.starts(with: "MZ".utf8), b.count >= 64 {
+            let header = Int(b[60]) | Int(b[61]) << 8 | Int(b[62]) << 16 | Int(b[63]) << 24
+            // (A header past the bytes that were read is taken at its word,
+            // unless the rest is text.)
+            if header + 4 <= b.count ? Array(b[header..<header + 4]) == [0x50, 0x45, 0, 0] : header < 1 << 20 && b.contains(0) { return .pe }
+        }
+        return nil
+    }
+
     /// An animated PNG has an `acTL` chunk before its first `IDAT`.
     private static func isAnimatedPNG(_ b: [UInt8]) -> Bool {
         var i = 8
@@ -232,6 +276,10 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         "3gp": "3GPP", "3g2": "3GPP", "m4a": "MPEG-4 Audio", "mp3": "MP3", "wav": "WAVE", "aif": "AIFF", "aiff": "AIFF",
     ]
 
+    private static let programExtensions: [String: ProgramFormat] = [
+        "dylib": .machO, "o": .machO, "so": .elf, "exe": .pe, "dll": .pe, "a": .library, "lib": .library, "rlib": .library,
+    ]
+
     /// The file names the folder sidebar marks as pictures, videos, PDFs,
     /// documents and archives (`FileIcon`), from the name alone.
     public static func guess(fileName: String) -> MediaKind? {
@@ -244,6 +292,7 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         if ext == "zip" || ext == "jar" || ext == "aar" || ext == "apk" || ext == "ipa" || ext == "war" { return .archive(.zip) }
         if ext == "tgz" || name.hasSuffix(".tar.gz") { return .archive(.tarGzip) }
         if ext == "tar" { return .archive(.tar) }
+        if let program = programExtensions[ext] { return .program(program) }
         return DocumentFormat.guess(ext: ext).map(MediaKind.document)
     }
 }
@@ -269,4 +318,23 @@ public enum MediaText {
 
     /// "1 file", "142 files".
     public static func files(_ count: Int) -> String { count == 1 ? "1 file" : "\(count) files" }
+}
+
+/// What the first bytes of a program say.
+public enum ProgramHead {
+    /// A Mach-O program or library, for one processor or for several.
+    public static func isMachO(_ head: [UInt8]) -> Bool {
+        guard head.count >= 8 else { return false }
+        switch Array(head[..<4]) {
+        case [0xCF, 0xFA, 0xED, 0xFE], [0xCE, 0xFA, 0xED, 0xFE], [0xFE, 0xED, 0xFA, 0xCF], [0xFE, 0xED, 0xFA, 0xCE]: return true
+        default: return isUniversal(head)
+        }
+    }
+
+    /// Several Mach-O programs in one file. (A Java class starts the same;
+    /// its version, 45 and up, is where the number of processors is.)
+    static func isUniversal(_ head: [UInt8]) -> Bool {
+        guard head.count >= 8, Array(head[..<3]) == [0xCA, 0xFE, 0xBA], head[3] == 0xBE || head[3] == 0xBF else { return false }
+        return head[4] == 0 && head[5] == 0 && head[6] == 0 && (1..<40).contains(head[7])
+    }
 }

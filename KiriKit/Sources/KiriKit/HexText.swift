@@ -124,18 +124,3 @@ public struct HexRow: Equatable, Sendable {
         return Hit(byte: i, inText: false, after: column - Double(hexColumn(i)) >= 1)
     }
 }
-
-extension HexText {
-    /// A file that starts with `head` is a Mach-O program or library, for
-    /// one processor or for several.
-    public static func isMacProgram(_ head: [UInt8]) -> Bool {
-        guard head.count >= 8 else { return false }
-        switch Array(head[..<4]) {
-        case [0xCF, 0xFA, 0xED, 0xFE], [0xCE, 0xFA, 0xED, 0xFE], [0xFE, 0xED, 0xFA, 0xCF], [0xFE, 0xED, 0xFA, 0xCE]: return true
-        // (A Java class starts the same; its version, 45 and up, is where
-        // the number of processors is.)
-        case [0xCA, 0xFE, 0xBA, 0xBE], [0xCA, 0xFE, 0xBA, 0xBF]: return head[4] == 0 && head[5] == 0 && head[6] == 0 && head[7] < 40
-        default: return false
-        }
-    }
-}

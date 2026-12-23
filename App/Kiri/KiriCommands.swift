@@ -575,6 +575,11 @@ enum EditAction {
             return
         }
         if action == .show || action == .showReplace { Telemetry.track("find_open", ["replace": action == .showReplace]) }
+        // The list of a program's symbols has a filter of its own.
+        if let program = editor?.media?.program {
+            if action == .show || action == .showReplace { program.find() } else { NSSound.beep() }
+            return
+        }
         // A picture, a video, a document or an archive has no text to find in, nor has
         // a PDF that waits for its password.
         if let editor, let status = editor.mediaStatus, status.pages == nil {

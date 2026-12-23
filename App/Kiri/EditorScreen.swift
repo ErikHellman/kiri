@@ -184,6 +184,9 @@ private struct TabScreen: View {
             if tab.canPreviewText {
                 PreviewSwitch(tab: tab).transition(.opacity)
             }
+            if document.isProgram, document.canShowHex {
+                ProgramSwitch(document: document).transition(.opacity)
+            }
             HoneyTaskButton("Save", systemImage: "square.and.arrow.down", state: saveState, pending: tabs.dirty, action: save)
                 .help(document.hex != nil && document.isReadOnly ? "Read-only: Enable Editing, in the status bar, lets the bytes be changed"
                       : document.isLargeFile ? "Read-only: large files open for reading and searching"
@@ -243,6 +246,18 @@ private struct AnnotateButton: View {
         }
         .buttonStyle(.honeyIcon)
         .help(Keys.help(on ? "Hide the annotation bar" : "Annotate: highlight, underline or strike through text", .annotationBar))
+    }
+}
+
+/// Symbols or Hex, for a program or library (View ▸ Hex).
+private struct ProgramSwitch: View {
+    let document: KiriDocument
+
+    var body: some View {
+        HoneySegmentedPicker([(value: false, label: "Symbols"), (value: true, label: "Hex")],
+                             selection: Binding(get: { document.hex != nil }, set: { document.setHex($0) }))
+            .accessibilityLabel("Show program as")
+            .help(Keys.help("Show the symbols or the bytes", .hex))
     }
 }
 

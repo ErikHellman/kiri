@@ -178,6 +178,10 @@ extension UTType {
     var hexEditing = false
     /// The file has nothing else to show.
     var hexOnly = false
+    /// What the file showed as before hex: the way back to it.
+    var hexCameFrom: MediaKind?
+    /// How the list of a program's symbols was left (`ProgramViewer`).
+    @ObservationIgnored var programPlace: ProgramViewer.Place?
     /// What to select once the bytes show.
     @ObservationIgnored var hexTarget: Range<Int>?
     /// The bytes that were typed last, one undo step while the typing goes on.

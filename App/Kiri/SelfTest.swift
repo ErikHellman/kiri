@@ -269,6 +269,21 @@ enum SelfTest {
             }
             return
         }
+        // -KiriProgramTest YES: the checks of the list of symbols
+        // (`ProgramSelfTest.swift`), in a launch with any small file.
+        if UserDefaults.standard.bool(forKey: "KiriProgramTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                Task { @MainActor in
+                    await programStage()
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE program")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriViewerTest YES: the viewers' checks (`ViewerSelfTest.swift`),
         // in a launch with any small file.
         if UserDefaults.standard.bool(forKey: "KiriViewerTest"), !started {

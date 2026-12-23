@@ -32,7 +32,7 @@ enum MediaZoom { case bigger, smaller, actualSize }
 
 /// One kind of viewer: a picture (`ImageViewer`), a video (`VideoViewer`),
 /// a PDF (`PDFViewer`), a document of Office or iWork (`DocumentViewer`), an
-/// archive's contents (`ArchiveViewer`).
+/// archive's contents (`ArchiveViewer`), a program's symbols (`ProgramViewer`).
 @MainActor protocol MediaContent: AnyObject {
     /// What goes in the editor's place.
     var view: NSView { get }
@@ -77,6 +77,7 @@ final class MediaViewer {
         case .pdf: content = PDFViewer(file: document.pdf ?? PDFFile(), model: model)
         case .archive(let format): content = ArchiveViewer(format: format)
         case .document(let format): content = DocumentViewer(format: format)
+        case .program: content = ProgramViewer(place: document.programPlace)
         }
         view = ViewerContainer(content: content.view)
         view.zoomHandler = { [weak content] event in content?.zoomGesture(event) }
@@ -88,6 +89,10 @@ final class MediaViewer {
             self?.gaps = $0
             self?.publish()
         }
+        if let program {
+            program.showInHex = { [weak document] offset in document?.setHex(true, selecting: offset..<offset) }
+            program.onStop = { [weak document] in document?.programPlace = $0 }
+        }
         model.media = self
         document.mediaViewer = self
         publish()
@@ -97,6 +102,8 @@ final class MediaViewer {
     var keyView: NSView { content.keyView }
     /// The PDF's viewer, when it is one.
     var pdf: PDFViewer? { content as? PDFViewer }
+    /// The list of a program's symbols, when it is one.
+    var program: ProgramViewer? { content as? ProgramViewer }
 
     /// The file changed on disk (or was renamed): it shows again.
     func reload(_ new: MediaFile) {
@@ -147,6 +154,7 @@ final class MediaViewer {
         case .pdf: FileIcon.pdf.symbol
         case .archive: FileIcon.archive.symbol
         case .document(let format): FileIcon.document(format.family).symbol
+        case .program: FileIcon.program.symbol
         }
     }
 
@@ -162,6 +170,7 @@ final class MediaViewer {
         case .pdf: (document?.isReadOnly == false ? "" : "Read-only. ") + "Pinch, or scroll with ⌘ held, to zoom (or \(keys(.bigger)) and \(keys(.smaller)), \(keys(.actualSize)) for the actual size); double-click beside the text to fit the width; \(keys(.goToLine)) goes to a page."
         case .archive: "Read-only: what the archive holds, with each file’s size unpacked."
         case .document(let format): "Read-only, as macOS draws it: \(format.name) may show it differently."
+        case .program: "Read-only: the functions and data in it, and what it uses. \(keys(.hex)) shows its bytes."
         }
     }
 }
@@ -233,6 +242,8 @@ struct ViewerMessage: View {
     let detail: String
     /// Offers "Open in <app>" for this file.
     var url: URL?
+    /// Offers to show the file's bytes.
+    var showInHex: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -244,6 +255,7 @@ struct ViewerMessage: View {
             Text(detail).font(.honey(.body)).foregroundStyle(Color.honeyMuted).multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
             if let url { OpenElsewhereButton(url: url).padding(.top, 6) }
+            if let showInHex { Button("Show in Hex", action: showInHex).buttonStyle(.honeyGlass).padding(.top, 6) }
         }
         .padding(24)
         .padding(.bottom, 40) // clear of the status bar

@@ -81,6 +81,7 @@ public struct FileIcon: Hashable, Sendable {
         case .pdf?: pdf
         case .archive?: archive
         case .document(let format)?: document(format.family)
+        case .program?: program
         case nil: of(Language.detect(fileName: name))
         }
     }
@@ -90,6 +91,7 @@ public struct FileIcon: Hashable, Sendable {
     public static let video = FileIcon(symbol: "film", tint: .keyword)
     public static let pdf = FileIcon(symbol: "doc.text.image", tint: .tag)
     public static let archive = FileIcon(symbol: "doc.zipper", tint: .property)
+    public static let program = FileIcon(symbol: "cpu", tint: .number)
 
     /// A Word or Pages document, a spreadsheet, or slides.
     public static func document(_ family: DocumentFormat.Family) -> FileIcon {

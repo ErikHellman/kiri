@@ -36,6 +36,12 @@ extension KiriDocument {
         return (NSDocumentController.shared as? KiriDocumentController)?.isStream(fileURL) != true
     }
 
+    /// The file is a program or library, whether its symbols or its bytes show.
+    var isProgram: Bool {
+        if case .program? = hex == nil ? media?.kind : hexCameFrom { return true }
+        return false
+    }
+
     /// The bytes can be changed.
     var canEditHex: Bool { hex != nil && hexEditing }
 
@@ -68,6 +74,7 @@ extension KiriDocument {
             hexEditing = false
             hexOnly = false
             hexTarget = range
+            hexCameFrom = media?.kind
             becomeHex(file)
             undoManager?.removeAllActions()
         } catch {
@@ -120,7 +127,7 @@ extension KiriDocument {
         guard let hex, !hexEditing else { return }
         var text = "One wrong byte can make a file impossible to open. You type over the bytes that are there; none can be "
             + "added or removed. The file itself changes when you save it, and Undo takes a change back."
-        if HexText.isMacProgram(hex.bytes(0..<8)) {
+        if ProgramHead.isMachO(hex.bytes(0..<8)) {
             text += "\n\nThis is a program or library. A change breaks its signature, and macOS may then refuse to run it."
         }
         ask("Do you want to edit the bytes of “\(displayName ?? "")”?", text, button: "Enable Editing",
