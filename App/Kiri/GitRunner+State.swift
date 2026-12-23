@@ -20,7 +20,7 @@ nonisolated extension GitRunner {
     /// task: cancelling it stops git.
     @concurrent static func state(of root: URL) async -> GitState? {
         guard let git = executable() else { return nil }
-        let start = ["-C", root.path, "-c", "core.fsmonitor=false"]
+        let start = ["-C", root.path]
         guard let filters = await filterOverrides(git, in: root) else { return nil }
         // (A submodule counts when another commit of it is checked out. For
         // the files in it, git would start again there, with its own

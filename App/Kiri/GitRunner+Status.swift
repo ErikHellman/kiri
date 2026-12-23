@@ -13,7 +13,7 @@ nonisolated extension GitRunner {
     @concurrent static func status(of folder: URL) async -> GitStatus? {
         // (Asked first, because it starts no program.)
         guard GitRepository.root(containing: folder.appendingPathComponent("file")) != nil, let git = executable() else { return nil }
-        let start = ["-C", folder.path, "-c", "core.fsmonitor=false"]
+        let start = ["-C", folder.path]
         guard let prefix = await offline(git, start + ["rev-parse", "--show-prefix"]),
               let filters = await filterOverrides(git, in: folder) else { return nil }
         // (Of a submodule only that another commit of it is checked out:
