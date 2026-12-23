@@ -82,7 +82,10 @@ extension GitRepository {
         guard let text = try? String(contentsOf: entry, encoding: .utf8), text.hasPrefix("gitdir:") else { return entry }
         let path = text.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !path.isEmpty else { return entry }
-        return URL(fileURLWithPath: path, isDirectory: true, relativeTo: root).standardizedFileURL
+        // (Appended, not `relativeTo:`: that starts from the parent when the
+        // URL of the root doesn't end in a slash.)
+        let folder = path.hasPrefix("/") ? URL(fileURLWithPath: path, isDirectory: true) : root.appendingPathComponent(path, isDirectory: true)
+        return folder.standardizedFileURL
     }
 
     /// Whether a change in a folder of the repository, given by its names
