@@ -47,10 +47,16 @@ extension SelfTest {
 
     /// Two seconds of notes, as soft as a note can be.
     private static func midiStage(_ folder: URL) async {
-        var track: [UInt8] = [0, 0xFF, 0x03, 5] + Array("Scale".utf8) + [0, 0xFF, 0x51, 3, 0x07, 0xA1, 0x20]
+        var track: [UInt8] = [0, 0xFF, 0x03, 5]
+        track += Array("Scale".utf8)
+        track += [0, 0xFF, 0x51, 3, 0x07, 0xA1, 0x20]
         for note: UInt8 in [60, 62, 64, 65] { track += [0, 0x90, note, 1, 96, 0x80, note, 0] }
         track += [0, 0xFF, 0x2F, 0]
-        let bytes = Array("MThd".utf8) + [0, 0, 0, 6, 0, 0, 0, 1, 0, 96] + Array("MTrk".utf8) + [0, 0, 0, UInt8(track.count)] + track
+        var bytes: [UInt8] = Array("MThd".utf8)
+        bytes += [0, 0, 0, 6, 0, 0, 0, 1, 0, 96]
+        bytes += Array("MTrk".utf8)
+        bytes += [0, 0, 0, UInt8(track.count)]
+        bytes += track
         guard let (document, tab) = await open("scale.mid", Data(bytes), in: folder) else { return }
         guard let viewer = tab.mediaViewer?.contentForTests as? MIDIViewer else { report(false, "MIDI opens in its player"); return }
         await until { viewer.model.isReady || viewer.model.failure != nil }
