@@ -63,6 +63,11 @@ public struct FileIcon: Hashable, Sendable {
         Language.shell.id: FileIcon(symbol: script, tint: .string),
         Language.makefile.id: FileIcon(symbol: script, tint: .property),
         Language.dockerfile.id: FileIcon(symbol: script, tint: .function),
+        Language.batch.id: FileIcon(symbol: script, tint: .attribute),
+        Language.powershell.id: FileIcon(symbol: script, tint: .function),
+        Language.diff.id: FileIcon(symbol: "plus.forwardslash.minus", tint: .string),
+        Language.calendar.id: FileIcon(symbol: "calendar", tint: .tag),
+        Language.email.id: FileIcon(symbol: "envelope", tint: .function),
     ]
 
     /// The tints in use: each is checked for contrast on the sidebar's
@@ -81,6 +86,10 @@ public struct FileIcon: Hashable, Sendable {
         case .pdf?: pdf
         case .archive?: archive
         case .document(let format)?: document(format.family)
+        case .program?: program
+        case .midi?: midi
+        case .font?: font
+        case .certificate?: certificate
         case nil: of(Language.detect(fileName: name))
         }
     }
@@ -90,6 +99,10 @@ public struct FileIcon: Hashable, Sendable {
     public static let video = FileIcon(symbol: "film", tint: .keyword)
     public static let pdf = FileIcon(symbol: "doc.text.image", tint: .tag)
     public static let archive = FileIcon(symbol: "doc.zipper", tint: .property)
+    public static let font = FileIcon(symbol: "textformat", tint: .heading)
+    public static let certificate = FileIcon(symbol: "checkmark.seal", tint: .number)
+    public static let midi = FileIcon(symbol: "pianokeys", tint: .keyword)
+    public static let program = FileIcon(symbol: "cpu", tint: .number)
 
     /// A Word or Pages document, a spreadsheet, or slides.
     public static func document(_ family: DocumentFormat.Family) -> FileIcon {

@@ -95,12 +95,21 @@ import Observation
     /// The PDF's viewer, when the tab shows one that can be read: it is
     /// searched page by page, off the main thread.
     private var pdf: PDFViewer? { (model?.media?.pdf).flatMap { $0.isReady ? $0 : nil } }
+    /// The view of the file's bytes, when the tab shows them: they are
+    /// searched as a large file is.
+    private var hex: HexViewer? { model?.hex }
+    /// The tab shows a file in hex.
+    var searchesHex: Bool { model?.hexStatus != nil }
+    /// In hex: the query is bytes ("48 65 6C"), not text.
+    var queryIsBytes = false {
+        didSet { if queryIsBytes != oldValue { queryChanged() } }
+    }
     /// The tab shows a PDF.
     var searchesPDF: Bool { model?.mediaStatus?.pages != nil }
     /// The tab shows a large file.
     var searchesLargeFile: Bool { model?.large != nil }
     /// The file is read-only: there is nothing to replace.
-    var isReadOnly: Bool { searchesLargeFile || searchesPDF }
+    var isReadOnly: Bool { searchesLargeFile || searchesPDF || searchesHex }
     /// The PDF that shows has no text.
     @ObservationIgnored private var pdfHasNoText = false
 
@@ -120,6 +129,7 @@ import Observation
     }
 
     private var selection: Range<Int> {
+        if let hex { return hex.view.selectedBytes }
         if let large { return large.view.selectedBytes }
         if let pdf { return pdf.selectedRange }
         let r = textView?.selectedRange() ?? NSRange(location: 0, length: 0)
@@ -147,7 +157,7 @@ import Observation
         switch status {
         case .idle: return ""
         case .none: return "No matches"
-        case .invalid: return "Invalid pattern"
+        case .invalid: return searchesHex ? "Not hex" : "Invalid pattern"
         case .noText: return "No text to find"
         case .found(let current, let total, let more):
             // Grouped, so a long count reads at a glance: "42 of 100,000+".
@@ -188,7 +198,7 @@ import Observation
     /// ⌘F / ⌥⌘F: opens the bar with the keyboard in the find field. A
     /// selection within one line becomes the query.
     func show(replace: Bool = false) {
-        if large != nil {
+        if large != nil || hex != nil {
             showLarge()
             return
         }
@@ -227,6 +237,12 @@ import Observation
         notice = nil
         textView?.marksIfLoaded?.clearMatches()
         model?.overlayChanged()
+        if let hex {
+            hex.view.show(matches: [], current: nil)
+            if let range { hex.view.select(range) }
+            if focusEditor { controller?.focus() }
+            return
+        }
         if let large {
             large.view.show(matches: [], current: nil)
             // Every line again, at the match.
@@ -254,7 +270,7 @@ import Observation
     func step(forward: Bool) {
         adoptBoard()
         notice = nil
-        if large != nil {
+        if large != nil || hex != nil {
             stepLarge(forward: forward)
             return
         }
@@ -403,7 +419,7 @@ import Observation
     func editorFocusChanged(hasFocus: Bool) {
         editorFocused = hasFocus
         // (A PDF's current match is only marked while the bar is open.)
-        guard isOpen, !searchesPDF, let textView, let i = current, matches.indices.contains(i) else { return }
+        guard isOpen, !searchesPDF, !searchesHex, let textView, let i = current, matches.indices.contains(i) else { return }
         let match = matches[i], selection = selection
         settingSelection = true
         if hasFocus, selection.isEmpty, selection.lowerBound == match.lowerBound {
@@ -489,6 +505,10 @@ import Observation
         let jumpWanted = pendingJump || jump
         let stepWanted = pendingStep
         cancelPending()
+        if hex != nil {
+            refreshHex(jump: jumpWanted, step: stepWanted)
+            return
+        }
         if large != nil {
             refreshLarge(jump: jumpWanted, step: stepWanted)
             return
@@ -604,6 +624,13 @@ import Observation
     /// Escape selects it.
     private func select(_ i: Int) {
         current = i
+        if let hex {
+            settingSelection = true
+            hex.view.select(matches[i], caretOnly: marksWithCaret)
+            settingSelection = false
+            publish()
+            return
+        }
         if let large {
             large.view.select(bytes: matches[i], caretOnly: marksWithCaret)
             publish()
@@ -634,6 +661,15 @@ import Observation
     /// The editor's selection as a query: nothing for no selection, a very
     /// long one, or (for ⌘F) one that spans lines.
     private func selectedText(oneLine: Bool) -> String? {
+        if let hex {
+            let range = hex.view.selectedBytes
+            guard !range.isEmpty, range.count <= 300 else { return nil }
+            let bytes = hex.view.file.bytes(range)
+            // Text where it is, unless bytes are what is looked for.
+            let isText = bytes.allSatisfy { (0x20...0x7E).contains($0) }
+            quietly { queryIsBytes = !isText || !hex.view.inText }
+            return queryIsBytes ? HexText.string(bytes) : String(decoding: bytes, as: UTF8.self)
+        }
         if let large {
             let range = large.view.selectedBytes
             guard !range.isEmpty, range.count <= 1000 else { return nil }
@@ -654,6 +690,10 @@ import Observation
     /// Shows the matches and the count for the list as it is.
     private func publish() {
         guard isOpen else { return }
+        if hex != nil {
+            publishHex()
+            return
+        }
         if large != nil {
             publishLarge()
             return
@@ -689,7 +729,7 @@ import Observation
 
     /// Tells VoiceOver the count, which changes without the keyboard moving.
     private func announce() {
-        guard NSWorkspace.shared.isVoiceOverEnabled, let window = large?.view.window ?? pdf?.view.window ?? textView?.window,
+        guard NSWorkspace.shared.isVoiceOverEnabled, let window = hex?.view.window ?? large?.view.window ?? pdf?.view.window ?? textView?.window,
               !label.isEmpty else { return }
         NSAccessibility.post(element: window, notification: .announcementRequested,
                              userInfo: [.announcement: label, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
@@ -699,7 +739,7 @@ import Observation
 // MARK: - Large files
 
 extension FindController {
-    /// ⌘F on a large file: the bar, without its replace row.
+    /// ⌘F on a large file or in hex: the bar, without its replace row.
     fileprivate func showLarge() {
         model?.goToLine.cancel(focusEditor: false)
         model?.palette.close(focusEditor: false)
@@ -707,9 +747,10 @@ extension FindController {
         adoptBoard()
         if let selected = selectedText(oneLine: true) { quietly { query = selected } }
         showsReplace = false
-        editorFocused = large?.view.window?.firstResponder === large?.view
+        let view: NSView? = hex?.view ?? large?.view
+        editorFocused = view?.window?.firstResponder === view
         if isOpen {
-            if let editor = large?.view.window?.firstResponder as? NSTextView, editor.isFieldEditor { editor.selectAll(nil) }
+            if let editor = view?.window?.firstResponder as? NSTextView, editor.isFieldEditor { editor.selectAll(nil) }
         } else {
             isOpen = true
             model?.overlayChanged()
@@ -718,7 +759,7 @@ extension FindController {
         refresh(jump: false)
     }
 
-    /// ⌘G / ⇧⌘G on a large file: from the matches found so far, while the
+    /// ⌘G / ⇧⌘G on a large file or in hex: from the matches found so far, while the
     /// search is still under way.
     fileprivate func stepLarge(forward: Bool) {
         guard !query.isEmpty else {
@@ -901,6 +942,84 @@ extension FindController {
         guard isOpen, large != nil else { return }
         cancelPending()
         refreshLarge(jump: false, step: nil)
+    }
+}
+
+// MARK: - Hex
+
+extension FindController {
+    /// Searches the file's bytes, with the changes in them, for the query:
+    /// as text (in UTF-8), or as the bytes it writes in hex.
+    fileprivate func refreshHex(jump: Bool, step: Bool?) {
+        guard isOpen, let hex else { return }
+        store(TextSearch.Matches(), for: nil)
+        largeTotal = 0
+        largeInvalid = false
+        let bytes = queryIsBytes ? HexText.bytes(query) ?? [] : Array(query.utf8)
+        guard !bytes.isEmpty else {
+            largeInvalid = !query.trimmingCharacters(in: .whitespaces).isEmpty
+            publish()
+            return
+        }
+        let search = LargeFileSearch(bytes: bytes, matchCase: queryIsBytes || options.matchCase)
+        pendingJump = jump
+        pendingStep = step
+        let token = Token(), file = hex.view.file, queue = queue
+        self.token = token
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !token.isCancelled else { return }
+                self.work = nil
+                queue.async {
+                    let show = { @Sendable (found: LargeFileSearch.Result, done: Bool) in
+                        guard !found.cancelled else { return }
+                        DispatchQueue.main.async {
+                            MainActor.assumeIsolated {
+                                self.largeFound(found.ranges, lineStarts: [], total: found.count, done: done, token: token)
+                            }
+                        }
+                    }
+                    show(search.run(in: file, isCancelled: { token.isCancelled }) { found, _ in show(found, false) }, true)
+                }
+            }
+        }
+        self.work = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.debounce, execute: work)
+    }
+
+    /// The bar's count and the marks on the bytes.
+    fileprivate func publishHex() {
+        guard let hex else { return }
+        let old = label
+        if query.isEmpty {
+            status = .idle
+        } else if largeInvalid {
+            status = .invalid
+        } else if matches.isEmpty, !pending {
+            status = .none
+        } else {
+            status = .found(current: current, total: largeTotal, more: pending)
+        }
+        hex.view.show(matches: matches, current: current.flatMap { matches.indices.contains($0) ? matches[$0] : nil })
+        if label != old, !pending { announce() }
+    }
+
+    /// Bytes were changed, or read again: searched again.
+    func hexEdited() {
+        guard isOpen, hex != nil else { return }
+        refresh(jump: false)
+    }
+
+    /// The tab no longer shows the bytes: matches in them are no use to
+    /// what it shows instead.
+    func hexGone() {
+        cancelPending()
+        store(TextSearch.Matches(), for: nil)
+        largeTotal = 0
+        largeInvalid = false
+        needsSearch = true
+        if isOpen { close(focusEditor: false) }
+        quietly { queryIsBytes = false }
     }
 }
 
@@ -1127,10 +1246,20 @@ extension FindController {
     @ObservationIgnored private var largeBefore: (anchor: LargePosition, caret: LargePosition, top: Double)?
     /// Where the PDF was then.
     @ObservationIgnored private var pageBefore: PagePosition?
+    /// Where the bytes were then.
+    @ObservationIgnored private var hexBefore: (anchor: Int, caret: Int, top: Double)?
     @ObservationIgnored private var previewing = false
 
     /// Numbers are pages, not lines.
     var goesToPages: Bool { model?.mediaStatus?.pages != nil }
+
+    /// Numbers are places in the file's bytes (Go to Offset).
+    var goesToOffsets: Bool { model?.hexStatus != nil }
+    /// The offset that the text says, in hex.
+    var offset: Int? {
+        guard goesToOffsets, let size = model?.hex?.view.file.size else { return nil }
+        return HexText.offset(text, size: size)
+    }
 
     private var controller: EditorController? { model?.controller }
 
@@ -1153,6 +1282,7 @@ extension FindController {
         before = (textView.selectedRanges, controller.scrollOrigin)
         largeBefore = model?.large?.view.place
         pageBefore = model?.media?.pdf?.position
+        hexBefore = model?.hex?.view.place
         isOpen = true
         model?.overlayChanged()
     }
@@ -1165,6 +1295,16 @@ extension FindController {
         guard isOpen, let controller else { return false }
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
             cancel()
+            return true
+        }
+        if goesToOffsets {
+            guard let offset, let view = model?.hex?.view else {
+                isInvalid = true
+                return false
+            }
+            end()
+            view.select(offset..<offset)
+            controller.focus()
             return true
         }
         guard let target = LineTarget(text, lineCount: controller.lineCount) else {
@@ -1197,9 +1337,11 @@ extension FindController {
         before = nil
         largeBefore = nil
         pageBefore = nil
+        hexBefore = nil
         previewing = false
         controller?.textView?.marksIfLoaded?.showLine(false)
         model?.large?.view.mark(line: nil)
+        model?.hex?.view.mark(nil)
         model?.overlayChanged()
     }
 
@@ -1208,6 +1350,13 @@ extension FindController {
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
             isInvalid = false
             restore()
+            return
+        }
+        if goesToOffsets {
+            isInvalid = offset == nil
+            guard let offset else { return }
+            previewing = true
+            model?.hex?.view.mark(offset)
             return
         }
         guard let target = LineTarget(text, lineCount: controller.lineCount) else {
@@ -1220,6 +1369,12 @@ extension FindController {
     }
 
     private func restore() {
+        if let hex = model?.hex?.view, previewing, let hexBefore {
+            previewing = false
+            hex.mark(nil)
+            hex.restore(hexBefore)
+            return
+        }
         if let large = model?.large?.view, previewing, let largeBefore {
             previewing = false
             large.mark(line: nil)

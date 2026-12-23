@@ -96,6 +96,8 @@ final class KiriAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // (In case no editor shows, which is what fills it otherwise.)
+        LanguageMenu.shared.fill(after: 2)
         // What Kiri was launched for: simply to be opened (the "open
         // application" event is being handled now), or to open documents or
         // a kiri:// request, which then come by themselves a moment later

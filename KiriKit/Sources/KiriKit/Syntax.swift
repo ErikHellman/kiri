@@ -107,6 +107,7 @@ public enum FallbackHighlighter {
 
     /// Spans for `text` (UTF-16 offsets), within `range` if given.
     public static func spans(in text: String, language: Language, range: Range<Int>? = nil) -> [SyntaxSpan] {
+        if let spans = LineHighlighter.spans(in: text, language: language, range: range) { return spans }
         let units = Array(text.utf16)
         let lower = range?.lowerBound ?? 0
         let upper = min(range?.upperBound ?? units.count, units.count)

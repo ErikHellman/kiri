@@ -3,7 +3,7 @@ import Foundation
 import zlib
 #endif
 
-// What a zip or tar archive holds, for the archive viewer: each file's
+// What a zip, tar, 7z or pkg archive holds, for the archive viewer: each file's
 // path and uncompressed size, read without unpacking anything. A zip's
 // list is at its end (the central directory), so only that is read; a tar
 // is read through from the start, its files' contents skipped (a tar.gz
@@ -72,14 +72,15 @@ public enum ArchiveReader {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         let size = Int64(try handle.seekToEnd())
+        func read(_ offset: Int64, _ count: Int) throws -> Data {
+            guard let offset = UInt64(exactly: offset) else { throw ArchiveError.damaged("its list of files is out of place") }
+            try handle.seek(toOffset: offset)
+            return try handle.read(upToCount: count) ?? Data()
+        }
         switch format {
-        case .zip:
-            let entries = try ZipDirectory.entries(size: size) { offset, count in
-                guard let offset = UInt64(exactly: offset) else { throw ArchiveError.damaged("its list of files is out of place") }
-                try handle.seek(toOffset: offset)
-                return try handle.read(upToCount: count) ?? Data()
-            }
-            return ArchiveListing(entries: entries)
+        case .zip: return ArchiveListing(entries: try ZipDirectory.entries(size: size, read: read))
+        case .sevenZip: return ArchiveListing(entries: try SevenZip.entries(size: size, read: read))
+        case .package: return ArchiveListing(entries: try InstallerPackage.entries(read: read))
         case .tar, .tarGzip:
             try handle.seek(toOffset: 0)
             var parser = TarParser()

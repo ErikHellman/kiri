@@ -171,11 +171,21 @@ struct PaletteRow: Equatable, Identifiable {
     /// The numbers after the colon are a PDF's pages, not lines.
     var goesToPages: Bool { model?.goToLine.goesToPages == true }
 
+    /// What is typed after the colon is an offset in the file's bytes.
+    var goesToOffsets: Bool { model?.goToLine.goesToOffsets == true }
+
     var lineStatus: LineStatus? {
         #if DEBUG || KIRI_SELFTEST
         if let sampleLineStatus { return sampleLineStatus }
         #endif
         guard isOpen, mode == .line, let goToLine = model?.goToLine else { return nil }
+        if goesToOffsets {
+            if let offset = goToLine.offset {
+                return LineStatus(text: "Go to offset \(HexText.offset(offset)) (\(offset))", short: "Offset \(HexText.offset(offset))", isTarget: true)
+            }
+            return query.isEmpty ? LineStatus(text: "Type an offset, such as 496 or 0x1F0", short: "An offset")
+                : LineStatus(text: "Not an offset in this file", short: "Not an offset", isProblem: true)
+        }
         if goesToPages {
             if let page = goToLine.target?.line { return LineStatus(text: "Go to page \(page)", isTarget: true) }
             return query.isEmpty ? LineStatus(text: "Type a page number", short: "A page number")

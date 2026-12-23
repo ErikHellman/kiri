@@ -184,8 +184,12 @@ private struct TabScreen: View {
             if tab.canPreviewText {
                 PreviewSwitch(tab: tab).transition(.opacity)
             }
+            if document.isProgram, document.canShowHex {
+                ProgramSwitch(document: document).transition(.opacity)
+            }
             HoneyTaskButton("Save", systemImage: "square.and.arrow.down", state: saveState, pending: tabs.dirty, action: save)
-                .help(document.isLargeFile ? "Read-only: large files open for reading and searching"
+                .help(document.hex != nil && document.isReadOnly ? "Read-only: Enable Editing, in the status bar, lets the bytes be changed"
+                      : document.isLargeFile ? "Read-only: large files open for reading and searching"
                       : document.isReadOnly ? "Read-only: Kiri shows this file, it doesn’t change it" : Keys.help("Save", .save))
                 .disabled(document.isReadOnly)
         }
@@ -245,8 +249,20 @@ private struct AnnotateButton: View {
     }
 }
 
-/// Text or Preview, for a Markdown or SVG file, and Text or Table for a CSV
-/// file (View ▸ Markdown Preview, ⌃⌘P).
+/// Symbols or Hex, for a program or library (View ▸ Hex).
+private struct ProgramSwitch: View {
+    let document: KiriDocument
+
+    var body: some View {
+        HoneySegmentedPicker([(value: false, label: "Symbols"), (value: true, label: "Hex")],
+                             selection: Binding(get: { document.hex != nil }, set: { document.setHex($0) }))
+            .accessibilityLabel("Show program as")
+            .help(Keys.help("Show the symbols or the bytes", .hex))
+    }
+}
+
+/// Text or Preview, for a Markdown, SVG, calendar, mail or RTF file, and Text or
+/// Table for a CSV file (View ▸ Markdown Preview, ⌃⌘P).
 private struct PreviewSwitch: View {
     let tab: DocumentTab
 
@@ -254,9 +270,8 @@ private struct PreviewSwitch: View {
         let kind = tab.previewKind
         HoneySegmentedPicker([(value: false, label: "Text"), (value: true, label: kind == .table ? "Table" : "Preview")],
                              selection: Binding(get: { tab.showsTextPreview }, set: { tab.setTextPreview($0) }))
-            .accessibilityLabel(kind == .table ? "Show CSV as" : tab.isSVG ? "Show SVG as" : "Show Markdown as")
-            .help(Keys.help(kind == .table ? "Show the text or the table"
-                            : tab.isSVG ? "Show the text or the picture" : "Show the text or the rendered Markdown", .markdownPreview))
+            .accessibilityLabel((kind ?? .markdown).switchLabel)
+            .help(Keys.help((kind ?? .markdown).switchHelp, .markdownPreview))
     }
 }
 

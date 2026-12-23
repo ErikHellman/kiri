@@ -104,6 +104,41 @@ import SwiftUI
     }
 }
 
+/// Whether Format ▸ Language has all of its languages yet. SwiftUI makes
+/// every item of the menu bar at launch, open or not, and this is its
+/// longest list by far. So it starts with only the language of the front
+/// document, and gets the others just after the first window shows: the
+/// window comes sooner, and nobody can have opened a menu by then.
+@Observable final class LanguageMenu {
+    static let shared = LanguageMenu()
+
+    private(set) var isFilled = false
+    @ObservationIgnored private var started = false
+
+    #if DEBUG || KIRI_SELFTEST
+    /// As it is at launch, for the self-test.
+    func emptyForTests() {
+        isFilled = false
+        started = false
+    }
+    #endif
+
+    /// An editor shows.
+    func windowShown() {
+        guard !started else { return }
+        started = true
+        fill(after: 0.1)
+    }
+
+    /// (SwiftUI gives the menu its items in a later turn of the run loop,
+    /// so it would be too late to do this when the menu opens.)
+    func fill(after delay: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            MainActor.assumeIsolated { if !self.isFilled { self.isFilled = true } }
+        }
+    }
+}
+
 /// The menu bar's menus.
 enum MainMenu {
     /// Brings every menu's items up to date, as opening it would.

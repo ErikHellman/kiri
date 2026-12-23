@@ -147,8 +147,7 @@ private struct TabPanel: View {
                                wrapLines: wrapLines, animation: .none, arrival: .none))
             .honeyPanel()
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(tab.previewKind == .table ? "Table beside the text"
-                                : tab.isSVG ? "Picture beside the text" : "Preview beside the text")
+            .accessibilityLabel((tab.previewKind ?? .markdown).besideLabel)
     }
 
     private var editor: some View {
@@ -198,7 +197,7 @@ private struct TabPanel: View {
                 if model.find.isOpen {
                     FindBar(find: model.find).padding(.top, EditorBar.topPadding).transition(arrive)
                 } else if model.palette.isOpen {
-                    CommandPalette(palette: model.palette, lineCount: model.mediaStatus?.pages ?? model.lineCount,
+                    CommandPalette(palette: model.palette, lineCount: model.mediaStatus?.pages ?? model.hexStatus?.size ?? model.lineCount,
                                    rowsThatFit: CommandPalette.rowsThatFit(in: panelSize.height), panelWidth: panelSize.width)
                         .padding(.top, EditorBar.topPadding).transition(arrive)
                 } else if model.annotate.isOpen {

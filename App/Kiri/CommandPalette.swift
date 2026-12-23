@@ -186,7 +186,7 @@ struct CommandPalette: View {
         .allowsHitTesting(status.isTarget)
         .padding(.vertical, Self.listInset)
         .padding(.horizontal, 6)
-        .accessibilityLabel("\(status.text), of \(lineCount) \(palette.goesToPages ? "pages" : "lines")")
+        .accessibilityLabel("\(status.text), of \(lineCount) \(palette.goesToPages ? "pages" : palette.goesToOffsets ? "bytes" : "lines")")
         .accessibilityAddTraits(status.isTarget ? .isSelected : [])
     }
 
@@ -203,7 +203,7 @@ struct CommandPalette: View {
                 .lineLimit(1)
             Spacer(minLength: 4)
             if count {
-                Text("of \(lineCount)")
+                Text(palette.goesToOffsets ? "of \(lineCount.formatted()) bytes" : "of \(lineCount)")
                     .font(.honey(.caption, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(Color.honeyMuted)

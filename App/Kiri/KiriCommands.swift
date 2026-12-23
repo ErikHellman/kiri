@@ -43,6 +43,9 @@ struct KiriCommands: Commands {
     /// View ▸ Git Blame and Show Blame for Line (`EditorBlame`).
     nonisolated static let gitBlameTitle = "Git Blame"
     nonisolated static let blameLineTitle = "Show Blame for Line"
+    /// View ▸ Hex and Enable Hex Editing (`HexView`).
+    nonisolated static let hexTitle = "Hex"
+    nonisolated static let enableHexEditingTitle = "Enable Hex Editing…"
     /// View ▸ Annotation Bar (`AnnotateBar`).
     nonisolated static let annotationBarTitle = "Annotation Bar"
     /// View ▸ Git Changes and the items under it (`EditorChanges`).
@@ -65,10 +68,14 @@ struct KiriCommands: Commands {
     /// The front tab shows a picture, a video, a PDF, a document or an archive: it has
     /// no text to edit.
     private var showsMedia: Bool { editor?.mediaStatus != nil }
+    /// It shows its file's bytes.
+    private var showsHex: Bool { editor?.hexStatus != nil }
+    /// It shows lines of text, to edit or (a large file) to read.
+    private var showsLines: Bool { !showsMedia && !showsHex }
     /// It shows a PDF that can be read.
     private var showsPDF: Bool { editor?.mediaStatus?.pages != nil }
     /// It shows text that can be edited: no large file, and no preview.
-    private var editsText: Bool { editor != nil && !showsMedia && editor?.largeStatus == nil && tab?.showsTextPreview != true }
+    private var editsText: Bool { editor != nil && showsLines && editor?.largeStatus == nil && tab?.showsTextPreview != true }
 
     var body: some Commands {
         // Below About Kiri, where Mac apps keep it. Off in a build that
@@ -228,8 +235,8 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.addCaretBelow)
                 .disabled(!editsText)
             Divider()
-            // (A PDF's pages.)
-            Button(showsPDF ? "Go to Page…" : "Go to Line…") { editor?.goToLine.open() }
+            // (A PDF's pages; a place in the bytes.)
+            Button(showsHex ? "Go to Offset…" : showsPDF ? "Go to Page…" : "Go to Line…") { editor?.goToLine.open() }
                 .keyboardShortcut(Keys.goToLine)
                 .disabled(editor == nil || showsMedia && !showsPDF)
         }
@@ -252,12 +259,19 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.actualSize)
             Toggle("Wrap Lines", isOn: $wrapLines)
                 .keyboardShortcut(Keys.wrapLines)
-            // A Markdown file rendered, an SVG drawn or a CSV file as a
-            // table, or its text (the top bar's Text / Preview).
-            Toggle(tab?.previewKind == .table ? "Table Preview" : tab?.isSVG == true ? "SVG Preview" : "Markdown Preview", isOn: Binding(get: { tab?.showsTextPreview ?? false },
+            // A Markdown file rendered, an SVG drawn, a CSV file as a table,
+            // a calendar's events or a mail as it reads, or its text (the top bar's Text / Preview).
+            Toggle((tab?.previewKind ?? .markdown).title, isOn: Binding(get: { tab?.showsTextPreview ?? false },
                                                      set: { tab?.setTextPreview($0) }))
                 .keyboardShortcut(Keys.markdownPreview)
                 .disabled(!(tab?.canPreviewText ?? false))
+            // The file's bytes, whatever kind of file it is, and back.
+            Toggle(Self.hexTitle, isOn: Binding(get: { document?.hex != nil }, set: { document?.setHex($0) }))
+                .keyboardShortcut(Keys.hex)
+                .disabled(document?.hex == nil ? document?.canShowHex != true : document?.hexOnly == true)
+            Button(Self.enableHexEditingTitle) { document?.enableHexEditing() }
+                .keyboardShortcut(Keys.enableHexEditing)
+                .disabled(document?.hex == nil || document?.hexEditing == true)
             // A file on a host as it grows, read-only.
             Toggle(Self.followFileTitle, isOn: Binding(get: { document?.remote?.log != nil },
                                                        set: { document?.remote?.setFollowing($0) }))
@@ -283,16 +297,16 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.gitChanges)
             Button(Self.nextChangeTitle) { editor?.controller?.gitChanges?.goToChange(next: true) }
                 .keyboardShortcut(Keys.nextChange)
-                .disabled(!(editor?.hasGitChanges ?? false) || showsMedia)
+                .disabled(!(editor?.hasGitChanges ?? false) || !showsLines)
             Button(Self.previousChangeTitle) { editor?.controller?.gitChanges?.goToChange(next: false) }
                 .keyboardShortcut(Keys.previousChange)
-                .disabled(!(editor?.hasGitChanges ?? false) || showsMedia)
+                .disabled(!(editor?.hasGitChanges ?? false) || !showsLines)
             Button(Self.showChangeTitle) { editor?.controller?.gitChanges?.togglePeekAtCaret() }
                 .keyboardShortcut(Keys.showChange)
-                .disabled(!(editor?.hasGitChanges ?? false) || showsMedia)
+                .disabled(!(editor?.hasGitChanges ?? false) || !showsLines)
             Button(Self.revertChangeTitle) { editor?.controller?.gitChanges?.revertAtCaret() }
                 .keyboardShortcut(Keys.revertChange)
-                .disabled(!(editor?.hasGitChanges ?? false) || showsMedia)
+                .disabled(!(editor?.hasGitChanges ?? false) || !showsLines)
             Divider()
             // Side by side: two of the window's tabs, or a tab's text and
             // its preview.
@@ -333,11 +347,11 @@ struct KiriCommands: Commands {
             // same choice for the menu bar (and the palette's "Language:" rows).
             Button(Self.chooseLanguageTitle) { editor?.palette.toggleLanguages() }
                 .keyboardShortcut(Keys.chooseLanguage)
-                .disabled(editor == nil || showsMedia)
+                .disabled(editor == nil || !showsLines)
             Picker(Self.languageMenu[1], selection: languageBinding) {
-                ForEach(Language.all) { Text($0.name).tag($0) }
+                ForEach(LanguageMenu.shared.isFilled ? Language.all : [editor?.language ?? .plainText]) { Text($0.name).tag($0) }
             }
-            .disabled(editor == nil || showsMedia)
+            .disabled(editor == nil || !showsLines)
             Divider()
             Picker("Text Encoding", selection: Binding(get: { document?.encoding }, set: { if let new = $0 { document?.setEncoding(new) } })) {
                 ForEach(TextEncoding.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
@@ -353,14 +367,14 @@ struct KiriCommands: Commands {
             Divider()
             Button("Shift Right") { editor?.controller?.shiftLines(right: true) }
                 .keyboardShortcut(Keys.shiftRight)
-                .disabled(editor == nil || showsMedia)
+                .disabled(editor == nil || !showsLines)
             Button("Shift Left") { editor?.controller?.shiftLines(right: false) }
                 .keyboardShortcut(Keys.shiftLeft)
-                .disabled(editor == nil || showsMedia)
+                .disabled(editor == nil || !showsLines)
             // Off in a format that has no comments (plain text, JSON, CSV).
             Button("Toggle Comment") { editor?.controller?.toggleComment() }
                 .keyboardShortcut(Keys.toggleComment)
-                .disabled(editor?.language.comment == nil || showsMedia)
+                .disabled(editor?.language.comment == nil || !showsLines)
             Divider()
             // Marks on a PDF's text: what is selected, or, with nothing
             // selected, what is dragged over next.
@@ -561,6 +575,11 @@ enum EditAction {
             return
         }
         if action == .show || action == .showReplace { Telemetry.track("find_open", ["replace": action == .showReplace]) }
+        // The list of a program's symbols has a filter of its own.
+        if let program = editor?.media?.program {
+            if action == .show || action == .showReplace { program.find() } else { NSSound.beep() }
+            return
+        }
         // A picture, a video, a document or an archive has no text to find in, nor has
         // a PDF that waits for its password.
         if let editor, let status = editor.mediaStatus, status.pages == nil {

@@ -109,11 +109,11 @@ extension SelfTest {
         report(none && !noneKey && back, "with no key the item has none and ⌃⌘9 does nothing; reset gives back ⌘K and ⌘L (\(none), \(noneKey), \(back))")
 
         // A command that comes with no key can be given one.
-        store.set(.swapSides, KeyCombo("x", [.control, .command]))
+        store.set(.swapSides, KeyCombo("y", [.control, .command]))
         await settle(150)
         let swap = item(.swapSides)
-        report(swap?.keyEquivalent == "x" && swap?.keyEquivalentModifierMask == [.control, .command] && store.isChanged(.swapSides),
-               "View ▸ Swap Sides, which has no key, can be given ⌃⌘X (\(swap?.keyEquivalent.debugDescription ?? "no item"))")
+        report(swap?.keyEquivalent == "y" && swap?.keyEquivalentModifierMask == [.control, .command] && store.isChanged(.swapSides),
+               "View ▸ Swap Sides, which has no key, can be given ⌃⌘Y (\(swap?.keyEquivalent.debugDescription ?? "no item"))")
         // A changed key stays where it was pressed; Kiri's own move with the layout.
         let localized = swap?.allowsAutomaticKeyEquivalentLocalization == false && item(.save)?.allowsAutomaticKeyEquivalentLocalization == true
         report(localized, "a changed key is the key pressed on this keyboard; the ones Kiri comes with follow the layout (\(swap?.allowsAutomaticKeyEquivalentLocalization ?? true), \(item(.save)?.allowsAutomaticKeyEquivalentLocalization ?? false))")

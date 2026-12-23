@@ -21,7 +21,7 @@ import Glibc
 // "\r" before it is not shown.
 
 /// A large text file, read-only, that may be read from any thread.
-public final class LargeFile: @unchecked Sendable {
+public final class LargeFile: ByteSource, @unchecked Sendable {
     /// Lines between checkpoints, at most (one more at the seam between
     /// two blocks counted apart).
     public static let checkpointSpacing = 256

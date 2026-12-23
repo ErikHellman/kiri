@@ -30,8 +30,12 @@ enum RawHTML {
         "style", "formaction", "popover", "popovertarget", "popovertargetaction", "http-equiv",
     ]
 
-    static func sanitize(_ html: String) -> String {
-        let bytes = Array(html.utf8)
+    /// With `keepsStyle`, for the HTML of a mail, which has no look without
+    /// its styles: they stay, and so does what a `<body>` tag says, as a
+    /// `<div>`. Only for a place where styles can't reach the page around it
+    /// (`MailPage`). Comments, which mails hide tags for Outlook in, go.
+    static func sanitize(_ html: String, keepsStyle: Bool = false) -> String {
+        let bytes = keepsStyle ? withoutComments(Array(html.utf8)) : Array(html.utf8)
         var out: [UInt8] = []
         out.reserveCapacity(bytes.count)
         var i = 0
@@ -47,16 +51,29 @@ enum RawHTML {
                 i += 1
                 continue
             }
+            if keepsStyle, tag.name == "style", !tag.isEnd {
+                let end = endOfElement("style", in: bytes, from: tag.end)
+                out.append(contentsOf: Array("<style>".utf8))
+                out.append(contentsOf: bytes[tag.end..<max(tag.end, endOfContent("style", in: bytes, from: tag.end))])
+                out.append(contentsOf: Array("</style>".utf8))
+                i = end
+                continue
+            }
+            if keepsStyle, tag.name == "title", !tag.isEnd {
+                i = endOfElement("title", in: bytes, from: tag.end)
+                continue
+            }
             if droppedElements.contains(tag.name) {
                 i = tag.isEnd ? tag.end : endOfElement(tag.name, in: bytes, from: tag.end)
                 continue
             }
             i = tag.end
             if droppedTags.contains(tag.name) { continue }
+            if keepsStyle, tag.name == "html" || tag.name == "head" { continue }
             out.append(UInt8(ascii: "<"))
             if tag.isEnd { out.append(UInt8(ascii: "/")) }
-            out.append(contentsOf: bytes[tag.nameRange])
-            for attribute in tag.attributes where keeps(attribute.name) {
+            if keepsStyle, tag.name == "body" { out.append(contentsOf: Array("div".utf8)) } else { out.append(contentsOf: bytes[tag.nameRange]) }
+            for attribute in tag.attributes where keeps(attribute.name) || keepsStyle && attribute.name == "style" {
                 out.append(UInt8(ascii: " "))
                 out.append(contentsOf: bytes[attribute.range])
             }
@@ -71,6 +88,34 @@ enum RawHTML {
         !droppedAttributes.contains(attribute) && !attribute.hasPrefix("on")
     }
 
+    /// `html` without what is between `<!--` and `-->`, as the tokenizer
+    /// ends a comment (`<!-->` and `--!>` too). One that doesn't end takes
+    /// the rest with it.
+    private static func withoutComments(_ bytes: [UInt8]) -> [UInt8] {
+        let open = Array("<!--".utf8), dash = UInt8(ascii: "-"), close = UInt8(ascii: ">")
+        var out: [UInt8] = []
+        out.reserveCapacity(bytes.count)
+        var i = 0
+        while i < bytes.count {
+            guard bytes[i] == open[0], i + 4 <= bytes.count, Array(bytes[i..<i + 4]) == open else {
+                out.append(bytes[i])
+                i += 1
+                continue
+            }
+            // (From the dashes that open it: `<!-->` is a whole comment.)
+            var j = i + 2
+            while j < bytes.count {
+                if bytes[j] == dash, j + 2 < bytes.count, bytes[j + 1] == dash {
+                    if bytes[j + 2] == close { j += 3; break }
+                    if bytes[j + 2] == UInt8(ascii: "!"), j + 3 < bytes.count, bytes[j + 3] == close, j >= i + 4 { j += 4; break }
+                }
+                j += 1
+            }
+            i = j
+        }
+        return out
+    }
+
     /// `<` followed by a letter, or `</` and a letter: a start or end tag
     /// to the browser. (Anything else after `<` is text or a comment.)
     private static func startsTag(_ bytes: [UInt8], at i: Int) -> Bool {
@@ -82,14 +127,20 @@ enum RawHTML {
     /// Just past the end tag of the element `name` whose content starts at
     /// `start` (`</style …>`), or the end of the text when it has none.
     private static func endOfElement(_ name: String, in bytes: [UInt8], from start: Int) -> Int {
+        let i = endOfContent(name, in: bytes, from: start)
+        var j = min(bytes.count, i + name.utf8.count + 2)
+        while j < bytes.count, bytes[j] != UInt8(ascii: ">") { j += 1 }
+        return min(j + 1, bytes.count)
+    }
+
+    /// Where the end tag of `name` starts, or the end of the text.
+    private static func endOfContent(_ name: String, in bytes: [UInt8], from start: Int) -> Int {
         let closing = Array("</\(name)".utf8)
         var i = start
         while i + closing.count <= bytes.count {
             if bytes[i] == UInt8(ascii: "<"),
                zip(bytes[i..<(i + closing.count)], closing).allSatisfy({ pair in lower(pair.0) == pair.1 }) {
-                var j = i + closing.count
-                while j < bytes.count, bytes[j] != UInt8(ascii: ">") { j += 1 }
-                return min(j + 1, bytes.count)
+                return i
             }
             i += 1
         }

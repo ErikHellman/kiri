@@ -18,8 +18,12 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - [Git changes](#git-changes)
 - [Markdown preview](#markdown-preview)
 - [CSV files as a table](#csv-files-as-a-table)
+- [Calendars, mails and RTF](#calendars-mails-and-rtf)
+- [Hex view](#hex-view)
+- [Programs and libraries](#programs-and-libraries)
 - [Large files and live logs](#large-files-and-live-logs)
-- [Pictures, videos and archives](#pictures-videos-and-archives)
+- [Pictures, videos, sounds and archives](#pictures-videos-sounds-and-archives)
+- [Fonts and certificates](#fonts-and-certificates)
 - [Office and iWork documents](#office-and-iwork-documents)
 - [PDFs](#pdfs)
 - [Zoom](#zoom)
@@ -72,7 +76,7 @@ A window can show two tabs next to each other, under one tab strip.
 - ⌘W, ⌘1–⌘9 and ⌃⇥ act on the side with the keyboard. ⌃⇥ does not stop at the tab on the other side.
 - Drag the gap between the sides to change their widths. Double-click it to make them equal.
 - View ▸ Swap Sides and Window ▸ Move Tab to Other Side change the order.
-- View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown, SVG or CSV file with its preview beside it. The preview follows your typing.
+- View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown, SVG, CSV, calendar, mail or RTF file with its preview beside it. The preview follows your typing.
 - If the window is too narrow, it becomes wider. A split window is split again at the next launch.
 
 ## Folder sidebar
@@ -124,7 +128,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 - In a terminal on your Mac: `kiri myhost:/etc/hosts`, `kiri me@myhost:~/site`, or `kiri myhost:/var/log/syslog:120` for a line.
 - The tab shows the name of the host. Tabs of this Mac and of hosts can share a window.
 - A path that does not exist opens as an empty file. The first save creates it.
-- Pictures, videos, PDFs, documents of Office and iWork, and archives on a host do not open. Kiri shows a message.
+- Only text files open from a host. For other files, such as pictures, PDFs, archives and programs, Kiri shows a message. The hex view is not available.
 - Git blame and git changes are not available for files on a host.
 
 **Signing in**
@@ -184,7 +188,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 ## Syntax highlighting
 
 - Tree-sitter colors Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++ and Zig.
-- A small built-in lexer colors other formats, for example TOML, INI, XML, CSV, SQL, Ruby, Objective-C, Makefile and Dockerfile. It also colors files larger than 10 MB.
+- A small built-in lexer colors other formats, for example TOML, INI, XML, CSV, SQL, Ruby, Objective-C, Makefile, Dockerfile, patches and diffs, PowerShell, batch files, calendars and mails. It also colors files larger than 10 MB.
 - Kiri colors only the visible text, so large files stay fast.
 
 ## Find and replace
@@ -287,6 +291,35 @@ A CSV or TSV file opens as text. Use the Text / Table switch in the top bar, Vie
 - Rows with too few or too many cells show too. If a quote never closes, Kiri shows it as plain text, and a notice names its line.
 - A file of 50 MB or more opens in the viewer for large files, which has no table.
 
+## Calendars, mails and RTF
+
+These files are text. The Text / Preview switch, the View menu and ⌃⌘P show them as a person reads them. The preview is read-only.
+
+- **Calendars** (`.ics`) open as text. The preview shows each event with its day, time, place, people, reminders and description. It shows the times in the time zone of your Mac, and says in words how an event repeats. The first 2,000 events show.
+- **Mails** (`.eml`) open as text. The preview shows the subject, the people, the date, the message and the names of the attachments. The scripts of a mail never run. Pictures from the internet do not load until you accept them, as in the Markdown preview. The reason is that a server can see that you read the mail.
+- **RTF** opens as a preview, with its fonts, colors and tables. Switch to Text to change the RTF code. RTF that ends with a zero byte, as some programs write it, also opens, and a save keeps the byte.
+
+## Hex view
+
+View ▸ Hex (⌃⌘X) shows the bytes of a file: their offset, their value in hex, and the same bytes as text. ⌃⌘X again goes back. A file that Kiri cannot show in another way opens in hex.
+
+- It works for all files on this Mac, of any size. Kiri reads only the part on the screen.
+- If the file has unsaved changes, Kiri asks to save them first.
+- Move with the arrow keys, Page Up and Page Down. Tab goes between the hex values and the text. Select with ⇧ or a drag. ⌘C copies in the form of the column that has the keyboard.
+- **Find** (⌘F) finds text, or bytes in hex, such as `FF D8 FF`. **Go to Offset** (⌘L) takes a number, or hex with `0x`.
+- **To change bytes**, use View ▸ Enable Hex Editing… and read the warning. Then type hex digits, or text in the text column. New bytes replace old bytes, so the file keeps its length. Changed bytes have a mark. Undo works, and only a save changes the file.
+
+## Programs and libraries
+
+A program or a library shows a list of its symbols: functions and data. The Symbols / Hex switch in the top bar shows its bytes.
+
+- **Formats:** Mach-O (macOS and iOS), ELF (Linux, and `.so` of Android), PE (Windows `.exe` and `.dll`), object files, and static libraries (`.a`, `.lib`).
+- The top shows the type, the processor and the libraries that the file needs. If the file has code for more than one processor, you can select one.
+- Filter by name, and by exported, imported or internal symbols. Click a header to sort. Names from Swift and C++ show in readable form.
+- Double-click a symbol to see its bytes in hex. ⌘C copies the names of the selected symbols.
+- Many programs have no internal symbols. Kiri then says so. On Windows they are in a separate `.pdb` file, which Kiri does not read.
+- Kiri only reads the file. It never runs or loads it.
+
 ## Large files and live logs
 
 - A file of 50 MB or more opens read-only, after a question. The viewer reads only the lines on the screen. Thus a file of many GB opens immediately and scrolls smoothly.
@@ -296,13 +329,24 @@ A CSV or TSV file opens as text. Use the Text / Table switch in the top bar, Vie
 - Kiri follows a file that grows. If you are at the end, you stay at the end, as with `tail -f`. If the file becomes shorter or a log rotates, the viewer starts again.
 - Output that continues, such as `adb logcat | kiri -`, opens in the same viewer and is followed live.
 
-## Pictures, videos and archives
+## Pictures, videos, sounds and archives
 
-These files open read-only in place of the editor. Kiri uses the first bytes of a file to find its type, not its name. It does not open other binary files.
+These files open read-only in place of the editor. Kiri uses the first bytes of a file to find its type, not its name. A binary file of another type opens in the [hex view](#hex-view).
 
 - **Pictures** (JPEG, PNG, GIF, WebP, HEIC, TIFF, AVIF, BMP and other formats of macOS) open at their actual size, or smaller to fit. Animated GIF, PNG and WebP files play.
 - **Videos and sounds** (MPEG-4, QuickTime, MPEG and other formats of macOS) play in the system's player. The player loads only when a video opens, so the launch stays fast.
-- **Archives** (zip, also `.jar`, `.apk` and similar; tar; tar.gz) show their files as a tree. Each file shows its unpacked size, and each folder shows its total. Kiri does not unpack anything.
+- **Sounds** play in the same player: MP3, AAC, M4A, WAV, AIFF, FLAC, CAF, Ogg (Vorbis, Opus and FLAC), AC-3, AU and other formats of macOS. WMA does not play and opens in hex.
+- **MIDI files** (`.mid`) play with the instruments of macOS. Kiri shows the title, the length, the tempo and the tracks. Space plays and pauses. ← and → go 5 seconds back and forward.
+- **Archives** (zip, also `.jar`, `.apk` and similar; tar; tar.gz; 7z; installer packages, `.pkg`) show their files as a tree. Each file shows its unpacked size, and each folder shows its total. Kiri does not unpack anything.
+
+## Fonts and certificates
+
+These files open read-only.
+
+- **Fonts** (TrueType, OpenType, collections, WOFF and WOFF2) show a sample text in six sizes, the version, the designer and the license, and all characters. Click a character to see its name and code in the status bar. ⌘C copies it. If the file has more than one font, a menu selects one. Kiri does not install the font.
+- **Certificates** (`.cer`, `.crt`, `.der`) show whose they are, who issued them, their dates, their key and their SHA-256 and SHA-1 fingerprints. A certificate in PEM form is text and opens in the editor.
+- **Provisioning profiles** (`.provisionprofile`, `.mobileprovision`) show the app, the team, the dates, the number of devices, the entitlements and the certificates.
+- Kiri shows what a certificate says. It does not check whether you can trust it.
 
 ## Office and iWork documents
 
@@ -414,7 +458,7 @@ Kiri does not annotate these PDFs. The annotation bar shows the reason.
 
 Pinch on the trackpad, or scroll with ⌘.
 
-- **Text** (the editor, a large file, the list of an archive, the page of a Markdown preview, a CSV table): the text size changes in all windows, from 60% to 300%. ⌘+ and ⌘− change it in steps. ⌘0 restores it.
+- **Text** (the editor, a large file, the hex view, the lists of an archive and of a program, a preview, a font, a certificate, a CSV table): the text size changes in all windows, from 60% to 300%. ⌘+ and ⌘− change it in steps. ⌘0 restores it.
 - **Pictures, videos and SVG pictures** zoom around the pointer. ⌘+, ⌘− and ⌘0 also work. Double-click to fit the picture again. Drag to move a zoomed picture.
 - **PDFs** zoom around the pointer. ⌘+ and ⌘− also work, and ⌘0 shows the actual size. Double-click beside the text to fit the width again.
 - **Mermaid diagrams** zoom separately from the page. Pinch or ⌘-scroll over the diagram, or use the buttons that appear when the pointer is on it. Drag or scroll to move a zoomed diagram. Double-click it, or click the percentage, to restore it. If the diagram has the keyboard (Tab), use +, −, 0 and the arrow keys.
@@ -425,6 +469,7 @@ The status bar floats over the bottom of the text.
 
 - It shows the language, the position of the caret, the indentation, the encoding and the line endings.
 - Click the language for the language picker. Click the position for Go to Line. The encoding and the line endings are menus. The indentation is only a label.
+- In the hex view it shows the offset, the number of selected bytes, and whether typing changes the bytes.
 - For a CSV table it shows the language, the separator (a menu), the number of rows, and Clear Filters while a filter is on.
 - A selection shows its length ("Ln 12, Sel 5").
 - The bar fades to about one third while you type or scroll. It returns after one second, or when the pointer comes near. It does not fade with Reduce Motion or Increase Contrast.

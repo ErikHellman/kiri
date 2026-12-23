@@ -3,7 +3,8 @@ import KiriKit
 
 /// What the switch in the top bar (View ▸ Markdown Preview or Table Preview,
 /// ⌃⌘P) shows in the place of a tab's text, or beside it: the text in
-/// another form, for reading. `MarkdownPreview` and `TablePreview` are the two.
+/// another form, for reading: `MarkdownPreview` (a page), `TablePreview` and
+/// `RichTextPreview`.
 ///
 /// Made the first time a tab shows it, never at launch, and kept with the
 /// tab. Switching keeps the place, as a line of the text.
@@ -31,8 +32,74 @@ extension TextPreview {
 }
 
 /// The kinds of preview a tab can have, by its language.
-enum TextPreviewKind {
-    case markdown, svg, table
+enum TextPreviewKind: CaseIterable {
+    case markdown, svg, table, calendar, mail, richText
+
+    /// What shows it: a kind of the same can take its place.
+    enum Form { case page, table, richText }
+
+    var form: Form {
+        switch self {
+        case .markdown, .svg, .calendar, .mail: .page
+        case .table: .table
+        case .richText: .richText
+        }
+    }
+
+    /// In the View menu.
+    var title: String {
+        switch self {
+        case .markdown: "Markdown Preview"
+        case .svg: "SVG Preview"
+        case .table: "Table Preview"
+        case .calendar: "Calendar Preview"
+        case .mail: "Mail Preview"
+        case .richText: "RTF Preview"
+        }
+    }
+
+    /// What the switch in the top bar is for (accessibility), and its help.
+    var switchLabel: String {
+        switch self {
+        case .markdown: "Show Markdown as"
+        case .svg: "Show SVG as"
+        case .table: "Show CSV as"
+        case .calendar: "Show calendar as"
+        case .mail: "Show mail as"
+        case .richText: "Show RTF as"
+        }
+    }
+
+    var switchHelp: String {
+        switch self {
+        case .markdown: "Show the text or the rendered Markdown"
+        case .svg: "Show the text or the picture"
+        case .table: "Show the text or the table"
+        case .calendar: "Show the text or the events"
+        case .mail: "Show the text or the mail as it reads"
+        case .richText: "Show the text of the file or how it reads"
+        }
+    }
+
+    /// The side of the window that has it (accessibility).
+    var besideLabel: String {
+        switch self {
+        case .table: "Table beside the text"
+        case .svg: "Picture beside the text"
+        case .markdown, .calendar, .mail, .richText: "Preview beside the text"
+        }
+    }
+
+    fileprivate var event: String {
+        switch self {
+        case .markdown: "markdown_preview"
+        case .svg: "svg_preview"
+        case .table: "table_preview"
+        case .calendar: "calendar_preview"
+        case .mail: "mail_preview"
+        case .richText: "rtf_preview"
+        }
+    }
 }
 
 extension DocumentTab {
@@ -45,17 +112,31 @@ extension DocumentTab {
         guard document.holdsText else { return nil }
         if language == .markdown { return .markdown }
         if language == .csv { return .table }
-        return document.place?.pathExtension.lowercased() == "svg" && language == .xml ? .svg : nil
+        if language == .calendar { return .calendar }
+        if language == .email { return .mail }
+        switch document.place?.pathExtension.lowercased() {
+        case "svg": return language == .xml ? .svg : nil
+        case "rtf": return language == .plainText ? .richText : nil
+        default: return nil
+        }
     }
 
-    /// The tab's text can still show as what `textPreview` shows: a table
-    /// for CSV, a page for the rest.
-    var previewStillFits: Bool { previewKind != nil && (previewKind == .table) == (textPreview is TablePreview) }
+    /// The tab's text can still show as what `textPreview` shows.
+    var previewStillFits: Bool {
+        let form: TextPreviewKind.Form? = switch textPreview {
+        case nil: nil
+        case is TablePreview: .table
+        case is RichTextPreview: .richText
+        default: .page
+        }
+        return previewKind != nil && previewKind?.form == form
+    }
 
     /// The preview that shows can show `new` too, which is about to take
-    /// this tab (`replaceDocument`). An SVG file opens on its picture anew.
+    /// this tab (`replaceDocument`). An SVG or RTF file opens on its
+    /// preview anew.
     func previewFits(_ new: KiriDocument) -> Bool {
-        !isSVG && (previewKind == .table) == (Self.previewKind(of: new, language: new.detectedLanguage) == .table)
+        !opensOnPreview && previewKind?.form == Self.previewKind(of: new, language: new.detectedLanguage)?.form
     }
 
     var canPreviewText: Bool { previewKind != nil }
@@ -63,11 +144,22 @@ extension DocumentTab {
     /// The file is an SVG: its preview is its picture.
     var isSVG: Bool { document.place?.pathExtension.lowercased() == "svg" }
 
+    /// Few read the text of an SVG or RTF file: it opens on its preview.
+    private var opensOnPreview: Bool { previewKind == .svg || previewKind == .richText }
+
+    /// An SVG file opens on its picture, and an RTF file as it reads (the
+    /// Text / Preview switch, as for Markdown, goes to its text).
+    func openOnPreview() {
+        guard document.remote?.isReady != false, opensOnPreview, !showsTextPreview else { return }
+        opensInPreview = true
+        setTextPreview(true)
+    }
+
     /// The preview for what the tab's text is now, made if need be.
     private func makePreview() -> (any TextPreview)? {
         switch previewKind {
         case nil: return nil
-        case .markdown, .svg:
+        case .markdown, .svg, .calendar, .mail:
             let preview = markdownPreview ?? MarkdownPreview(tab: self)
             markdownPreview = preview
             textPreview = preview
@@ -75,13 +167,17 @@ extension DocumentTab {
             let preview = tablePreview ?? TablePreview(tab: self)
             tablePreview = preview
             textPreview = preview
+        case .richText:
+            let preview = textPreview as? RichTextPreview ?? RichTextPreview(tab: self)
+            textPreview = preview
         }
         return textPreview
     }
 
     private func trackPreview(beside: Bool) {
-        if previewKind == .table { return Telemetry.track("table_preview", ["beside": beside]) }
-        let event = isSVG ? "svg_preview" : "markdown_preview"
+        guard let kind = previewKind else { return }
+        if kind == .table { return Telemetry.track(kind.event, ["beside": beside]) }
+        let event = kind.event
         if beside { Telemetry.track(event, ["beside": true]) } else { Telemetry.track(event) }
     }
 

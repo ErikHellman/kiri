@@ -1,8 +1,9 @@
 import Foundation
 
 /// A file Kiri shows in a read-only viewer instead of the editor: a
-/// picture, a video (or a sound), a PDF, a document of Office or iWork, or
-/// the list of what an archive holds.
+/// picture, a video (or a sound), a PDF, a document of Office or iWork, the
+/// list of what an archive holds, the symbols of a program, a font or a
+/// certificate.
 ///
 /// Told from the file's first bytes (`headLength` of them), which say what
 /// a file is whatever it is called; the name only decides for formats whose
@@ -21,16 +22,52 @@ public enum MediaKind: Equatable, Hashable, Sendable {
     case archive(ArchiveFormat)
     /// A Word, Excel, PowerPoint, Pages, Numbers or Keynote document.
     case document(DocumentFormat)
+    /// Music as notes (`MIDIFile`), which the Mac's own instruments play.
+    case midi
+    /// A program or library, whose symbols the viewer lists.
+    case program(ProgramFormat)
+    /// A font ("TrueType", "OpenType", "WOFF2").
+    case font(String)
+    /// A certificate, or a provisioning profile, which has some in it.
+    case certificate(CertificateFormat)
+
+    public enum CertificateFormat: String, Hashable, Sendable {
+        case certificate, profile
+
+        public var name: String {
+            switch self {
+            case .certificate: "Certificate"
+            case .profile: "Provisioning profile"
+            }
+        }
+    }
+
+    public enum ProgramFormat: String, Hashable, Sendable {
+        case machO, elf, pe, coff, library
+
+        /// "Mach-O", "ELF", "PE", "COFF", "Static library".
+        public var name: String {
+            switch self {
+            case .machO: "Mach-O"
+            case .elf: "ELF"
+            case .pe: "PE"
+            case .coff: "COFF"
+            case .library: "Static library"
+            }
+        }
+    }
 
     public enum ArchiveFormat: String, Hashable, Sendable {
-        case zip, tar, tarGzip
+        case zip, tar, tarGzip, sevenZip, package
 
-        /// "ZIP", "TAR", "TAR.GZ".
+        /// "ZIP", "TAR", "TAR.GZ", "7Z", "PKG".
         public var name: String {
             switch self {
             case .zip: "ZIP"
             case .tar: "TAR"
             case .tarGzip: "TAR.GZ"
+            case .sevenZip: "7Z"
+            case .package: "PKG"
             }
         }
     }
@@ -41,14 +78,18 @@ public enum MediaKind: Equatable, Hashable, Sendable {
     /// The format's name, for the status bar.
     public var name: String {
         switch self {
-        case .image(let name), .video(let name): name
+        case .image(let name), .video(let name), .font(let name): name
         case .pdf: "PDF"
         case .archive(let format): format.name
         case .document(let format): format.name
+        case .program(let format): format.name
+        case .midi: "MIDI"
+        case .certificate(let format): format.name
         }
     }
 
-    /// "image", "video", "pdf", "archive" or "document", for telemetry.
+    /// "image", "video", "pdf", "archive", "document", "program", "midi", "font"
+    /// or "certificate", for telemetry.
     public var family: String {
         switch self {
         case .image: "image"
@@ -56,6 +97,10 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         case .pdf: "pdf"
         case .archive: "archive"
         case .document: "document"
+        case .program: "program"
+        case .midi: "midi"
+        case .font: "font"
+        case .certificate: "certificate"
         }
     }
 
@@ -85,6 +130,10 @@ public enum MediaKind: Equatable, Hashable, Sendable {
             b.count >= offset + prefix.count && Array(b[offset..<offset + prefix.count]) == prefix
         }
         func ascii(_ s: String, at offset: Int = 0) -> Bool { starts(Array(s.utf8), at: offset) }
+
+        if let program = programFormat(b) { return .program(program) }
+        // (Only its processor starts an object file of Windows.)
+        if ext == "obj", b.contains(0), isObjectFile(b) { return .program(.coff) }
 
         // Pictures.
         if starts([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) { return .image(isAnimatedPNG(b) ? "APNG" : "PNG") }
@@ -119,18 +168,17 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         if b.count > 376, b[0] == 0x47, b[188] == 0x47, b[376] == 0x47 { return .video("MPEG-TS") }
         if starts([0x1A, 0x45, 0xDF, 0xA3]) { return .video(ext == "webm" ? "WebM" : "Matroska") }
         if ascii("RIFF"), ascii("AVI ", at: 8) { return .video("AVI") }
-        // Sounds play in the same player.
-        if ascii("RIFF"), ascii("WAVE", at: 8) { return .video("WAVE") }
-        if ascii("FORM"), ascii("AIFF", at: 8) || ascii("AIFC", at: 8) { return .video("AIFF") }
-        if ascii("fLaC") { return .video("FLAC") }
-        if ascii("caff") { return .video("CAF") }
-        if ascii("ID3") || (b.count > 1 && b[0] == 0xFF && b[1] & 0xE0 == 0xE0 && ext == "mp3") { return .video("MP3") }
+        if let sound = sound(b, ext: ext) { return sound }
+        if let font = fontName(b) { return .font(font) }
+        if let format = certificateFormat(b, ext: ext) { return .certificate(format) }
 
         // Archives, and the documents that are one inside.
         if starts([0x50, 0x4B, 0x03, 0x04]) || starts([0x50, 0x4B, 0x05, 0x06]) || starts([0x50, 0x4B, 0x07, 0x08]) {
             return DocumentFormat.of(ext: ext, container: .zip).map(MediaKind.document) ?? .archive(.zip)
         }
         if starts(DocumentFormat.oleMagic) { return DocumentFormat.of(ext: ext, container: .ole).map(MediaKind.document) }
+        if starts(SevenZip.magic) { return .archive(.sevenZip) }
+        if starts(InstallerPackage.magic) { return .archive(.package) }
         if starts([0x1F, 0x8B]), ext == "tgz" || name.hasSuffix(".tar.gz") { return .archive(.tarGzip) }
         if ascii("ustar", at: 257) { return .archive(.tar) }
         if ext == "tar", b.contains(0), TarHeader.checksumIsValid(b) { return .archive(.tar) }
@@ -187,6 +235,86 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         return false
     }
 
+    /// A sound, which plays in the video player, or MIDI.
+    private static func sound(_ b: [UInt8], ext: String) -> MediaKind? {
+        func starts(_ prefix: [UInt8], at offset: Int = 0) -> Bool {
+            b.count >= offset + prefix.count && Array(b[offset..<offset + prefix.count]) == prefix
+        }
+        func ascii(_ s: String, at offset: Int = 0) -> Bool { starts(Array(s.utf8), at: offset) }
+        if ascii("RIFF"), ascii("WAVE", at: 8) { return .video("WAVE") }
+        if ascii("FORM"), ascii("AIFF", at: 8) || ascii("AIFC", at: 8) { return .video("AIFF") }
+        if ascii("fLaC") { return .video("FLAC") }
+        if ascii("OggS") { return .video(oggName(b)) }
+        if ascii(".snd") { return .video("AU") }
+        // (The long form of WAVE, whose name is lower case and a number.)
+        if starts([0x72, 0x69, 0x66, 0x66, 0x2E, 0x91, 0xCF, 0x11]) { return .video("Wave64") }
+        if ascii("RF64") || ascii("BW64"), ascii("WAVE", at: 8) { return .video("WAVE") }
+        if ascii("MThd") { return .midi }
+        // (Nothing but a few bits starts these, so the name has a say.)
+        if starts([0x0B, 0x77]), let name = dolbyExtensions[ext] { return .video(name) }
+        if b.count > 1, b[0] == 0xFF, b[1] & 0xF6 == 0xF0, ext == "aac" || ext == "adts" { return .video("AAC") }
+        if ascii("ID3"), ext == "aac" { return .video("AAC") }
+        if b.count > 1, b[0] == 0xFF, b[1] & 0xE6 == 0xE4, ext == "mp2" || ext == "mpa" { return .video("MP2") }
+        if ascii("caff") { return .video("CAF") }
+        if ascii("ID3") || (b.count > 1 && b[0] == 0xFF && b[1] & 0xE0 == 0xE0 && ext == "mp3") { return .video("MP3") }
+        return nil
+    }
+
+    /// A font: by its first bytes, and for TrueType, which starts with
+    /// next to nothing, by the names of its first tables.
+    private static func fontName(_ b: [UInt8]) -> String? {
+        guard b.count >= 32 else { return nil }
+        switch Array(b[..<4]) {
+        case Array("wOFF".utf8): return "WOFF"
+        case Array("wOF2".utf8): return "WOFF2"
+        case Array("OTTO".utf8): return "OpenType"
+        case Array("ttcf".utf8): return "Font collection"
+        case [0, 1, 0, 0], Array("true".utf8):
+            let isTable = { (at: Int) in b[at..<at + 4].allSatisfy { (0x20...0x7E).contains($0) } }
+            return b[4] == 0 && b[5] > 0 && isTable(12) && (b[5] == 1 || isTable(28)) ? "TrueType" : nil
+        default: return nil
+        }
+    }
+
+    /// A certificate as bytes (DER). One in letters (PEM) is text.
+    private static func certificateFormat(_ b: [UInt8], ext: String) -> CertificateFormat? {
+        guard b.count > 4, b[0] == 0x30, b[1] >= 0x80, b[1] <= 0x84 else { return nil }
+        return ["cer": .certificate, "crt": .certificate, "der": .certificate, "provisionprofile": .profile, "mobileprovision": .profile][ext]
+    }
+
+    /// What an Ogg file has in it, from its first page.
+    private static func oggName(_ b: [UInt8]) -> String {
+        guard b.count > 27, b.count > 27 + Int(b[26]) else { return "Ogg" }
+        let first = b[(27 + Int(b[26]))...]
+        if first.starts(with: "OpusHead".utf8) { return "Opus" }
+        if first.starts(with: [0x01] + Array("vorbis".utf8)) { return "Ogg Vorbis" }
+        if first.starts(with: [0x7F] + Array("FLAC".utf8)) { return "Ogg FLAC" }
+        return "Ogg"
+    }
+
+    private static let dolbyExtensions = ["ac3": "AC-3", "ec3": "E-AC-3", "eac3": "E-AC-3"]
+
+    /// An object file for Windows: a processor, and a few sections.
+    static func isObjectFile(_ b: [UInt8]) -> Bool {
+        guard b.count >= 20 else { return false }
+        return PE.architecture(Int(b[0]) | Int(b[1]) << 8) != nil && b[3] == 0 && b[16] == 0 && b[17] == 0
+    }
+
+    /// The kind of program or library that starts with `b`.
+    static func programFormat(_ b: [UInt8]) -> ProgramFormat? {
+        if ProgramHead.isMachO(b) { return .machO }
+        if b.starts(with: [0x7F, 0x45, 0x4C, 0x46]) { return .elf }
+        // (A package of Debian is the same kind of file, with an archive in it.)
+        if b.starts(with: "!<arch>\n".utf8), !b.dropFirst(8).starts(with: "debian-binary".utf8) { return .library }
+        if b.starts(with: "MZ".utf8), b.count >= 64 {
+            let header = Int(b[60]) | Int(b[61]) << 8 | Int(b[62]) << 16 | Int(b[63]) << 24
+            // (A header past the bytes that were read is taken at its word,
+            // unless the rest is text.)
+            if header + 4 <= b.count ? Array(b[header..<header + 4]) == [0x50, 0x45, 0, 0] : header < 1 << 20 && b.contains(0) { return .pe }
+        }
+        return nil
+    }
+
     /// An animated PNG has an `acTL` chunk before its first `IDAT`.
     private static func isAnimatedPNG(_ b: [UInt8]) -> Bool {
         var i = 8
@@ -230,6 +358,12 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         "mov": "QuickTime", "qt": "QuickTime", "mp4": "MPEG-4", "m4v": "MPEG-4", "mpg": "MPEG", "mpeg": "MPEG",
         "mpe": "MPEG", "m1v": "MPEG", "m2v": "MPEG", "ts": "MPEG-TS", "mts": "MPEG-TS", "m2ts": "MPEG-TS",
         "3gp": "3GPP", "3g2": "3GPP", "m4a": "MPEG-4 Audio", "mp3": "MP3", "wav": "WAVE", "aif": "AIFF", "aiff": "AIFF",
+        "flac": "FLAC", "ogg": "Ogg", "oga": "Ogg", "opus": "Opus", "aac": "AAC", "ac3": "AC-3", "ec3": "E-AC-3", "eac3": "E-AC-3", "mp2": "MP2",
+        "au": "AU", "w64": "Wave64", "caf": "CAF",
+    ]
+
+    private static let programExtensions: [String: ProgramFormat] = [
+        "dylib": .machO, "o": .machO, "so": .elf, "exe": .pe, "dll": .pe, "a": .library, "lib": .library, "rlib": .library,
     ]
 
     /// The file names the folder sidebar marks as pictures, videos, PDFs,
@@ -241,9 +375,14 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         // (A `.ts` file is far more often TypeScript than a transport stream.)
         if let video = videoExtensions[ext], ext != "ts" { return .video(video) }
         if ext == "pdf" { return .pdf }
+        if ext == "mid" || ext == "midi" { return .midi }
+        if ["ttf", "otf", "ttc", "woff", "woff2"].contains(ext) { return .font(ext == "ttc" ? "Font collection" : ext == "ttf" ? "TrueType" : ext == "otf" ? "OpenType" : ext.uppercased()) }
+        if ext == "7z" { return .archive(.sevenZip) }
+        if ext == "pkg" { return .archive(.package) }
         if ext == "zip" || ext == "jar" || ext == "aar" || ext == "apk" || ext == "ipa" || ext == "war" { return .archive(.zip) }
         if ext == "tgz" || name.hasSuffix(".tar.gz") { return .archive(.tarGzip) }
         if ext == "tar" { return .archive(.tar) }
+        if let program = programExtensions[ext] { return .program(program) }
         return DocumentFormat.guess(ext: ext).map(MediaKind.document)
     }
 }
@@ -269,4 +408,23 @@ public enum MediaText {
 
     /// "1 file", "142 files".
     public static func files(_ count: Int) -> String { count == 1 ? "1 file" : "\(count) files" }
+}
+
+/// What the first bytes of a program say.
+public enum ProgramHead {
+    /// A Mach-O program or library, for one processor or for several.
+    public static func isMachO(_ head: [UInt8]) -> Bool {
+        guard head.count >= 8 else { return false }
+        switch Array(head[..<4]) {
+        case [0xCF, 0xFA, 0xED, 0xFE], [0xCE, 0xFA, 0xED, 0xFE], [0xFE, 0xED, 0xFA, 0xCF], [0xFE, 0xED, 0xFA, 0xCE]: return true
+        default: return isUniversal(head)
+        }
+    }
+
+    /// Several Mach-O programs in one file. (A Java class starts the same;
+    /// its version, 45 and up, is where the number of processors is.)
+    static func isUniversal(_ head: [UInt8]) -> Bool {
+        guard head.count >= 8, Array(head[..<3]) == [0xCA, 0xFE, 0xBA], head[3] == 0xBE || head[3] == 0xBF else { return false }
+        return head[4] == 0 && head[5] == 0 && head[6] == 0 && (1..<40).contains(head[7])
+    }
 }

@@ -43,6 +43,8 @@ enum Keys {
     static var actualSize: KeyboardShortcut? { ShortcutStore.shared.shortcut(.actualSize) }
     static var wrapLines: KeyboardShortcut? { ShortcutStore.shared.shortcut(.wrapLines) }
     static var markdownPreview: KeyboardShortcut? { ShortcutStore.shared.shortcut(.markdownPreview) }
+    static var hex: KeyboardShortcut? { ShortcutStore.shared.shortcut(.hex) }
+    static var enableHexEditing: KeyboardShortcut? { ShortcutStore.shared.shortcut(.enableHexEditing) }
     static var followFile: KeyboardShortcut? { ShortcutStore.shared.shortcut(.followFile) }
     static var gitBlame: KeyboardShortcut? { ShortcutStore.shared.shortcut(.gitBlame) }
     static var blameLine: KeyboardShortcut? { ShortcutStore.shared.shortcut(.blameLine) }
@@ -293,7 +295,7 @@ struct ShortcutGroup: Identifiable {
             Item("Stop typing, let go of the annotation, then close the bar", "⎋"),
         ]),
         ShortcutGroup(title: "Moving around", systemImage: "arrow.up.and.down.text.horizontal", items: [
-            Item("Go to line (or line:column), or to a PDF’s page", Keys.goToLine),
+            Item("Go to line (or line:column), a PDF’s page, or an offset in hex", Keys.goToLine),
             Item("Keep the line / go back, while a line is typed", "↩  ⎋"),
             Item("Start / end of line", "⌘←  ⌘→"),
             Item("Start / end of document", "⌘↑  ⌘↓"),
@@ -305,7 +307,9 @@ struct ShortcutGroup: Identifiable {
             Item("Smaller text", Keys.smaller),
             Item("Actual size", Keys.actualSize),
             Item("Wrap lines", Keys.wrapLines),
-            Item("Markdown, SVG or table preview / text", Keys.markdownPreview),
+            Item("Preview / text (Markdown, SVG, CSV, mails…)", Keys.markdownPreview),
+            Item("The file’s bytes in hex / back", Keys.hex),
+            Item("In hex: the bytes / the same bytes as text", "⇥"),
             Item("Git blame, in a file in a git repository", Keys.gitBlame),
             Item("The caret's line's commit", Keys.blameLine),
             Item("Next / previous change since the last commit", "\(g(Keys.nextChange))  \(g(Keys.previousChange))"),

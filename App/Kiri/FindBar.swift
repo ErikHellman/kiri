@@ -61,10 +61,19 @@ struct FindBar: View {
                         .toggleStyle(BarToggleStyle())
                         .help("Match case")
                         .accessibilityLabel("Match Case")
-                    Toggle(isOn: $find.options.regularExpression) { Text(".*").font(.honeyMono(size: 12, weight: .bold)) }
-                        .toggleStyle(BarToggleStyle())
-                        .help("Regular expression")
-                        .accessibilityLabel("Regular Expression")
+                        .disabled(find.searchesHex && find.queryIsBytes)
+                    if find.searchesHex {
+                        // Bytes, written in hex, in place of text.
+                        Toggle(isOn: $find.queryIsBytes) { Text("0x").font(.honeyMono(size: 12, weight: .bold)) }
+                            .toggleStyle(BarToggleStyle())
+                            .help("Find bytes, such as 48 65 6C")
+                            .accessibilityLabel("Find Bytes in Hex")
+                    } else {
+                        Toggle(isOn: $find.options.regularExpression) { Text(".*").font(.honeyMono(size: 12, weight: .bold)) }
+                            .toggleStyle(BarToggleStyle())
+                            .help("Regular expression")
+                            .accessibilityLabel("Regular Expression")
+                    }
                     if find.searchesPDF {
                         Toggle(isOn: $find.options.wholeWord) {
                             Image(systemName: "textformat.abc.dottedunderline").font(.system(size: 12, weight: .semibold))
@@ -126,7 +135,8 @@ struct FindBar: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.honeyMuted)
                 .frame(width: 26, height: Self.rowHeight)
-                .help(find.searchesPDF ? "A PDF’s text can be searched, not changed"
+                .help(find.searchesHex ? "Bytes can be found here, and changed by typing over them"
+                      : find.searchesPDF ? "A PDF’s text can be searched, not changed"
                       : "Read-only: large files can be searched, not changed")
                 .accessibilityLabel("Read-only")
           } else {

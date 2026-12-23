@@ -31,7 +31,10 @@ Kiri is a native text editor for macOS 26. It is made for quick edits: open a fi
 - **All text files.** Kiri detects the encoding and the line endings, and a save keeps them.
 - **Explicit save.** Only a save changes your file. Unsaved text survives a crash.
 - **Large files and live logs.** A log of many GB opens immediately, read-only. Kiri can search it and follow it while it grows.
-- **Pictures, videos and archives**, read-only.
+- **Pictures, videos, sounds, MIDI and archives** (zip, tar, 7z, pkg), read-only.
+- **Hex view** for all files. You can also change the bytes.
+- **Symbols of programs and libraries** of macOS, Linux, Android and Windows.
+- **Fonts, certificates and provisioning profiles**, read-only.
 - **Word, Excel, PowerPoint, Pages, Numbers and Keynote documents**, read-only, as Quick Look of macOS shows them.
 - **Files on other computers.** Open, edit and save files and folders over SSH, with the hosts and keys that your `ssh` already uses. Follow a live log. Save with sudo when the host asks for it.
 - **PDFs** with find, Go to Page and links. Mark the text, add notes and text boxes, draw with a pen, and save it all in the file.
@@ -51,6 +54,7 @@ Kiri is a native text editor for macOS 26. It is made for quick edits: open a fi
 - **Git blame**, and **git changes** in the gutter with Revert.
 - **Markdown preview** with tables, task lists, front matter and Mermaid diagrams.
 - **CSV files as a table** that you can sort and filter by its columns.
+- **Previews of calendars (`.ics`), mails (`.eml`) and RTF.**
 
 **Look and settings**
 
@@ -110,8 +114,9 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⌘\\ | Split the editor / close the split |
 | ⌥-click, ⌥↩ | Open a file (sidebar, palette) or a tab to the side |
 | ⌥⌘← / ⌥⌘→ | Move the keyboard to the left / right side |
-| ⌃⌘P | Markdown, SVG or table preview / text |
+| ⌃⌘P | Preview / text, for Markdown, SVG, CSV, calendars, mails and RTF |
 | ⌥⌃⌘P | Preview beside the text |
+| ⌃⌘X | Hex view / back |
 | ⌃⌘W | Wrap lines |
 | ⌘+ / ⌘− / ⌘0 | Bigger / smaller / actual size |
 

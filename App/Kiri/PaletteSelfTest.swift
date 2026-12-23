@@ -523,6 +523,21 @@ extension SelfTest {
         report(keyed && item?.isEnabled == true && opened,
                "Format ▸ \(KiriCommands.chooseLanguageTitle) is on ⌃⌘L and opens the language picker (⌃⌘\(item?.keyEquivalent ?? "none"), open \(opened))")
 
+        // The menu bar launches with one of them, and has them all just after a window shows.
+        func listed() -> [String] {
+            MainMenu.refresh()
+            return NSApp.mainMenu?.item(withTitle: KiriCommands.languageMenu[0])?.submenu?
+                .item(withTitle: KiriCommands.languageMenu[1])?.submenu?.items.map(\.title) ?? []
+        }
+        LanguageMenu.shared.emptyForTests()
+        await settle(50)
+        let atLaunch = listed()
+        LanguageMenu.shared.windowShown()
+        await settle(300)
+        let whenOpen = listed()
+        report(atLaunch == ["Swift"] && whenOpen == Language.all.map(\.name),
+               "Format ▸ Language has every language just after the first window (\(atLaunch.count), then \(whenOpen.count) of \(Language.all.count))")
+
         // Every language, the one in force selected and ticked.
         let all = palette.rows.count == Language.all.count
         let current = palette.selectedRow

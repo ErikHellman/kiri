@@ -273,7 +273,7 @@ Call `Honey.registerFonts()` one time at launch.
 - **Items, in order:** language (opens the language picker), position (opens Go to Line), indentation (a label), encoding and line endings (menus).
 - **Narrow panels:** the indentation goes first, then the encoding and the line endings, then the language.
 - **Multi-line editing** adds an item after the position, in all widths: "Multi-line · 4 lines", as an `accent-soft` pill. A click goes back to one caret.
-- **Viewers:** for a picture, a video or an archive, the bar shows only what the file is ("PNG · 1920 × 1080 · 100% · 2.4 MB"). For a large file it shows the position, "Read-only", the size and the progress of the line count.
+- **Viewers:** for a file in a viewer, the bar shows only what the file is ("PNG · 1920 × 1080 · 100% · 2.4 MB"). In the hex view it shows the offset (opens Go to Offset), "Read-only" or "Overwrite", and the size. For a large file it shows the position, "Read-only", the size and the progress of the line count.
 - **A CSV table** has the language, the separator (a menu) and the number of rows with the `tablecells` symbol. The separator goes first in narrow panels. While a filter is on, the rows are "499 of 1,204 rows", and an `accent-soft` pill after them has Clear Filters.
 - **A file on a host that Kiri follows** shows "Read-only · Last 10 MB of 3.7 GB · Following". An `accent-soft` pill after it has the action: Load Whole File, Cancel or Try Again.
 - **Items that you can press** show a `surface-2` capsule, 24 pt high, on hover and on keyboard focus. With a solid bar the capsule is `surface-3`. The keyboard also gets the 2 pt `focus` ring. Menus and the language show a small chevron. The space for the chevron is always there, so the bar keeps its width. The language is an `accent-soft` pill with `accent-ink` text.
@@ -524,6 +524,12 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 - The notice about external pictures is at the top of the preview.
 - Mermaid diagrams use the colors of the theme. Their zoom buttons show when the pointer is on the diagram.
 
+### Calendars, mails and RTF
+
+- A calendar and the head of a mail use the page of the Markdown preview: the tokens of the theme and Nunito.
+- **The message of a mail in HTML** is a white card in all themes (`.mail-html`), because mails set their own colors for a white page.
+- **RTF** keeps its own fonts. In dark mode, `NSTextView` changes its colors so that black text is light.
+
 ### CSV table
 
 `TableView` takes the place of the text on the same paper. It draws its cells itself.
@@ -548,6 +554,10 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 - A picture opens at its actual size, or smaller to fit.
 - If macOS does not show all of a document, a notice is at the top of the panel (`PanelNotice`). It has the look of the notice about external pictures, with a triangle and "Open in …". It stays, because the user cannot see what is missing.
 - A document of Office or iWork has the pages of Quick Look, white in all themes. A file that cannot show has a message in the center: a symbol, a title, one sentence, and "Open in …".
+- The hex view draws its rows itself, in the font of the editor: the offset in `gutter`, 16 bytes in groups, and the same bytes as text. Narrow panels show fewer bytes in a row. The column with the keyboard has the caret, and the other column shows the same byte with an outline in `accent`. Changed bytes have a mark. Nothing animates.
+- A program has a header (type, processor, libraries, filter) above a table with four columns. The names use the monospaced font. The other columns are Nunito in `muted`.
+- MIDI, fonts and certificates are one column of text in the center: a title in Nunito Bold, a line in `muted`, and rows of a name and a value with a `line` below each (`FactsTable`). Section labels are `honeySectionLabel`.
+- The characters of a font are in cells of 52 pt at 100%. The selected cell has an `accent` background at 28%.
 - An archive is a tree with the rows and icons of the folder sidebar, and the unpacked size at the end. ⌥-click opens or closes all folders in a folder.
 
 ### PDFs

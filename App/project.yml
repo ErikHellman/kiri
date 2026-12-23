@@ -92,6 +92,30 @@ targets:
               - public.tar-archive
               - org.gnu.gnu-zip-tar-archive
               - com.sun.java-archive
+          # Read-only as well, and never the default app: 7z archives and
+          # installer packages (their list of files), fonts and certificates.
+          - CFBundleTypeName: Archive, Font or Certificate
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            NSDocumentClass: KiriDocument
+            LSItemContentTypes:
+              - org.7-zip.7-zip-archive
+              - com.apple.installer-package-archive
+              - public.font
+              - public.truetype-ttf-font
+              - public.opentype-font
+              - public.x509-certificate
+              - com.apple.mobileprovision
+              - com.apple.provisionprofile
+          # Text with a preview that isn't of a type above.
+          - CFBundleTypeName: Calendar, Mail or RTF Document
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            NSDocumentClass: KiriDocument
+            LSItemContentTypes:
+              - com.apple.ical.ics
+              - com.apple.mail.email
+              - public.rtf
           # Documents of Office and iWork, read-only too, as Quick Look draws
           # them (App/Kiri/DocumentViewer.swift). Never the default app.
           - CFBundleTypeName: Word, Excel, PowerPoint, Pages, Numbers or Keynote Document
