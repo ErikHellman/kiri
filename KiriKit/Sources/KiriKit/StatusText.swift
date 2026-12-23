@@ -1,7 +1,7 @@
 import Foundation
 
-// What the status bar says about the caret and the file's indentation, and
-// how much room it keeps for it. Plain Foundation so it tests on Linux.
+// What the status bar says about the caret, and how much room it keeps for
+// it. Plain Foundation so it tests on Linux.
 
 /// The status bar's position item.
 public enum StatusText {
@@ -58,88 +58,5 @@ public enum StatusText {
         }
 
         static func digits(_ n: Int) -> Int { String(max(n, 0)).count }
-    }
-}
-
-/// What a file indents its lines with.
-public enum IndentStyle: Equatable, Sendable {
-    case tabs
-    case spaces(Int)
-
-    /// One level of indentation.
-    public var unit: String {
-        switch self {
-        case .tabs: "\t"
-        case .spaces(let n): String(repeating: " ", count: n)
-        }
-    }
-
-    /// How many leading spaces one level is worth when a line of spaces is
-    /// outdented (a tab counts four).
-    public var width: Int {
-        switch self {
-        case .tabs: 4
-        case .spaces(let n): n
-        }
-    }
-
-    /// Status bar label.
-    public var label: String {
-        switch self {
-        case .tabs: "Tabs"
-        case .spaces(let n): "Spaces: \(n)"
-        }
-    }
-
-    /// The same for VoiceOver.
-    public var spoken: String {
-        switch self {
-        case .tabs: "Tabs"
-        case .spaces(let n): "\(n) space\(n == 1 ? "" : "s")"
-        }
-    }
-
-    /// Every label is laid out in the room of the widest (all digits are
-    /// equally wide; a level is never more than 8 spaces).
-    public static let widestLabel = IndentStyle.spaces(8).label
-
-    /// How much of a text `detect` reads (UTF-16 units) and how many
-    /// indented lines it takes as enough.
-    static let head = 65_536
-    static let sample = 200
-
-    /// The indentation of `text`: tabs when its first indented line starts
-    /// with one, else the smallest run of leading spaces among its first
-    /// indented lines (2 or 4, say; never more than 8). A text with no
-    /// indented line gets tabs.
-    public static func detect(in text: String) -> IndentStyle {
-        var smallest = Int.max
-        var seen = 0
-        var leading = 0
-        var inIndent = true
-        scan: for unit in text.utf16.prefix(head) {
-            switch unit {
-            case 0x0A, 0x0D, 0x85, 0x2028, 0x2029:
-                leading = 0
-                inIndent = true
-            case 0x20 where inIndent:
-                leading += 1
-            default:
-                guard inIndent else { continue }
-                inIndent = false
-                if unit == 0x09, leading == 0 {
-                    // A line that starts with a tab ends the search: tabs,
-                    // unless lines indented with spaces came first.
-                    if seen == 0 { return .tabs }
-                    break scan
-                }
-                if leading > 0 {
-                    smallest = min(smallest, leading)
-                    seen += 1
-                    if seen >= sample { break scan }
-                }
-            }
-        }
-        return smallest == .max ? .tabs : .spaces(min(smallest, 8))
     }
 }

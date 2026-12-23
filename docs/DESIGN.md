@@ -270,7 +270,7 @@ Call `Honey.registerFonts()` one time at launch.
 
 `EditorStatusBar` is a 28 pt `chrome` glass capsule, 8 pt above the bottom of the editor panel. Its parts are `HoneyStatusBar`, `HoneyStatusMenu`, `HoneyStatusButton` and `HoneyStatusItem`. The editor keeps a 44 pt inset below the last line, so the end of a file can scroll clear of the bar.
 
-- **Items, in order:** language (opens the language picker), position (opens Go to Line), indentation (a label), encoding and line endings (menus).
+- **Items, in order:** language (opens the language picker), position (opens Go to Line), indentation, encoding and line endings (menus).
 - **Narrow panels:** the indentation goes first, then the encoding and the line endings, then the language.
 - **Multi-line editing** adds an item after the position, in all widths: "Multi-line · 4 lines", as an `accent-soft` pill. A click goes back to one caret.
 - **Viewers:** for a file in a viewer, the bar shows only what the file is ("PNG · 1920 × 1080 · 100% · 2.4 MB"). In the hex view it shows the offset (opens Go to Offset), "Read-only" or "Overwrite", and the size. For a large file it shows the position, "Read-only", the size and the progress of the line count.
@@ -286,7 +286,7 @@ Call `Honey.registerFonts()` one time at launch.
   - a menu opens.
 
   The bar accepts clicks all the time. It stays solid with reduced motion and with Increase Contrast.
-- **VoiceOver:** "Language" with the value "Swift"; "Encoding, UTF-8"; "Line endings, LF"; "Go to Line" with the value "Line 12 of 340, column 5"; "Indentation, 4 spaces".
+- **VoiceOver:** "Language" with the value "Swift"; "Encoding, UTF-8"; "Line endings, LF"; "Go to Line" with the value "Line 12 of 340, column 5"; "Indentation, Spaces: 4".
 
 ### The folder sidebar
 
@@ -388,7 +388,7 @@ Settings (⌘,) is one window. Its size follows its content, up to the height of
 | Group | Rows |
 |---|---|
 | Appearance | Theme (the swatches), Light or dark (System, Light, Dark) |
-| Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Reopen at launch; Reopen subfolders |
+| Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Indentation (Tabs, 2, 4 or 8 spaces); Reopen at launch; Reopen subfolders |
 | Motion | Motion (System, Full, Reduced, Off); Typing animations |
 | Updates | Check automatically, with Check Now and the version; What's new |
 | Privacy | Crash reports; Usage analytics; Pictures from elsewhere in previews (Ask, Always Deny, Always Allow); a link to what Kiri collects; Send Feedback… |

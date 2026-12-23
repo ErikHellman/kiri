@@ -913,6 +913,7 @@ public struct HoneyStatusItem: View {
 public struct HoneyStatusMenu<Items: View>: View {
     let text: String
     let name: String
+    let reserving: [String]
     let tone: HoneyPill.Tone
     let showing: HoneyStatusHighlight?
     let onFocusChange: ((Bool) -> Void)?
@@ -922,10 +923,13 @@ public struct HoneyStatusMenu<Items: View>: View {
     /// - Parameters:
     ///   - text: the value shown, such as "UTF-8".
     ///   - name: what the value is, such as "Encoding".
-    public init(_ text: String, name: String, tone: HoneyPill.Tone = .neutral, showing: HoneyStatusHighlight? = nil,
-                onFocusChange: ((Bool) -> Void)? = nil, @ViewBuilder items: () -> Items) {
+    ///   - reserving: the widest texts it may come to show by itself; it
+    ///     keeps their room, with `text` at its leading edge.
+    public init(_ text: String, name: String, reserving: [String] = [], tone: HoneyPill.Tone = .neutral,
+                showing: HoneyStatusHighlight? = nil, onFocusChange: ((Bool) -> Void)? = nil, @ViewBuilder items: () -> Items) {
         self.text = text
         self.name = name
+        self.reserving = reserving
         self.tone = tone
         self.showing = showing
         self.onFocusChange = onFocusChange
@@ -957,7 +961,7 @@ public struct HoneyStatusMenu<Items: View>: View {
     }
 
     private var label: some View {
-        HoneyStatusText(text: text)
+        HoneyStatusText(text: text, reserving: reserving)
             .font(.honey(.caption, weight: tone == .accent ? .heavy : .semibold))
             .foregroundStyle(tone == .accent ? Color.honeyAccentInk : Color.honeyMuted)
             .padding(.leading, HoneyStatusMetrics.side)

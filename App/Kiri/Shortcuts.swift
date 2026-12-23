@@ -223,6 +223,8 @@ struct ShortcutGroup: Identifiable {
             Item("Redo", "⇧⌘Z"),
             Item("Cut, copy, paste", "⌘X  ⌘C  ⌘V"),
             Item("Select all", "⌘A"),
+            Item("Indent / outdent", "⇥  ⇧⇥"),
+            Item("Type a tab character", "⌥⇥"),
             Item("Shift lines right", Keys.shiftRight),
             Item("Shift lines left", Keys.shiftLeft),
             Item("Comment / uncomment lines", Keys.toggleComment),

@@ -331,6 +331,37 @@ struct MultiCaretTests {
         #expect(shown(selected.shifting(right: true, indent: .spaces(2), in: document("ab\nab")), "ab\nab") == "[  a]b\n[  a]b")
     }
 
+    @Test func tabTypesToTheNextLevel() {
+        let text = "a\nabc\n    b\n"
+        var carets = MultiCaret(anchor: 1, head: 1)
+        carets.toggle(at: 5)
+        carets.toggle(at: 10)
+        #expect(shown(carets.tabbing(indent: .spaces(4), in: document(text)), text) == "a   |\nabc |\n        |b\n")
+        #expect(shown(carets.tabbing(indent: .tabs, in: document(text)), text) == "a\t|\nabc\t|\n    \t|b\n")
+        // Two on one line: the first pushes the second along.
+        var two = MultiCaret(anchor: 1, head: 1)
+        two.toggle(at: 2)
+        #expect(shown(two.tabbing(indent: .spaces(4), in: document("abc")), "abc") == "a   |b   |c")
+        // In place of a selection, and after a tab.
+        let selected = MultiCaret(anchor: 2, head: 4)
+        #expect(shown(selected.tabbing(indent: .spaces(2), in: document("\tabcd")), "\tabcd") == "\ta |d")
+    }
+
+    @Test func tabIndentsWholeLines() {
+        func indents(_ anchor: Int, _ head: Int, _ text: String) -> Bool {
+            MultiCaret(anchor: anchor, head: head).tabIndentsLines(in: document(text))
+        }
+        #expect(!indents(1, 1, "ab\ncd"))
+        #expect(!indents(0, 1, "ab\ncd"))
+        #expect(!indents(1, 2, "ab\ncd"))
+        #expect(indents(1, 4, "ab\ncd"))
+        #expect(indents(4, 1, "ab\ncd"))
+        #expect(indents(0, 2, "ab\ncd"))
+        #expect(indents(0, 3, "ab\ncd"))
+        #expect(indents(2, 4, "  ab\ncd"))
+        #expect(!indents(1, 1, ""))
+    }
+
     @Test func commentingTakesEveryCaretsLineOneWay() {
         // Lines apart from each other, one of them commented already.
         let text = "  a()\nb\n    c()\n"

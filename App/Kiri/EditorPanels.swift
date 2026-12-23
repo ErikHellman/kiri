@@ -75,6 +75,7 @@ private struct TabPanel: View {
     @AppStorage(Prefs.textScaleKey) private var textScale = 1.0
     @State private var editorFont = EditorFont.shared
     @AppStorage(Prefs.wrapLinesKey) private var wrapLines = true
+    @AppStorage(Prefs.indentKey) private var indent = 0
     @AppStorage(Prefs.typingAnimationsKey) private var typingAnimations = true
     @Environment(\.honeyAppearance) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -144,7 +145,7 @@ private struct TabPanel: View {
     private var previewBeside: some View {
         underNotice(EditorView(tab: tab, slot: panel.slot, previewBeside: true, fontScale: textScale,
                                fontFamily: editorFont.shown, language: model.language, isUntitled: document.place == nil,
-                               wrapLines: wrapLines, animation: .none, arrival: .none))
+                               wrapLines: wrapLines, indent: IndentStyle(stored: indent), animation: .none, arrival: .none))
             .honeyPanel()
             .accessibilityElement(children: .contain)
             .accessibilityLabel((tab.previewKind ?? .markdown).besideLabel)
@@ -159,6 +160,7 @@ private struct TabPanel: View {
         // is told in the content, never by the window.
         let text = EditorView(tab: tab, slot: panel.slot, fontScale: textScale, fontFamily: editorFont.shown,
                               language: model.language, isUntitled: document.place == nil, wrapLines: wrapLines,
+                              indent: IndentStyle(stored: indent),
                               animation: EditorAnimation.resolve(motion: appearance.motion, systemReduceMotion: reduceMotion,
                                                                  typingAnimations: typingAnimations),
                               arrival: motion.off ? .none : motion.reduced ? .fade : .rise)

@@ -132,6 +132,23 @@ enum SelfTest {
             }
             return
         }
+        // -KiriIndentTest YES: the indentation's checks alone
+        // (`IndentSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriIndentTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the indentation checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await indentStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE indent")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriMultiCaretTest YES: multi-line editing's checks alone
         // (`MultiCaretSelfTest.swift`; part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriMultiCaretTest"), !started {
@@ -2063,14 +2080,13 @@ enum SelfTest {
             .map(\.name)
         // (The language is a button: it opens the language picker.)
         let language = list.first { $0.role == NSAccessibility.Role.button.rawValue && $0.name == "Language" }
-        let named = ["Encoding, ", "Line endings, "].allSatisfy { prefix in menus.contains { $0.hasPrefix(prefix) && $0.count > prefix.count } }
+        let named = ["Indentation, ", "Encoding, ", "Line endings, "].allSatisfy { prefix in menus.contains { $0.hasPrefix(prefix) && $0.count > prefix.count } }
             && language?.value.isEmpty == false
         let current = !visible || language?.value == model.language.name && menus.contains("Encoding, UTF-8") && menus.contains("Line endings, LF")
         report(named && current, "the status bar's menus and its language say what they are and their value (\(menus), Language “\(language?.value ?? "none")”)")
         let position = list.first { $0.role == NSAccessibility.Role.button.rawValue && $0.name == "Go to Line" }
-        let indentation = list.first { $0.value.hasPrefix("Indentation, ") || $0.name.hasPrefix("Indentation, ") }
-        report(position?.value.hasPrefix("Line ") == true && indentation != nil,
-               "the position is a button with the line and column as its value, the indentation a text (“\(position?.value ?? "none")”, “\(indentation.map { $0.value + $0.name } ?? "none")”)")
+        report(position?.value.hasPrefix("Line ") == true,
+               "the position is a button with the line and column as its value (“\(position?.value ?? "none")”)")
         report(list.filter { ["Status bar"].contains($0.name) }.count == 1 && (position.map { $0.frame.height >= 24 } ?? false),
                "the status bar is one group, its button 24 pt high (\(position.map { "\($0.frame.width)×\($0.frame.height)" } ?? "none"))")
 
@@ -2124,7 +2140,7 @@ enum SelfTest {
         report(model.positionReserve == reserve, "the room it keeps is for the file's last line, longest line and length (\(model.positionReserve.texts))")
 
         // The indentation: what Shift Right puts in.
-        let indent = IndentStyle.detect(in: ktv.string)
+        let indent = IndentStyle.detect(in: ktv.string) ?? .tabs
         ktv.setSelectedRange(NSRange(location: 0, length: 0))
         let unshifted = ktv.string
         controller.shiftLines(right: true)
@@ -2132,8 +2148,8 @@ enum SelfTest {
         await settle()
         ktv.undoManager?.undo()
         await settle()
-        report(model.indent == indent && indent == .spaces(4) && shifted,
-               "the status bar names the indentation Shift Right uses (“\(model.indent.label)”)")
+        report(model.indentation.style == indent && indent == .spaces(4) && shifted,
+               "the status bar names the indentation Shift Right uses (“\(model.indentation.style.label)”)")
 
         // Resting: scrolling fades it, the pointer coming near brings it
         // back, and an open menu or the keyboard on it keeps it solid.
@@ -2435,6 +2451,7 @@ enum SelfTest {
                         await reopenStage(window)
                         await blameStage(window)
                         await changesStage(window)
+                        await indentStage(window)
                         await multiCaretStage(window)
                         await manyFiles(window)
                         await crowdedStrip(window)
@@ -3456,7 +3473,7 @@ enum StatusBarSample {
         model.selectedLength = selected
         model.lineCount = lineCount
         model.language = language
-        model.indent = indent
+        model.indentation.picked = indent
         model.positionReserve = StatusText.Reserve(lineCount: lineCount, longestLine: longestLine, length: length)
         return model
     }

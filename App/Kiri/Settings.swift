@@ -11,6 +11,10 @@ enum Prefs {
     static let motionKey = "motion"
     static let textScaleKey = "textScale"
     static let wrapLinesKey = "wrapLines"
+    /// What a file indents with when nothing else decides it
+    /// (`IndentStyle.stored`: 0 for tabs, else the spaces); absent means tabs.
+    static let indentKey = "indent"
+    static var indent: IndentStyle { IndentStyle(stored: UserDefaults.standard.integer(forKey: indentKey)) }
     static let typingAnimationsKey = "typingAnimations"
     /// The gutter marks lines changed since the last commit (View ▸ Git
     /// Changes, `EditorChanges`); absent means on.
@@ -56,7 +60,7 @@ enum Prefs {
 
 /// Kiri ▸ Settings…, in two panes. General has six groups: Appearance
 /// (the color theme, light or dark), Editor (font, text size, wrapping,
-/// reopening at launch, reopening subfolders), Motion, Updates, Privacy (crash reports,
+/// indentation, reopening at launch, reopening subfolders), Motion, Updates, Privacy (crash reports,
 /// analytics, what previews load from elsewhere, feedback) and the
 /// command line tool. Shortcuts has
 /// every command's key (`ShortcutsPane`).
@@ -68,6 +72,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.motionKey) private var motion = HoneyMotionLevel.system
     @AppStorage(Prefs.textScaleKey) private var textScale = 1.0
     @AppStorage(Prefs.wrapLinesKey) private var wrapLines = true
+    @AppStorage(Prefs.indentKey) private var indent = 0
     @AppStorage(Prefs.typingAnimationsKey) private var typingAnimations = true
     @AppStorage(Prefs.crashReportsKey) private var crashReports = true
     @AppStorage(Prefs.analyticsKey) private var analytics = true
@@ -244,6 +249,10 @@ struct SettingsView: View {
             }
             row("Wrap lines", detail: nil) {
                 Toggle("Wrap lines", isOn: $wrapLines).toggleStyle(.switch).labelsHidden()
+            }
+            row("Indentation", detail: "For a file with no indented lines, in a language without a usual style. An .editorconfig comes first.") {
+                HoneySegmentedPicker(IndentStyle.choices.map { (value: $0.stored, label: $0.choice) }, selection: $indent)
+                    .accessibilityLabel("Indentation")
             }
             row("Reopen at launch", detail: "Started without a file or folder, Kiri opens the last one it showed.") {
                 Toggle("Reopen the last file or folder at launch", isOn: $reopenAtLaunch).toggleStyle(.switch).labelsHidden()

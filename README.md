@@ -95,6 +95,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 
 | Keys | Action |
 |---|---|
+| ⇥ / ⇧⇥ | Indent / outdent, with the indentation of the file. ⌥⇥ types a tab character |
 | ⌘] / ⌘[ | Shift lines right / left |
 | ⌘/ | Comment or uncomment the selected lines |
 | ⌃⇧↑ / ⌃⇧↓ | Add a caret on the line above / below. The opposite key removes the last one |

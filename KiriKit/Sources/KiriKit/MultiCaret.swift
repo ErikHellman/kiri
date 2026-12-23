@@ -310,6 +310,35 @@ public struct MultiCaret: Equatable, Sendable {
         return Change(edits: all, carets: after)
     }
 
+    /// Tab indents the lines the carets are on, rather than typing: a
+    /// selection reaches over a line's end, or holds all the text of a line.
+    public func tabIndentsLines(in document: Document) -> Bool {
+        carets.contains { caret in
+            guard !caret.isEmpty else { return false }
+            let range = caret.range
+            let line = document.lines.range(ofLine: document.lines.line(at: range.lowerBound))
+            guard range.upperBound >= line.upperBound else { return false }
+            if range.upperBound > line.upperBound { return true }
+            return (line.lowerBound..<range.lowerBound).allSatisfy { [0x20, 0x09].contains(document.text.character(at: $0)) }
+        }
+    }
+
+    /// Tab where it types: at every caret a tab, or the spaces to the next
+    /// level of the file's indentation.
+    public func tabbing(indent: IndentStyle, in document: Document) -> Change? {
+        guard case .spaces(let width) = indent, width > 0 else { return replacing(with: ["\t"]) }
+        // What the carets before it on its line push a caret to the right.
+        var line = -1, pushed = 0
+        return replacing(range: \.range) { range, _ in
+            let on = document.lines.line(at: range.lowerBound)
+            if on != line { (line, pushed) = (on, 0) }
+            let column = document.column(of: range.lowerBound)
+            let count = width - (column + pushed) % width
+            pushed += count - (document.column(of: range.upperBound) - column)
+            return String(repeating: " ", count: count)
+        }
+    }
+
     /// Toggle Comment on every line a caret is on, all of them one way:
     /// commented, or uncommented when every one that isn't blank is.
     public func togglingComment(_ syntax: CommentSyntax, in document: Document) -> Change? {
