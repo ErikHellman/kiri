@@ -1,0 +1,100 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:01.510
+Kiri, a text editor for Mac.
+
+2
+00:00:01.550 --> 00:00:06.343
+Tabs in one window. The highlight
+glides from tab to tab.
+
+3
+00:00:06.383 --> 00:00:10.093
+Command palette, Command-K:
+find files, run any command.
+
+4
+00:00:10.133 --> 00:00:14.827
+Multi-line editing:
+type on several lines at once.
+
+5
+00:00:14.867 --> 00:00:18.510
+Tab indents the selected lines,
+Shift-Tab takes them back out.
+
+6
+00:00:18.550 --> 00:00:20.877
+Close the window,
+keep your place.
+
+7
+00:00:20.917 --> 00:00:26.260
+Click a git change to see the old line,
+and revert it with one click.
+
+8
+00:00:26.300 --> 00:00:29.810
+Git status in the sidebar,
+and the branch in the top bar.
+
+9
+00:00:29.850 --> 00:00:34.743
+Git blame beside every line,
+with the commit when you hover.
+
+10
+00:00:34.783 --> 00:00:40.343
+Markdown with a live preview
+that follows as you type.
+
+11
+00:00:40.383 --> 00:00:44.143
+Read PDFs, highlight text
+and draw with the pen.
+
+12
+00:00:44.183 --> 00:00:48.260
+CSV files as tables:
+sort and filter by column.
+
+13
+00:00:48.300 --> 00:00:50.560
+Word, Excel
+and PowerPoint files.
+
+14
+00:00:50.600 --> 00:00:52.743
+SVG and pictures,
+with zoom.
+
+15
+00:00:52.783 --> 00:00:55.143
+Calendars, mail
+and fonts.
+
+16
+00:00:55.183 --> 00:00:57.327
+A 629 MB log,
+open in a blink.
+
+17
+00:00:57.367 --> 00:01:00.410
+Find a function in a program,
+and see its bytes.
+
+18
+00:01:00.450 --> 00:01:04.377
+Open and edit remote files
+over SSH.
+
+19
+00:01:04.417 --> 00:01:10.710
+Six color themes,
+each in light and dark.
+
+20
+00:01:10.750 --> 00:01:13.350
+Kiri. Free and open source.
+kiri.hellsoft.se

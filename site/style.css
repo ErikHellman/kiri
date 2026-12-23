@@ -74,10 +74,11 @@ body {
 
 a { color: var(--accent-ink); text-underline-offset: 3px; }
 a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 12px; }
+.btn:focus-visible, .picks button:focus-visible, .clip-toggle:focus-visible { border-radius: 999px; }
 code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.88em; background: var(--surface-2); padding: 0.1em 0.4em; border-radius: 6px; }
 img { max-width: 100%; height: auto; }
 
-h1, h2, h3 { font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; margin: 0; }
+h1, h2, h3 { text-wrap: balance; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; margin: 0; }
 h1 { font-size: clamp(2.4rem, 5.2vw, 4.2rem); }
 h2 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); }
 h3 { font-size: 1.2rem; letter-spacing: -0.01em; }
@@ -104,7 +105,7 @@ p { margin: 0; }
 .nav nav { display: flex; gap: 22px; margin-left: auto; }
 .nav nav a { color: var(--fg-muted); text-decoration: none; font-weight: 700; font-size: 0.98rem; }
 .nav nav a:hover { color: var(--fg); }
-@media (max-width: 720px) { .nav nav { display: none; } .nav .btn-small { margin-left: auto; } }
+@media (max-width: 860px) { .nav nav { display: none; } .nav .btn-small { margin-left: auto; } }
 
 /* Buttons: the amber pill and the glass pill. */
 .btn {
@@ -168,7 +169,7 @@ p { margin: 0; }
 /* Sections */
 .section { width: min(1160px, calc(100% - 32px)); margin: 0 auto; padding: 72px 0; }
 .section > h2, .section-lead { text-align: center; }
-.section-lead { margin: 14px auto 0; max-width: 40rem; font-size: 1.15rem; font-weight: 600; color: var(--fg-muted); }
+.section-lead { text-wrap: balance; margin: 14px auto 0; max-width: 40rem; font-size: 1.15rem; font-weight: 600; color: var(--fg-muted); }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; margin-top: 44px; }
 .card { border-radius: 20px; padding: 24px; }
@@ -182,13 +183,60 @@ p { margin: 0; }
 
 .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center; }
 .row + .row { margin-top: 96px; }
+.row.reverse { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
 .row.reverse .row-text { order: 2; }
 .row-text p { margin-top: 16px; font-size: 1.1rem; font-weight: 600; color: var(--fg-muted); }
 @media (max-width: 900px) {
-  .row { grid-template-columns: 1fr; gap: 28px; }
+  .row, .row.reverse { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .row.reverse .row-text { order: 0; }
   .row + .row { margin-top: 64px; }
 }
+
+/* Clips: short videos without sound that loop while they are on the screen.
+   Their pictures have a golden page around the window, which shows until the
+   poster is there. main.js swaps the controls for one pause button. */
+.clip {
+  position: relative; margin: 0; overflow: hidden; border-radius: 20px;
+  aspect-ratio: 16 / 9; background: linear-gradient(135deg, #FBEFC4, #F2C35C 45%, #E39A33);
+  box-shadow: 0 2px 6px rgba(var(--shadow), 0.12), 0 22px 50px rgba(var(--shadow), 0.22);
+}
+.clip video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.clip.wide { margin: 44px auto 0; border-radius: 26px; }
+#tour .clip { max-width: 1000px; }
+.clip-toggle {
+  position: absolute; right: 12px; bottom: 12px; width: 44px; height: 44px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+  color: #3B2A2F; background: rgba(255, 252, 246, 0.82); border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 14px rgba(91, 58, 26, 0.25);
+}
+.clip-toggle[hidden] { display: none; }
+.clip-toggle svg { width: 18px; height: 18px; fill: currentColor; }
+.clip-toggle .play, .clip-toggle.paused .pause { display: none; }
+.clip-toggle.paused .play { display: block; }
+/* main.js uses the tall clips at the same width. */
+@media (max-width: 640px) { .js .clip:not(#tour .clip) { aspect-ratio: 3 / 4; } }
+
+/* Startup */
+.row-text .stat { font-weight: 700; color: var(--fg); }
+.stat strong { display: block; font-size: clamp(2.6rem, 5vw, 3.6rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; color: var(--accent-ink); }
+.row-text .fine { font-size: 0.92rem; }
+
+/* File formats */
+.picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 32px; }
+.picks[hidden] { display: none; }
+.picks button {
+  padding: 12px 18px; border-radius: 999px; cursor: pointer;
+  font: 700 0.98rem/1 Nunito, system-ui, sans-serif; color: var(--fg);
+  background: var(--glass); border: 1px solid var(--line);
+}
+.picks button:hover { background: var(--surface); }
+.picks button[aria-checked="true"] { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.pick-text { margin: 18px auto 0; max-width: 42rem; min-height: 3.1em; text-align: center; font-weight: 700; color: var(--fg-muted); }
+#formats .clip.wide { margin-top: 18px; }
+.formats { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 28px 32px; margin-top: 48px; }
+.formats h3 { font-size: 1.08rem; }
+.formats p { margin-top: 6px; color: var(--fg-muted); font-size: 1rem; font-weight: 600; line-height: 1.5; }
+.formats + .section-lead { margin-top: 44px; }
 
 /* Themes */
 .themes { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
@@ -223,22 +271,6 @@ p { margin: 0; }
 .term .c { color: #A08E7E; }
 .term .p { color: #F2A93B; }
 .term em { font-style: normal; }
-/* The large-file viewer, drawn in the terminal's colors. */
-.logview { font-size: 13.5px; line-height: 1.9; }
-.logview .bar { display: block; margin-bottom: 10px; font: 700 0.9rem Nunito, system-ui, sans-serif; color: #D9C8B6; }
-.logview .find {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 12px; padding: 6px 12px;
-  border-radius: 12px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1);
-}
-.logview .find .q { color: var(--term-fg); }
-.logview .find .c { font: 700 0.85rem Nunito, system-ui, sans-serif; }
-.logview .n { color: #7D6C5E; user-select: none; }
-.logview .m { background: rgba(242, 169, 59, 0.22); color: #FFD58A; border-radius: 4px; padding: 1px 2px; }
-.logview .m.cur { background: #F2A93B; color: #2A1D0C; }
-/* The archive viewer: folders in amber, as the app draws them. */
-.archview .h { color: #7D6C5E; font-weight: 700; }
-.archview .t { color: #7D6C5E; }
-.archview .d { color: #FFD58A; font-weight: 700; }
 
 /* Get Kiri */
 .get { text-align: center; padding-bottom: 96px; }

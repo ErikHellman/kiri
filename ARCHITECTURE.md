@@ -889,6 +889,8 @@ flowchart TD
 
 [docs/RELEASING.md](docs/RELEASING.md) describes each step.
 
+The website is the static folder `site/`. Two scripts in `scripts/promo` make its images (`promo.mjs`) and its clips (`videos.sh`). [site/AGENTS.md](site/AGENTS.md) describes them. The site counts visits with Vaka (`site/analytics.js`), without cookies and without storage in the browser.
+
 ## 20. Where to change what
 
 | Task | Start here |
