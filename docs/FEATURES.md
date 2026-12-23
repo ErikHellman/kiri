@@ -35,7 +35,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 
 ## Launch
 
-- Kiri shows its first window after about 0.3 s on a Mac with an M-series chip. `-KiriLaunchTiming YES` measures this.
+- Kiri shows its first window after about half a second on a MacBook Pro with M1 Max. `-KiriLaunchTiming YES` measures this.
 - If macOS keeps windows when you quit, a window comes back with all its tabs. The macOS setting is System Settings ▸ Desktop & Dock ▸ "Close windows when quitting an application" (off).
 - If macOS does not keep windows, Kiri opens the last folder or file that it showed. This occurs only when you start Kiri without a file: from the Dock, from Finder, or with `kiri` alone. For a folder, the file that was in front opens too. If the file or folder is gone, Kiri shows an empty editor. To turn this off, use Settings ▸ Editor ▸ Reopen at launch.
 - A folder comes back with its open subfolders. See [Folder sidebar](#folder-sidebar).

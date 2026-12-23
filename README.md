@@ -10,7 +10,7 @@ A beautiful text editor for quick edits. **[kiri.hellsoft.se](https://kiri.hells
 
 [![Kiri, a text editor for the Mac, in light and dark](docs/promo/hero.png)](https://kiri.hellsoft.se)
 
-Kiri is a native text editor for macOS 26. It is made for quick edits: open a file, change it, and go back to work. It starts in about 0.3 s, colors the syntax of common languages and opens files of any size. It does not replace an IDE.
+Kiri is a native text editor for macOS 26. It is made for quick edits: open a file, change it, and go back to work. It starts in about half a second, colors the syntax of common languages and opens files of any size. It does not replace an IDE.
 
 ## Contents
 

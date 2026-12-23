@@ -8,8 +8,6 @@
 // Reads the app's screenshots from docs/promo/shots (window captures made
 // with `screencapture -o -l <window>`, so transparent corners and no shadow):
 //   hero-light.png, hero-dark.png  the main window, light and dark
-//   palette.png, find.png, markdown.png, settings.png
-//   blame.png, changes.png, split.png   git blame, git changes, side by side
 //   themes/<id>-light.png, themes/<id>-dark.png   one per color theme
 // A missing file falls back to the nearest one there is.
 //
@@ -19,7 +17,8 @@
 //   docs/promo/light-dark.png  2560 x 1440, light and dark side by side
 //   docs/promo/themes.png      2560 x 1440, the six color themes
 //   site/assets/…              the website's images (WebP screenshots, icon,
-//                              favicon, the og:image)
+//                              favicon, the og:image). The website's clips
+//                              come from videos.sh
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -240,12 +239,8 @@ await encode(dataURL(join(out, "themes.png")), join(site, "themes.webp"), { widt
 await encode(icon, join(site, "icon.png"), { width: 256, type: "image/png" });
 await encode(icon, join(site, "favicon.png"), { width: 64, type: "image/png" });
 await encode(icon, join(site, "apple-touch-icon.png"), { width: 180, type: "image/png" });
-for (const [name, ...fallback] of [
-  ["hero-light.png"], ["hero-dark.png"], ["palette.png", "hero-light.png"], ["find.png", "hero-light.png"],
-  ["markdown.png", "hero-light.png"], ["settings.png", "hero-light.png"],
-  ["blame.png", "hero-light.png"], ["changes.png", "hero-light.png"], ["split.png", "hero-light.png"],
-]) {
-  await encode(shot(name, ...fallback), join(site, "shots", name.replace(".png", ".webp")), { width: 1600 });
+for (const name of ["hero-light.png", "hero-dark.png"]) {
+  await encode(shot(name), join(site, "shots", name.replace(".png", ".webp")), { width: 1600 });
 }
 for (const t of themes) {
   for (const mode of ["light", "dark"]) {

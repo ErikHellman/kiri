@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kiri: a beautiful text editor for quick edits</title>
-  <meta name="description" content="Kiri is a native SwiftUI text editor for macOS. It launches instantly, opens the files you reach for every day, highlights the syntax of common programming languages, shows git blame and your changes beside the lines, edits side by side, previews Markdown and SVG, shows pictures, videos and archives, and opens logs of any size.">
+  <meta name="description" content="Kiri is a free, native text editor for the Mac. It opens in about half a second, edits files on other computers over SSH, and shows PDFs, Office documents, CSV tables, pictures, videos, archives, programs and logs of any size, next to code in more than 30 languages and formats.">
   <meta name="theme-color" content="#F5EEE1" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#16120E" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://kiri.hellsoft.se/">
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://kiri.hellsoft.se/">
   <meta property="og:title" content="Kiri: a beautiful text editor for quick edits">
-  <meta property="og:description" content="A native SwiftUI text editor for macOS that launches instantly, with Liquid Glass, six color themes and Tree-sitter syntax highlighting.">
+  <meta property="og:description" content="A free, native text editor for the Mac. It opens in about half a second, edits remote files over SSH, and shows almost any file you have.">
   <meta property="og:image" content="https://kiri.hellsoft.se/assets/og.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
@@ -22,6 +22,8 @@
   <link rel="preload" href="fonts/Nunito-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script src="main.js" defer></script>
+  <script defer src="https://vaka.hellman.cloud/sdk/vaka.js"></script>
+  <script defer src="analytics.js"></script>
 </head>
 <body>
   <header class="nav">
@@ -30,9 +32,11 @@
       <span>Kiri</span>
     </a>
     <nav aria-label="Sections">
+      <a href="#fast">Speed</a>
+      <a href="#remote">Remote files</a>
+      <a href="#formats">Formats</a>
       <a href="#features">Features</a>
       <a href="#themes">Themes</a>
-      <a href="#cli">Command line</a>
       <a href="https://github.com/ErikHellman/kiri">GitHub</a>
     </nav>
     <a class="btn btn-small js-download" href="https://github.com/ErikHellman/kiri/releases/latest">Download</a>
@@ -44,13 +48,13 @@
       <div class="hero-text">
         <img class="hero-icon" src="assets/icon.png" alt="The Kiri app icon: a letter in a frosted glass envelope with a honey seal" width="128" height="128">
         <h1>A beautiful text editor for quick&nbsp;edits.</h1>
-        <p class="lead">Kiri is a native Mac app that opens in an instant, reads the files you reach for every day and colors their code. Pictures, videos and archives open right there too. Open a file, make the change, get back to work.</p>
+        <p class="lead">Kiri is a native Mac app that opens in about half a second. It edits the files on your Mac and on your servers, and it shows almost everything else: PDFs, spreadsheets, pictures, archives, even programs.</p>
         <div class="cta">
           <a class="btn js-download" href="https://github.com/ErikHellman/kiri/releases/latest">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             Download for Mac
           </a>
-          <a class="btn btn-glass" href="https://github.com/ErikHellman/kiri">View on GitHub</a>
+          <a class="btn btn-glass" href="#tour">Watch the tour</a>
         </div>
         <p class="fine"><span class="js-version">Free</span> · macOS 26 Tahoe or later · Apple silicon and Intel</p>
       </div>
@@ -62,15 +66,92 @@
       </figure>
     </section>
 
+    <section id="fast" class="section">
+      <div class="row">
+        <div class="row-text">
+          <h2>Open before you reach for the mouse</h2>
+          <p class="stat"><strong>Half a second</strong> or so, from launch to the first window</p>
+          <p>Kiri is a native app, and it does as little as it can when it starts. The video player, for example, loads when you open a video, not before.</p>
+          <p>Big files don't slow it down. A log of 50 MB or many GB opens at once in a read-only viewer, because Kiri reads only the lines on the screen. Search uses every processor core, and a log that grows is followed as it is written.</p>
+          <p class="fine">Measured with Kiri 1.0.0 on a MacBook Pro with M1 Max. The first launch after an install takes longer.</p>
+        </div>
+        <figure class="clip">
+          <video src="assets/video/log.mp4" data-clip="log" poster="assets/video/log.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="A 629 MB log opens in Kiri, and a search for ERROR finds 523,578 matches"></video>
+        </figure>
+      </div>
+    </section>
+
+    <section id="remote" class="section">
+      <h2>Your servers, one ⌥⌘O away</h2>
+      <p class="section-lead">Open, edit and save text files and whole folders on any computer that you can reach with ssh. They get tabs, a sidebar and colors, like the files on your Mac.</p>
+      <figure class="clip wide">
+          <video src="assets/video/remote.mp4" data-clip="remote" poster="assets/video/remote.webp" width="1600" height="900" muted loop playsinline controls preload="none" aria-label="Kiri lists the SSH hosts, opens a folder on the host meadow, and saves a change to config.yml there"></video>
+        </figure>
+      <div class="grid">
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/></svg></div>
+          <h3>The ssh you already have</h3>
+          <p>Kiri uses your hosts, keys and settings from <code>~/.ssh</code>. The host needs only OpenSSH, and Kiri installs nothing there.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6zM9 12l2 2 4-4"/></svg></div>
+          <h3>Saves you can trust</h3>
+          <p>A file keeps its owner and permissions, and a lost connection doesn't damage it. If it changed on the host, Kiri asks before it writes over it.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+          <h3>sudo, for one file</h3>
+          <p>When the host says no to a file in <code>/etc</code>, Kiri offers to open or save it with sudo. It applies to that file only.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M12 15h5"/></svg></div>
+          <h3>Logs and the terminal</h3>
+          <p>A big log shows its last 10 MB and follows new lines. From a terminal on your Mac, <code>kiri web:/etc/hosts</code> opens a file on the host.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="formats" class="section">
+      <h2>Whatever the file is, open it</h2>
+      <p class="section-lead">Kiri shows each file the way you want to read it. What it can't show any other way opens as bytes, not as an error.</p>
+      <div class="picks js-picks" role="radiogroup" aria-label="Kind of file" hidden>
+        <button role="radio" data-pick="pdf" aria-checked="true">PDF</button>
+        <button role="radio" data-pick="office" aria-checked="false">Office</button>
+        <button role="radio" data-pick="csv" aria-checked="false">CSV</button>
+        <button role="radio" data-pick="files" aria-checked="false">Calendars, mail, fonts</button>
+        <button role="radio" data-pick="pictures" aria-checked="false">Pictures and archives</button>
+        <button role="radio" data-pick="programs" aria-checked="false">Programs and bytes</button>
+      </div>
+      <p class="pick-text js-pick-text" aria-live="polite">Highlight text, add notes and text boxes, draw with a pen, and save it all in the PDF itself.</p>
+      <figure class="clip wide">
+          <video class="js-pick-video" src="assets/video/pdf.mp4" data-clip="pdf" poster="assets/video/pdf.webp" width="1600" height="900" muted loop playsinline controls preload="none" aria-label="Kiri highlights text in a PDF, draws on it with the pen, adds a note and saves"></video>
+        </figure>
+      <div class="formats">
+        <div><h3>Text and code</h3><p>Swift, TypeScript, JavaScript, Python, Go, Rust, Java, Kotlin, C, C++, C#, Zig, HTML, CSS, shell, SQL, JSON, YAML, TOML, XML, Markdown and more</p></div>
+        <div><h3>Documents</h3><p>PDF, Word, Excel, PowerPoint, Pages, Numbers, Keynote, RTF</p></div>
+        <div><h3>Data and mail</h3><p>CSV and TSV as a table to sort and filter, calendars (.ics), mails (.eml)</p></div>
+        <div><h3>Pictures</h3><p>JPEG, PNG, GIF, WebP, HEIC, AVIF, TIFF, BMP, SVG</p></div>
+        <div><h3>Video and sound</h3><p>MP4, QuickTime, MPEG, MP3, M4A, WAV, FLAC, Ogg, Opus, MIDI</p></div>
+        <div><h3>Archives</h3><p>zip, tar, tar.gz, 7z, jar, apk and installer packages (.pkg)</p></div>
+        <div><h3>Programs and libraries</h3><p>The functions and data in files of macOS, Linux, Android and Windows</p></div>
+        <div><h3>Fonts and certificates</h3><p>TrueType, OpenType, WOFF, certificates, provisioning profiles</p></div>
+      </div>
+      <p class="section-lead">You can change text, mark up PDFs, and edit the bytes of any file in the hex view. Everything else opens read-only.</p>
+    </section>
+
+    <section id="tour" class="section">
+      <h2>The whole tour, in 73 seconds</h2>
+      <figure class="clip wide">
+        <video src="assets/video/tour.mp4" poster="assets/video/tour.webp" width="1280" height="720" muted playsinline controls preload="none" aria-label="A tour of Kiri: tabs, the command palette, multi-line editing, git, Markdown, PDFs, tables, documents, logs, remote files and themes">
+          <track kind="captions" src="assets/video/tour.vtt" srclang="en" label="English">
+        </video>
+      </figure>
+    </section>
+
     <section id="features" class="section">
       <h2>Small, fast, and lovely to look at</h2>
       <p class="section-lead">Everything a quick edit needs, nothing that slows it down.</p>
       <div class="grid">
-        <article class="card">
-          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
-          <h3>Instant launch</h3>
-          <p>About a third of a second to the first window on an M-series Mac. Kiri is ready before you are.</p>
-        </article>
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c4 4 7 7 7 11a7 7 0 0 1-14 0c0-4 3-7 7-11z"/></svg></div>
           <h3>Honey and Liquid Glass</h3>
@@ -79,7 +160,17 @@
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg></div>
           <h3>Real syntax highlighting</h3>
-          <p>Tree-sitter for Swift, TypeScript, Python, Go, Rust, Kotlin, C, C++, Zig and more. Only the visible text is colored, so big files stay fast.</p>
+          <p>Tree-sitter reads your code as code, for 19 languages, and a small lexer colors many more formats. Only the visible text is colored, so big files stay fast.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h10M4 12h10M4 18h10M18 4v4M18 10v4M18 16v4"/></svg></div>
+          <h3>Multi-line editing</h3>
+          <p>⌃⇧↑ and ⌃⇧↓ add a caret above or below, and ⌃⇧-click puts one anywhere. Typing, deleting and pasting happen at all of them.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg></div>
+          <h3>Command palette</h3>
+          <p>⌘K finds a file in the folder, another tab, a recent file or any menu command by a few of its letters. ⌘L goes to a line.</p>
         </article>
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 8.2v7.6M18 11.2c0 3-4 3-9.6 5.6"/></svg></div>
@@ -92,54 +183,39 @@
           <p>Lines added, changed or deleted since the last commit are marked as you type. Click a mark to see what was there and put it back.</p>
         </article>
         <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 7v10M17 10c0 4-10 2-10 7"/></svg></div>
+          <h3>Git at a glance</h3>
+          <p>The branch shows in the top bar, with a dot while there are uncommitted changes. In the sidebar, changed and new files have a color and a letter.</p>
+        </article>
+        <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14"/></svg></div>
           <h3>Side by side</h3>
           <p>⌘\ puts two tabs next to each other, and ⌥⌃⌘P a Markdown or SVG file's text beside its preview. ⌥-click a file to open it on the other side.</p>
         </article>
         <article class="card">
-          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h18v10H3zM6 10h2M10 10h2M14 10h2M7 14h10"/></svg></div>
-          <h3>Your own shortcuts</h3>
-          <p>Settings ▸ Shortcuts lists every command. Click its key and type a new one; Kiri warns when a key is already taken.</p>
-        </article>
-        <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 8v11h18V8M3 8l2-4h6l2 4"/></svg></div>
           <h3>Tabs and folders</h3>
-          <p>Documents open as tabs in one window. Open a folder for a file sidebar with a preview tab, so looking through files leaves one tab, not twenty. The sidebar follows files made, renamed or deleted in Finder or by git.</p>
+          <p>Files open as tabs in one window. A folder gets a sidebar that stays fast with thousands of files, and a preview tab, so looking around leaves one tab, not twenty.</p>
         </article>
         <article class="card">
-          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg></div>
-          <h3>Command palette</h3>
-          <p>⌘K finds a file in the folder, another tab, a recent file or any menu command by a few of its letters. ⌘L goes to a line.</p>
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16M10 10h10M10 14h10M4 19h16M4 9l3 3-3 3"/></svg></div>
+          <h3>Indents like the file does</h3>
+          <p>Tab and ⇧Tab use the file's own tabs or spaces, on every selected line. Kiri reads <code>.editorconfig</code>, or finds the indentation in the text.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5M8.5 11h5"/></svg></div>
+          <h3>Find and replace</h3>
+          <p>Matches light up as you type, with a count. Match case, regular expressions with <code>$1</code> replacements, and Replace All as one undo step.</p>
         </article>
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5zM15 4v4h4M8 13h8M8 17h5"/></svg></div>
           <h3>Saving is yours</h3>
-          <p>Your file changes when you save, never otherwise. A recovery copy kept out of your folders brings unsaved work back after a crash.</p>
-        </article>
-        <article class="card">
-          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg></div>
-          <h3>Any text file</h3>
-          <p>Markdown, JSON, YAML, TOML, CSV, logs and source code. Encoding and line endings are detected and saved back exactly as they were.</p>
-        </article>
-        <article class="card">
-          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8M20 4v5h-5"/></svg></div>
-          <h3>Stays up to date</h3>
-          <p>Signed and notarized by Apple, with a built-in updater that installs new versions when you say so, and a short note on what's new after each one.</p>
-        </article>
-        <article class="card">
-          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 9h16M4 13h9M4 17h6"/><circle cx="17.5" cy="16.5" r="3"/><path d="m19.7 18.7 2 2"/></svg></div>
-          <h3>Logs of any size</h3>
-          <p>Files of 50 MB or many GB open at once in a read-only viewer, searched on every core. Pipe a running command in and Kiri follows it live.</p>
-        </article>
-        <article class="card">
-          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 15V9l2.5 3L12 9v6M16 9v6m-2-2 2 2 2-2"/></svg></div>
-          <h3>Markdown preview</h3>
-          <p>⌃⌘P shows a Markdown file rendered in the theme's colors, with front matter as a table, Mermaid diagrams drawn and task boxes you can tick.</p>
+          <p>Your file changes when you save, never otherwise, and keeps its encoding and line endings. A recovery copy brings unsaved work back after a crash.</p>
         </article>
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></div>
           <h3>Back where you left off</h3>
-          <p>Kiri opens with the last file or folder you had, and a file you open again comes back at the same line with the same selection. File ▸ Open Recent keeps your folders too.</p>
+          <p>Kiri opens with the last file or folder you had, with the same subfolders open. A file you open again comes back at the same line.</p>
         </article>
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg></div>
@@ -147,24 +223,14 @@
           <p>When git or a formatter changes an open file, Kiri shows the new text. If you have unsaved changes, Save asks before writing over theirs.</p>
         </article>
         <article class="card">
-          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></div>
-          <h3>Pictures that play</h3>
-          <p>JPEG, PNG, HEIC, WebP, TIFF and more open in a viewer, and animated GIF, WebP and APNG play. Pinch or ⌘+ to zoom.</p>
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h18v10H3zM6 10h2M10 10h2M14 10h2M7 14h10"/></svg></div>
+          <h3>Your own shortcuts</h3>
+          <p>Settings ▸ Shortcuts lists every command. Click its key and type a new one; Kiri warns when a key is already taken.</p>
         </article>
         <article class="card">
-          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z"/><path d="m10 9 5 3-5 3z"/></svg></div>
-          <h3>Video and sound</h3>
-          <p>MP4, QuickTime and MPEG videos, and sounds such as MP3 and M4A, play right in the window. Space plays and pauses.</p>
-        </article>
-        <article class="card">
-          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5z"/><path d="M12 3v2m0 2v2m0 2v2"/><path d="M10.5 13h3v4h-3z"/></svg></div>
-          <h3>Archives at a glance</h3>
-          <p>A zip, tar or tar.gz shows what it holds as a tree, with every file's size unpacked, without unpacking anything.</p>
-        </article>
-        <article class="card">
-          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20C6 12 12 6 20 4"/><circle cx="20" cy="4" r="1.6"/><circle cx="4" cy="20" r="1.6"/><path d="M4 4h6M4 4v6"/></svg></div>
-          <h3>SVG preview</h3>
-          <p>An SVG opens on its picture. The Text / Preview switch, or ⌃⌘P, shows its text to edit.</p>
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8M20 4v5h-5"/></svg></div>
+          <h3>Stays up to date</h3>
+          <p>Signed and notarized by Apple, with a built-in updater that installs new versions when you say so, and a short note on what's new after each one.</p>
         </article>
       </div>
     </section>
@@ -173,75 +239,50 @@
       <div class="row">
         <div class="row-text">
           <h2>Find anything with a few letters</h2>
-          <p>The command palette floats over your text: “grsw” finds Greeter.swift, “tc” runs Toggle Comment. Every menu command is in it, with its shortcut, so it is also where you look a key up.</p>
+          <p>The command palette floats over your text: “bsw” finds Bee.swift, “tc” runs Toggle Comment. Every menu command is in it, with its shortcut, so it is also where you look a key up.</p>
         </div>
-        <img class="shot" src="assets/shots/palette.webp" alt="The command palette open over the editor, listing files and commands" loading="lazy" width="1600" height="1025">
+        <figure class="clip">
+          <video src="assets/video/palette.mp4" data-clip="palette" poster="assets/video/palette.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="The command palette runs Toggle Comment, opens Bee.swift and switches to the Tide theme"></video>
+        </figure>
       </div>
       <div class="row reverse">
+        <div class="row-text">
+          <h2>Type once, change every line</h2>
+          <p>Add carets with ⌃⇧↑ and ⌃⇧↓, or turn on multi-line editing with ⌃⌘M, and type on all the lines at once. Escape goes back to one caret.</p>
+        </div>
+        <figure class="clip">
+          <video src="assets/video/multi.mp4" data-clip="multi" poster="assets/video/multi.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="Four carets on four lines, and the same text typed on all of them at once"></video>
+        </figure>
+      </div>
+      <div class="row">
         <div class="row-text">
           <h2>Who changed this line, and why</h2>
           <p>Press ⌃⌘B, or the button in the top bar, and every line of a file in a git repository shows who last changed it. Rest the pointer on a name, or press ⌥⌃⌘B for the line you are on, and a card opens with the commit's date, hash and whole message.</p>
           <p>Kiri blames the text you are editing, not the file on disk, so the names stay on the right lines as you type.</p>
         </div>
-        <img class="shot" src="assets/shots/blame.webp" alt="Git blame in Kiri: authors beside the line numbers of a Swift file, and a card with one commit's author, date, hash and message" loading="lazy" width="1600" height="1025">
+        <figure class="clip">
+          <video src="assets/video/blame.mp4" data-clip="blame" poster="assets/video/blame.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="Git blame beside the lines of a Swift file, and cards with each commit's author, date and message"></video>
+        </figure>
       </div>
-      <div class="row">
+      <div class="row reverse">
         <div class="row-text">
           <h2>Your changes, beside the line numbers</h2>
           <p>Lines you added, changed or deleted since the last commit get a mark in the gutter as you type: green for new, honey for changed, a small red arrow where lines went.</p>
           <p>Click a mark, or press ⌥⌃⌘C, to see the lines as they were committed, and Revert puts them back. ⌃⌥↓ and ⌃⌥↑ go from change to change.</p>
         </div>
-        <img class="shot" src="assets/shots/changes.webp" alt="Change marks in Kiri's gutter, with a card under a changed comment showing the committed lines and a Revert button" loading="lazy" width="1600" height="1025">
-      </div>
-      <div class="row reverse">
-        <div class="row-text">
-          <h2>Side by side</h2>
-          <p>View ▸ Split Editor, or ⌘\, puts two tabs of a window next to each other. ⌥-click a file or a tab, press ⌥↩, or drag a tab to a side to open it there.</p>
-          <p>For a Markdown or SVG file, ⌥⌃⌘P shows its text and its preview together, and the preview follows as you write.</p>
-        </div>
-        <img class="shot" src="assets/shots/split.webp" alt="A README in Kiri, its Markdown text on the left and the rendered preview with ticked task boxes and a table on the right" loading="lazy" width="1600" height="1025">
+        <figure class="clip">
+          <video src="assets/video/changes.mp4" data-clip="changes" poster="assets/video/changes.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="Marks for edited, added and deleted lines, and a card that shows the committed line and reverts it"></video>
+        </figure>
       </div>
       <div class="row">
         <div class="row-text">
-          <h2>Find and replace that stays out of the way</h2>
-          <p>A glass bar over the top of the editor, matches highlighted as you type with a count. Match case, regular expressions with <code>$1</code> replacements, and Replace All as one undo step.</p>
+          <h2>Markdown, with a preview that follows</h2>
+          <p>Press ⌥⌃⌘P to see a Markdown file's text and its preview together. The preview follows as you write, in the theme's colors: tables, task lists, alerts, front matter, and <code>mermaid</code> blocks drawn as diagrams.</p>
+          <p>To read only the page, flip the Text / Preview switch or press ⌃⌘P. Switching back keeps your place.</p>
         </div>
-        <img class="shot" src="assets/shots/find.webp" alt="The find bar over a Swift file, with matches highlighted" loading="lazy" width="1600" height="1025">
-      </div>
-      <div class="row reverse">
-        <div class="row-text">
-          <h2>Notes, configs and READMEs too</h2>
-          <p>Markdown headings, lists and code blocks are colored as you write. Flip the Text / Preview switch, or press ⌃⌘P, to read it rendered: GitHub's tables, task lists you can tick and alerts, front matter as a table at the top, and <code>mermaid</code> blocks drawn as diagrams in the theme's colors. Switching back keeps your place.</p>
-        </div>
-        <img class="shot" src="assets/shots/markdown.webp" alt="A Markdown document in Kiri" loading="lazy" width="1600" height="1025">
-      </div>
-      <div class="row">
-        <div class="row-text">
-          <h2>Logs of any size, followed live</h2>
-          <p>A log of many gigabytes opens at once, read-only, because Kiri reads only the lines on screen. Search runs over the whole file on every core, with match case and regular expressions, and <em>Only matching lines</em> leaves just the lines that match, like <code>grep</code>.</p>
-          <p>A log that grows is followed as it is written, and so is a command piped in: <code>adb logcat | kiri -</code>.</p>
-        </div>
-        <pre class="term logview" aria-label="An illustration of Kiri's large-file viewer showing only the lines that match “timeout” in a 12 GB log"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="bar">server.log · 12.4 GB · read-only</span><span class="find"><span class="q">timeout</span><span class="c">Only matching lines · 2 of 3 214</span></span><code><span class="n">  1 204</span>  08:14:03 WARN  query <span class="m">timeout</span> after 5 s
-<span class="n"> 88 931</span>  09:02:47 ERROR upstream <span class="m cur">timeout</span> /sync
-<span class="n">402 117</span>  11:38:12 WARN  pool <span class="m">timeout</span>, retrying
-<span class="n">918 650</span>  14:55:29 ERROR upstream <span class="m">timeout</span> /feed</code></pre>
-      </div>
-      <div class="row reverse">
-        <div class="row-text">
-          <h2>Pictures, videos and archives, opened in place</h2>
-          <p>A picture opens at its own size, or fitted to the window, and an animated one plays. Videos and sounds play in the same tab, with the system's controls.</p>
-          <p>A zip or a tarball shows what is inside as folders and files, each with its size unpacked, so you know what you downloaded before you unpack it. Kiri reads only the archive's list, so even a big one opens at once.</p>
-        </div>
-        <pre class="term logview archview" aria-label="An illustration of Kiri's archive viewer: site-backup.zip as a tree of folders and files with their sizes unpacked, 36 files and 19.2 MB in all"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="bar">site-backup.zip · ZIP · 36 files · 19.2 MB unpacked</span><code><span class="h">NAME                                      SIZE</span>
-<span class="t">▾</span> <span class="d">site</span>                    <span class="c">36 files</span>     19.2 MB
-  <span class="t">▸</span> <span class="d">assets</span>                <span class="c">22 files</span>     16.9 MB
-  <span class="t">▸</span> <span class="d">fonts</span>                  <span class="c">5 files</span>      412 KB
-  <span class="t">▾</span> <span class="d">shots</span>                  <span class="c">7 files</span>      1.9 MB
-      find.webp                          70 KB
-      hero-dark.webp                     66 KB
-      markdown.webp                      55 KB
-    index.html                           12 KB
-    style.css                             9 KB</code></pre>
+        <figure class="clip">
+          <video src="assets/video/markdown.mp4" data-clip="markdown" poster="assets/video/markdown.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="A README in Kiri with its Markdown text on the left and the preview on the right, which changes with the typing"></video>
+        </figure>
       </div>
     </section>
 
@@ -266,7 +307,7 @@
       <div class="row">
         <div class="row-text">
           <h2>At home in the terminal</h2>
-          <p>Install the <code>kiri</code> command from the Kiri menu once, then open files, folders and pipes from anywhere. It reuses the running app, so it is instant too.</p>
+          <p>Install the <code>kiri</code> command from the Kiri menu once, then open files, folders and pipes from anywhere. It works with files on other computers too, and uses Kiri if it already runs.</p>
           <p>Pipe any command's output in with <code>kiri -</code>: output that ends opens in a tab to edit, output that goes on is followed live.</p>
           <p>Make it your editor for git and everything else with <code>export EDITOR="kiri -w"</code>. Help ▸ Command Line Tool in Kiri lists every option, with examples to copy.</p>
         </div>
@@ -276,6 +317,8 @@
 <span class="p">$</span> kiri src/main.swift:42:5
 <span class="c"># a window with a file sidebar</span>
 <span class="p">$</span> kiri ~/project
+<span class="c"># a file on another computer, over SSH</span>
+<span class="p">$</span> kiri myhost:/etc/hosts
 <span class="c"># standard input in a new tab</span>
 <span class="p">$</span> git diff | kiri -
 <span class="c"># a log that goes on, followed live</span>
