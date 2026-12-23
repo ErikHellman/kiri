@@ -368,7 +368,9 @@ enum FolderSessions {
     func reset() {
         set(SidebarLayout.defaultWidth)
         #if DEBUG || KIRI_SELFTEST
-        if SelfTest.isTestLaunch { SelfTest.setArgument(Prefs.sidebarWidthKey, nil); return }
+        // (The default itself, not nothing: without an argument, the width
+        // the person has saved would be the one remembered.)
+        if SelfTest.isTestLaunch { SelfTest.setArgument(Prefs.sidebarWidthKey, String(SidebarLayout.defaultWidth)); return }
         #endif
         UserDefaults.standard.removeObject(forKey: Prefs.sidebarWidthKey)
     }
