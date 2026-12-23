@@ -1,5 +1,4 @@
 import Foundation
-import KiriKit
 
 /// A mail as the preview shows it: the subject, who it is from and to, when,
 /// what is attached, and the message.

@@ -62,12 +62,6 @@ public final class HexFile: ByteSource, @unchecked Sendable {
 
     deinit { close(descriptor) }
 
-    /// The size of the open file on disk now.
-    public var currentSize: Int {
-        var st = stat()
-        return fstat(descriptor, &st) == 0 ? Int(st.st_size) : 0
-    }
-
     // MARK: Reading
 
     /// The bytes of `range` with the changes in them, fewer when the file

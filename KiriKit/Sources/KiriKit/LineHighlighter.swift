@@ -23,7 +23,7 @@ enum LineHighlighter {
         while start < upper {
             var end = start
             while end < units.count, units[end] != 0x0A { end += 1 }
-            var line = Line(units: units[start..<end], isFirst: start == 0, previous: start)
+            var line = Line(units: units[start..<end])
             // The lines of a mail before the first empty one are its fields.
             if language == .email { line.isInHeader = isInHeader(units, start) }
             color(&line)
@@ -35,8 +35,6 @@ enum LineHighlighter {
 
     private struct Line {
         let units: ArraySlice<UInt16>
-        let isFirst: Bool
-        let previous: Int
         var isInHeader = false
         var spans: [SyntaxSpan] = []
 

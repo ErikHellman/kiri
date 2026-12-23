@@ -3,7 +3,6 @@ import Foundation
 /// Reads ELF, the format of programs and libraries for Linux and Android.
 enum ELF {
     private struct Section {
-        var name: Int
         var type: Int
         var flags: Int
         var address: UInt64
@@ -39,7 +38,7 @@ enum ELF {
         let sections = sections(of: slice, header)
         let segments = segments(of: slice, header)
         let isObject = header.type == 1
-        var image = ProgramImage(architecture: architecture(header.machine, is64: header.is64, big: header.big), type: type(of: slice, header, segments))
+        var image = ProgramImage(architecture: architecture(header.machine, is64: header.is64, big: header.big), type: type(header, segments))
         dynamic(slice, header, segments, &image)
         if let system = system(of: slice, segments) { image.details.append(system) }
 
@@ -125,7 +124,7 @@ enum ELF {
         }
     }
 
-    private static func type(of slice: BinarySlice, _ header: Header, _ segments: [Segment]) -> String {
+    private static func type(_ header: Header, _ segments: [Segment]) -> String {
         switch header.type {
         case 1: "Object file"
         case 2: "Program"
@@ -145,9 +144,9 @@ enum ELF {
             return (0..<there).map { i in
                 let at = i * size
                 return header.is64
-                    ? Section(name: f.u32(at), type: f.u32(at + 4), flags: f.size(at + 8), address: f.u64(at + 16), offset: f.size(at + 24),
+                    ? Section(type: f.u32(at + 4), flags: f.size(at + 8), address: f.u64(at + 16), offset: f.size(at + 24),
                               size: f.size(at + 32), link: f.u32(at + 40))
-                    : Section(name: f.u32(at), type: f.u32(at + 4), flags: f.u32(at + 8), address: UInt64(f.u32(at + 12)), offset: f.u32(at + 16),
+                    : Section(type: f.u32(at + 4), flags: f.u32(at + 8), address: UInt64(f.u32(at + 12)), offset: f.u32(at + 16),
                               size: f.u32(at + 20), link: f.u32(at + 24))
             }
         }

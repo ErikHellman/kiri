@@ -80,7 +80,7 @@ public enum ArchiveReader {
         switch format {
         case .zip: return ArchiveListing(entries: try ZipDirectory.entries(size: size, read: read))
         case .sevenZip: return ArchiveListing(entries: try SevenZip.entries(size: size, read: read))
-        case .package: return ArchiveListing(entries: try InstallerPackage.entries(size: size, read: read))
+        case .package: return ArchiveListing(entries: try InstallerPackage.entries(read: read))
         case .tar, .tarGzip:
             try handle.seek(toOffset: 0)
             var parser = TarParser()

@@ -10,7 +10,7 @@ enum InstallerPackage {
     /// A list larger than this isn't read.
     private static let limit = 64 << 20
 
-    static func entries(size: Int64, read: (Int64, Int) throws -> Data) throws -> [ArchiveEntry] {
+    static func entries(read: (Int64, Int) throws -> Data) throws -> [ArchiveEntry] {
         let header = Fields([UInt8](try read(0, 28)), bigEndian: true)
         guard header.bytes.count == 28, header.bytes.starts(with: magic) else { throw ArchiveError.notAnArchive }
         let start = header.u16(4), packed = header.size(8), unpacked = header.size(16)

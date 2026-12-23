@@ -169,7 +169,7 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         if starts([0x1A, 0x45, 0xDF, 0xA3]) { return .video(ext == "webm" ? "WebM" : "Matroska") }
         if ascii("RIFF"), ascii("AVI ", at: 8) { return .video("AVI") }
         if let sound = sound(b, ext: ext) { return sound }
-        if let font = fontName(b, ext: ext) { return .font(font) }
+        if let font = fontName(b) { return .font(font) }
         if let format = certificateFormat(b, ext: ext) { return .certificate(format) }
 
         // Archives, and the documents that are one inside.
@@ -262,7 +262,7 @@ public enum MediaKind: Equatable, Hashable, Sendable {
 
     /// A font: by its first bytes, and for TrueType, which starts with
     /// next to nothing, by the names of its first tables.
-    private static func fontName(_ b: [UInt8], ext: String) -> String? {
+    private static func fontName(_ b: [UInt8]) -> String? {
         guard b.count >= 32 else { return nil }
         switch Array(b[..<4]) {
         case Array("wOFF".utf8): return "WOFF"

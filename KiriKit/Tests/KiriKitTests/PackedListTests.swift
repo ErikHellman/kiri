@@ -38,7 +38,7 @@ import Testing
             guard offset >= 0, offset <= bytes.count else { return Data() }
             return Data(bytes[Int(offset)..<min(bytes.count, Int(offset) + count)])
         }
-        return format == .sevenZip ? try SevenZip.entries(size: Int64(bytes.count), read: read) : try InstallerPackage.entries(size: Int64(bytes.count), read: read)
+        return format == .sevenZip ? try SevenZip.entries(size: Int64(bytes.count), read: read) : try InstallerPackage.entries(read: read)
     }
 
     private func entry(_ path: String, in entries: [ArchiveEntry]) -> ArchiveEntry? {
