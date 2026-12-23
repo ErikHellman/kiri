@@ -16,6 +16,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - [Command palette, language picker and Go to Line](#command-palette-language-picker-and-go-to-line)
 - [Git blame](#git-blame)
 - [Git changes](#git-changes)
+- [Git branch](#git-branch)
 - [Markdown preview](#markdown-preview)
 - [CSV files as a table](#csv-files-as-a-table)
 - [Calendars, mails and RTF](#calendars-mails-and-rtf)
@@ -129,7 +130,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 - The tab shows the name of the host. Tabs of this Mac and of hosts can share a window.
 - A path that does not exist opens as an empty file. The first save creates it.
 - Only text files open from a host. For other files, such as pictures, PDFs, archives and programs, Kiri shows a message. The hex view is not available.
-- Git blame and git changes are not available for files on a host.
+- Git blame, git changes and the git branch are not available for files on a host.
 
 **Signing in**
 
@@ -260,6 +261,17 @@ View ▸ Git Changes is on by default. It marks the lines that differ from the l
 - Click a mark, or press ⌥⌃⌘C (View ▸ Show Change), to see the committed lines below the change. **Revert** puts them back as one edit that you can undo.
 - ⌃⌥↓ and ⌃⌥↑ go to the next and the previous change. View ▸ Revert Change reverts the change at the caret.
 - Kiri reads the committed file when the file opens and when you return to Kiri. A file that git does not track has no marks.
+
+## Git branch
+
+The top bar shows the git branch of the file, for a file in a git repository.
+
+- **A dot after the name** means that the repository has uncommitted changes: changed, staged or new files. Files that git ignores do not count. Text that you did not save does not count.
+- The branch and the dot follow a commit, a checkout or a change in another program after a moment. In build and package folders, such as `node_modules`, Kiri sees a change when you return to Kiri.
+- Without a branch, for example during a rebase, the top bar shows "Detached" and the commit.
+- A long name loses its middle. The tooltip has the full name. A narrow window shows only the symbol and the dot.
+- In a folder window without a file, it is the branch of the folder.
+- A submodule counts as changed only if another commit of it is checked out.
 
 ## Markdown preview
 

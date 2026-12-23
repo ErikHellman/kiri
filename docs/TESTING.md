@@ -56,6 +56,8 @@ cd KiriKit && swift test
 | Files on a host: reading, saving, conflicts, the shared connection, sudo, following a file. They start `scripts/test-sshd.sh` | `RemoteHostTests` |
 | Git blame parser | `GitBlameTests` |
 | Git changes | `GitChangesTests` |
+| Git branch and uncommitted changes | `GitStateTests` |
+| Filters of a repository that must not run | `GitFiltersTests` |
 | Status bar texts | `StatusTextTests` |
 | Indentation: reading it from a text, and the order of its sources | `IndentationTests` |
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
@@ -97,6 +99,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriShortcutsTest`](#-kirishortcutstest) | Settings ▸ Shortcuts |
 | [`-KiriBlameTest`](#-kiriblametest) | Git blame |
 | [`-KiriChangesTest`](#-kirichangestest) | Git changes |
+| [`-KiriBranchTest`](#-kiribranchtest) | Git branch |
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
@@ -235,6 +238,16 @@ The test makes its own repository in the temporary folder. It is also part of `-
 - View ▸ Git Changes off and on. There are no marks for an untracked file or a file outside a repository.
 
 `-KiriChangesPeek <line>` opens the peek of a line for a picture.
+
+### `-KiriBranchTest`
+
+The test makes its own repositories in the temporary folder. It is also part of `-KiriBehaviorTest`.
+
+- The top bar has the branch of the file, without a dot.
+- These changes outside Kiri show: a changed file, a commit, a checkout, a new file and a detached HEAD. An ignored file is no change. A save in Kiri shows too.
+- A file outside a repository has no branch. The branch comes back with the first tab.
+- A filter in the configuration of the repository does not run.
+- A long name is shortened. The narrow form has only the symbol and the dot.
 
 ### `-KiriIndentTest`
 

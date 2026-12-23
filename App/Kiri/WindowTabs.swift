@@ -375,6 +375,8 @@ import SwiftUI
     private(set) var dirty = false
     /// The folder this window's sidebar shows (`kiri <folder>`).
     private(set) var folder: FolderSession?
+    /// The git repository of the file that shows, for the top bar.
+    @ObservationIgnored let branch = WindowBranch()
     /// Where the tab strip is scrolled to, when it has more tabs than fit.
     var stripOffset: CGFloat = 0
     @ObservationIgnored weak var window: DocumentNSWindow?
