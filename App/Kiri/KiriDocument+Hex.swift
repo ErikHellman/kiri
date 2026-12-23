@@ -15,6 +15,9 @@ final class HexOverwrite {
     var end: Int { start + old.count }
 }
 
+/// What the hex view asks before it goes on.
+private enum HexQuestion { case saveFirst, enableEditing }
+
 #if DEBUG || KIRI_SELFTEST
 /// The answers the self-tests give to the hex view's questions, instead of
 /// its alerts. Nil asks.
@@ -112,7 +115,7 @@ extension KiriDocument {
     private func saveFirst(toHex: Bool, then: @escaping () -> Void) {
         ask("Do you want to save the changes to “\(displayName ?? "")” first?",
             toHex ? "Hex shows the file as it is on disk." : "The file is read from the disk again when hex closes.",
-            button: "Save", answer: { HexAnswer.saveFirst }) { [self] in
+            button: "Save", as: .saveFirst) { [self] in
             // (The observer keeps itself until the save is done.)
             let observer = SaveObserver()
             observer.save(self) { saved in
@@ -131,7 +134,7 @@ extension KiriDocument {
             text += "\n\nThis is a program or library. A change breaks its signature, and macOS may then refuse to run it."
         }
         ask("Do you want to edit the bytes of “\(displayName ?? "")”?", text, button: "Enable Editing",
-            answer: { HexAnswer.enableEditing }) { [self] in
+            as: .enableEditing) { [self] in
             guard self.hex != nil else { return }
             hexEditing = true
             hexViewer?.publish()
@@ -140,9 +143,9 @@ extension KiriDocument {
     }
 
     /// A question on the document's window, with `button` and Cancel.
-    private func ask(_ message: String, _ text: String, button: String, answer: () -> Bool?, then: @escaping @MainActor () -> Void) {
+    private func ask(_ message: String, _ text: String, button: String, as question: HexQuestion, then: @escaping @MainActor () -> Void) {
         #if DEBUG || KIRI_SELFTEST
-        if let answer = answer() {
+        if let answer = question == .saveFirst ? HexAnswer.saveFirst : HexAnswer.enableEditing {
             if answer { then() }
             return
         }

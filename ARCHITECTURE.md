@@ -24,7 +24,7 @@ Other documents:
 5. [Opening and saving files](#5-opening-and-saving-files), also [on a host](#files-on-a-host)
 6. [The editor](#6-the-editor)
 7. [Viewers and large files](#7-viewers-and-large-files)
-8. [Previews: Markdown, SVG and CSV tables](#8-previews-markdown-svg-and-csv-tables)
+8. [Previews](#8-previews)
 9. [Git blame and git changes](#9-git-blame-and-git-changes)
 10. [Folder windows](#10-folder-windows)
 11. [Commands, shortcuts and the palette](#11-commands-shortcuts-and-the-palette)
@@ -93,10 +93,10 @@ flowchart TD
 | Module | Folder | Responsibility | Platform |
 |---|---|---|---|
 | `Kiri` | `App/Kiri` | The app: documents, windows, editor, viewers, commands, settings | macOS 26 |
-| `KiriVideo` | `App/KiriVideo` | The video player view. It is the only code that uses AVKit | macOS 26 |
+| `KiriVideo` | `App/KiriVideo` | The video player view and the MIDI player. It is the only code that uses AVKit | macOS 26 |
 | `KiriKit` | `KiriKit/Sources/KiriKit` | Text file model, search, git parsers, SFTP and ssh, layout arithmetic, fallback lexer, Honey tokens and components | macOS and Linux. SwiftUI code is behind `#if canImport(SwiftUI)` |
 | `KiriSyntax` | `KiriKit/Sources/KiriSyntax` | Tree-sitter parsing and highlight queries | macOS. On Linux it builds without Tree-sitter |
-| `KiriMarkdown` | `KiriKit/Sources/KiriMarkdown` | The HTML page of the Markdown preview, front matter, HTML cleaning, Mermaid | macOS and Linux |
+| `KiriMarkdown` | `KiriKit/Sources/KiriMarkdown` | The HTML page of the Markdown preview, front matter, HTML cleaning, Mermaid, and the pages of calendars and mails | macOS and Linux |
 
 Rules for dependencies:
 
@@ -109,11 +109,12 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `CommentToggle`, `TextEdits`, `MultiCaret` |
+| Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret` |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
-| Large files and other file kinds | `LargeFile`, `MediaKind`, `OfficeDocument` (the formats of Office and iWork, and the check for files that Quick Look cannot show), `DocumentGaps` (what Quick Look leaves out of a document), `Archive` |
+| Large files and other file kinds | `LargeFile`, `MediaKind`, `OfficeDocument` (the formats of Office and iWork, and the check for files that Quick Look cannot show), `DocumentGaps` (what Quick Look leaves out of a document), `Archive` (zip and tar), `SevenZip` (7z, with a decoder for LZMA), `InstallerPackage` (pkg), `MIDIFile`, `CertificateFile` (certificates and provisioning profiles) |
+| Bytes and programs | `HexFile` (reads bytes, keeps the changes, saves), `HexText` (offsets, digits, copied text), `ProgramFile` (what a program is), `MachO`, `ELF`, `PE`, `StaticLibrary` (the readers), `SymbolList` (filter and sort) |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText` |
@@ -188,6 +189,7 @@ classDiagram
         gutters, text view, overlays
     }
     class Viewer {
+        HexViewer
         LargeFileViewer
         MediaViewer
         TextPreview
@@ -220,7 +222,7 @@ Important points:
 
 - **One window controller for each window.** The controller moves to the document that shows. Because of this, AppKit's title, edited dot, Save command and sheets always use the selected tab.
 - **A window has one or two slots.** The slots have fixed identities. A split shows a second tab, or the preview of the selected tab, in the second slot. `SplitLayout` in KiriKit holds the arithmetic.
-- **A slot shows one view.** It takes the first one that the tab has: large-file viewer, media viewer, preview (Markdown, SVG or CSV table), editor.
+- **A slot shows one view.** It takes the first one that the tab has: hex view, large-file viewer, media viewer, preview, editor.
 - **Undo belongs to the document**, not to the window.
 - **The preview tab** (`PreviewTab.swift`) shows files that the user looks through in the sidebar. An edit, a save, a double-click or Return keeps the tab.
 - **Restoration:** `TabRestoration` stores each tab as a bookmark, a path and a recovery copy, plus the split and the folder. `FrameKeeper` stores the window frame.
@@ -237,20 +239,22 @@ flowchart TD
     Open -- no --> Stream{"A stream from kiri - ?"}
     Stream -- yes --> LFV["LargeFileViewer, follows the stream"]
     Stream -- no --> Kind{"MediaKind.detect<br/>first bytes"}
-    Kind -- "picture, video, PDF,<br/>document, archive" --> MV["MediaViewer<br/>read-only, but a PDF<br/>can be annotated"]
+    Kind -- "picture, video, PDF, document,<br/>archive, program, font, …" --> MV["MediaViewer<br/>read-only, but a PDF<br/>can be annotated"]
     Kind -- other --> Size{"50 MB or more?"}
     Size -- yes --> Ask{"Open it read-only?"}
     Ask -- yes --> LFV2["LargeFileViewer"]
     Ask -- no --> Stop["Nothing opens"]
     Size -- no --> TF["TextFile: detect encoding,<br/>BOM and line ending"]
     TF -- text --> Ed["Editor"]
-    TF -- "binary file" --> Err["Error message"]
+    TF -- "binary file" --> Hex["HexViewer"]
 ```
 
 - `KiriDocument` reads and writes files of this Mac on the main thread. The size limit of 50 MB keeps this fast enough.
 - `TextFile` (KiriKit) detects the encoding in this order: BOM, UTF-16 without BOM, UTF-8, Windows Latin 1. It also finds the line ending. The editor always uses `\n`. A save writes the original encoding, line ending and BOM again.
 - The file content selects the viewer. The file name does not. A PDF can have other bytes before its header, so `MediaKind` also accepts a header later in the first 512 bytes, but only with a second sign that the file is not text. A Word, Excel, PowerPoint or iWork document is a zip or an OLE file inside, as many other files are. For these two containers, the extension names the document. Without such an extension, a zip stays an archive.
-- An SVG file is text. It opens as a preview, and the user can switch to the text. A CSV file opens as text, and the user can switch to a table.
+- Fonts, programs, archives and MIDI files are found by their first bytes. A certificate has no clear sign at its start, so its extension also counts.
+- SVG and RTF files are text. They open as a preview, and the user can switch to the text. Markdown, CSV, calendar and mail files open as text, and the user can switch to the preview.
+- A zero byte means that a file is not text. The exception is one zero byte at the end of RTF.
 
 ### Saving
 
@@ -398,7 +402,7 @@ In a PDF it uses `PageSearch`, one page at a time on the background queue, from 
 
 ## 7. Viewers and large files
 
-`KiriDocument.isReadOnly` is true when the document has a `largeFile` or a `media` value. Nothing can save such a document.
+`KiriDocument.isReadOnly` is true when the document has a `largeFile` or a `media` value, or shows in hex without permission to change bytes. Nothing can save such a document.
 
 ```mermaid
 flowchart LR
@@ -412,6 +416,10 @@ flowchart LR
     MV --> AV["ArchiveViewer<br/>ArchiveReader"]
     MV --> DV["DocumentViewer<br/>DocumentCheck"]
     DV -. "by name" .-> QL["QLPreviewView<br/>QuickLookUI"]
+    MV --> SV["ProgramViewer<br/>ProgramFile"]
+    MV --> OV["MIDIViewer, FontViewer,<br/>CertificateViewer"]
+    OV -. "MIDI: Bundle.load" .-> KV
+    Doc --> HV["HexViewer<br/>HexView, HexFile"]
     Doc --> PF["PDFFile<br/>PDFKit"]
     MV --> PV["PDFViewer<br/>PageOverlay"]
     PV --> PF
@@ -427,7 +435,8 @@ flowchart LR
 **Videos**
 
 - `VideoPlugin` loads `KiriVideo.framework` when the first video opens. It finds the view with `NSClassFromString("KiriVideoView")` and uses selector names.
-- The app and the framework share no Swift types. If you rename something in `KiriVideoView.swift`, change `VideoViewer.swift` also.
+- The app and the framework share no Swift types. If you rename something in `KiriVideoView.swift`, change `VideoViewer.swift` also. The same is true for `KiriMIDIPlayer.swift` and `MIDIViewer.swift`.
+- `MIDIViewer` uses the same framework, for `AVMIDIPlayer`. `MIDIFile` (KiriKit) reads the title, the tempo and the tracks.
 
 **PDFs**
 
@@ -484,13 +493,32 @@ flowchart TD
 
 **Archives**
 
-- `ArchiveReader` reads only the list of files: the central directory of a zip, or the headers of a tar. It never unpacks files.
+- `ArchiveReader` reads only the list of files: the central directory of a zip, the headers of a tar, the header at the end of a 7z, or the table of contents of a package. It never unpacks files.
+- The list of a 7z is usually compressed itself. `SevenZip` has its own decoder for LZMA, because macOS has no public one for this form.
 
-## 8. Previews: Markdown, SVG and CSV tables
+**Hex view** (`HexView.swift`, `HexViewer.swift`, `KiriDocument+Hex.swift`)
+
+- `KiriDocument.hex` is the `HexFile` while the document shows its bytes. The document reads the file again when it goes to hex and when it goes back. Thus unsaved changes must be saved first.
+- `HexFile` (KiriKit) reads with `pread` and never uses `mmap`. It keeps each changed page of 4 KB in memory. A change replaces bytes, and the length never changes. A save writes a new file in one step.
+- A recovery copy of changed bytes has an extended attribute, so that it opens in hex again.
+- `HexView` draws only the visible rows. `OverlayScroller` is the scroller of `HexView` and `LargeFileView`.
+
+**Programs** (`ProgramViewer.swift`)
+
+- `ProgramFile` (KiriKit) reads the headers and the symbol table of Mach-O, ELF, PE and COFF files and of static libraries. It never loads or runs a file. It treats each offset and size in the file as wrong until it has checked it.
+- `Demangler` (app) makes the names of Swift and C++ readable. It uses the functions of the Swift and C++ libraries that every app has.
+- `SymbolList` (KiriKit) filters and sorts off the main thread.
+
+**Fonts and certificates**
+
+- `FontViewer` reads the font with CoreText from the data of the file. It does not register the font. `FontGrid` draws only the visible characters.
+- `CertificateFile` (KiriKit) reads DER. The app adds the fingerprints with CryptoKit. Kiri does not check trust.
+
+## 8. Previews
 
 A preview shows the text of a tab in another way. The tab can switch between the text and the preview (⌃⌘P), or show them side by side.
 
-- `TextPreview` (`TextPreview.swift`) is the protocol of a preview. `MarkdownPreview` shows Markdown and SVG files. `TablePreview` shows CSV files.
+- `TextPreview` (`TextPreview.swift`) is the protocol of a preview. `MarkdownPreview` shows Markdown, SVG, calendar and mail files. `TablePreview` shows CSV files. `RichTextPreview` shows RTF files. `TextPreviewKind` has the kinds.
 - The same file has the part of `DocumentTab` that switches. It gives the preview the text and the line at the top, and gets the top line back.
 - A tab makes its preview when the user switches for the first time, never at launch.
 - Find, Go to Line, an edit by a command and another language go back to the text.
@@ -514,6 +542,12 @@ flowchart LR
 - Each block has a `data-line` attribute. Kiri uses it to keep the position when the user switches between text and preview.
 - A preview beside its text renders again after a short pause in typing.
 - Section 17 lists the security rules of the preview.
+
+### Calendars, mails and RTF
+
+- `CalendarFile` and `MailMessage` (KiriMarkdown) read the text. `CalendarPage` and `MailPage` make the HTML, which shows in the same web view as Markdown.
+- The message of a mail is in a shadow tree of the page, so its styles do not change the page. `RawHTML` cleans it as it cleans the HTML in Markdown, but keeps the styles.
+- `RichTextPreview` is a read-only `NSTextView`. AppKit reads the RTF on a background thread.
 
 ### CSV tables
 
@@ -671,7 +705,9 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Tree-sitter parsing | Queue `se.hellsoft.kiri.syntax`, one for each editor | A snapshot with a version. An old version is not used |
 | Find in long texts | Queue `se.hellsoft.kiri.find` | Matches. A cancel token stops an old search |
 | Line count and search in large files | Queue `se.hellsoft.kiri.large-file` and all cores | Progress and results in steps |
-| Markdown to HTML | Detached task | HTML for the web view |
+| Markdown, a calendar or a mail to HTML | Detached task | HTML for the web view |
+| The symbols of a program | Queue `se.hellsoft.kiri.program` | A list, or the reason that there is none. A cancel token stops an old reading |
+| Fonts, certificates, MIDI files and RTF | A global queue | The content. A number stops an old answer |
 | CSV text to a table, sort, filter, value lists, and the width of a column | Detached task. The filter also uses all cores | A new `TableContent`. A cancel token stops an old one |
 | Git | Subprocess, off the main thread | Parsed result for the tab |
 | Files on a host | ssh subprocesses. `SSHConnection` is an actor, `SFTPClient` has a lock. Detached tasks | `OnMain.run`, which also works while the app quits. An attempt number stops an old answer |
@@ -719,6 +755,8 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Markdown preview | The scripts of the file never run. `RawHTML` cleans the HTML. The content security policy starts with `default-src 'none'`. The web view stores nothing |
 | Pictures from other places | Kiri does not load them until the user accepts. The setting has Ask, Always Deny and Always Allow |
 | Files that the preview asks for | `PreviewFiles` serves only pictures (up to 64 MB) and the Nunito font through the `kiri-preview:` scheme. A picture outside the folder needs the user's permission |
+| Mails | The same page and rules as the Markdown preview. The scripts, forms and frames of a mail are removed. Pictures from the internet wait for the user |
+| Programs, fonts, certificates and other files that Kiri reads itself | The readers check each offset, size and count, and have limits. The unit tests give them damaged files. A program never runs. Fonts go to CoreText, which is part of macOS |
 | Links in a preview | A link that opens another app, or a program, asks first (`DocumentLink`) |
 | PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
 | Documents of Office and iWork | Quick Look draws them, and macOS decides what it loads. In tests it loaded no picture and no template from the network. A web link opens in the browser without a question. Links to files, to mail and to other apps did nothing. Kiri cannot check a link before it opens, because the public API has no call for it. An iWork file from before 2013 shows a PDF in another process: `DocumentShield` takes all clicks on it. Kiri does not get the password |
@@ -761,6 +799,10 @@ These values are in the code. Search for the name before you change one, and cor
 | Read a PDF again after a failure while another program writes it | 0.3, 0.7, 1.5 and 3 s | `PDFFile` |
 | Wait before a document that quickly follows another | 0.3 s | `DocumentViewer` |
 | Zoom of a document | 50% to 400% | `DocumentViewer` |
+| Symbols that Kiri lists of one program | 1,000,000 | `ProgramFile` |
+| Events in the preview of a calendar | 2,000 | `CalendarPage` |
+| The compressed or unpacked list of a 7z / of a package | 128 MB / 64 MB | `SevenZip`, `InstallerPackage` |
+| Files that Kiri lists of one archive | 1,000,000 | `ArchiveReader` |
 | Rows and columns of a sheet that Quick Look shows | 4,096 and 256 | `DocumentGaps` |
 | Search for missing parts of an `.xlsx` | 256 MB of XML, 3 s | `DocumentGaps` |
 | Files in the folder index | 20,000 | `FolderIndex` |

@@ -175,6 +175,20 @@ extension SelfTest {
         report(tab.showsTextPreview && preview.text.string == "Bee report\nSmåland\n" && !preview.text.isEditable, "RTF opens as it reads (\(preview.text.string.debugDescription))")
         report((preview.text.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize == 24, "with its fonts")
         report(preview.view.window != nil, "in the editor's place")
+        // As the text size does, but the preference stays as it is.
+        let width = preview.text.frame.width
+        preview.scale(to: 2)
+        await settle(100)
+        report(abs(preview.text.frame.width - width / 2) < 2 && abs(preview.text.convert(NSSize(width: 10, height: 10), to: nil).width - 20) < 0.1,
+               "a larger text size makes all of it larger, in the same width (\(width) to \(preview.text.frame.width))")
+        preview.restyle()
+        var opened: [URL] = [], asked = 0
+        DocumentLink.openedForTests = { opened.append($0) }
+        DocumentLink.askedForTests = { _ in asked += 1; return false }
+        for link in ["https://example.com/hive", "mailto:bee@example.com"] { _ = preview.textView(preview.text, clickedOnLink: link, at: 0) }
+        DocumentLink.openedForTests = nil
+        DocumentLink.askedForTests = nil
+        report(opened.map(\.absoluteString) == ["https://example.com/hive"] && asked == 1, "a web link opens, and one to another app asks first")
         tab.setTextPreview(false)
         report(tab.controller.textView?.string.hasPrefix("{\\rtf1") == true && !document.isReadOnly, "its text is there to edit")
         tab.controller.textView?.insertText("X", replacementRange: NSRange(location: (tab.controller.textView?.string as NSString?)?.range(of: "Bee").location ?? 0, length: 0))

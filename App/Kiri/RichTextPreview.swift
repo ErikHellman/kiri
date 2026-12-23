@@ -81,15 +81,16 @@ final class RichTextPreview: NSObject, TextPreview, NSTextViewDelegate {
 
     /// The text size makes all of it larger.
     func restyle() {
-        let scale = UserDefaults.standard.object(forKey: Prefs.textScaleKey) as? Double ?? 1
-        scroll.scale(to: scale)
+        scale(to: UserDefaults.standard.object(forKey: Prefs.textScaleKey) as? Double ?? 1)
     }
 
-    /// A link opens in the browser or in Mail. One to a file does nothing:
-    /// the file came from anywhere.
+    func scale(to scale: Double) { scroll.scale(to: scale) }
+
+    /// A link opens as one in a PDF does: another app and any file are asked
+    /// about first.
     func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
         let url = link as? URL ?? (link as? String).flatMap(URL.init(string:))
-        if let url, ["http", "https", "mailto"].contains(url.scheme?.lowercased()) { NSWorkspace.shared.open(url) }
+        if let url { DocumentLink.open(url, from: textView.window, asksForFiles: true) }
         return true
     }
 }

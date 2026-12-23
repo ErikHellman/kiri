@@ -307,7 +307,7 @@ struct ShortcutGroup: Identifiable {
             Item("Smaller text", Keys.smaller),
             Item("Actual size", Keys.actualSize),
             Item("Wrap lines", Keys.wrapLines),
-            Item("Markdown, SVG or table preview / text", Keys.markdownPreview),
+            Item("Preview / text (Markdown, SVG, CSV, mails…)", Keys.markdownPreview),
             Item("The file’s bytes in hex / back", Keys.hex),
             Item("In hex: the bytes / the same bytes as text", "⇥"),
             Item("Git blame, in a file in a git repository", Keys.gitBlame),

@@ -42,6 +42,12 @@ cd KiriKit && swift test
 | File icons | `FileIconTests` |
 | Large files: index and search | `LargeFileTests` |
 | File kinds and archives | `MediaTests` |
+| 7z archives and installer packages, also damaged ones; fonts and certificates by their first bytes | `PackedListTests` |
+| Certificates and provisioning profiles, also damaged ones | `CertificateFileTests` |
+| The bytes of a file: reading, changing, finding, saving | `HexFileTests` |
+| Programs and libraries of macOS, Linux and Windows, also damaged ones | `ProgramFileTests`. `ProgramFixtures` has the files |
+| The list of symbols: filter and sort | `SymbolListTests` |
+| MIDI files, and the colors of patches, batch files, PowerShell, calendars and mails | `MIDIFileTests` |
 | Documents of Office and iWork: their formats, damaged and old files | `OfficeDocumentTests` |
 | Missing rows, columns and charts of a document, also in damaged files | `DocumentGapsTests` |
 | Kept file positions, and pages of PDFs | `FilePositionTests` |
@@ -56,6 +62,8 @@ cd KiriKit && swift test
 | Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
 | Markdown to HTML | `MarkdownHTMLTests` |
 | Front matter | `FrontMatterTests` |
+| Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
+| Mails: parts, encodings, attachments, safety | `MailPageTests` |
 | Safety of the preview: links, pictures, raw HTML | `PreviewSafetyTests` |
 | Tree-sitter highlighting | `SyntaxTests` |
 
@@ -91,6 +99,9 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
+| [`-KiriHexTest`](#-kirihextest) | The hex view, and changing bytes |
+| [`-KiriProgramTest`](#-kiriprogramtest) | The symbols of programs |
+| [`-KiriFormatsTest`](#-kiriformatstest) | MIDI, calendars, mails, fonts, 7z, pkg, RTF, certificates |
 | [`-KiriDocumentTest`](#-kiridocumenttest) | Word, Excel, PowerPoint and iWork documents |
 | [`-KiriPDFTest`](#-kiripdftest) | PDFs |
 | [`-KiriPDFAnnotateTest`](#-kiripdfannotatetest) | Marks, notes, text boxes and drawings on a PDF, and saving it |
@@ -322,6 +333,35 @@ For a measurement, use an optimized build with self-tests.
 |---|---|
 | `-KiriViewerVideo <file>` | Adds a video to the test |
 | `-KiriZoom <percent>` | Zooms a picture for a screenshot |
+
+### `-KiriHexTest`
+
+- A file that is no text opens in hex, read-only. The arrow keys, copy, find (text and hex), Go to Offset and a change on disk work.
+- Typing does nothing before the user accepts the warning. Then it changes bytes, never the length. Undo, redo, paste, revert and save work. A program stays executable after a save.
+- A text file with unsaved changes asks before it goes to hex, and comes back at the same place. A picture goes to hex and back.
+- The recovery copy of changed bytes opens in hex again.
+
+| Flag | Effect |
+|---|---|
+| `-KiriHexSelect <from>:<to>` | Selects bytes, for a picture |
+| `-KiriHexType <digits>` | Changes bytes, for a picture |
+
+### `-KiriProgramTest`
+
+- Kiri's own library lists its functions with readable names. The filter, the sort, ⌘F and copy work.
+- A symbol shows at its place in hex, and the list comes back as it was.
+- `/bin/ls` has more than one processor. A damaged program shows a message and opens in hex.
+
+### `-KiriFormatsTest`
+
+The test makes its own files in the temporary folder. The font is one of macOS.
+
+- A MIDI file plays, pauses and seeks. A closed tab stops it. Its notes are almost silent.
+- A calendar and a mail open as text and show their previews. The script of the mail does not run, and its picture from the internet does not load.
+- A font collection shows its fonts, a sample and the characters. A character says its name.
+- A 7z archive and a package from `bsdtar` list their files.
+- RTF with a zero byte at its end opens as a preview. The preview follows an edit, and a save keeps the byte.
+- A certificate shows its name and its fingerprint. A damaged one shows a message.
 
 ### `-KiriDocumentTest`
 
