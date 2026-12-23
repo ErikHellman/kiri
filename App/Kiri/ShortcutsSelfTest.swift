@@ -52,6 +52,15 @@ extension SelfTest {
         func item(_ command: ShortcutCommand) -> NSMenuItem? {
             items().first { $0.top == command.info.menu.rawValue && command.info.titles.contains($0.item.title) }?.item
         }
+        /// The item's key as Kiri gave it: on some keyboard layouts macOS
+        /// moves a key to one that is easier to reach (⌘] is ⌘Ä on a
+        /// Swedish keyboard), and the item then says that one.
+        func givenKey(_ item: NSMenuItem) -> KeyCombo? {
+            let localizes = item.allowsAutomaticKeyEquivalentLocalization
+            item.allowsAutomaticKeyEquivalentLocalization = false
+            defer { item.allowsAutomaticKeyEquivalentLocalization = localizes }
+            return KeyCombo(menuItem: item)
+        }
         let all = items()
         var missing: [String] = [], wrong: [String] = []
         for command in ShortcutCommand.allCases {
@@ -59,7 +68,7 @@ extension SelfTest {
                 missing.append(command.rawValue)
                 continue
             }
-            if KeyCombo(menuItem: found) != store[command] { wrong.append("\(command.rawValue) \(found.keyEquivalent.debugDescription)") }
+            if givenKey(found) != store[command] { wrong.append("\(command.rawValue) \(found.keyEquivalent.debugDescription)") }
         }
         report(missing.isEmpty && wrong.isEmpty,
                "every command in Settings ▸ Shortcuts (\(ShortcutCommand.allCases.count)) is a menu item with the key the store gives it (missing \(missing), wrong \(wrong))")
@@ -268,9 +277,11 @@ extension SelfTest {
 
         // A conflict left over shows on both rows, and the count filters to them.
         store.set(.swapSides, KeyCombo("g", .command))
-        await settle(200)
+        // (The list makes rows as they come into view: selecting Find Next
+        // scrolls to its row.)
+        model.selected = .findNext
+        await settle(300)
         await wakeAccessibility()
-        // (Find Next's row is on screen; the list makes rows as they come into view.)
         let warned = accessibilityElements(of: settings).contains { $0.value.contains("Same key as Swap Sides") || $0.name.contains("Same key as Swap Sides") }
         model.conflictsOnly = true
         await settle(60)

@@ -112,7 +112,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
 | [`-KiriRemoteTest`](#-kiriremotetest) | Files, folders and logs on a host. Use `scripts/test-remote.sh` |
 | [`-KiriFeedbackTest`](#-kirifeedbacktest) | Send Feedback |
-| [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new |
+| [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new. Needs a notes file and no `<file>` |
 | [`-KiriPerfTest`](#-kiriperftest) | Cost of typing, scrolling and find. Use a large file |
 | [`-KiriRelaunchTest <phase>`](#-kirirelaunchtest) | What only a second launch shows |
 
@@ -513,7 +513,11 @@ For a picture, use `-KiriShowFeedback general|crash` with `-KiriFeedbackText <te
 
 ### `-KiriWhatsNewTest`
 
-Use it with `-KiriShowWhatsNew <notes file>`.
+Give it a notes file, for example `docs/release-notes/0.10.0.md`, and no document. With a document there is no first-run hint, and without the notes there is nothing to show. Checks then fail.
+
+```sh
+Kiri.app/Contents/MacOS/Kiri -KiriShowWhatsNew <notes file> -KiriWhatsNewTest YES -ApplePersistenceIgnoreState YES
+```
 
 - The first tab shows the notice in place of the first-run hint, with Close and the "Don't show after updates" box. Other tabs do not show it.
 - Escape closes it. Help ▸ What's New in Kiri shows it again. The first typed character ends it.
