@@ -155,6 +155,52 @@ extension SelfTest {
         let state = await GitRunner.state(of: folder)
         report(state == GitState(head: .branch("main"), isDirty: false) && !fm.fileExists(atPath: marker.path),
                "a filter in the repository's own configuration doesn't run (\(state?.spoken ?? "none"))")
+        if let source = try? TextFile(data: Data("one\n".utf8)) { _ = await GitRunner.blame(file, source: source) }
+        report(!fm.fileExists(atPath: marker.path), "nor does it for git blame")
+        let message = await signedMessage(in: folder, marker: marker, run: run, write: write)
+        report(message == "Signed" && !fm.fileExists(atPath: marker.path),
+               "nor does a program that checks signatures, for the message of a commit (\(message ?? "none"))")
+
+        // A partial clone without the committed text, whose server is a command.
+        let objects = folder.appendingPathComponent(".git/objects")
+        for name in (try? fm.contentsOfDirectory(atPath: objects.path)) ?? [] where name.count == 2 {
+            try? fm.removeItem(at: objects.appendingPathComponent(name))
+        }
+        let lazy = [["core.repositoryformatversion", "1"], ["extensions.partialClone", "origin"], ["remote.origin.promisor", "true"],
+                    ["remote.origin.url", "ext::touch \(marker.path)"], ["protocol.ext.allow", "always"]]
+        for pair in lazy where !run(["config"] + pair) { report(false, "the hostile repository is a partial clone") }
+        _ = await GitRunner.state(of: folder)
+        _ = await GitRunner.committed(file)
+        report(!fm.fileExists(atPath: marker.path), "nor does the command it names as its server")
+    }
+
+    /// What Kiri reads as the message of a signed commit, in a repository
+    /// that names the program to check the signature with.
+    private static func signedMessage(in folder: URL, marker: URL, run: ([String]) -> Bool, write: (String, String) -> URL) async -> String? {
+        let program = write("check.sh", "#!/bin/sh\ntouch '\(marker.path)'\n")
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        guard let git = GitRunner.executable(), run(["config", "log.showSignature", "true"]), run(["config", "gpg.program", program.path])
+        else { return nil }
+        func said(_ arguments: [String]) async -> String? {
+            await GitRunner.offline(git, ["-C", folder.path] + arguments)
+                .map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
+        }
+        guard let tree = await said(["rev-parse", "HEAD^{tree}"]) else { return nil }
+        let who = "Kiri <kiri@example.invalid> 1600000000 +0000"
+        let commit = write("commit.txt", """
+            tree \(tree)
+            author \(who)
+            committer \(who)
+            gpgsig -----BEGIN PGP SIGNATURE-----
+             \("")
+             none
+             -----END PGP SIGNATURE-----
+
+            Signed
+
+            """)
+        guard let hash = await said(["hash-object", "-t", "commit", "-w", "--no-filters", commit.path]) else { return nil }
+        return await GitRunner.message(hash, in: folder)
     }
 }
 

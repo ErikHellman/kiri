@@ -18,9 +18,10 @@ nonisolated extension GitRunner {
         guard let git = executable() else { return .none }
         let folder = file.deletingLastPathComponent()
         // (`cat-file blob` runs no filter of the repository's over it; `./`
-        // names the file from the folder git runs in.)
+        // names the file from the folder git runs in. A partial clone can
+        // lack the text: git then asks no server for it.)
         let args = ["-C", folder.path, "-c", "core.fsmonitor=false", "cat-file", "blob", "HEAD:./\(file.lastPathComponent)"]
-        guard let data = await cancellable(git, args), let text = try? TextFile(data: data).text else { return .none }
+        guard let data = await offline(git, args), let text = try? TextFile(data: data).text else { return .none }
         return .text(text)
     }
 }

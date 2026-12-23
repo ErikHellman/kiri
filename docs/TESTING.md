@@ -128,7 +128,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 - Nothing changes the file before a save: not its bytes, its date or its inode, also after an autosave.
 - The recovery copy: Kiri writes it automatically, outside the folder of the file. Save, Revert and close delete it.
 - The close question: Cancel, Don't Save and Save.
-- Revert to Saved, a file that another program changed, Save on an untitled document, and File ▸ Open Recent.
+- Revert to Saved, a file that another program changed (also one that gets much shorter while its end shows), Save on an untitled document, and File ▸ Open Recent.
 - `kiri -w` waits through Cancel, Save, Don't Save and a cancelled quit.
 
 ### `-KiriBehaviorTest`
@@ -248,7 +248,7 @@ The test makes its own repositories in the temporary folder. It is also part of 
 - The top bar has the branch of the file, without a dot.
 - These changes outside Kiri show: a changed file, a commit, a checkout, a new file and a detached HEAD. An ignored file is no change. A save in Kiri shows too.
 - A file outside a repository has no branch. The branch comes back with the first tab.
-- A filter in the configuration of the repository does not run.
+- No program that the configuration of the repository names runs: for the branch, the changes, blame and the message of a commit.
 - A long name is shortened. The narrow form has only the symbol and the dot.
 
 ### `-KiriSidebarGitTest`
@@ -538,7 +538,7 @@ For a picture, use `-KiriShowFeedback general|crash` with `-KiriFeedbackText <te
 
 ### `-KiriWhatsNewTest`
 
-Give it a notes file, for example `docs/release-notes/0.10.0.md`, and no document. With a document there is no first-run hint, and without the notes there is nothing to show. Checks then fail.
+Give it a notes file, for example `docs/release-notes/1.0.0.md`, and no document. With a document there is no first-run hint, and without the notes there is nothing to show. Checks then fail.
 
 ```sh
 Kiri.app/Contents/MacOS/Kiri -KiriShowWhatsNew <notes file> -KiriWhatsNewTest YES -ApplePersistenceIgnoreState YES

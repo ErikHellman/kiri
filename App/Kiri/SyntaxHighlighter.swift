@@ -160,6 +160,10 @@ final class SyntaxHighlighter {
         } else {
             upper = min(len, 20_000)
         }
+        // (The viewport can still be the one of a longer text: when the
+        // text gets much shorter, it follows only at the next layout.)
+        lower = min(max(0, lower), len)
+        upper = min(max(lower, upper), len)
         return max(0, lower - Self.margin)..<min(len, upper + Self.margin)
     }
 

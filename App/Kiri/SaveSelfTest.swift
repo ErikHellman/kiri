@@ -38,7 +38,8 @@ extension SelfTest {
         let stages: [(String, (URL) async -> Void)] = [
             ("recovery", periodicRecovery), ("types", anyFileSavesInPlace), ("close", closeDirty), ("tab", backgroundTab),
             ("window", closeWindow),
-            ("revert", revert), ("disk", changedOnDisk), ("untitled", untitled), ("wait", waiting), ("new", newFile),
+            ("revert", revert), ("disk", changedOnDisk), ("shorter", shorterOnDisk), ("untitled", untitled), ("wait", waiting),
+            ("new", newFile),
             ("stdin", standardInput), ("recent", openRecent), ("closeAll", closeAll),
         ]
         for (name, stage) in stages where only == nil || only == name { await stage(dir) }
@@ -360,6 +361,35 @@ extension SelfTest {
         if let cancel = titles.first(where: { $0 == "Cancel" }) ?? titles.last { await press(cancel, on: tab.window) }
         if let sheet = tab.window.attachedSheet { tab.window.endSheet(sheet) }
         tab.doc.close()
+    }
+
+    /// Something else makes a file much shorter while its end shows: the
+    /// colors are asked for before the text view is laid out again, with
+    /// the old text's viewport. (Swift has a grammar, SQL the fallback
+    /// lexer, which colors sooner.)
+    private static func shorterOnDisk(_ dir: URL) async {
+        for (name, line) in [("long.swift", "let tea = \"green\" // a cup\n"), ("long.sql", "SELECT tea FROM cups; -- all\n")] {
+            let url = file(name, String(repeating: line, count: 600), in: dir)
+            guard let tab = await open(url) else { report(false, "\(name) opens for the shorter-file check"); continue }
+            tab.text.scrollToEndOfDocument(nil)
+            await settle(400)
+            let text = String(repeating: line, count: 12)
+            try? Data(text.utf8).write(to: url)
+            let later = (tab.doc.fileModificationDate ?? Date()).addingTimeInterval(3)
+            try? FileManager.default.setAttributes([.modificationDate: later], ofItemAtPath: url.path)
+            let reloaded = await wait { tab.text.string == text }
+            func colors() -> Int {
+                guard let storage = tab.text.textStorage else { return 0 }
+                var found: Set<NSColor> = []
+                storage.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: storage.length)) { color, _, _ in
+                    if let color = color as? NSColor { found.insert(color) }
+                }
+                return found.count
+            }
+            let colored = await wait { colors() > 1 }
+            report(reloaded && colored, "\(name) gets much shorter on disk while its end shows, and has its colors (\(colors()) colors)")
+            tab.doc.close()
+        }
     }
 
     /// `kiri new.txt`: the file is made so that it can open, and goes

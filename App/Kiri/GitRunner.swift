@@ -42,10 +42,12 @@ nonisolated enum GitRunner {
         do { try contents.write(to: copy) } catch { return .failed }
         defer { try? FileManager.default.removeItem(at: copy) }
         // The text as it is, not as a filter of the repository's would
-        // show it (`--no-textconv`), and no file monitor started for it.
-        let args = ["-C", folder.path, "-c", "core.fsmonitor=false", "blame", "--porcelain", "--no-textconv",
+        // show it (`--no-textconv`), and no program started for it: no
+        // file monitor, no filters (`filterOverrides`), no server (`offline`).
+        guard let filters = await filterOverrides(git, in: folder) else { return .failed }
+        let args = ["-C", folder.path, "-c", "core.fsmonitor=false"] + filters + ["blame", "--porcelain", "--no-textconv",
                     "--contents", copy.path, "--", name]
-        if let output = await cancellable(git, args) {
+        if let output = await offline(git, args) {
             // (Only the headers are read, and a file's lines in another
             // encoding than UTF-8 mustn't stop them.)
             guard let blame = GitBlame(porcelain: String(decoding: output, as: UTF8.self)) else { return .failed }
@@ -53,8 +55,8 @@ nonisolated enum GitRunner {
         }
         guard !Task.isCancelled else { return .failed }
         // Not known to git yet, or a repository with no commits.
-        let tracked = await cancellable(git, ["-C", folder.path, "ls-files", "--error-unmatch", "--", name]) != nil
-        let committed = await cancellable(git, ["-C", folder.path, "rev-parse", "--verify", "--quiet", "HEAD"]) != nil
+        let tracked = await offline(git, ["-C", folder.path, "ls-files", "--error-unmatch", "--", name]) != nil
+        let committed = await offline(git, ["-C", folder.path, "rev-parse", "--verify", "--quiet", "HEAD"]) != nil
         guard !Task.isCancelled else { return .failed }
         return tracked && committed ? .failed : .notCommitted
     }
@@ -62,7 +64,10 @@ nonisolated enum GitRunner {
     /// The whole message of commit `hash`, for the blame card.
     @concurrent static func message(_ hash: String, in folder: URL) async -> String? {
         guard let git = executable() else { return nil }
-        guard let output = await cancellable(git, ["-C", folder.path, "show", "-s", "--format=%B", hash]) else { return nil }
+        // (Only the message: without `--no-show-signature` the configuration
+        // can have git start a program that checks the commit's signature.)
+        let args = ["-C", folder.path, "show", "-s", "--no-show-signature", "--format=%B", hash]
+        guard let output = await offline(git, args) else { return nil }
         return String(data: output, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
