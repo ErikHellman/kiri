@@ -92,6 +92,18 @@ final class KiriTextView: NSTextView {
         super.doCommand(by: selector)
     }
 
+    /// Tab goes by the file's indentation. (⌥Tab types a tab character
+    /// whatever that is: `insertTabIgnoringFieldEditor`.)
+    override func insertTab(_ sender: Any?) {
+        if (delegate as? EditorController)?.insertTab() != true { super.insertTab(sender) }
+    }
+
+    /// ⇧Tab: Shift Left, at every caret.
+    override func insertBacktab(_ sender: Any?) {
+        guard let controller = delegate as? EditorController else { super.insertBacktab(sender); return }
+        controller.shiftLines(right: false)
+    }
+
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         let show = { super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange) }
         if !carets.compose(show) { show() }
@@ -264,6 +276,7 @@ final class KiriTextView: NSTextView {
         if ok {
             model?.find.editorFocusChanged(hasFocus: true)
             model?.palette.editorTookKeyboard()
+            (delegate as? EditorController)?.readEditorConfig()
         }
         caretsMayHaveMoved()
         return ok

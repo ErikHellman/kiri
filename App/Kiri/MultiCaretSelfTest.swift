@@ -279,7 +279,7 @@ extension SelfTest {
         await t.key("\r", code: 36)
         report(t.shown == "o⏎|e⏎t⏎|o⏎" && t.isSound, "Return breaks both lines (\(t.shown))")
         await t.key("\t", code: 48)
-        report(t.shown == "o⏎\t|e⏎t⏎\t|o⏎", "Tab goes in at both (\(t.shown))")
+        report(t.shown == "o⏎    |e⏎t⏎    |o⏎", "Tab puts the file's indentation in at both (\(t.shown))")
         await t.undo()
         report(t.shown == "o|e⏎t|o⏎", "one undo takes the Return and the Tab back (\(t.shown))")
 

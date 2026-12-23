@@ -313,6 +313,8 @@ struct FixedKey: Identifiable, Equatable {
                  combos: (1...9).map { KeyCombo(Character(String($0)), .command) }),
         FixedKey(title: "Next / Previous Tab", owner: "Kiri", keys: "⌃⇥  ⌃⇧⇥",
                  combos: [KeyCombo(.tab, .control), KeyCombo(.tab, [.shift, .control])]),
+        FixedKey(title: "Indent / Outdent", owner: "Kiri", keys: "⇥  ⇧⇥",
+                 combos: [KeyCombo(.tab, []), KeyCombo(.tab, .shift)]),
         FixedKey(title: "Open to the Side, in the sidebar and the palette", owner: "Kiri", keys: "⌥↩",
                  combos: [KeyCombo(.return, .option)]),
         FixedKey(title: "Add a Caret Above / Below, in multi-line editing", owner: "Kiri", keys: "⇧↑  ⇧↓",

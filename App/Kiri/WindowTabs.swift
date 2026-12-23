@@ -190,9 +190,10 @@ import SwiftUI
         guard old === document else { return }
         trackLocation()
         controller.setUntitled(document.place == nil)
-        // Saved into (or out of) a repository.
+        // Saved into (or out of) a repository, or a folder with an .editorconfig.
         controller.blame?.documentChanged(document)
         controller.gitChanges?.documentChanged(document)
+        controller.readEditorConfig()
         if languageFor != document.place {
             languageFor = document.place
             let language = document.detectedLanguage

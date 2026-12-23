@@ -128,6 +128,7 @@ final class EditorCarets {
 
     private enum Key {
         case text(String)
+        case tab
         case move(MultiCaret.Move, extending: Bool = false)
         case moveWord(forward: Bool, extending: Bool = false)
         case delete(forward: Bool)
@@ -139,7 +140,7 @@ final class EditorCarets {
         #selector(NSResponder.insertNewline(_:)): .text("\n"),
         #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): .text("\n"),
         #selector(NSResponder.insertLineBreak(_:)): .text("\n"),
-        #selector(NSResponder.insertTab(_:)): .text("\t"),
+        #selector(NSResponder.insertTab(_:)): .tab,
         #selector(NSResponder.insertTabIgnoringFieldEditor(_:)): .text("\t"),
         #selector(NSResponder.moveLeft(_:)): .move(.left),
         #selector(NSResponder.moveBackward(_:)): .move(.left),
@@ -187,6 +188,14 @@ final class EditorCarets {
         switch key {
         case .text(let text):
             make(carets.replacing(with: [text]), .typing)
+        case .tab:
+            guard let indent = controller?.indent else { return }
+            if carets.tabIndentsLines(in: document) {
+                make(carets.shifting(right: true, indent: indent, in: document), .other("Shift Right"))
+            } else {
+                make(carets.tabbing(indent: indent, in: document), .typing)
+            }
+            controller?.didIndent(with: indent)
         case .move(let move, let extending):
             run = nil
             carets.move(move, extending: extending, in: document)

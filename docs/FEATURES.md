@@ -173,14 +173,29 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 ## Editing
 
 - The editor has line numbers, a current-line highlight and optional line wrapping.
-- Shift Right (⌘]) and Shift Left (⌘[) use the indentation of the file, or a tab if the file has none.
+- Tab types one level of indentation: a tab, or the spaces to the next level. If the selection holds a whole line or more than one line, Tab indents these lines.
+- ⇧Tab removes one level from each selected line: one tab, or up to that number of spaces.
+- Shift Right (⌘]) and Shift Left (⌘[) do the same for each selected line, wherever the caret is.
+- ⌥Tab always types a tab character.
 - Toggle Comment (⌘/) uses the comment style of the language. It is off for formats without comments, such as plain text, JSON and CSV.
+
+**Indentation**
+
+Kiri uses the first of these that gives an answer:
+
+1. The indentation that you select in the status bar. It applies to this tab until you close it.
+2. `.editorconfig` files: `indent_style`, `indent_size` and `tab_width`. Kiri reads the file in the folder of the document and in the folders above it, up to a file with `root = true`. It does not do this for files on a host.
+3. The first indented lines of the text. If at least half of them start with a tab, the file uses tabs. If not, Kiri uses the most common step from one line to a deeper line.
+4. The usual style of the language, for example 4 spaces for Swift and Python, 2 spaces for JSON, YAML and JavaScript, and tabs for Go and Makefiles.
+5. Settings ▸ Editor ▸ Indentation.
+
+A level has at most 8 spaces. A new selection does not change the text that is there.
 
 **Multi-line editing**
 
 - ⌃⇧↑ and ⌃⇧↓ (Edit ▸ Add Caret Above, Add Caret Below) add a caret in the same column on the line above or below. The opposite key removes the last caret.
 - ⌃⇧-click adds a caret at any position, or removes it.
-- These actions then apply at every caret: type, delete, move, select, copy, paste, Shift Left, Shift Right, Toggle Comment and the case changes. One undo removes a run of typing at all carets.
+- These actions then apply at every caret: type, delete, move, select, copy, paste, Tab, ⇧Tab, Shift Left, Shift Right, Toggle Comment and the case changes. One undo removes a run of typing at all carets.
 - If the text on the clipboard has as many lines as there are carets, each caret gets one line.
 - ⌃⌘M (Edit ▸ Multi-Line Editing) turns the mode on. In this mode ⇧↑ and ⇧↓ also add carets.
 - To go back to one caret, press Esc or ⌃⌘M, or click "Multi-line · 4 lines" in the status bar.
@@ -468,7 +483,7 @@ Pinch on the trackpad, or scroll with ⌘.
 The status bar floats over the bottom of the text.
 
 - It shows the language, the position of the caret, the indentation, the encoding and the line endings.
-- Click the language for the language picker. Click the position for Go to Line. The encoding and the line endings are menus. The indentation is only a label.
+- Click the language for the language picker. Click the position for Go to Line. The indentation, the encoding and the line endings are menus.
 - In the hex view it shows the offset, the number of selected bytes, and whether typing changes the bytes.
 - For a CSV table it shows the language, the separator (a menu), the number of rows, and Clear Filters while a filter is on.
 - A selection shows its length ("Ln 12, Sel 5").
@@ -491,7 +506,7 @@ Settings (⌘,) has two panes.
 | Group | Settings |
 |---|---|
 | Appearance | Theme, light or dark |
-| Editor | Font, text size, wrap lines, reopen at launch, reopen subfolders |
+| Editor | Font, text size, wrap lines, indentation, reopen at launch, reopen subfolders |
 | Motion | Motion, typing animations |
 | Updates | Automatic checks, What's new |
 | Privacy | Crash reports, usage analytics, pictures from elsewhere in previews, Send Feedback… |

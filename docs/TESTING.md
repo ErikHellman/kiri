@@ -56,7 +56,9 @@ cd KiriKit && swift test
 | Files on a host: reading, saving, conflicts, the shared connection, sudo, following a file. They start `scripts/test-sshd.sh` | `RemoteHostTests` |
 | Git blame parser | `GitBlameTests` |
 | Git changes | `GitChangesTests` |
-| Status bar texts and indentation | `StatusTextTests` |
+| Status bar texts | `StatusTextTests` |
+| Indentation: reading it from a text, and the order of its sources | `IndentationTests` |
+| `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
 | Text zoom | `TextZoomScaleTests` |
 | Release notes | `ReleaseNotesTests` |
 | Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
@@ -95,6 +97,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriShortcutsTest`](#-kirishortcutstest) | Settings ▸ Shortcuts |
 | [`-KiriBlameTest`](#-kiriblametest) | Git blame |
 | [`-KiriChangesTest`](#-kirichangestest) | Git changes |
+| [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
@@ -232,6 +235,12 @@ The test makes its own repository in the temporary folder. It is also part of `-
 - View ▸ Git Changes off and on. There are no marks for an untracked file or a file outside a repository.
 
 `-KiriChangesPeek <line>` opens the peek of a line for a picture.
+
+### `-KiriIndentTest`
+
+- Tab, ⇧Tab and ⌥Tab through the event loop: with one caret, a selection over two lines, one whole line, and two carets. Each is one undo.
+- The indentation of a file without indented lines, and after a line with a tab is added.
+- An indentation that is selected for the tab, an `.editorconfig` that changes while the file is open, and the setting.
 
 ### `-KiriMultiCaretTest`
 

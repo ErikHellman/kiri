@@ -16,8 +16,9 @@ import SwiftUI
     /// The room the status bar keeps for the position, so it doesn't change
     /// width as the caret moves.
     var positionReserve = StatusText.Reserve()
-    /// What the file indents with (what Shift Left and Right use).
-    var indent = IndentStyle.tabs
+    /// What the file indents with, and why (`EditorController.indent`):
+    /// what Tab, Shift Right and Shift Left use.
+    var indentation = Indentation()
     /// The first-run hint shows: the document is untitled, was empty when
     /// it opened and has had nothing put in it since.
     var showsStartHint = false
@@ -105,6 +106,8 @@ struct EditorView: NSViewRepresentable {
     /// The document has no file yet.
     let isUntitled: Bool
     let wrapLines: Bool
+    /// Settings ▸ Editor ▸ Indentation.
+    let indent: IndentStyle
     let animation: EditorAnimation
     let arrival: TabEditorSlot.Arrival
 
@@ -122,6 +125,7 @@ struct EditorView: NSViewRepresentable {
         c.setFont(family: fontFamily, scale: fontScale)
         c.setLanguage(language)
         c.setWrap(wrapLines)
+        c.setDefaultIndent(indent)
         tab.container.textView.setAnimation(animation)
         c.setCrossfade(animation != .none)
         tab.largeViewer?.view.applyFont(family: fontFamily, scale: fontScale)
@@ -353,6 +357,10 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// units): it only grows, so the status bar's width does too.
     private var longestLine = 0
     private var indentWork: DispatchWorkItem?
+    /// The text is another one than `Indentation.detected` was read from:
+    /// loaded, or put in place of all there was.
+    private var indentAfresh = true
+    private var configLookup: Task<Void, Never>?
     /// `load` is putting the document's text in.
     private var loading = false
     /// For the first-run hint: nothing has been put in a document that
@@ -418,6 +426,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard let textView, let storage = textView.textStorage else { return }
         // Carets are of the text that goes.
         textView.carets.leave()
+        // An indentation picked, or given by a folder, was the other file's.
+        if self.document !== document { model.indentation = Indentation(setting: Prefs.indent) }
         if let old = self.document, old !== document, old.editor === self { old.editor = nil }
         self.document = document
         document.editor = self
@@ -435,7 +445,9 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         loading = false
         longestLine = lineIndex.longestLine
         updateReserve()
+        indentAfresh = true
         detectIndent()
+        readEditorConfig()
         untouched = storage.length == 0
         updateStartHint()
         textView.setSelectedRange(NSRange(location: 0, length: 0))
@@ -475,6 +487,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func setLanguage(_ language: Language) {
         highlighter?.setLanguage(language)
+        if model.indentation.language != language.indent { model.indentation.language = language.indent }
     }
 
     func setCrossfade(_ on: Bool) { highlighter?.crossfade = on }
@@ -586,7 +599,9 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             longestLine = max(longestLine, lineIndex.range(ofLine: line).count)
         }
         updateReserve()
-        // The indentation is read from the head of the text: once typing pauses.
+        // The indentation is read from the head of the text: once typing
+        // pauses, or a key needs it.
+        if range.length == lineIndex.length { indentAfresh = true }
         indentWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.detectIndent() }
         indentWork = work
@@ -601,10 +616,59 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         if reserve != model.positionReserve { model.positionReserve = reserve }
     }
 
+    // MARK: Indentation
+
+    /// One level of the file's indentation as its text is now: what Tab,
+    /// ⇧Tab, Shift Right and Shift Left put in or take away.
+    var indent: IndentStyle {
+        if indentWork != nil { detectIndent() }
+        return model.indentation.style
+    }
+
     private func detectIndent() {
+        indentWork?.cancel()
+        indentWork = nil
         guard let storage = textView?.textStorage else { return }
-        let indent = IndentStyle.detect(in: storage.string)
-        if indent != model.indent { model.indent = indent }
+        let detected = IndentStyle.detect(in: storage.string)
+        var indentation = model.indentation
+        if indentAfresh { indentation.detected = detected } else { indentation.textEdited(shows: detected) }
+        indentAfresh = false
+        if indentation != model.indentation { model.indentation = indentation }
+    }
+
+    /// Kiri just indented or outdented with `style`: the text is still
+    /// indented with that, however wide a step the lines now show.
+    func didIndent(with style: IndentStyle) {
+        // (Nothing to outdent: no edit.)
+        guard indentWork != nil else { return }
+        indentAfresh = false
+        if model.indentation.detected == nil, model.indentation.picked == nil { model.indentation.detected = style }
+    }
+
+    /// The setting, for a file that nothing else decides for.
+    func setDefaultIndent(_ indent: IndentStyle) {
+        if model.indentation.setting != indent { model.indentation.setting = indent }
+    }
+
+    /// Looks for what .editorconfig files say of the document's file, off
+    /// the main thread: when it opens or moves, and when its editor gets
+    /// the keyboard (one may have changed). Not for a file on a host.
+    func readEditorConfig() {
+        configLookup?.cancel()
+        guard let document, document.holdsText, let file = document.fileURL else {
+            if model.indentation.config != EditorConfig.Indent() { model.indentation.config = EditorConfig.Indent() }
+            return
+        }
+        configLookup = Task { [weak self] in
+            let config = await Self.editorConfig(for: file)
+            guard let self, !Task.isCancelled, self.document === document, document.fileURL == file,
+                  self.model.indentation.config != config else { return }
+            self.model.indentation.config = config
+        }
+    }
+
+    @concurrent private nonisolated static func editorConfig(for file: URL) async -> EditorConfig.Indent {
+        EditorConfig.indent(for: file)
     }
 
     // MARK: Git blame
@@ -770,11 +834,35 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         return true
     }
 
-    /// ⌘] / ⌘[: indents or outdents every line the selection touches, as
-    /// one undoable edit, with the file's own indent (a tab, or its spaces).
+    /// Tab, with one caret: the lines go one level in when the selection
+    /// holds whole lines, else the spaces to the next level (or a tab) are
+    /// typed. False when the text view is to do it.
+    func insertTab() -> Bool {
+        guard let textView, textView.isEditable, !textView.hasMarkedText(), let storage = textView.textStorage,
+              lineIndex.length == storage.length else { return false }
+        let selection = textView.selectedRange()
+        let caret = MultiCaret(anchor: selection.location, head: NSMaxRange(selection))
+        let text = MultiCaret.Document(text: storage.string as NSString, lines: lineIndex, tabWidth: textView.tabColumns)
+        if caret.tabIndentsLines(in: text) {
+            shiftLines(right: true)
+            return true
+        }
+        let style = indent
+        guard let typed = caret.tabbing(indent: style, in: text)?.edits.edits.first?.text else { return false }
+        textView.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
+        didIndent(with: style)
+        return true
+    }
+
+    /// ⌘] / ⌘[, Tab with whole lines selected and ⇧Tab: indents or outdents
+    /// every line the selection touches, as one undoable edit, with the
+    /// file's own indent (a tab, or its spaces).
     func shiftLines(right: Bool) {
         guard tab?.document.holdsText != false, let textView, let storage = textView.textStorage else { return }
-        if textView.carets.shiftLines(right: right, indent: IndentStyle.detect(in: storage.string)) { return }
+        // As the status bar names it.
+        let style = indent
+        defer { didIndent(with: style) }
+        if textView.carets.shiftLines(right: right, indent: style) { return }
         let ns = storage.string as NSString
         let sel = textView.selectedRange()
         // A selection that ends at a line start doesn't take that line along.
@@ -782,8 +870,6 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         if probe.length > 0, ns.character(at: NSMaxRange(probe) - 1) == 0x0A { probe.length -= 1 }
         let block = ns.lineRange(for: probe)
         let old = ns.substring(with: block)
-        // The file's own indent, as the status bar names it.
-        let style = IndentStyle.detect(in: storage.string)
         let unit = style.unit
         let width = style.width
 
@@ -811,6 +897,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         }
         let new = lines.joined(separator: "\n") + (endsWithNewline ? "\n" : "")
         guard new != old, textView.shouldChangeText(in: block, replacementString: new) else { return }
+        // Its own undo step, not part of the typing before it.
+        textView.breakUndoCoalescing()
         storage.replaceCharacters(in: block, with: NSAttributedString(string: new, attributes: textAttributes))
         textView.didChangeText()
         textView.undoManager?.setActionName(right ? "Shift Right" : "Shift Left")

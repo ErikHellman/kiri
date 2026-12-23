@@ -109,7 +109,7 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret` |
+| Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `Indentation` (what a file indents with, and why), `EditorConfig` (the indentation in `.editorconfig` files) |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
@@ -366,6 +366,15 @@ The effects are Core Animation layers above or below the text. They never change
 ### Multi-line editing
 
 `EditorCarets` keeps the extra carets. The first caret is the normal selection of the text view. `MultiCaret` and `TextEdits` in KiriKit calculate where the carets go and which edits one key makes. One group of edits is one undo step.
+
+### Indentation
+
+`EditorModel.indentation` has all that Kiri knows about the indentation of the file. `Indentation.style` selects from it, in this order: the user's selection in the status bar, `.editorconfig`, the text, the language, the setting. Tab, ⇧Tab, Shift Right, Shift Left and the status bar use `EditorController.indent` or this style.
+
+- `IndentStyle.detect` reads the start of the text when a file loads and when typing pauses. If a key needs the style before the pause, `EditorController.indent` reads the text first.
+- An edit that only adds a wider step, such as 8 spaces in a file with 4, does not change the detected style (`Indentation.textEdited`). Thus a second Tab adds one level again. A text that replaces all of the text is read as a new one.
+- `EditorConfig` reads the files off the main thread, so a file opens without a wait for them. Kiri reads them again when the document moves and when the editor gets the keyboard.
+- The files can come from anywhere. The time to match a pattern is limited by its length and the length of the path.
 
 ### Syntax highlighting
 
@@ -793,6 +802,9 @@ These values are in the code. Search for the name before you change one, and cor
 | Time limit for one parse | 2 s | `SyntaxEngine` |
 | Find on the main thread | 300,000 UTF-16 units | `FindController` |
 | Marked matches in the visible area | 3,000 | `EditorMarks` |
+| Text that Kiri reads to find the indentation | 65,536 UTF-16 units or 200 indented lines | `IndentStyle` |
+| Indentation again after typing stops | 0.3 s | `EditorController` |
+| Largest `.editorconfig` / longest pattern in it | 128 KB / 1,024 characters | `EditorConfig` |
 | Matches kept for a large file | 1,000,000 | `LargeFileSearch` |
 | Characters shown of one line in a large file | 10,000 | `LargeFile` |
 | Columns of a CSV table | 16,384 | `CSVTable` |
@@ -871,6 +883,7 @@ flowchart TD
 | Change tabs or the split | `WindowTabs.swift`, `EditorPanels.swift`, `TabLayout.swift`, `SplitLayout.swift` |
 | Change the folder sidebar | `FolderSidebar.swift`, `SidebarRows.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
+| Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Web/` |
 | Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
 | Add a preview of a text | `TextPreview.swift` |

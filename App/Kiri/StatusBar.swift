@@ -7,8 +7,8 @@ import SwiftUI
 /// line endings.
 ///
 /// The language opens the language picker (the palette with only the
-/// languages, ⌃⌘L), encoding and line endings are menus, the position
-/// opens Go to Line and the indentation is only a label; what can be pressed shows a
+/// languages, ⌃⌘L), the indentation, the encoding and the line endings are
+/// menus and the position opens Go to Line; what can be pressed shows a
 /// capsule (and a menu its chevron) on hover and keyboard focus. The bar
 /// keeps its width as the caret moves (`StatusText.Reserve`), and in a panel
 /// too narrow for all of it the indentation goes first, then the save
@@ -73,7 +73,7 @@ struct EditorStatusBar: View {
     }
 
     private var arrangement: Arrangement {
-        Arrangement(language: model.language.name, multiLine: model.multiLineCount, indent: model.indent.label,
+        Arrangement(language: model.language.name, multiLine: model.multiLineCount, indent: model.indentation.style.label,
                encoding: encodingLabel, lineEnding: document.lineEnding.label,
                media: model.mediaStatus?.text, large: model.largeStatus.map { $0.counting == nil },
                log: log.map { [logState($0), logAction($0)?.title ?? ""] }, table: model.tableStatus, hex: model.hexStatus?.state)
@@ -262,9 +262,9 @@ struct EditorStatusBar: View {
     private func highlight(_ item: Item) -> HoneyStatusHighlight? {
         #if DEBUG || KIRI_SELFTEST
         // Screenshot helper: -KiriStatusShow encoding:hover (or language,
-        // position, lineEnding; hover or focus) draws that item so.
+        // position, indent, lineEnding; hover or focus) draws that item so.
         if showing == nil, let wanted = UserDefaults.standard.string(forKey: "KiriStatusShow")?.split(separator: ":"), wanted.count == 2 {
-            let items: [String: Item] = ["language": .language, "position": .position, "encoding": .encoding, "lineEnding": .lineEnding]
+            let items: [String: Item] = ["language": .language, "position": .position, "indent": .indent, "encoding": .encoding, "lineEnding": .lineEnding]
             return items[String(wanted[0])] == item ? (wanted[1] == "focus" ? .focus : .hover) : nil
         }
         #endif
@@ -318,11 +318,17 @@ struct EditorStatusBar: View {
     }
 
     private var indent: some View {
-        HoneyStatusItem(model.indent.label, reserving: [IndentStyle.widestLabel])
-            .help("What \(Keys.help("Shift Right", .shiftRight)) indents with: the file's own indentation, or a tab when it has none")
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Indentation, \(model.indent.spoken)")
-            .accessibilityAddTraits(.isStaticText)
+        let known = model.indentation
+        // (The room of the widest: the text can change it by itself.)
+        return HoneyStatusMenu(known.style.label, name: "Indentation", reserving: [IndentStyle.widestLabel],
+                               showing: highlight(.indent), onFocusChange: focusChanged) {
+            Picker("Indentation", selection: Binding(get: { model.indentation.picked }, set: { model.indentation.picked = $0 })) {
+                Text("Automatic (\(known.automatic.choice))").tag(IndentStyle?.none)
+                ForEach(IndentStyle.choices, id: \.self) { Text($0.choice).tag(IndentStyle?.some($0)) }
+            }
+            .pickerStyle(.inline)
+        }
+        .help("What Tab and Shift-Tab indent with (\(known.source)). The text stays as it is")
     }
 
     /// "UTF-8 BOM".
