@@ -54,9 +54,6 @@ import SwiftUI
                 if let window = object as? NSWindow { FrontEditor.shared.windowResignedMain(window) }
             }
         }
-        center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { LanguageMenu.shared.fill() }
-        }
         // SwiftUI brings a menu's items up to date when the menu is about
         // to open, and a key equivalent doesn't open it: ⌘S in a window
         // that has just come forward would find Save as it was for the
@@ -109,22 +106,36 @@ import SwiftUI
 
 /// Whether Format ▸ Language has all of its languages yet. SwiftUI makes
 /// every item of the menu bar at launch, open or not, and this is its
-/// longest list by far: until someone can see it, it has only the language
-/// of the front document, and the first window comes sooner.
+/// longest list by far. So it starts with only the language of the front
+/// document, and gets the others just after the first window shows: the
+/// window comes sooner, and nobody can have opened a menu by then.
 @Observable final class LanguageMenu {
     static let shared = LanguageMenu()
 
     private(set) var isFilled = false
+    @ObservationIgnored private var started = false
 
-    /// The menu bar opens, or is read (`MenuCommands`).
-    func fill() {
-        if !isFilled { isFilled = true }
+    #if DEBUG || KIRI_SELFTEST
+    /// As it is at launch, for the self-test.
+    func emptyForTests() {
+        isFilled = false
+        started = false
+    }
+    #endif
+
+    /// An editor shows.
+    func windowShown() {
+        guard !started else { return }
+        started = true
+        fill(after: 0.1)
     }
 
-    /// Kiri has launched. The menu is filled a little later in any case, for what
-    /// reads the menu bar without opening it (VoiceOver, automation).
-    func launched() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { LanguageMenu.shared.fill() } }
+    /// (SwiftUI gives the menu its items in a later turn of the run loop,
+    /// so it would be too late to do this when the menu opens.)
+    func fill(after delay: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            MainActor.assumeIsolated { if !self.isFilled { self.isFilled = true } }
+        }
     }
 }
 

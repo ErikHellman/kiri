@@ -151,7 +151,7 @@ sequenceDiagram
 - `KiriApp` (`KiriApp.swift`) is the SwiftUI entry point. Its scenes are only the secondary windows: Settings, Keyboard Shortcuts and Command Line Tool. Debug builds also have the Style Gallery. These scenes do not open at launch.
 - `KiriAppDelegate` creates the AppKit side. Editor windows are not SwiftUI scenes.
 - `LaunchDocument` decides what a launch without a file shows. It acts only after the launch **and** the window restoration are complete.
-- SwiftUI makes all items of the menu bar at launch. Format ▸ Language is the longest list, so at launch it has only the language of the front document. `LanguageMenu` adds the others when the menu bar opens, when the palette reads it, or two seconds after the launch.
+- SwiftUI makes all items of the menu bar at launch. Format ▸ Language is the longest list, so at launch it has only the language of the front document. `LanguageMenu` adds the others 0.1 seconds after the first window shows.
 - `-KiriLaunchTiming YES` prints the launch times (`LaunchTimer`).
 
 **Rule:** do not add work to the launch path. Load a feature when the user uses it first.
@@ -811,6 +811,8 @@ These values are in the code. Search for the name before you change one, and cor
 | Symbols that Kiri lists of one program | 1,000,000 | `ProgramFile` |
 | Events in the preview of a calendar | 2,000 | `CalendarPage` |
 | The compressed or unpacked list of a 7z / of a package | 128 MB / 64 MB | `SevenZip`, `InstallerPackage` |
+| A font / a certificate / a MIDI file that Kiri reads | 512 MB / 16 MB / 64 MB | `FontViewer`, `CertificateViewer`, `MIDIFile` |
+| Pictures of a mail in its preview, together | 64 MB | `MailPage` |
 | Files that Kiri lists of one archive | 1,000,000 | `ArchiveReader` |
 | Rows and columns of a sheet that Quick Look shows | 4,096 and 256 | `DocumentGaps` |
 | Search for missing parts of an `.xlsx` | 256 MB of XML, 3 s | `DocumentGaps` |

@@ -84,8 +84,8 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .smaller: Info(title: "Smaller Text", menu: .view, keywords: "zoom out font size")
         case .actualSize: Info(title: "Actual Size", menu: .view, keywords: "zoom reset font size")
         case .wrapLines: Info(title: "Wrap Lines", menu: .view, keywords: "soft wrap")
-        case .markdownPreview: Info(title: "Markdown / SVG / Table Preview", menu: .view,
-                                    menuTitles: ["Markdown Preview", "SVG Preview", "Table Preview"], keywords: "render csv")
+        case .markdownPreview: Info(title: "Preview (Markdown, CSV, Mail…)", menu: .view,
+                                    menuTitles: TextPreviewKind.allCases.map(\.title), keywords: "render svg table calendar ics eml rtf")
         case .hex: Info(title: KiriCommands.hexTitle, menu: .view, keywords: "binary bytes hexadecimal dump")
         case .enableHexEditing: Info(title: KiriCommands.enableHexEditingTitle, menu: .view, keywords: "binary bytes write change")
         case .followFile: Info(title: KiriCommands.followFileTitle, menu: .view, keywords: "tail log remote ssh host")

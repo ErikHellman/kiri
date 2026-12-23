@@ -32,7 +32,7 @@ extension TextPreview {
 }
 
 /// The kinds of preview a tab can have, by its language.
-enum TextPreviewKind {
+enum TextPreviewKind: CaseIterable {
     case markdown, svg, table, calendar, mail, richText
 
     /// What shows it: a kind of the same can take its place.
