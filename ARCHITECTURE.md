@@ -718,7 +718,7 @@ sequenceDiagram
 
 | Type | Service | Notes |
 |---|---|---|
-| `Telemetry` | Vaka (`https://vaka.fly.dev`) | Crash reports and usage counts, each with its own switch in Settings. A launch with a `-Kiri…` argument sends nothing |
+| `Telemetry` | Vaka (`https://vaka.hellman.cloud`) | Crash reports and usage counts, each with its own switch in Settings. A launch with a `-Kiri…` argument sends nothing |
 | `FeedbackWindow` | Vaka | The user's note, plus a screenshot if the user adds it |
 | `Updater` | Sparkle, from GitHub releases | Checks once a day. The feed and the disk image must have a valid signature |
 | `WhatsNew` | None | Shows the bundled release notes once after an update |
@@ -799,6 +799,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | `kiri://` URL | Only the id of a request that the script wrote. See section 12 |
 | Archives | Kiri reads only the list. It does not unpack files |
 | Updates | Signed feed, signed disk image, notarized app |
+| Crash reports, analytics and feedback | They go over HTTPS to `vaka.hellman.cloud`, a name under a domain of Hellman Software. Never use a name under a shared domain of a hosting service, because another person could claim it later. The release workflow stops if `VAKA_URL` and `Telemetry.endpoint` are different |
 | Dependencies | Locked to commits. A moved tag does not change the build |
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
