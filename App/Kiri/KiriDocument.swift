@@ -150,9 +150,9 @@ extension UTType {
         if first, let place { NSDocumentController.shared.noteNewRecentDocumentURL(place) }
     }
 
-    // MARK: Pictures, videos, PDFs and archives
+    // MARK: Pictures, videos, PDFs, documents and archives
 
-    /// The file, when it is a picture, a video, a PDF or an archive: shown in
+    /// The file, when it is a picture, a video, a PDF, a document or an archive: shown in
     /// a viewer (`MediaViewer`) instead of the editor, and never read as
     /// text (a video of some GB opens at once). `text` is empty then, and
     /// nothing saves but a PDF's annotations.
@@ -167,7 +167,7 @@ extension UTType {
     private(set) var annotatable = false
 
     /// The document is text, in the editor. A large file, a picture, a
-    /// video, a PDF and an archive aren't: they have no encoding, no
+    /// video, a PDF, a document and an archive aren't: they have no encoding, no
     /// language, no lines to blame.
     var holdsText: Bool { largeFile == nil && media == nil }
 
@@ -185,7 +185,7 @@ extension UTType {
         return MediaKind.detect(fileName: url.lastPathComponent, head: head)
     }
 
-    /// The document becomes the picture, video, PDF or archive `new`: when it
+    /// The document becomes the picture, video, PDF, document or archive `new`: when it
     /// opens, and again when its file changes on disk (a Revert).
     private func openMedia(_ new: MediaFile) {
         let was = media
@@ -307,7 +307,7 @@ extension UTType {
             guard size > 0, Self.mediaKind(of: url) == .pdf else { throw CocoaError(.fileReadCorruptFile) }
         }
         if showsPDF, size == 0 { return }
-        // A picture, a video, a PDF or an archive: its viewer, at any size. (A
+        // A picture, a video, a PDF, a document or an archive: its viewer, at any size. (A
         // stream is never one: its first bytes can be read only once.)
         if !stream, let kind = Self.mediaKind(of: url) {
             MainActor.assumeIsolated { openMedia(MediaFile(url: url, kind: kind, size: size)) }
@@ -405,7 +405,7 @@ extension UTType {
     // MARK: Writing
 
     override func data(ofType typeName: String) throws -> Data {
-        // A large file, a picture, a video, a PDF or an archive is never
+        // A large file, a picture, a video, a PDF, a document or an archive is never
         // written as text: it isn't here. (A PDF is written by `PDFFile`.)
         guard holdsText else { throw CocoaError(.fileWriteNoPermission) }
         do { return try contents().data() } catch { throw CocoaError(.fileWriteInapplicableStringEncoding) }
@@ -457,7 +457,7 @@ extension UTType {
     /// being worked on. (A recovery copy is no save.)
     override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
                        completionHandler: @escaping (Error?) -> Void) {
-        // A large file (a picture, a video, an archive) is read-only.
+        // A large file (a picture, a video, a document, an archive) is read-only.
         // (Cancelled, so no alert says so: Save is off in the menus and on
         // the toolbar already.)
         if isReadOnly {
@@ -627,7 +627,7 @@ extension UTType {
     func setLineEnding(_ new: LineEnding) { change(\.lineEnding, to: new, actionName: "Change Line Endings") }
     func setByteOrderMark(_ new: Bool) { change(\.hasBOM, to: new, actionName: "Change Byte Order Mark") }
 
-    /// A large file (or a picture, a video or an archive) has nothing to
+    /// A large file (or a picture, a video, a document or an archive) has nothing to
     /// save, whatever happens to the (empty, unseen) editor behind it. (A
     /// PDF that comes back from its recovery copy is told that it has
     /// changes before it has been read.)

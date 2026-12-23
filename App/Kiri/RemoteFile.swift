@@ -202,7 +202,7 @@ import KiriKit
     nonisolated private static func refuseMedia(_ location: RemoteLocation, head: Data) throws {
         guard MediaKind.detect(fileName: location.name, head: head) != nil else { return }
         throw Refusal(title: "“\(location.name)” can’t be shown here",
-                      text: "On a host, Kiri opens text. Copy the file to this Mac to see a picture, a video, a PDF or an archive.")
+                      text: "On a host, Kiri opens text. Copy the file to this Mac to see a picture, a video, a PDF, a document or an archive.")
     }
 
     /// The host refused the account, and has a sudo that Kiri can use.

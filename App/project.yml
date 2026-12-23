@@ -92,6 +92,37 @@ targets:
               - public.tar-archive
               - org.gnu.gnu-zip-tar-archive
               - com.sun.java-archive
+          # Documents of Office and iWork, read-only too, as Quick Look draws
+          # them (App/Kiri/DocumentViewer.swift). Never the default app.
+          - CFBundleTypeName: Word, Excel, PowerPoint, Pages, Numbers or Keynote Document
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            NSDocumentClass: KiriDocument
+            LSItemContentTypes:
+              - org.openxmlformats.wordprocessingml.document
+              - org.openxmlformats.wordprocessingml.document.macroenabled
+              - org.openxmlformats.wordprocessingml.template
+              - org.openxmlformats.wordprocessingml.template.macroenabled
+              - com.microsoft.word.doc
+              - com.microsoft.word.dot
+              - org.openxmlformats.spreadsheetml.sheet
+              - org.openxmlformats.spreadsheetml.sheet.macroenabled
+              - org.openxmlformats.spreadsheetml.template
+              - org.openxmlformats.spreadsheetml.template.macroenabled
+              - com.microsoft.excel.xls
+              - com.microsoft.excel.xlt
+              - org.openxmlformats.presentationml.presentation
+              - org.openxmlformats.presentationml.presentation.macroenabled
+              - org.openxmlformats.presentationml.slideshow
+              - org.openxmlformats.presentationml.slideshow.macroenabled
+              - org.openxmlformats.presentationml.template
+              - org.openxmlformats.presentationml.template.macroenabled
+              - com.microsoft.powerpoint.ppt
+              - com.microsoft.powerpoint.pps
+              - com.microsoft.powerpoint.pot
+              - com.apple.iwork.pages.sffpages
+              - com.apple.iwork.numbers.sffnumbers
+              - com.apple.iwork.keynote.sffkey
           - CFBundleTypeName: Any File
             CFBundleTypeRole: Editor
             LSHandlerRank: None

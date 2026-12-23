@@ -22,6 +22,8 @@ struct MediaStatus: Equatable {
     /// Line goes to one of them. Nil for anything else, and for a PDF that
     /// waits for its password.
     var pages: Int?
+    /// What the viewer leaves out of the file, told above it (`DocumentGaps`).
+    var notice: String?
 }
 
 /// ⌘+, ⌘− and ⌘0 (View ▸ Bigger Text, Smaller Text, Actual Size), which
@@ -29,7 +31,8 @@ struct MediaStatus: Equatable {
 enum MediaZoom { case bigger, smaller, actualSize }
 
 /// One kind of viewer: a picture (`ImageViewer`), a video (`VideoViewer`),
-/// a PDF (`PDFViewer`), an archive's contents (`ArchiveViewer`).
+/// a PDF (`PDFViewer`), a document of Office or iWork (`DocumentViewer`), an
+/// archive's contents (`ArchiveViewer`).
 @MainActor protocol MediaContent: AnyObject {
     /// What goes in the editor's place.
     var view: NSView { get }
@@ -48,7 +51,7 @@ enum MediaZoom { case bigger, smaller, actualSize }
     func zoomGesture(_ event: NSEvent) -> Bool?
 }
 
-/// The viewer of one tab's picture, video, PDF or archive (read-only, but
+/// The viewer of one tab's picture, video, PDF, document or archive (read-only, but
 /// for a PDF's annotations), in the editor's place (`TabEditorSlot`), as `LargeFileViewer` is for a large
 /// text file. Made when the tab shows such a file, never at launch: the
 /// video player and its frameworks load only when a video opens
@@ -61,6 +64,7 @@ final class MediaViewer {
     private let content: MediaContent
     private var file: MediaFile
     private var details: [String] = []
+    private var gaps: String?
 
     init(document: KiriDocument, media: MediaFile, model: EditorModel) {
         self.document = document
@@ -72,11 +76,16 @@ final class MediaViewer {
         case .video: content = VideoViewer()
         case .pdf: content = PDFViewer(file: document.pdf ?? PDFFile(), model: model)
         case .archive(let format): content = ArchiveViewer(format: format)
+        case .document(let format): content = DocumentViewer(format: format)
         }
         view = ViewerContainer(content: content.view)
         view.zoomHandler = { [weak content] event in content?.zoomGesture(event) }
         content.onDetails = { [weak self] details in
             self?.details = details
+            self?.publish()
+        }
+        (content as? DocumentViewer)?.onGaps = { [weak self] in
+            self?.gaps = $0
             self?.publish()
         }
         model.media = self
@@ -123,6 +132,7 @@ final class MediaViewer {
         let size = ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file)
         func text(_ details: [String]) -> String { ([kind.name] + details + [size]).joined(separator: " · ") }
         var status = MediaStatus(symbol: symbol, text: text(details), help: help)
+        status.notice = gaps
         if let pdf, pdf.isReady {
             status.pages = pdf.pageCount
             status.widest = text([MediaText.page(pdf.pageCount, of: pdf.pageCount)] + details.dropFirst())
@@ -136,6 +146,7 @@ final class MediaViewer {
         case .video: FileIcon.video.symbol
         case .pdf: FileIcon.pdf.symbol
         case .archive: FileIcon.archive.symbol
+        case .document(let format): FileIcon.document(format.family).symbol
         }
     }
 
@@ -150,6 +161,7 @@ final class MediaViewer {
         case .video: "Read-only. Space plays and pauses. Pinch, or scroll with ⌘ held, to zoom; double-click to fit again."
         case .pdf: (document?.isReadOnly == false ? "" : "Read-only. ") + "Pinch, or scroll with ⌘ held, to zoom (or \(keys(.bigger)) and \(keys(.smaller)), \(keys(.actualSize)) for the actual size); double-click beside the text to fit the width; \(keys(.goToLine)) goes to a page."
         case .archive: "Read-only: what the archive holds, with each file’s size unpacked."
+        case .document(let format): "Read-only, as macOS draws it: \(format.name) may show it differently."
         }
     }
 }
@@ -196,7 +208,7 @@ final class ViewerContainer: NSView {
         }
     }
 
-    // Files dropped on a picture, a video, a PDF or an archive open, as anywhere else on the window.
+    // Files dropped on a picture, a video, a PDF, a document or an archive open, as anywhere else on the window.
     // (The window knows which side of the editors they are over.)
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         (window as? DocumentNSWindow)?.draggingEntered(sender) ?? FileDrop.operation(sender)
@@ -231,14 +243,7 @@ struct ViewerMessage: View {
             Text(title).font(.honey(.title3, weight: .heavy)).multilineTextAlignment(.center)
             Text(detail).font(.honey(.body)).foregroundStyle(Color.honeyMuted).multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
-            if let url, let app = NSWorkspace.shared.urlForApplication(toOpen: url),
-               app.standardizedFileURL != Bundle.main.bundleURL.standardizedFileURL {
-                Button("Open in \(FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: ""))") {
-                    NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
-                }
-                .buttonStyle(.honeyGlass)
-                .padding(.top, 6)
-            }
+            if let url { OpenElsewhereButton(url: url).padding(.top, 6) }
         }
         .padding(24)
         .padding(.bottom, 40) // clear of the status bar
@@ -253,10 +258,26 @@ struct ViewerMessage: View {
     }
 }
 
+/// "Open in <app>": the file in the app that opens it by default. Nothing,
+/// when that is Kiri or no app does.
+struct OpenElsewhereButton: View {
+    let url: URL
+
+    var body: some View {
+        if let app = NSWorkspace.shared.urlForApplication(toOpen: url),
+           app.standardizedFileURL != Bundle.main.bundleURL.standardizedFileURL {
+            Button("Open in \(FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: ""))") {
+                NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+            }
+            .buttonStyle(.honeyGlass)
+        }
+    }
+}
+
 // MARK: Telemetry
 
 extension Telemetry {
-    /// A picture, video, PDF or archive opened in a viewer: which kind, and its format.
+    /// A picture, video, PDF, document or archive opened in a viewer: which kind, and its format.
     static func mediaOpened(_ kind: MediaKind, bytes: Int) {
         track("viewer_open", ["kind": kind.family, "format": kind.name])
         fileOpened(language: .plainText, bytes: bytes)

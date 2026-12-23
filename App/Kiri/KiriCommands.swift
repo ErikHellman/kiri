@@ -62,7 +62,7 @@ struct KiriCommands: Commands {
     private var tabs: WindowTabs? { FrontEditor.shared.tabs }
     private var document: KiriDocument? { FrontEditor.shared.document }
     private var tab: DocumentTab? { tabs?.selectedTab }
-    /// The front tab shows a picture, a video, a PDF or an archive: it has
+    /// The front tab shows a picture, a video, a PDF, a document or an archive: it has
     /// no text to edit.
     private var showsMedia: Bool { editor?.mediaStatus != nil }
     /// It shows a PDF that can be read.
@@ -561,7 +561,7 @@ enum EditAction {
             return
         }
         if action == .show || action == .showReplace { Telemetry.track("find_open", ["replace": action == .showReplace]) }
-        // A picture, a video or an archive has no text to find in, nor has
+        // A picture, a video, a document or an archive has no text to find in, nor has
         // a PDF that waits for its password.
         if let editor, let status = editor.mediaStatus, status.pages == nil {
             NSSound.beep()
