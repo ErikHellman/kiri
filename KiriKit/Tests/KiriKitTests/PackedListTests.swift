@@ -84,15 +84,27 @@ import Testing
     #endif
 
     @Test func recognizesFontsAndCertificates() {
-        let tables = [UInt8](repeating: 0, count: 5) + [2, 0, 0, 0, 0, 0, 0] + Array("GDEF".utf8) + [UInt8](repeating: 1, count: 12) + Array("GPOS".utf8) + [0]
+        // (Added up a part at a time, or Swift 6.2 takes too long to find the types.)
+        var tables: [UInt8] = [0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0]
+        tables += Array("GDEF".utf8)
+        tables += [UInt8](repeating: 1, count: 12)
+        tables += Array("GPOS".utf8)
+        tables.append(0)
         func kind(_ bytes: [UInt8], _ name: String) -> MediaKind? { MediaKind.detect(fileName: name, head: Data(bytes)) }
         var font = tables
         font[1] = 1
         #expect(kind(font, "a") == .font("TrueType"))
-        #expect(kind(Array("wOF2".utf8) + [UInt8](repeating: 0, count: 40), "a.x") == .font("WOFF2"))
+        var woff: [UInt8] = Array("wOF2".utf8)
+        woff += [UInt8](repeating: 0, count: 40)
+        #expect(kind(woff, "a.x") == .font("WOFF2"))
         // A database of Access starts as TrueType does.
-        #expect(kind([0, 1, 0, 0] + Array("Standard Jet DB".utf8) + [UInt8](repeating: 0, count: 30), "a.mdb") == nil)
-        #expect(kind([0x30, 0x82, 5, 0, 0x30], "a.cer") == .certificate(.certificate) && kind([0x30, 0x82, 5, 0, 0x30], "a.bin") == nil)
+        var access: [UInt8] = [0, 1, 0, 0]
+        access += Array("Standard Jet DB".utf8)
+        access += [UInt8](repeating: 0, count: 30)
+        #expect(kind(access, "a.mdb") == nil)
+        let certificate: [UInt8] = [0x30, 0x82, 5, 0, 0x30]
+        #expect(kind(certificate, "a.cer") == .certificate(.certificate))
+        #expect(kind(certificate, "a.bin") == nil)
     }
 
     @Test func opensRTFThatEndsInAZero() throws {

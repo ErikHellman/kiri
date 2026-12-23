@@ -77,9 +77,15 @@ import Testing
 
     @Test func knowsMoreSounds() {
         func kind(_ bytes: [UInt8], _ name: String) -> MediaKind? { MediaKind.detect(fileName: name, head: Data(bytes)) }
-        let page = Array("OggS".utf8) + [UInt8](repeating: 0, count: 22) + [1, 19]
-        #expect(kind(page + Array("OpusHead".utf8), "a.opus") == .video("Opus"))
-        #expect(kind(page + [1] + Array("vorbis".utf8), "a.ogg") == .video("Ogg Vorbis"))
+        func ogg(_ codec: String) -> [UInt8] {
+            var page: [UInt8] = Array("OggS".utf8)
+            page += [UInt8](repeating: 0, count: 22)
+            page += [1, 19]
+            page += Array(codec.utf8)
+            return page
+        }
+        #expect(kind(ogg("OpusHead"), "a.opus") == .video("Opus"))
+        #expect(kind(ogg("\u{1}vorbis"), "a.ogg") == .video("Ogg Vorbis"))
         #expect(kind([0xFF, 0xF1, 0x50, 0x80, 0, 0], "a.aac") == .video("AAC"))
         #expect(kind([0xFF, 0xFD, 0x50, 0x80, 0, 0], "a.mp2") == .video("MP2"))
         #expect(kind([0x0B, 0x77, 0x50, 0x80, 0, 0], "a.ac3") == .video("AC-3"))

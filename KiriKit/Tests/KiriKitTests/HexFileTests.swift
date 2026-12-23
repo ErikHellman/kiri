@@ -36,7 +36,9 @@ import Testing
         let old = try #require(file.overwrite(at: 3_000, with: new))
         #expect(old == Array(bytes[3_000..<8_000]))
         #expect(file.hasChanges)
-        #expect(file.bytes(0..<10_000) == bytes[..<3_000] + new + bytes[8_000...])
+        var changed = bytes
+        changed.replaceSubrange(3_000..<8_000, with: new)
+        #expect(file.bytes(0..<10_000) == changed)
         #expect(file.bytes(2_999..<3_001) == [bytes[2_999], 0xEE])
         let changes = file.changes(in: 2_990..<3_010)
         #expect(changes.min() == (3_000..<3_010).first { bytes[$0] != 0xEE })
