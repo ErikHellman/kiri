@@ -261,8 +261,8 @@ private struct ProgramSwitch: View {
     }
 }
 
-/// Text or Preview, for a Markdown or SVG file, and Text or Table for a CSV
-/// file (View ▸ Markdown Preview, ⌃⌘P).
+/// Text or Preview, for a Markdown, SVG, calendar or mail file, and Text or
+/// Table for a CSV file (View ▸ Markdown Preview, ⌃⌘P).
 private struct PreviewSwitch: View {
     let tab: DocumentTab
 
@@ -270,9 +270,8 @@ private struct PreviewSwitch: View {
         let kind = tab.previewKind
         HoneySegmentedPicker([(value: false, label: "Text"), (value: true, label: kind == .table ? "Table" : "Preview")],
                              selection: Binding(get: { tab.showsTextPreview }, set: { tab.setTextPreview($0) }))
-            .accessibilityLabel(kind == .table ? "Show CSV as" : tab.isSVG ? "Show SVG as" : "Show Markdown as")
-            .help(Keys.help(kind == .table ? "Show the text or the table"
-                            : tab.isSVG ? "Show the text or the picture" : "Show the text or the rendered Markdown", .markdownPreview))
+            .accessibilityLabel((kind ?? .markdown).switchLabel)
+            .help(Keys.help((kind ?? .markdown).switchHelp, .markdownPreview))
     }
 }
 

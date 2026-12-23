@@ -32,7 +32,8 @@ enum MediaZoom { case bigger, smaller, actualSize }
 
 /// One kind of viewer: a picture (`ImageViewer`), a video (`VideoViewer`),
 /// a PDF (`PDFViewer`), a document of Office or iWork (`DocumentViewer`), an
-/// archive's contents (`ArchiveViewer`), a program's symbols (`ProgramViewer`).
+/// archive's contents (`ArchiveViewer`), a program's symbols (`ProgramViewer`),
+/// music as notes (`MIDIViewer`).
 @MainActor protocol MediaContent: AnyObject {
     /// What goes in the editor's place.
     var view: NSView { get }
@@ -78,6 +79,7 @@ final class MediaViewer {
         case .archive(let format): content = ArchiveViewer(format: format)
         case .document(let format): content = DocumentViewer(format: format)
         case .program: content = ProgramViewer(place: document.programPlace)
+        case .midi: content = MIDIViewer()
         }
         view = ViewerContainer(content: content.view)
         view.zoomHandler = { [weak content] event in content?.zoomGesture(event) }
@@ -155,6 +157,7 @@ final class MediaViewer {
         case .archive: FileIcon.archive.symbol
         case .document(let format): FileIcon.document(format.family).symbol
         case .program: FileIcon.program.symbol
+        case .midi: FileIcon.midi.symbol
         }
     }
 
@@ -170,6 +173,7 @@ final class MediaViewer {
         case .pdf: (document?.isReadOnly == false ? "" : "Read-only. ") + "Pinch, or scroll with ⌘ held, to zoom (or \(keys(.bigger)) and \(keys(.smaller)), \(keys(.actualSize)) for the actual size); double-click beside the text to fit the width; \(keys(.goToLine)) goes to a page."
         case .archive: "Read-only: what the archive holds, with each file’s size unpacked."
         case .document(let format): "Read-only, as macOS draws it: \(format.name) may show it differently."
+        case .midi: "Read-only: the Mac’s own instruments play it. Space plays and pauses."
         case .program: "Read-only: the functions and data in it, and what it uses. \(keys(.hex)) shows its bytes."
         }
     }

@@ -32,7 +32,58 @@ extension TextPreview {
 
 /// The kinds of preview a tab can have, by its language.
 enum TextPreviewKind {
-    case markdown, svg, table
+    case markdown, svg, table, calendar, mail
+
+    /// In the View menu.
+    var title: String {
+        switch self {
+        case .markdown: "Markdown Preview"
+        case .svg: "SVG Preview"
+        case .table: "Table Preview"
+        case .calendar: "Calendar Preview"
+        case .mail: "Mail Preview"
+        }
+    }
+
+    /// What the switch in the top bar is for (accessibility), and its help.
+    var switchLabel: String {
+        switch self {
+        case .markdown: "Show Markdown as"
+        case .svg: "Show SVG as"
+        case .table: "Show CSV as"
+        case .calendar: "Show calendar as"
+        case .mail: "Show mail as"
+        }
+    }
+
+    var switchHelp: String {
+        switch self {
+        case .markdown: "Show the text or the rendered Markdown"
+        case .svg: "Show the text or the picture"
+        case .table: "Show the text or the table"
+        case .calendar: "Show the text or the events"
+        case .mail: "Show the text or the mail as it reads"
+        }
+    }
+
+    /// The side of the window that has it (accessibility).
+    var besideLabel: String {
+        switch self {
+        case .table: "Table beside the text"
+        case .svg: "Picture beside the text"
+        case .markdown, .calendar, .mail: "Preview beside the text"
+        }
+    }
+
+    fileprivate var event: String {
+        switch self {
+        case .markdown: "markdown_preview"
+        case .svg: "svg_preview"
+        case .table: "table_preview"
+        case .calendar: "calendar_preview"
+        case .mail: "mail_preview"
+        }
+    }
 }
 
 extension DocumentTab {
@@ -45,6 +96,8 @@ extension DocumentTab {
         guard document.holdsText else { return nil }
         if language == .markdown { return .markdown }
         if language == .csv { return .table }
+        if language == .calendar { return .calendar }
+        if language == .email { return .mail }
         return document.place?.pathExtension.lowercased() == "svg" && language == .xml ? .svg : nil
     }
 
@@ -67,7 +120,7 @@ extension DocumentTab {
     private func makePreview() -> (any TextPreview)? {
         switch previewKind {
         case nil: return nil
-        case .markdown, .svg:
+        case .markdown, .svg, .calendar, .mail:
             let preview = markdownPreview ?? MarkdownPreview(tab: self)
             markdownPreview = preview
             textPreview = preview
@@ -80,8 +133,9 @@ extension DocumentTab {
     }
 
     private func trackPreview(beside: Bool) {
-        if previewKind == .table { return Telemetry.track("table_preview", ["beside": beside]) }
-        let event = isSVG ? "svg_preview" : "markdown_preview"
+        guard let kind = previewKind else { return }
+        if kind == .table { return Telemetry.track(kind.event, ["beside": beside]) }
+        let event = kind.event
         if beside { Telemetry.track(event, ["beside": true]) } else { Telemetry.track(event) }
     }
 

@@ -39,7 +39,8 @@ public struct Language: Hashable, Sendable, Identifiable {
     // JSON has no comments. (The `//` is for the highlighter, which meets
     // them in .jsonc and .json5 files.)
     public static let json = Language(id: "json", name: "JSON",
-                                      extensions: ["json", "jsonc", "json5", "geojson", "webmanifest", "jsonl"],
+                                      extensions: ["json", "jsonc", "json5", "geojson", "webmanifest", "jsonl",
+                                                   "gltf", "ipynb", "uproject", "uplugin"],
                                       fileNames: [".prettierrc", ".eslintrc", ".babelrc"], lineComment: "//",
                                       togglesComments: false)
     public static let yaml = Language(id: "yaml", name: "YAML", extensions: ["yaml", "yml"],
@@ -68,7 +69,8 @@ public struct Language: Hashable, Sendable, Identifiable {
                                       fileNames: ["Cargo.lock", "Pipfile"], lineComment: "#")
     public static let xml = Language(id: "xml", name: "XML",
                                      extensions: ["xml", "plist", "svg", "xsd", "xsl", "xslt", "storyboard", "xib",
-                                                  "entitlements", "csproj"],
+                                                  "entitlements", "csproj", "vcxproj", "fsproj", "vbproj", "props",
+                                                  "targets", "filters", "slnx", "resx", "xaml", "rss", "atom"],
                                      blockComment: ("<!--", "-->"))
     public static let csv = Language(id: "csv", name: "CSV", extensions: ["csv", "tsv"])
     public static let ini = Language(id: "ini", name: "INI", extensions: ["ini", "cfg", "conf", "properties", "env"],
@@ -100,10 +102,19 @@ public struct Language: Hashable, Sendable, Identifiable {
     public static let gradle = Language(id: "gradle", name: "Gradle", extensions: ["gradle"], lineComment: "//")
     public static let sql = Language(id: "sql", name: "SQL", extensions: ["sql"], lineComment: "--")
 
+    // Line by line: `LineHighlighter`.
+    public static let diff = Language(id: "diff", name: "Diff", extensions: ["diff", "patch"])
+    public static let batch = Language(id: "batch", name: "Batch", extensions: ["bat", "cmd"], lineComment: "REM ")
+    public static let powershell = Language(id: "powershell", name: "PowerShell", extensions: ["ps1", "psm1", "psd1"],
+                                            interpreters: ["pwsh"], lineComment: "#")
+    public static let calendar = Language(id: "ics", name: "Calendar", extensions: ["ics", "ifb"])
+    public static let email = Language(id: "eml", name: "Email", extensions: ["eml"])
+
     /// Every known language, in menu order.
     public static let all: [Language] = [
         plainText, markdown, json, yaml, toml, xml, csv, ini, swift, javascript, typescript, tsx, python, shell,
         html, css, ruby, go, rust, java, kotlin, csharp, c, cpp, objectiveC, zig, gradle, sql, makefile, dockerfile,
+        batch, powershell, diff, calendar, email,
     ]
 
     public static func with(id: String) -> Language? { all.first { $0.id == id } }

@@ -67,6 +67,18 @@
     }
   };
 
+  /**
+   * The message of an HTML mail (`MailPage`), which has styles of its own:
+   * in a shadow tree they reach nothing else on the page. The app has
+   * cleaned it, and the page's policy holds in there too.
+   */
+  const openMails = (root) => {
+    for (const el of root.querySelectorAll(".mail-html[data-html]")) {
+      el.attachShadow({ mode: "open" }).innerHTML = el.dataset.html;
+      el.removeAttribute("data-html");
+    }
+  };
+
   // MARK: Task lists
 
   // A task's box ticks and unticks on a click, Space or Return. Only the
@@ -486,7 +498,8 @@
       }
     };
     const page = document.getElementById("kiri-page");
-    for (const el of page.querySelectorAll("img, source, video, audio, track, input[type=image], embed, object")) {
+    const trees = [page, ...Array.from(page.querySelectorAll(".mail-html")).map((el) => el.shadowRoot).filter(Boolean)];
+    for (const el of trees.flatMap((tree) => Array.from(tree.querySelectorAll("img, source, video, audio, track, input[type=image], embed, object")))) {
       count(el.getAttribute("src"));
       count(el.getAttribute("poster"));
       count(el.getAttribute("data"));
@@ -532,6 +545,7 @@
         folder = inFolder === undefined ? null : inFolder;
         told = false;
         page.innerHTML = html;
+        openMails(page);
         addCopyButtons(page);
         restoreTasks(page);
         prepareZoomables(page);

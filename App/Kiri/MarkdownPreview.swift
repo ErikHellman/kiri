@@ -23,6 +23,9 @@ import WebKit
 /// hold them back, and the tab shows a notice with Accept and Deny
 /// (`DocumentTab.previewNotice`).
 ///
+/// It also shows an SVG file's picture, the events of a calendar file
+/// (`CalendarPage`) and a mail (`MailPage`), on the same page.
+///
 /// A pinch, or a scroll with ⌘ held, over a diagram (or an SVG's picture)
 /// zooms it by itself (the page script's `zoomAt`); anywhere else on the
 /// page it changes the text size, which the page follows.
@@ -54,9 +57,9 @@ final class MarkdownPreview: NSObject, TextPreview {
     private var shellLoaded = false
     private var mermaidLoaded = false
     private var style: MarkdownPage.Style
-    /// The text rendered (and whether as an SVG's picture), and its HTML.
+    /// The text rendered (and as what), and its HTML.
     private var renderedText: String?
-    private var renderedSVG = false
+    private var renderedKind = TextPreviewKind.markdown
     private var html: String?
     private var hasMermaid = false
     /// Bumped by each `show`: an older rendering that finishes late is dropped.
@@ -103,7 +106,8 @@ final class MarkdownPreview: NSObject, TextPreview {
     /// scrolled to the block at `line` (1-based) if given. An SVG file's
     /// text shows as its picture (`MarkdownPage.svgHTML`).
     func show(text: String, file: URL?, line: Int?, ready: (() -> Void)? = nil) {
-        let svg = tab?.isSVG == true
+        let kind = tab?.isSVG == true ? .svg : tab?.previewKind ?? .markdown
+        webView.setAccessibilityLabel(kind.title)
         generation += 1
         let generation = generation
         if let ready { waiting.append(ready) }
@@ -127,25 +131,31 @@ final class MarkdownPreview: NSObject, TextPreview {
             loadShell()
         }
         tellNotice()
-        guard text != renderedText || svg != renderedSVG || html == nil else {
+        guard text != renderedText || kind != renderedKind || html == nil else {
             fill()
             return
         }
-        if svg {
-            rendered(html: MarkdownPage.svgHTML(text), hasMermaid: false, of: text, svg: true, generation: generation)
+        if kind == .svg {
+            rendered(html: MarkdownPage.svgHTML(text), hasMermaid: false, of: text, as: kind, generation: generation)
             return
         }
         Task.detached(priority: .userInitiated) { [weak self] in
-            let rendering = MarkdownHTML.render(text, highlight: MarkdownPreview.highlight)
-            await self?.rendered(html: rendering.html, hasMermaid: rendering.hasMermaid, of: text, svg: false,
-                                 generation: generation)
+            let html: String, hasMermaid: Bool
+            switch kind {
+            case .calendar: (html, hasMermaid) = (CalendarPage.html(text), false)
+            case .mail: (html, hasMermaid) = (MailPage.html(text), false)
+            case .markdown, .svg, .table:
+                let rendering = MarkdownHTML.render(text, highlight: MarkdownPreview.highlight)
+                (html, hasMermaid) = (rendering.html, rendering.hasMermaid)
+            }
+            await self?.rendered(html: html, hasMermaid: hasMermaid, of: text, as: kind, generation: generation)
         }
     }
 
-    private func rendered(html: String, hasMermaid: Bool, of text: String, svg: Bool, generation: Int) {
+    private func rendered(html: String, hasMermaid: Bool, of text: String, as kind: TextPreviewKind, generation: Int) {
         guard generation == self.generation else { return }
         renderedText = text
-        renderedSVG = svg
+        renderedKind = kind
         self.html = html
         if hasMermaid, !self.hasMermaid { Telemetry.track("markdown_mermaid") }
         self.hasMermaid = hasMermaid

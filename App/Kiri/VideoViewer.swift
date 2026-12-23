@@ -138,6 +138,9 @@ enum VideoPlugin {
         return NSClassFromString("KiriVideoView") as? NSView.Type
     }()
 
+    /// The class that plays MIDI files (`KiriMIDIPlayer`).
+    static let midiClass: NSObject.Type? = viewClass == nil ? nil : NSClassFromString("KiriMIDIPlayer") as? NSObject.Type
+
     /// The framework has been loaded (for the self-test: not at launch).
     static var isLoaded: Bool { bundleURL.flatMap { Bundle(url: $0)?.isLoaded } ?? false }
 }

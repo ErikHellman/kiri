@@ -147,8 +147,7 @@ private struct TabPanel: View {
                                wrapLines: wrapLines, animation: .none, arrival: .none))
             .honeyPanel()
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(tab.previewKind == .table ? "Table beside the text"
-                                : tab.isSVG ? "Picture beside the text" : "Preview beside the text")
+            .accessibilityLabel((tab.previewKind ?? .markdown).besideLabel)
     }
 
     private var editor: some View {

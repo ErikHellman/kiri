@@ -21,6 +21,8 @@ public enum MediaKind: Equatable, Hashable, Sendable {
     case archive(ArchiveFormat)
     /// A Word, Excel, PowerPoint, Pages, Numbers or Keynote document.
     case document(DocumentFormat)
+    /// Music as notes (`MIDIFile`), which the Mac's own instruments play.
+    case midi
     /// A program or library, whose symbols the viewer lists.
     case program(ProgramFormat)
 
@@ -63,10 +65,11 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         case .archive(let format): format.name
         case .document(let format): format.name
         case .program(let format): format.name
+        case .midi: "MIDI"
         }
     }
 
-    /// "image", "video", "pdf", "archive", "document" or "program", for telemetry.
+    /// "image", "video", "pdf", "archive", "document", "program" or "midi", for telemetry.
     public var family: String {
         switch self {
         case .image: "image"
@@ -75,6 +78,7 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         case .archive: "archive"
         case .document: "document"
         case .program: "program"
+        case .midi: "midi"
         }
     }
 
@@ -146,6 +150,17 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         if ascii("RIFF"), ascii("WAVE", at: 8) { return .video("WAVE") }
         if ascii("FORM"), ascii("AIFF", at: 8) || ascii("AIFC", at: 8) { return .video("AIFF") }
         if ascii("fLaC") { return .video("FLAC") }
+        if ascii("OggS") { return .video(oggName(b)) }
+        if ascii(".snd") { return .video("AU") }
+        // (The long form of WAVE, whose name is lower case and a number.)
+        if starts([0x72, 0x69, 0x66, 0x66, 0x2E, 0x91, 0xCF, 0x11]) { return .video("Wave64") }
+        if ascii("RF64") || ascii("BW64"), ascii("WAVE", at: 8) { return .video("WAVE") }
+        if ascii("MThd") { return .midi }
+        // (Nothing but a few bits starts these, so the name has a say.)
+        if starts([0x0B, 0x77]), let name = dolbyExtensions[ext] { return .video(name) }
+        if b.count > 1, b[0] == 0xFF, b[1] & 0xF6 == 0xF0, ext == "aac" || ext == "adts" { return .video("AAC") }
+        if ascii("ID3"), ext == "aac" { return .video("AAC") }
+        if b.count > 1, b[0] == 0xFF, b[1] & 0xE6 == 0xE4, ext == "mp2" || ext == "mpa" { return .video("MP2") }
         if ascii("caff") { return .video("CAF") }
         if ascii("ID3") || (b.count > 1 && b[0] == 0xFF && b[1] & 0xE0 == 0xE0 && ext == "mp3") { return .video("MP3") }
 
@@ -209,6 +224,18 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         }
         return false
     }
+
+    /// What an Ogg file has in it, from its first page.
+    private static func oggName(_ b: [UInt8]) -> String {
+        guard b.count > 27, b.count > 27 + Int(b[26]) else { return "Ogg" }
+        let first = b[(27 + Int(b[26]))...]
+        if first.starts(with: "OpusHead".utf8) { return "Opus" }
+        if first.starts(with: [0x01] + Array("vorbis".utf8)) { return "Ogg Vorbis" }
+        if first.starts(with: [0x7F] + Array("FLAC".utf8)) { return "Ogg FLAC" }
+        return "Ogg"
+    }
+
+    private static let dolbyExtensions = ["ac3": "AC-3", "ec3": "E-AC-3", "eac3": "E-AC-3"]
 
     /// An object file for Windows: a processor, and a few sections.
     static func isObjectFile(_ b: [UInt8]) -> Bool {
@@ -274,6 +301,8 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         "mov": "QuickTime", "qt": "QuickTime", "mp4": "MPEG-4", "m4v": "MPEG-4", "mpg": "MPEG", "mpeg": "MPEG",
         "mpe": "MPEG", "m1v": "MPEG", "m2v": "MPEG", "ts": "MPEG-TS", "mts": "MPEG-TS", "m2ts": "MPEG-TS",
         "3gp": "3GPP", "3g2": "3GPP", "m4a": "MPEG-4 Audio", "mp3": "MP3", "wav": "WAVE", "aif": "AIFF", "aiff": "AIFF",
+        "flac": "FLAC", "ogg": "Ogg", "oga": "Ogg", "opus": "Opus", "aac": "AAC", "ac3": "AC-3", "ec3": "E-AC-3", "eac3": "E-AC-3", "mp2": "MP2",
+        "au": "AU", "w64": "Wave64", "caf": "CAF",
     ]
 
     private static let programExtensions: [String: ProgramFormat] = [
@@ -289,6 +318,7 @@ public enum MediaKind: Equatable, Hashable, Sendable {
         // (A `.ts` file is far more often TypeScript than a transport stream.)
         if let video = videoExtensions[ext], ext != "ts" { return .video(video) }
         if ext == "pdf" { return .pdf }
+        if ext == "mid" || ext == "midi" { return .midi }
         if ext == "zip" || ext == "jar" || ext == "aar" || ext == "apk" || ext == "ipa" || ext == "war" { return .archive(.zip) }
         if ext == "tgz" || name.hasSuffix(".tar.gz") { return .archive(.tarGzip) }
         if ext == "tar" { return .archive(.tar) }
