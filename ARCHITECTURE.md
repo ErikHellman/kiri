@@ -113,7 +113,7 @@ Rules for dependencies:
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
-| Large files and other file kinds | `LargeFile`, `MediaKind`, `Archive` |
+| Large files and other file kinds | `LargeFile`, `MediaKind`, `OfficeDocument` (the formats of Office and iWork, and the check for files that Quick Look cannot show), `DocumentGaps` (what Quick Look leaves out of a document), `Archive` |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText` |
@@ -237,7 +237,7 @@ flowchart TD
     Open -- no --> Stream{"A stream from kiri - ?"}
     Stream -- yes --> LFV["LargeFileViewer, follows the stream"]
     Stream -- no --> Kind{"MediaKind.detect<br/>first bytes"}
-    Kind -- "picture, video, PDF, archive" --> MV["MediaViewer<br/>read-only, but a PDF<br/>can be annotated"]
+    Kind -- "picture, video, PDF,<br/>document, archive" --> MV["MediaViewer<br/>read-only, but a PDF<br/>can be annotated"]
     Kind -- other --> Size{"50 MB or more?"}
     Size -- yes --> Ask{"Open it read-only?"}
     Ask -- yes --> LFV2["LargeFileViewer"]
@@ -249,7 +249,7 @@ flowchart TD
 
 - `KiriDocument` reads and writes files of this Mac on the main thread. The size limit of 50 MB keeps this fast enough.
 - `TextFile` (KiriKit) detects the encoding in this order: BOM, UTF-16 without BOM, UTF-8, Windows Latin 1. It also finds the line ending. The editor always uses `\n`. A save writes the original encoding, line ending and BOM again.
-- The file content selects the viewer. The file name does not. A PDF can have other bytes before its header, so `MediaKind` also accepts a header later in the first 512 bytes, but only with a second sign that the file is not text.
+- The file content selects the viewer. The file name does not. A PDF can have other bytes before its header, so `MediaKind` also accepts a header later in the first 512 bytes, but only with a second sign that the file is not text. A Word, Excel, PowerPoint or iWork document is a zip or an OLE file inside, as many other files are. For these two containers, the extension names the document. Without such an extension, a zip stays an archive.
 - An SVG file is text. It opens as a preview, and the user can switch to the text. A CSV file opens as text, and the user can switch to a table.
 
 ### Saving
@@ -410,6 +410,8 @@ flowchart LR
     MV --> VV["VideoViewer"]
     VV -. "Bundle.load" .-> KV["KiriVideo.framework"]
     MV --> AV["ArchiveViewer<br/>ArchiveReader"]
+    MV --> DV["DocumentViewer<br/>DocumentCheck"]
+    DV -. "by name" .-> QL["QLPreviewView<br/>QuickLookUI"]
     Doc --> PF["PDFFile<br/>PDFKit"]
     MV --> PV["PDFViewer<br/>PageOverlay"]
     PV --> PF
@@ -466,6 +468,19 @@ flowchart TD
 - `AnnotationLimit` (KiriKit) names the PDFs that Kiri never changes. A file over 256 MB is one of them, because Kiri reads its pages from the file itself.
 - A signature counts only if its byte range still fits the file (`PDFSignature`). "Annotate a Copy" writes a copy with PDFKit, so the signature in the copy is not valid.
 - `PDFFile` keeps a SHA-256 hash of the file that it saved. Thus it does not read its own save again.
+
+**Documents of Office and iWork** (`DocumentViewer.swift`)
+
+- macOS Quick Look draws the document (`QLPreviewView`). Other processes of macOS read most files. Kiri has no reader for these formats.
+- `QuickLookView` loads QuickLookUI and finds `QLPreviewView` by name when the first document shows. **The app does not link QuickLookUI**, because the link makes the launch slower. Kiri uses only its public API. It needs no framework of its own, as `KiriVideo` is, because no Kiri code depends on QuickLookUI types.
+- The viewer reads a file only when its tab shows. When documents follow each other in less than 0.3 s (fast clicks in the sidebar), it waits 0.3 s. Thus it draws only the document that stays.
+- Quick Look does not report a failure. It shows the icon of the file. Thus `DocumentCheck` (KiriKit) first looks for the known failures, off the main thread: a zip without a list of its parts, and files of Word 95, Excel 95 or older. It reads only the list of the zip or of the OLE file. If it is not sure, Quick Look tries.
+- Quick Look leaves out parts of a document and does not say so: a sheet's rows after 4,096 and columns after IV, the charts of `.xlsx` files, and the charts of `.docx` files. `DocumentGaps` (KiriKit) finds this off the main thread while Quick Look draws, and `MediaStatus.notice` shows it above the document. For an `.xlsx` it looks for the chart parts in the list of the zip. It reads the XML of each sheet until it finds a cell with content after the limit. It stops at a limit of bytes and of time, and the notice then says "may". `SheetScan` reads only tag names and cell positions, and expands no entity. Kiri does not read `.xls` and `.xlt` files, so their notice always says "may". Slides show their charts.
+- Quick Look shows its own progress and its own field for a password. Kiri does not get the password.
+- When the file changes on disk, the viewer calls `refreshPreviewItem`. Slides stay at their place. Other documents go to the top.
+- Word, Excel and most iWork documents are in a `WKWebView` inside `QLPreviewView`. The viewer finds it to zoom with ⌘+, ⌘− and ⌘-scroll. Slides have no such view and zoom only with a pinch.
+- `DocumentShield` is above the preview. It takes dropped files, which the web view would take. See section 17 for its second task.
+- iWork documents that are a folder (a package) are not supported. They are folders in Kiri.
 
 **Archives**
 
@@ -641,7 +656,7 @@ sequenceDiagram
 - `ThemeController` watches the two theme preferences and sets `Honey.theme`. `ThemeFade` crossfades the windows. `ThemePreview` shows a theme without a change to the preference.
 - `Prefs` in `Settings.swift` has the names and defaults of the preferences. Views read them with `@AppStorage`.
 - `HoneyMotion` combines the Motion setting with the system's Reduce Motion. Each animation must use it.
-- `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file, a CSV table and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos, PDFs and diagrams zoom themselves.
+- `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file, a CSV table and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos, PDFs, documents and diagrams zoom themselves.
 
 ## 14. Telemetry, feedback and updates
 
@@ -673,6 +688,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Folder index | Background task | Paths for the palette and for find |
 | Saved open subfolders on this Mac: the list and their content | `@concurrent` functions | One change of the tree |
 | Pictures | Decoded off the main thread | An image for the viewer |
+| The check of a document of Office or iWork, and the search for missing parts | `@concurrent` functions | The problem or the notice, or none. The task is canceled when the tab closes |
 | Reading and unlocking a PDF | Queue `se.hellsoft.kiri.pdf`, one for each file | The open document. A cancel token stops an old reading |
 
 Rules:
@@ -713,6 +729,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Files that the preview asks for | `PreviewFiles` serves only pictures (up to 64 MB) and the Nunito font through the `kiri-preview:` scheme. A picture outside the folder needs the user's permission |
 | Links in a preview | A link that opens another app, or a program, asks first (`DocumentLink`) |
 | PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
+| Documents of Office and iWork | Quick Look draws them, and macOS decides what it loads. In tests it loaded no picture and no template from the network. A web link opens in the browser without a question. Links to files, to mail and to other apps did nothing. Kiri cannot check a link before it opens, because the public API has no call for it. An iWork file from before 2013 shows a PDF in another process: `DocumentShield` takes all clicks on it. Kiri does not get the password |
 | Mermaid diagrams | DOMPurify cleans the result. The page shows it as an image |
 | Git | No file-system monitor, no text conversion programs and no prompts from the repository's configuration. See section 9 |
 | Hosts | ssh of macOS checks the key of the host. Kiri shows the fingerprint of a new host and refuses a changed key. A host name cannot start with `-`, and `--` comes before it. Each path in a script is quoted. Agent, X11 and port forwarding are off. Kiri never writes to `~/.ssh/config` |
@@ -750,6 +767,10 @@ These values are in the code. Search for the name before you change one, and cor
 | Largest PDF with a recovery copy | 50 MB | `KiriDocument` |
 | Marked matches on one page of a PDF | 2,000 | `PDFViewer` |
 | Read a PDF again after a failure while another program writes it | 0.3, 0.7, 1.5 and 3 s | `PDFFile` |
+| Wait before a document that quickly follows another | 0.3 s | `DocumentViewer` |
+| Zoom of a document | 50% to 400% | `DocumentViewer` |
+| Rows and columns of a sheet that Quick Look shows | 4,096 and 256 | `DocumentGaps` |
+| Search for missing parts of an `.xlsx` | 256 MB of XML, 3 s | `DocumentGaps` |
 | Files in the folder index | 20,000 | `FolderIndex` |
 | File positions kept | 500 | `FilePosition` |
 | Open subfolders kept for one folder. The ones nearest to the top stay | 100 | `ExpandedFolders` |

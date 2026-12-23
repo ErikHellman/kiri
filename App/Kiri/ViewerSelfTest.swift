@@ -93,6 +93,22 @@ extension SelfTest {
         await waitFor { (gifViewer?.framesShown ?? 0) > 3 }
         report((gifViewer?.framesShown ?? 0) > 3, "an animated GIF plays (\(gifViewer?.framesShown ?? 0) frames shown)")
 
+        // One picture after another in the preview tab.
+        if let window = gifTab.window {
+            var shown = true
+            for (name, color) in [("one.png", NSColor.systemRed), ("two.png", .systemBlue)] {
+                let url = folder.appendingPathComponent(name).resolvingSymlinksInPath()
+                shown = writeImage(to: url, type: .png, frames: [color]) && shown
+                SidebarOpen.open(url, keep: false, from: window, keyboard: .stays) { _ in }
+                func viewer() -> MediaViewer? {
+                    NSDocumentController.shared.document(for: url).flatMap { DocumentWindow.tab(of: $0) }?.mediaViewer
+                }
+                await waitFor { viewer()?.view.window != nil }
+                shown = shown && viewer()?.view.window != nil
+            }
+            report(shown, "two pictures clicked one after another both show in the preview tab")
+        }
+
         // A zip and a tar.gz of the same folder.
         let source = folder.appendingPathComponent("project")
         try? FileManager.default.createDirectory(at: source.appendingPathComponent("src"), withIntermediateDirectories: true)

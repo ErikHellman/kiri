@@ -72,7 +72,7 @@ public struct FileIcon: Hashable, Sendable {
     public static func of(_ language: Language) -> FileIcon { byLanguage[language.id] ?? document }
 
     /// The icon for a file, from its name alone (nothing is read): a
-    /// picture, a video, a PDF or an archive (which Kiri shows in a viewer)
+    /// picture, a video, a PDF, a document or an archive (which Kiri shows in a viewer)
     /// by its kind, any other by its language.
     public static func forFile(named name: String) -> FileIcon {
         switch MediaKind.guess(fileName: name) {
@@ -80,6 +80,7 @@ public struct FileIcon: Hashable, Sendable {
         case .video?: video
         case .pdf?: pdf
         case .archive?: archive
+        case .document(let format)?: document(format.family)
         case nil: of(Language.detect(fileName: name))
         }
     }
@@ -89,4 +90,13 @@ public struct FileIcon: Hashable, Sendable {
     public static let video = FileIcon(symbol: "film", tint: .keyword)
     public static let pdf = FileIcon(symbol: "doc.text.image", tint: .tag)
     public static let archive = FileIcon(symbol: "doc.zipper", tint: .property)
+
+    /// A Word or Pages document, a spreadsheet, or slides.
+    public static func document(_ family: DocumentFormat.Family) -> FileIcon {
+        switch family {
+        case .word: FileIcon(symbol: prose, tint: .keyword)
+        case .spreadsheet: FileIcon(symbol: table, tint: .type)
+        case .slides: FileIcon(symbol: "play.rectangle", tint: .number)
+        }
+    }
 }

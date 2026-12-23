@@ -22,7 +22,7 @@ enum SidebarProbe {
 
 /// How long the main thread is busy at a time, asked every other
 /// millisecond from a thread of its own.
-private nonisolated final class MainThreadWatch: @unchecked Sendable {
+private nonisolated final class SidebarBlockWatch: @unchecked Sendable {
     private let lock = NSLock()
     private var isRunning = true
     private var longest = Duration.zero
@@ -92,7 +92,7 @@ extension SelfTest {
     private static func cost(quiet: Duration = .milliseconds(400), _ work: () async -> Void) async -> Cost {
         SidebarProbe.drawn = [:]
         SidebarProbe.reading = .zero
-        let watch = MainThreadWatch(), start = ContinuousClock.now
+        let watch = SidebarBlockWatch(), start = ContinuousClock.now
         await work()
         while watch.quietFor < quiet, ContinuousClock.now - start < .seconds(60) { try? await Task.sleep(for: .milliseconds(20)) }
         let (longest, total) = watch.stop()

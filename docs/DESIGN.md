@@ -546,6 +546,8 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 
 - A viewer takes the place of the editor on the same paper. The window, the tabs and the status bar do not change.
 - A picture opens at its actual size, or smaller to fit.
+- If macOS does not show all of a document, a notice is at the top of the panel (`PanelNotice`). It has the look of the notice about external pictures, with a triangle and "Open in …". It stays, because the user cannot see what is missing.
+- A document of Office or iWork has the pages of Quick Look, white in all themes. A file that cannot show has a message in the center: a symbol, a title, one sentence, and "Open in …".
 - An archive is a tree with the rows and icons of the folder sidebar, and the unpacked size at the end. ⌥-click opens or closes all folders in a folder.
 
 ### PDFs

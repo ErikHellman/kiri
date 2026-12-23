@@ -254,6 +254,21 @@ enum SelfTest {
             }
             return
         }
+        // -KiriDocumentTest YES: Word, Excel, PowerPoint and iWork documents
+        // (`DocumentSelfTest.swift`), in a launch with any small file.
+        if UserDefaults.standard.bool(forKey: "KiriDocumentTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                Task { @MainActor in
+                    await documentStage()
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE document")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriViewerTest YES: the viewers' checks (`ViewerSelfTest.swift`),
         // in a launch with any small file.
         if UserDefaults.standard.bool(forKey: "KiriViewerTest"), !started {

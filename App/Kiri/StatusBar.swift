@@ -107,7 +107,7 @@ struct EditorStatusBar: View {
     private func bar(_ items: Set<Item>, _ resting: Bool) -> some View {
         HoneyStatusBar(resting: resting) {
             if let media = model.mediaStatus {
-                // A picture, a video, a PDF or an archive: what it is, and no more.
+                // A picture, a video, a PDF, a document or an archive: what it is, and no more.
                 mediaFile(media).transition(arrive)
             } else if let large = model.largeStatus {
                 // A large file: where the caret is, and the file itself.
