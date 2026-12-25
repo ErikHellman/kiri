@@ -315,14 +315,18 @@ struct FeedbackView: View {
     static let sentAnonymously = "Sent anonymously, with Kiri's version, the macOS version and the Mac's model. Nothing that says who you are."
     static let sentWithEmail = "Sent with your email address, Kiri's version, the macOS version and the Mac's model. The address is used only to answer you."
 
+    static let emailPrompt = "Email, if you want an answer"
+
     private var emailField: some View {
-        TextField("Email, if you want an answer", text: $model.email,
-                  prompt: Text("Email, if you want an answer").foregroundStyle(Color.honeyMuted.opacity(0.8)))
+        TextField(Self.emailPrompt, text: $model.email,
+                  prompt: Text(Self.emailPrompt).foregroundStyle(Color.honeyMuted.opacity(0.8)))
             .textFieldStyle(.plain)
             .font(.honey(.body))
             .textContentType(.emailAddress)
             .autocorrectionDisabled()
             .focused($editingEmail)
+            // The prompt is no name for VoiceOver once there is text in the field.
+            .accessibilityLabel(Self.emailPrompt)
             .padding(.horizontal, 17) // level with the words in the field above
             .frame(height: 40)
             .honeyPanel(radius: .control)

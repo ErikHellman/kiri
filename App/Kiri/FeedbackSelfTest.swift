@@ -203,6 +203,8 @@ extension SelfTest {
         let with = await words()
         report(with.contains(FeedbackView.sentWithEmail) && !with.contains(FeedbackView.sentAnonymously),
                "with an address it says that the address is sent")
+        report(accessibilityElements(of: window).contains { $0.name == FeedbackView.emailPrompt && $0.value == model.email },
+               "VoiceOver has the name of the email field with text in it")
         await send()
         var why = ""
         if case .failed(let reason) = model.state { why = reason }
