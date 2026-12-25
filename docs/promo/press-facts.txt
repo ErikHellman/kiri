@@ -1,0 +1,55 @@
+KIRI: PRESS FACTS
+
+One sentence
+Kiri is a free, native text editor for the Mac, made for quick edits.
+
+Short description
+Kiri is a free, open source text editor for the Mac. It is made for quick
+edits: it starts in about half a second, and it also edits files on servers
+over SSH. It opens much more than text: PDFs, Office documents, CSV tables,
+archives, programs and logs of any size.
+
+Long description
+Kiri is a native Mac text editor for the small jobs: open a file, change it,
+and go back to work. It starts in about half a second and opens files as tabs
+in one window. It has syntax highlighting, multi-line editing, a command
+palette, git blame and git changes, and a Markdown preview. It opens and saves
+files on other computers over SSH, with the hosts and keys that ssh already
+uses. Kiri also shows the files that an editor usually refuses: PDFs that you
+can mark up, Word, Excel and PowerPoint documents, CSV files as tables,
+pictures, videos, archives, programs, and logs of many gigabytes. It has six
+color themes, in light and dark. Kiri is free and open source, and Hellman
+Software AB in Sweden makes it. It does not replace an IDE.
+
+Facts
+Name            Kiri
+Kind of app     Text editor and file viewer
+Version         1.0, released on 23 December 2026
+Price           Free
+License         MIT or Apache 2.0, source on GitHub
+Requires        macOS 26 Tahoe or later, Apple silicon or Intel
+Made with       SwiftUI, AppKit and TextKit 2. Not Electron
+Made by         Erik Hellman, Hellman Software AB, Sweden
+Data            Anonymous crash reports and usage counts, each with a switch.
+                Kiri never sends files, file names or typed text
+
+Links
+Website         https://kiri.hellsoft.se
+Press page      https://kiri.hellsoft.se/press.html
+Source          https://github.com/ErikHellman/kiri
+Download        https://github.com/ErikHellman/kiri/releases/latest
+Privacy         https://kiri.hellsoft.se/privacy.html
+Company         https://hellsoft.se
+
+Contact
+Erik Hellman    erik.hellman@hellsoft.se
+
+Notes for writers
+- Write the name as "Kiri". If a reader can confuse it with a different
+  product with the same name, write "the Kiri text editor".
+- The start time is a measurement of version 1.0.0 on a MacBook Pro with
+  M1 Max. The first start after an install takes longer.
+- The people, companies and files in the screenshots are invented.
+
+You can use the pictures in this kit in articles, reviews and videos about
+Kiri. You do not need to ask.

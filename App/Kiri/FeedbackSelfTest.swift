@@ -54,6 +54,7 @@ extension SelfTest {
         return false
     }
 
+    /// Help ▸ Discuss Kiri on GitHub: the page it opens (never in a browser here).
     /// Help ▸ Send Feedback…: the window, its screenshot of the document
     /// window (drawn, not blank), the switch off until turned on, Send off
     /// with nothing written, ⌘Return sending, a click on the picture
@@ -74,6 +75,17 @@ extension SelfTest {
         // From the Help menu, as a person would.
         guard let main = NSApp.mainMenu, let help = main.items.last?.submenu else { report(false, "a Help menu"); return }
         updateMenu(main)
+        // The other way to say something: the discussion, in the browser.
+        if let i = help.items.firstIndex(where: { $0.title == "Discuss Kiri on GitHub" }) {
+            var opened: [URL] = []
+            DocumentLink.openedForTests = { opened.append($0) }
+            help.performActionForItem(at: i)
+            let once = await wait { !opened.isEmpty }
+            DocumentLink.openedForTests = nil
+            report(once && opened == [KiriCommands.discussionPage], "Help ▸ Discuss Kiri on GitHub opens the discussion (\(opened))")
+        } else {
+            report(false, "Help ▸ Discuss Kiri on GitHub exists (\(help.items.map(\.title)))")
+        }
         guard let i = help.items.firstIndex(where: { $0.title == "Send Feedback…" }) else {
             report(false, "Help ▸ Send Feedback… exists (\(help.items.map(\.title)))"); return
         }
