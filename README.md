@@ -61,6 +61,7 @@ Kiri is a native text editor for macOS 26. It is made for quick edits: open a fi
 - **Honey and Liquid Glass design** with six color themes, in light, dark and high contrast.
 - **Zoom** with a pinch, or with ⌘ and a scroll, for text, pictures, PDFs and diagrams.
 - **Custom keyboard shortcuts** for all menu commands.
+- **Default app** for the files that you select in Settings. Kiri never takes a file type by itself, and you can undo it.
 - **Accessibility:** Kiri follows Reduce Motion, Reduce Transparency and Increase Contrast, and works with VoiceOver.
 - **Automatic updates** with verified signatures. Crash reports and usage counts are anonymous, and each has a switch. See [what Kiri collects](https://kiri.hellsoft.se/privacy.html).
 

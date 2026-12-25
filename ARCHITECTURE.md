@@ -119,7 +119,7 @@ Rules for dependencies:
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText`, `TitleBarAction` (what a double-click on a title bar does) |
 | Folder and position | `FolderChanges`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
-| Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes` |
+| Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes`, `DefaultAppFiles` (the files that Kiri can become the default app for, and the apps for Undo) |
 | Honey design system | `Honey` (tokens), `HoneyThemes` (generated), `HoneyUI`, `HoneyGlass`, `HoneyComponents`, `StyleGallery`, `Fonts/` |
 
 ## 3. Launch
@@ -715,6 +715,7 @@ sequenceDiagram
 - `Honey.swift` has the design tokens. `HoneyThemes.swift` has the six themes. **`scripts/themes/make-themes.py` generates `HoneyThemes.swift`. Do not edit it by hand.**
 - `ThemeController` watches the two theme preferences and sets `Honey.theme`. `ThemeFade` crossfades the windows. `ThemePreview` shows a theme without a change to the preference.
 - `Prefs` in `Settings.swift` has the names and defaults of the preferences. Views read them with `@AppStorage`.
+- `DefaultApps` makes Kiri the default app for a type of file, but only when the user presses a button in Settings ▸ Default app. `Info.plist` declares all types with the rank Alternate or None, so Kiri never takes a type by itself. `DefaultApps` finds the type of an extension when Settings opens, because it depends on the installed apps. It changes one type after the other, because macOS can ask the user about each. It reads the result back, and keeps the previous app for Undo. Test launches use `PretendApps` in place of `LaunchServices`.
 - `HoneyMotion` combines the Motion setting with the system's Reduce Motion. Each animation must use it.
 - `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file, a CSV table and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos, PDFs, documents and diagrams zoom themselves.
 
@@ -768,6 +769,7 @@ Rules:
 |---|---|
 | Settings (`Prefs`) | `UserDefaults` of `se.hellsoft.kiri` |
 | Changed shortcuts | `UserDefaults`, key `keyboardShortcuts` |
+| The app that each type of file had before Kiri became its default app | `UserDefaults`, key `defaultAppsBefore`. Type identifiers and bundle identifiers. Kiri does not send them |
 | The question for feedback: number of days, last day, asked | `UserDefaults`, keys `feedbackAskDays`, `feedbackAskLastDay` and `feedbackAsked`. Kiri does not send the first two |
 | Position in each file, and page and zoom of each PDF | `UserDefaults`, key `KiriFilePositions`. The key of an entry is the SHA-256 hash of the path |
 | Open subfolders of each folder | `UserDefaults`, key `KiriExpandedFolders`. The key of an entry is the SHA-256 hash of the folder's path. The entry contains relative paths in plain text. Kiri deletes the list when the user turns off Reopen subfolders |
@@ -915,6 +917,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
 | Add a preview of a text | `TextPreview.swift` |
 | Add a setting | `Settings.swift` (`Prefs` and the pane) |
+| Change the files that Kiri can become the default app for | `DefaultAppFiles.swift`, `DefaultApps.swift`, `DefaultAppsView.swift` |
 | Add or change a color | `Honey.swift`, then `scripts/themes/make-themes.py`, then `docs/DESIGN.md` §3 |
 | Change the terminal command | `App/CLI/kiri`, `KiriCLI.swift`, `CommandLineHelp.swift` |
 | Change files on a host | `RemoteFile.swift`, `RemoteHost.swift`, `RemoteTree.swift`, `RemoteLog.swift`, `KiriKit/Sources/KiriKit/Remote/` |

@@ -408,12 +408,14 @@ Settings (⌘,) is one window. Its size follows its content, up to the height of
 | Appearance | Theme (the swatches), Light or dark (System, Light, Dark) |
 | Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Indentation (Tabs, 2, 4 or 8 spaces); Reopen at launch; Reopen subfolders |
 | Motion | Motion (System, Full, Reduced, Off); Typing animations |
+| Default app | One row for each group of files (`DefaultAppsRows`): what opens them now, Use Kiri or Undo, and Choose… |
 | Updates | Check automatically, with Check Now and the version; What's new |
 | Privacy | Crash reports; Usage analytics; Pictures from elsewhere in previews (Ask, Always Deny, Always Allow); a link to what Kiri collects; Send Feedback… |
 | Command line tool | The state of the `kiri` command and its path, or Install… |
 
 - **Font menu:** System (SF Mono) first, then the installed monospaced families, each in its own font. The sample line is on a `current-line` well with a `line` hairline, in the selected font, the editor's size and the syntax colors.
 - No control shows a focus ring when the window opens.
+- **Default app ▸ Choose…** opens a sheet (`DefaultAppsSheet`), 480 pt wide. Its list is on a `surface` well with a `line` hairline, and scrolls above 400 pt. A row has the name, the extensions in the monospaced font, the app that opens the files, and Use Kiri, Undo or a check mark. Return and Escape close the sheet. What macOS did not change is an `accent-ink` note.
 
 **Theme swatches** (`ThemePicker`, `ThemeSwatchArt`)
 

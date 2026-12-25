@@ -532,13 +532,14 @@ The status bar floats over the bottom of the text.
 
 Settings (⌘,) has two panes.
 
-**General** (⌘1) has six groups:
+**General** (⌘1) has seven groups:
 
 | Group | Settings |
 |---|---|
 | Appearance | Theme, light or dark |
 | Editor | Font, text size, wrap lines, indentation, reopen at launch, reopen subfolders |
 | Motion | Motion, typing animations |
+| Default app | Which files Finder opens in Kiri. See [Default app](#default-app) |
 | Updates | Automatic checks, What's new |
 | Privacy | Crash reports, usage analytics, pictures from elsewhere in previews, Send Feedback… |
 | Command line tool | The state of the `kiri` command, and Install… |
@@ -552,6 +553,24 @@ You can use each installed monospaced font. The default is SF Mono.
 - Kiri refuses a key that types text and a key that macOS uses (⌘Q, ⌘Space). If another command has the key, Kiri asks first.
 - A changed key has an amber outline and a reset arrow. Reset All… restores all defaults.
 - The menus, the palette, the tooltips and Help ▸ Keyboard Shortcuts show the new keys immediately.
+
+### Default app
+
+Kiri never becomes the default app by itself. In Settings ▸ Default app, you select the files that a double-click in Finder opens in Kiri. The other apps stay in Open With.
+
+| Group | Files |
+|---|---|
+| Text and Markdown | Plain text, Markdown, logs |
+| Data files | CSV, JSON, YAML, XML, TOML, TSV, INI |
+| Source code | C, C++, C#, CSS, diffs, Go, Java, JavaScript, JSX, Kotlin, Objective-C, Python, Ruby, Rust, shell scripts, SQL, Swift, TSX, Zig |
+
+- Each group shows the apps that open its files now.
+- **Use Kiri** changes all files of the group. macOS can ask you about each type of file. If you select Keep, that type does not change, and Kiri tells you.
+- **Choose…** shows each type of file with its app and its own button. Source code has only this list.
+- **Undo** gives the files back to the apps that opened them before. macOS can ask again. There is no Undo for a type that you gave to Kiri in Finder, that had no app before, or whose app is gone.
+- PDFs, pictures, videos, archives, Office documents and HTML are not in the groups. You can change their app in Finder: select a file, press ⌘I, and use Open with ▸ Change All….
+- TypeScript (`.ts`) is not in the list. macOS uses this extension for a video format, so Kiri would open these videos too.
+- If Kiri runs from its disk image, the buttons are off. Move Kiri to the Applications folder first.
 
 ## Updates, feedback and privacy
 
