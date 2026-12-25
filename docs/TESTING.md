@@ -36,6 +36,7 @@ cd KiriKit && swift test
 | Tab names and widths | `TabLayoutTests` |
 | Split window arithmetic | `SplitLayoutTests` |
 | Sidebar width | `SidebarLayoutTests` |
+| The macOS setting for a double-click on a title bar | `TitleBarActionTests` |
 | Find in the sidebar | `SidebarSearchTests` |
 | Folder changes from outside Kiri | `FolderChangesTests` |
 | Kept open folders of the sidebar | `ExpandedFoldersTests` |
@@ -102,6 +103,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriBlameTest`](#-kiriblametest) | Git blame |
 | [`-KiriChangesTest`](#-kirichangestest) | Git changes |
 | [`-KiriBranchTest`](#-kiribranchtest) | Git branch |
+| [`-KiriTitleBarTest`](#-kirititlebartest) | A double-click on the top bar |
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
@@ -260,6 +262,14 @@ The test makes its own repository in the temporary folder. It is also part of `-
 - What VoiceOver reads for a file and for a folder.
 - The marks follow a change on the disk and a commit.
 - View ▸ Git Changes off and on. A folder outside a repository has no marks.
+
+### `-KiriTitleBarTest`
+
+The window must not be covered. The test is also part of `-KiriBehaviorTest`. It does not change the setting of macOS.
+
+- A double-click on the empty part of the top bar zooms the window, and another one brings the size back. With Fill, another one leaves the window filled, as macOS does.
+- With Do Nothing, the window stays as it is. With Minimize, it goes to the Dock.
+- One click changes nothing.
 
 ### `-KiriIndentTest`
 
