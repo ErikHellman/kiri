@@ -753,7 +753,10 @@ extension SelfTest {
         }
         report(button(show) == nil && button(hide) == nil, "with only the text, the top bar has no button for the preview beside it")
         b.setTextPreview(true)
-        _ = await f.wait(4) { b.markdownPreview?.webView.superview === f.window.editorSlot && button(show) != nil }
+        // (The page says where it is a moment after it is in the window.)
+        _ = await f.wait(4) {
+            b.markdownPreview?.webView.superview === f.window.editorSlot && (b.markdownPreview?.topLine ?? 0) > 100 && button(show) != nil
+        }
         guard let open = button(show) else { report(false, "with only the preview, the top bar has the button “\(show)”"); return }
         let line = b.markdownPreview?.topLine ?? 0
         open.press()
