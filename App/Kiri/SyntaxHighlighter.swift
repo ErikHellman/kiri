@@ -335,7 +335,7 @@ final class SyntaxHighlighter {
                 let newFont = (old[Self.originalFont] ?? old[.font]) as? NSFont == font ? nil : font
                 guard newColor != nil || newFont != nil else { return }
                 changes.append((part, newColor, newFont))
-                if crossfades, crossfade, !recolors, newColor != nil { recolors = isSeen(part, in: storage.string as NSString) }
+                if crossfades, crossfade, !recolors, newColor != nil { recolors = isSeen(part, in: storage.mutableString) }
             }
         }
         guard !changes.isEmpty else { return }
