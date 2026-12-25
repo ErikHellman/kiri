@@ -227,9 +227,10 @@ public final class SyntaxParser: @unchecked Sendable {
             tree = nil
             return nil
         }
-        // (Compared with the tree that has the edits, whose offsets are the new text's.)
+        // (The old tree has the edits, so its offsets are the new text's. The
+        // library calls it on the old tree, whatever `from` says.)
         let changes = tree.map { old in
-            new.changedRanges(from: old).map { Int($0.bytes.lowerBound / 2)..<Int($0.bytes.upperBound / 2) }
+            old.changedRanges(from: new).map { Int($0.bytes.lowerBound / 2)..<Int($0.bytes.upperBound / 2) }
         }
         tree = new
         guard let copy = new.copy() else { return nil }

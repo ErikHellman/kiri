@@ -47,11 +47,12 @@ extension SelfTest {
             await long.waitForColors()
             check(await long.spin(down: true, lines: 60), "down a long file", animated)
             check(await long.spin(down: false, lines: 60), "back up", animated)
+            await restChecks(long, "a long file")
             await long.close()
 
             // (A new file each time: what was once on the screen has its colors.)
             guard let short = await page(base, "short", lines: 1900, animated) else { return }
-            await restChecks(short, animated)
+            await restChecks(short, "a shorter one")
             short.text.scrollToEndOfDocument(nil)
             await settle(700)
             let run = await short.spin(down: false, lines: 30)
@@ -86,7 +87,7 @@ extension SelfTest {
 
     /// The colors of the text out of sight come while the middle of the file
     /// is on the screen, which stays as it is.
-    private static func restChecks(_ page: ScrollPage, _ animated: Bool) async {
+    private static func restChecks(_ page: ScrollPage, _ name: String) async {
         await page.waitForColors()
         page.scroll(to: 0.5)
         await settle(100)
@@ -104,7 +105,7 @@ extension SelfTest {
         await settle(200)
         let after = page.top
         let same = before.map { b in after.map { $0.offset == b.offset && abs($0.y - b.y) < 1 } ?? false } ?? false
-        report(!early && page.hasAllColors, "at rest the whole file gets its colors")
+        report(!early && page.hasAllColors, "at rest, all of \(name) gets its colors")
         report(same, "and the text on the screen stays where it is (\(before.map { "\($0)" } ?? "none") → \(after.map { "\($0)" } ?? "none"))")
         report(!page.tab.document.isDocumentEdited && page.text.undoManager?.canUndo != true, "colors are no edit, and nothing to undo")
     }
@@ -140,8 +141,19 @@ extension SelfTest {
         let caret = text.caretRect() ?? .zero
         report(text.visibleRect.contains(NSPoint(x: caret.midX, y: caret.midY)) && (!animated || isRight()), "typing goes to a caret out of sight")
         text.undoManager?.undo()
-        await settle(400)
+        await page.waitForColors()
         report(page.hasAllColors, "after an edit the whole file has its colors again")
+
+        // A code block that opens takes the headings after it, far away too.
+        func isHeading(_ offset: Int) -> Bool {
+            text.textStorage?.attribute(.foregroundColor, at: offset, effectiveRange: nil) as? NSColor === SyntaxHighlighter.color(.heading)
+        }
+        let heading = (text.string as NSString).range(of: "\n# Section", options: .backwards).location + 3
+        let was = isHeading(heading), fence = "\n~~~\n"
+        text.insertText(fence, replacementRange: NSRange(location: 0, length: 0))
+        await settle(100)
+        await page.waitForColors()
+        report(was && !isHeading(heading + fence.utf16.count), "a code block that opens at the top changes the colors at the end")
     }
 
     /// The open file, and what its text did on the screen.
