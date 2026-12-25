@@ -49,6 +49,9 @@ extension SelfTest {
     static func defaultAppChecks(_ settings: NSWindow) async {
         let model = DefaultApps.shared, mac = PretendApps(), before = mac.apps
         report(model.system is PretendApps, "a test launch never reads or changes this Mac's default apps")
+        // A panel too tall for the screen moves into a scroll view as Settings
+        // opens: its rows appear twice, and the first ones disappear.
+        report(model.followsFinder, "while Settings is open, Default app reads the apps again when Kiri comes to the front")
         model.testStart(mac)
         defer { model.testStart(PretendApps()) }
         await settle(150)

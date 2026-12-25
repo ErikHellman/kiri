@@ -126,6 +126,9 @@ extension SelfTest {
         report(shownBeforeClose && Honey.theme == chosen && preview.theme == nil,
                "closing Settings while a swatch is under the pointer puts the chosen theme back (\(Honey.theme.name))")
 
+        for _ in 0..<40 where DefaultApps.shared.followsFinder { await settle(25) }
+        report(!DefaultApps.shared.followsFinder, "with Settings closed, Default app reads nothing")
+
         let after = UserDefaults.standard.persistentDomain(forName: domain) ?? [:]
         report(NSDictionary(dictionary: saved).isEqual(to: after), "nothing in Settings' checks wrote a saved preference")
     }

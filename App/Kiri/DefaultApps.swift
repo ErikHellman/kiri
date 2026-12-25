@@ -85,6 +85,10 @@ struct LaunchServices: DefaultAppSystem {
     /// Which app each type had before Kiri (bundle identifiers).
     @ObservationIgnored private var history: DefaultAppHistory
     @ObservationIgnored private var observer: Any?
+    /// How many copies of the rows are up. Settings that is too tall for the
+    /// screen moves its panel into a scroll view as it opens: the new rows
+    /// appear before the old ones disappear.
+    @ObservationIgnored private var shown = 0
 
     private init() {
         #if DEBUG || KIRI_SELFTEST
@@ -100,17 +104,20 @@ struct LaunchServices: DefaultAppSystem {
         history = DefaultAppHistory(UserDefaults.standard.dictionary(forKey: Prefs.defaultAppHistoryKey) as? [String: String] ?? [:])
     }
 
-    /// Settings opened: reads what opens the files, now and whenever Kiri
-    /// comes back to the front (Finder can change it too).
+    /// The rows of Settings came up: reads what opens the files, now and
+    /// whenever Kiri comes back to the front (Finder can change it too).
     func appeared() {
+        shown += 1
+        guard shown == 1 else { return }
         refresh()
-        guard observer == nil else { return }
         observer = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { DefaultApps.shared.refresh() }
         }
     }
 
     func disappeared() {
+        shown -= 1
+        guard shown == 0 else { return }
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
         notes = [:]
@@ -208,5 +215,7 @@ struct LaunchServices: DefaultAppSystem {
         refresh()
     }
     var historyForTests: DefaultAppHistory { history }
+    /// Settings is open, and Kiri coming to the front reads the apps again.
+    var followsFinder: Bool { observer != nil }
     #endif
 }
