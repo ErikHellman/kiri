@@ -64,6 +64,7 @@ cd KiriKit && swift test
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
 | Text zoom | `TextZoomScaleTests` |
 | Release notes | `ReleaseNotesTests` |
+| The question for feedback: days, time zones, a wrong clock, each reason not to ask. The email address in the form | `FeedbackAskTests` |
 | Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
 | Markdown to HTML | `MarkdownHTMLTests` |
 | Front matter | `FrontMatterTests` |
@@ -117,6 +118,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
 | [`-KiriRemoteTest`](#-kiriremotetest) | Files, folders and logs on a host. Use `scripts/test-remote.sh` |
 | [`-KiriFeedbackTest`](#-kirifeedbacktest) | Send Feedback |
+| [`-KiriFeedbackAskTest`](#-kirifeedbackasktest) | The question "What is missing in Kiri?" |
 | [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new. Needs a notes file and no `<file>` |
 | [`-KiriPerfTest`](#-kiriperftest) | Cost of typing, scrolling and find. Use a large file |
 | [`-KiriRelaunchTest <phase>`](#-kirirelaunchtest) | What only a second launch shows |
@@ -532,9 +534,23 @@ scripts/test-remote.sh <path of Kiri.app> folder   # one stage
 
 - Help ▸ Send Feedback… opens the window. The screenshot of the document window is not empty, and it is off until you turn it on.
 - ⌘Return sends only when there is text. A click makes the screenshot larger. Escape and Cancel close the window.
+- With an email address, the form does not say that the feedback is anonymous. An address with a mistake is not sent.
 - A test launch never sends anything.
 
-For a picture, use `-KiriShowFeedback general|crash` with `-KiriFeedbackText <text>`, `-KiriFeedbackScreenshotOn YES`, `-KiriFeedbackPreview YES`, `-KiriFeedbackThanks YES` or `-KiriFeedbackShot <path>`.
+For a picture, use `-KiriShowFeedback general|crash|missing` with `-KiriFeedbackText <text>`, `-KiriFeedbackEmail <address>`, `-KiriFeedbackScreenshotOn YES`, `-KiriFeedbackPreview YES`, `-KiriFeedbackThanks YES` or `-KiriFeedbackShot <path>`.
+
+### `-KiriFeedbackAskTest`
+
+The test gives Kiri two days of use, and then opens files. It waits less than 20 s.
+
+- The question shows a moment after a file opens on the third day. The keyboard stays in the text.
+- Escape closes the question, also over a picture. The first typed character closes it. A different tab takes it along.
+- It does not show over unsaved changes, find, the palette or a `kiri -w` document. The next file that opens tries again.
+- It never shows two times, and never after feedback was sent.
+- Answer… opens the feedback window with the question as its title.
+- The test writes none of the three preferences.
+
+For a picture, use `-KiriShowFeedbackAsk YES`.
 
 ### `-KiriWhatsNewTest`
 
