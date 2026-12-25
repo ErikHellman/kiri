@@ -35,6 +35,8 @@ final class SyntaxHighlighter {
     /// Extra text colored above and below the viewport, in UTF-16 units.
     static let margin = 4000
     /// Longer texts (UTF-16 units) are colored only where they are visible.
+    /// (At this size the rest takes about a second, and each stretch of color
+    /// in the storage makes an edit a little slower.)
     static let fillLimit = 1024 * 1024
 
     init(textView: NSTextView) {
