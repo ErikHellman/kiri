@@ -12,7 +12,7 @@
 // A missing file falls back to the nearest one there is.
 //
 // Writes:
-//   docs/promo/hero.png        2560 x 1440, the README's picture
+//   docs/promo/hero.png        2560 x 1440, light and dark, for the press kit
 //   docs/promo/social.png      1280 x 640, GitHub's social preview and og:image
 //   docs/promo/light-dark.png  2560 x 1440, light and dark side by side
 //   docs/promo/themes.png      2560 x 1440, the six color themes
