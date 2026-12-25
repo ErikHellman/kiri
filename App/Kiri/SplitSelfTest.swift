@@ -18,7 +18,7 @@ import WebKit
 /// tab coming to the keyboard's side, a file that shows already, a
 /// window too narrow growing, a tab moved out ending the split, the
 /// split kept for the next launch, and Preview to the Side following the
-/// text as it is typed.
+/// text as it is typed, with its button in the top bar.
 extension SelfTest {
     private static var splitStarted = false
 
@@ -717,6 +717,7 @@ extension SelfTest {
         b.setTextPreview(true)
         let inPlace = await f.wait(4) { b.markdownPreview?.webView.superview === f.window.editorSlot }
         report(inPlace && !f.tabs.isSplit && b.showsTextPreview, "⌃⌘P then shows the preview in the text's place and ends the split (\(f.layout))")
+        await previewBesideButtonChecks(f, b)
         b.setTextPreview(false)
         await settle(200)
         // Another tab ends it too.
@@ -728,6 +729,46 @@ extension SelfTest {
         // A plain text file has no preview to show.
         report(f.tabs.togglePreviewBeside(source: .menu) == false && !f.tabs.isSplit, "a Swift file has no preview to show beside it")
         b.document.updateChangeCount(.changeCleared)
+    }
+
+    /// The top bar's button: there while the preview shows in the text's
+    /// place, it puts the text on the left and the preview on the right, at
+    /// the same part of the file; then it leaves the text alone.
+    private static func previewBesideButtonChecks(_ f: SplitFixture, _ b: DocumentTab) async {
+        let show = TextPreviewKind.markdown.showBesideLabel, hide = "Show Only the Text"
+        // Long enough to scroll.
+        b.setTextPreview(false)
+        let text = b.container.textView
+        text.insertText((1...150).map { "\nParagraph \($0) of the hive.\n" }.joined(),
+                        replacementRange: NSRange(location: (text.string as NSString).length, length: 0))
+        await settle(200)
+        b.controller.scroll(toTopLine: 120)
+        await wakeAccessibility()
+        guard f.window.occlusionState.contains(.visible) else {
+            print("SELFTEST SKIP the button for the preview beside the text (the window is covered)")
+            return
+        }
+        func button(_ name: String) -> AccessibilityElement? {
+            accessibilityElements(of: f.window).first { $0.role == NSAccessibility.Role.button.rawValue && $0.name == name }
+        }
+        report(button(show) == nil && button(hide) == nil, "with only the text, the top bar has no button for the preview beside it")
+        b.setTextPreview(true)
+        // (The page says where it is a moment after it is in the window.)
+        _ = await f.wait(4) {
+            b.markdownPreview?.webView.superview === f.window.editorSlot && (b.markdownPreview?.topLine ?? 0) > 100 && button(show) != nil
+        }
+        guard let open = button(show) else { report(false, "with only the preview, the top bar has the button “\(show)”"); return }
+        let line = b.markdownPreview?.topLine ?? 0
+        open.press()
+        let ready = await f.wait(6) { f.slotsShowTheirTabs && f.tabs.beside == .preview && button(hide) != nil }
+        report(ready && f.layout == "b.md* | b.md (preview)" && !b.showsTextPreview && button(show) == nil,
+               "the button shows the text on the left and the preview on the right (\(f.layout), drawn \(f.slotsShowTheirTabs))")
+        await settle(600)
+        let after = b.markdownPreview?.topLine ?? 0
+        report(line > 100 && abs(after - line) <= 2, "the preview stays at its part of the file (line \(line) → \(after))")
+        button(hide)?.press()
+        let alone = await f.wait(4) { !f.tabs.isSplit && button(hide) == nil }
+        report(alone && !b.showsTextPreview && f.layout == "b.md*", "pressed again, it leaves the text alone (\(f.layout))")
     }
 
     /// Keyboard Shortcuts lists them.
