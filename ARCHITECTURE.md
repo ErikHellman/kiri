@@ -723,11 +723,14 @@ sequenceDiagram
 | Type | Service | Notes |
 |---|---|---|
 | `Telemetry` | Vaka (`https://vaka.hellman.cloud`) | Crash reports and usage counts, each with its own switch in Settings. A launch with a `-Kiri…` argument sends nothing |
-| `FeedbackWindow` | Vaka | The user's note, plus a screenshot if the user adds it |
+| `FeedbackWindow` | Vaka | The user's note, plus an email address and a screenshot if the user adds them. The address is only in the feedback, never in an event or in the preferences |
+| `FeedbackAsk` | None | Asks "What is missing in Kiri?" one time, over the editor. The answer goes through `FeedbackWindow`, with the tag `prompt = missing` |
 | `Updater` | Sparkle, from GitHub releases | Checks once a day. The feed and the disk image must have a valid signature |
 | `WhatsNew` | None | Shows the bundled release notes once after an update |
 
-**Rule:** never send file names, paths, host names or text. Kiri does not count files or folders on hosts. When you add or change an event, update the table in `site/privacy.html` in the same pull request.
+`FeedbackAskPlan` in KiriKit has the rules of the question. It counts the days on which a file opens, also a file on a host. On the third day, `FeedbackAsk` waits 20 s after a file opens. Then it shows the question if the moment is suitable. If not, the next file that opens tries again. The question counts as asked when it shows, so it never shows two times.
+
+**Rule:** never send file names, paths, host names or text. Kiri does not report files or folders on hosts. When you add or change an event, update the table in `site/privacy.html` in the same pull request.
 
 ## 15. Concurrency
 
@@ -765,12 +768,13 @@ Rules:
 |---|---|
 | Settings (`Prefs`) | `UserDefaults` of `se.hellsoft.kiri` |
 | Changed shortcuts | `UserDefaults`, key `keyboardShortcuts` |
+| The question for feedback: number of days, last day, asked | `UserDefaults`, keys `feedbackAskDays`, `feedbackAskLastDay` and `feedbackAsked`. Kiri does not send the first two |
 | Position in each file, and page and zoom of each PDF | `UserDefaults`, key `KiriFilePositions`. The key of an entry is the SHA-256 hash of the path |
 | Open subfolders of each folder | `UserDefaults`, key `KiriExpandedFolders`. The key of an entry is the SHA-256 hash of the folder's path. The entry contains relative paths in plain text. Kiri deletes the list when the user turns off Reopen subfolders |
 | Last file or folder | `UserDefaults`, key `KiriLastOpened` |
 | Recovery copies | `~/Library/Autosave Information` |
 | Restored windows | The saved state of AppKit |
-| Crash reports that wait | `~/Library/Application Support/<bundle id>/Vaka` |
+| Crash reports and feedback that wait | `~/Library/Application Support/<bundle id>/Vaka` |
 | Requests of the `kiri` command | `kiri-cli/` in the per-user temporary folder |
 | Recent files and folders on hosts | `UserDefaults`, key `KiriRemoteRecents` |
 | Place of a recovery copy whose file is on a host | The extended attribute `se.hellsoft.kiri.remote` of the copy |
@@ -852,6 +856,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Open subfolders are saved after the last change | 1 s | `FolderExpansion` |
 | Saved subfolders of a host that Kiri reads at a time | 8 | `FolderExpansion` |
 | Recovery copy after an edit | 5 s | `KiriAppDelegate` |
+| Days of use before the question for feedback / pause after a file opens | 3 / 20 s | `FeedbackAskPlan` |
 | Git time limit | 20 s | `GitRunner` |
 | Pause between two runs of `git status` | 1 s, or 5 times the last run | `FolderGit`, `RepositoryState` |
 | Part of a log on a host that shows first | 10 MB | `RemoteLog` |

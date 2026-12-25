@@ -69,6 +69,7 @@ private struct TabPanel: View {
     private var document: KiriDocument { tab.document }
     @State private var commandLineTool = CommandLineTool.shared
     @State private var whatsNew = WhatsNew.shared
+    @State private var feedbackAsk = FeedbackAsk.shared
     /// The panel's size: the command palette shows as many rows as it has
     /// room for, and fewer words in a narrow one.
     @State private var panelSize = DocumentWindow.defaultSize
@@ -172,10 +173,15 @@ private struct TabPanel: View {
             // while the palette is open: its list would lie over the
             // hint's lines, glass over words.) After an update, What's new
             // takes its place until it is closed, in its look; over text,
-            // on a panel of its own. (Neither under the find bar either.)
+            // on a panel of its own. So does the one question for feedback.
+            // (None of them under the find bar either.)
             .overlay {
                 if whatsNew.shows(in: model), !model.palette.isOpen, !model.find.isOpen {
                     WhatsNewNotice(notes: whatsNew.notes, onPaper: model.showsStartHint)
+                        .padding(.bottom, StartHint.bottomClearance)
+                        .transition(.opacity)
+                } else if feedbackAsk.shows(in: model), !model.palette.isOpen, !model.find.isOpen {
+                    FeedbackAskNotice(days: feedbackAsk.daysInWords, onPaper: model.showsStartHint)
                         .padding(.bottom, StartHint.bottomClearance)
                         .transition(.opacity)
                 } else if model.showsStartHint, !model.palette.isOpen {
@@ -214,6 +220,7 @@ private struct TabPanel: View {
             // The hint fades out; with reduced motion it is simply gone.
             .animation(motion.reduced ? nil : motion.quick, value: model.showsStartHint && !model.palette.isOpen)
             .animation(motion.reduced ? nil : motion.quick, value: whatsNew.shows(in: model))
+            .animation(motion.reduced ? nil : motion.quick, value: feedbackAsk.shows(in: model))
     }
 
     // Changing the save format is an undoable edit of the document.

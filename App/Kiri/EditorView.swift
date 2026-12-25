@@ -588,8 +588,10 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         if tab?.showsTextPreview == true { tab?.setTextPreview(false) }
         // The preview beside the text follows it.
         tab?.textChangedBesidePreview()
-        // What's new goes with it too, as the hint does.
+        // What's new goes with it too, as the hint does, and so does the
+        // question for feedback.
         WhatsNew.shared.edited(model)
+        FeedbackAsk.shared.edited(model)
         // The first-run hint goes with the first character and stays gone.
         if untouched {
             untouched = false

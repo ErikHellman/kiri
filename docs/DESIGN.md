@@ -464,6 +464,15 @@ An empty untitled document shows `StartHint` in the center of its paper, above t
 - The hint fades over `Honey.quick` with the first character. It does not return in that document, also not after undo. It hides while the palette is open.
 - A document with a file never shows it. If the panel is too small, the recent items go first, and then the whole hint. Lines are never cut.
 - **What's new** (`WhatsNewNotice`) uses the same place and style after an update. Over a document with text, it has its own panel.
+- **The question for feedback** (`FeedbackAskNotice`) shows one time, in the place and style of What's new, up to 300 pt wide. It has the question in the headline, one muted sentence, and two lines: "Answer…" in `accent-ink`, and "Not now" with the Escape key cap. It never takes the keyboard. If the panel is too low, the sentence goes first.
+
+### Send Feedback
+
+`FeedbackWindow` is 540 pt wide on the canvas, with a hidden title bar.
+
+- The title and the sentence below it depend on what opened the window: the Help menu, a crash, or the question for feedback.
+- The text and the email address are paper wells with the `control` radius and a 2 pt `focus` ring. The email address is one line, and it is optional.
+- The caption with the lock says what Kiri sends. It says "Sent anonymously" only while the email field is empty.
 
 ### Bars over the editor: find, the command palette and the language picker
 

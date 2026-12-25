@@ -3,9 +3,10 @@ import KiriKit
 @preconcurrency import Vaka
 
 /// Crash reports, usage analytics and feedback, with Vaka
-/// (https://vaka.hellsoft.se). All of it is anonymous: Vaka gets a random
-/// id made on this Mac (never a name, an account or an email), the Mac's
-/// model, macOS and Kiri versions, and, for a crash, the stack. Never a
+/// (https://vaka.hellsoft.se). Vaka gets a random id made on this Mac
+/// (never a name or an account), the Mac's model, macOS and Kiri versions,
+/// and, for a crash, the stack. All of it is anonymous, but for feedback
+/// that the person adds their email address to, to get an answer. Never a
 /// file's name, path or text: the events below say what kind of thing
 /// happened, not to what. What is collected, and how to turn it off, is on
 /// the website (site/privacy.html) and in Settings ▸ Privacy.
@@ -51,12 +52,21 @@ enum Telemetry {
 
     /// At launch, before anything else can crash: the SDK with what the
     /// switches allow. With both off it isn't started at all (until
-    /// feedback is sent, or a switch is turned on).
+    /// feedback is sent, or a switch is turned on), unless feedback from an
+    /// earlier run still waits to go out.
     static func start() {
         guard allowed else { return }
         purge(crashes: !crashReportsOn, analytics: !analyticsOn)
-        guard crashReportsOn || analyticsOn else { return }
+        guard crashReportsOn || analyticsOn || feedbackWaits else { return }
         startSDK()
+    }
+
+    /// Feedback sent while the Mac was offline is still here (the SDK keeps
+    /// each in a folder of its own in `feedback/`). It goes out when the SDK
+    /// starts: the person did send it, and it may hold their address.
+    private static var feedbackWaits: Bool {
+        let waiting = storage.appendingPathComponent("feedback", isDirectory: true)
+        return (try? FileManager.default.contentsOfDirectory(atPath: waiting.path))?.contains { !$0.hasPrefix(".") } ?? false
     }
 
     private static func startSDK() {
@@ -154,15 +164,16 @@ enum Telemetry {
 
     enum FeedbackOutcome { case sent, queued, failed(String) }
 
-    /// Sends what the person wrote, and the screenshot if they kept it.
-    static func sendFeedback(_ message: String, screenshot: Vaka.Attachment?, eventId: String?,
+    /// Sends what the person wrote, and the address and the screenshot if
+    /// they gave them. `tags` tell the kinds of feedback apart in Vaka.
+    static func sendFeedback(_ message: String, email: String?, screenshot: Vaka.Attachment?, eventId: String?, tags: [String: String],
                              done: @escaping @MainActor (FeedbackOutcome) -> Void) {
         guard allowed else { done(.failed("Feedback is off in test launches.")); return }
         // Feedback needs the SDK, even with both switches off: started
         // then with nothing of its own (no handlers, no sessions).
         startSDK()
-        let feedback = Vaka.Feedback(message: message, eventId: eventId,
-                                     source: eventId == nil ? .widget : .crashPrompt,
+        let feedback = Vaka.Feedback(message: message, email: email, eventId: eventId,
+                                     source: eventId == nil ? .widget : .crashPrompt, tags: tags,
                                      attachments: screenshot.map { [$0] } ?? [])
         Vaka.captureFeedback(feedback) { result in
             MainActor.assumeIsolated {

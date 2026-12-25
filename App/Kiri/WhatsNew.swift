@@ -39,6 +39,8 @@ import SwiftUI
     @ObservationIgnored private var seenBefore: String?
     /// Showing them records them as seen (this launch's, after an update).
     @ObservationIgnored private var recordsSeen = false
+    /// A tab has shown notes since Kiri started.
+    @ObservationIgnored private(set) var showedThisLaunch = false
     /// They were recorded as seen when a tab took them.
     @ObservationIgnored private var markedSeen = false
 
@@ -151,6 +153,7 @@ import SwiftUI
         guard !notes.isEmpty, owner == nil else { return }
         setOwner(model)
         ownerDocument = document
+        showedThisLaunch = true
         Telemetry.screen("What's New")
         if recordsSeen {
             recordsSeen = false

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy · Kiri</title>
-  <meta name="description" content="What Kiri sends, why, and how to turn it off: anonymous crash reports, anonymous usage analytics, and feedback you choose to send. Never your files or what you type.">
+  <meta name="description" content="What Kiri sends, why, and how to turn it off: anonymous crash reports, anonymous usage analytics, and feedback you choose to send. Never your files or what you type in them.">
   <meta name="theme-color" content="#F5EEE1" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#16120E" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://kiri.hellsoft.se/privacy.html">
@@ -35,7 +35,7 @@
 
   <main id="top" class="prose">
     <h1>Privacy</h1>
-    <p class="lead">Kiri never sends your files, their names or anything you type. To get better, it can send three things, all of them anonymous: reports when it crashes, counts of which features are used, and feedback you write yourself. The first two can be turned off with one switch each.</p>
+    <p class="lead">Kiri never sends your files, their names or anything you type in them. To get better, it can send three things: reports when it crashes, counts of which features are used, and feedback you write yourself. The first two are anonymous, and can be turned off with one switch each. Feedback is anonymous too, unless you add your email address to get an answer.</p>
 
     <div class="summary">
       <div class="card">
@@ -48,7 +48,7 @@
       </div>
       <div class="card">
         <h3>Feedback</h3>
-        <p>Only when you send it. Your words, and a screenshot if you add one.</p>
+        <p>Only when you send it. Your words, and a screenshot or your email address if you add them.</p>
       </div>
     </div>
 
@@ -62,7 +62,8 @@ defaults write se.hellsoft.kiri usageAnalytics -bool false</code></pre>
     <h2 id="anonymous">What anonymous means here</h2>
     <ul>
       <li>Kiri makes a random id the first time it runs, so reports from the same Mac can be told apart from others. It is not tied to you, your Apple account, your Mac's serial number or any other app. The server stores only a scrambled version of it.</li>
-      <li>Kiri never asks for or sends a name, an email address or an account. The feedback form has no email field.</li>
+      <li>Kiri never asks for a name or an account. Crash reports and usage analytics never contain an email address.</li>
+      <li>The one exception is yours to make: the feedback form has an optional field for your email address. If you fill it in, that feedback is not anonymous. See <a href="#feedback">Feedback</a>.</li>
       <li>Your IP address is not stored.</li>
       <li>Nothing contains a file's name, a folder's name, a path you opened or any text from a document.</li>
       <li>To start over with a new random id: <code>defaults delete se.hellsoft.kiri se.hellsoft.vaka.anon_id</code>, then restart Kiri.</li>
@@ -100,13 +101,16 @@ defaults write se.hellsoft.kiri usageAnalytics -bool false</code></pre>
         <tr><td>You start to record a keyboard shortcut in Settings</td><td>Which command it is for (such as Save), not the keys</td></tr>
         <tr><td>A keyboard shortcut changes in Settings</td><td>Which command it is for, and whether its key was set, removed or reset, not the keys</td></tr>
         <tr><td>Settings, Keyboard Shortcuts, Send Feedback, What's New or Command Line Tool opens</td><td>Which window, and in Settings which pane</td></tr>
-        <tr><td>Feedback is sent</td><td>Whether it had a screenshot, and whether it was about a crash</td></tr>
+        <tr><td>Kiri asks what is missing (it does this once)</td><td>That the question showed, and whether you chose to answer or closed it</td></tr>
+        <tr><td>Feedback is sent</td><td>Whether it had a screenshot, whether it was about a crash, and whether it answers Kiri's question. Not whether it had an email address</td></tr>
         <tr><td>A session starts and ends</td><td>How long Kiri was open, and whether it crashed</td></tr>
       </tbody>
     </table>
 
     <h2 id="feedback">Feedback</h2>
     <p><strong>Help ▸ Send Feedback…</strong> opens a short form. What you write is sent as you wrote it, along with Kiri's version, the macOS version, the Mac's model and the random id. If Kiri crashed the last time, it asks what you were doing, and your answer is linked to that crash report.</p>
+    <p>The form has an optional field for your email address. Leave it empty and the feedback is anonymous. Fill it in and the address is sent with that feedback, and is used only to answer you. Kiri does not remember the address, and puts it in nothing else it sends. But all feedback has the random id described above, so with your address in it, the crash reports and usage analytics from the same Mac could be connected to you. If your Mac is offline, the feedback waits on your Mac, with the address, until Kiri can send it.</p>
+    <p>Kiri asks one question by itself, once: "What is missing in Kiri?", on the third day that you open a file. To know when, it keeps the number of days and the last of them on your Mac, and does not send them. Nothing is sent as feedback unless you write an answer and press Send. An answer is marked as an answer to this question. Kiri does not ask if you turned off both crash reports and usage analytics.</p>
     <p>The form can attach a screenshot of the Kiri window you were in. It is off until you turn it on, it shows you the picture first (click it to see it full size), and it includes whatever text is in that window, so look before you send. Only Kiri's own window is in it, never the rest of your screen. Feedback is sent even with crash reports and analytics off, because you asked to send it.</p>
 
     <h2 id="website">This website</h2>
@@ -128,7 +132,7 @@ defaults write se.hellsoft.kiri usageAnalytics -bool false</code></pre>
 
     <h2 id="contact">Questions</h2>
     <p>Write to <a href="https://hellsoft.se">Hellman Software AB</a>, or <a href="https://github.com/ErikHellman/kiri/issues">open an issue</a>. Kiri's source is <a href="https://github.com/ErikHellman/kiri">on GitHub</a>, so you can read exactly what it sends in <a href="https://github.com/ErikHellman/kiri/blob/main/App/Kiri/Telemetry.swift"><code>Telemetry.swift</code></a>.</p>
-    <p class="fine">Last updated 23 December 2026.</p>
+    <p class="fine">Last updated 25 December 2026.</p>
   </main>
 
   <footer class="footer">

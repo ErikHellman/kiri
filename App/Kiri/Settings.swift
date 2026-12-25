@@ -49,6 +49,11 @@ enum Prefs {
     /// The version whose notes What's new last showed, or that last
     /// launched with none to show ("0.3.2").
     static let whatsNewSeenKey = "whatsNewSeenVersion"
+    /// The one question for feedback (`FeedbackAsk`, `FeedbackAskPlan`): on
+    /// how many days a file opened, the last of them, and that it is over.
+    static let askDaysKey = "feedbackAskDays"
+    static let askLastDayKey = "feedbackAskLastDay"
+    static let askedKey = "feedbackAsked"
 
     /// Editor text size steps for ⌘+ / ⌘- (the interface keeps its size).
     static let textScales: [Double] = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2]

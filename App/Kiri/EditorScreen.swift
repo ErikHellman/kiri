@@ -25,6 +25,7 @@ private struct TabScreen: View {
     private var model: EditorModel { tab.model }
     private var document: KiriDocument { tab.document }
     @State private var whatsNew = WhatsNew.shared
+    @State private var feedbackAsk = FeedbackAsk.shared
     @State private var saveState = HoneyTaskState.idle
     @State private var saver = SaveObserver()
     /// What the layout shows: follows `folder.sidebarVisible`, animated
@@ -121,10 +122,12 @@ private struct TabScreen: View {
         // The first tab to show after an update has What's new, and it
         // stays in front in its window: another tab coming forward (the
         // next file of a launch's, say) takes it along. (Not the keyboard
-        // going to the other side of a split: both show.)
+        // going to the other side of a split: both show.) The question
+        // what is missing goes along in the same way.
         .onChange(of: tab.id, initial: true) { old, new in
             if old != new, let previous = tabs.tab(id: old), !tabs.isShown(previous) {
                 whatsNew.follow(from: previous.model, to: model, document: document)
+                feedbackAsk.follow(from: previous.model, to: model, document: document)
             }
             whatsNew.offer(model, document: document)
         }

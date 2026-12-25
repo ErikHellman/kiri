@@ -4,11 +4,13 @@ import SwiftUI
 @preconcurrency import Vaka
 
 /// Help ▸ Send Feedback…: a few words to Kiri's maker, and, if the person
-/// wants, a screenshot of the Kiri window they were in. Sent anonymously
-/// through Vaka (`Telemetry.sendFeedback`): no name or email is asked for.
+/// wants, an email address for an answer and a screenshot of the Kiri window
+/// they were in. Sent through Vaka (`Telemetry.sendFeedback`), anonymously
+/// unless there is an address in it. Kiri keeps the address nowhere else.
 ///
 /// The next launch after a crash opens it too, asking what happened
-/// (with crash reports on).
+/// (with crash reports on), and so does the one question that Kiri asks
+/// (`FeedbackAsk`).
 ///
 /// A window of its own rather than a sheet, so the document stays free to
 /// look at (or copy from) while writing, with the hidden title bar every
@@ -18,17 +20,28 @@ enum FeedbackWindow {
         case general
         /// The last run crashed: the crash's report, to link the words to.
         case afterCrash(eventId: String)
+        /// The answer to the question that Kiri asks one time (`FeedbackAsk`).
+        case missing
     }
+
+    static let question = "What is missing in Kiri?"
 
     static let windowID = "feedback"
     private static var window: NSWindow?
     private(set) static var model: FeedbackModel?
+    /// The question about a crash showed since Kiri started.
+    private(set) static var askedAboutCrash = false
+
+    static var isOpen: Bool { window?.isVisible == true }
 
     static func show(_ mode: Mode = .general) {
+        if case .afterCrash = mode { askedAboutCrash = true }
         // Open already: it comes forward with what was typed. (A crash
-        // question on top of a half-written note links the note to it.)
+        // question on top of a half-written note links the note to it. But
+        // a half-written note is no answer to the question what is missing.)
         if let window, window.isVisible, let model {
             if case .afterCrash = mode, model.mode == .general { model.mode = mode }
+            if mode == .missing, model.mode == .general, model.isBlank { model.mode = mode }
             window.makeKeyAndOrderFront(nil)
             return
         }
@@ -130,6 +143,8 @@ struct WindowShot {
     var mode: FeedbackWindow.Mode
     let screenshot: WindowShot?
     var message = ""
+    /// For an answer, if the person wants one: sent with the feedback only.
+    var email = ""
     /// Off until asked for: the picture shows the text in the window.
     var includeScreenshot = false
     var state = State.writing
@@ -140,17 +155,24 @@ struct WindowShot {
         self.screenshot = screenshot
     }
 
-    var canSend: Bool {
-        !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && state != .sending
-    }
+    var isBlank: Bool { message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var canSend: Bool { !isBlank && state != .sending }
+    var hasEmail: Bool { FeedbackEmail.trimmed(email) != nil }
 
     func send() {
         guard canSend else { return }
+        let address = FeedbackEmail.trimmed(email)
+        if let address, !FeedbackEmail.isPlausible(address) {
+            state = .failed("That email address doesn't look complete. Correct it, or leave it out.")
+            return
+        }
         state = .sending
         var eventId: String?
         if case .afterCrash(let id) = mode { eventId = id }
         let shot = includeScreenshot ? screenshot?.attachment : nil
-        Telemetry.sendFeedback(message, screenshot: shot, eventId: eventId) { [weak self] outcome in
+        let asked = mode == .missing
+        Telemetry.sendFeedback(message, email: address, screenshot: shot, eventId: eventId,
+                               tags: asked ? ["prompt": "missing"] : [:]) { [weak self] outcome in
             guard let self else { return }
             switch outcome {
             case .sent: self.state = .sent(queued: false)
@@ -158,7 +180,8 @@ struct WindowShot {
             case .failed(let why): self.state = .failed(why)
             }
             if case .sent = self.state {
-                Telemetry.track("feedback_sent", ["screenshot": shot != nil, "after_crash": eventId != nil])
+                Telemetry.track("feedback_sent", ["screenshot": shot != nil, "after_crash": eventId != nil, "asked": asked])
+                FeedbackAsk.shared.feedbackSent()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in self?.close() }
             }
         }
@@ -171,6 +194,7 @@ struct FeedbackView: View {
     static let width: CGFloat = 540
     @Bindable var model: FeedbackModel
     @FocusState private var editing: Bool
+    @FocusState private var editingEmail: Bool
     @Environment(\.honeyAppearance) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -193,30 +217,48 @@ struct FeedbackView: View {
         .onAppear { editing = true }
     }
 
-    private var isAfterCrash: Bool {
-        if case .afterCrash = model.mode { return true }
-        return false
+    private var title: String {
+        switch model.mode {
+        case .general: "Send Feedback"
+        case .afterCrash: "Sorry, Kiri quit unexpectedly"
+        case .missing: FeedbackWindow.question
+        }
+    }
+
+    private var explanation: String {
+        switch model.mode {
+        case .general: "Something not working, or an idea to make Kiri better? Every note is read."
+        case .afterCrash: "What were you doing just before? A few words help find the cause."
+        case .missing: "One sentence helps. Every answer is read."
+        }
+    }
+
+    private var prompt: String {
+        switch model.mode {
+        case .general: "What happened, or what would you like to see?"
+        case .afterCrash: "I was…"
+        case .missing: "What would you like Kiri to do?"
+        }
     }
 
     private var form: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(isAfterCrash ? "Sorry, Kiri quit unexpectedly" : "Send Feedback")
+                Text(title)
                     .font(.honey(.title2, weight: .heavy))
                     .accessibilityAddTraits(.isHeader)
-                Text(isAfterCrash
-                     ? "What were you doing just before? A few words help find the cause."
-                     : "Something not working, or an idea to make Kiri better? Every note is read.")
+                Text(explanation)
                     .font(.honey(.subheadline)).foregroundStyle(Color.honeyMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             messageField
+            emailField
 
             if let shot = model.screenshot { screenshotRow(shot) }
 
             Label {
-                Text("Sent anonymously, with Kiri's version, the macOS version and the Mac's model. Nothing that says who you are.")
+                Text(model.hasEmail ? Self.sentWithEmail : Self.sentAnonymously)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "lock.fill")
@@ -250,7 +292,7 @@ struct FeedbackView: View {
     private var messageField: some View {
         ZStack(alignment: .topLeading) {
             if model.message.isEmpty {
-                Text(isAfterCrash ? "I was…" : "What happened, or what would you like to see?")
+                Text(prompt)
                     .font(.honey(.body)).foregroundStyle(Color.honeyMuted.opacity(0.8))
                     .padding(.horizontal, 5)
                     .allowsHitTesting(false)
@@ -268,6 +310,30 @@ struct FeedbackView: View {
             RoundedRectangle(cornerRadius: Honey.Radius.control.value, style: .continuous)
                 .strokeBorder(editing ? Color.honeyFocus : Color.clear, lineWidth: 2)
         }
+    }
+
+    static let sentAnonymously = "Sent anonymously, with Kiri's version, the macOS version and the Mac's model. Nothing that says who you are."
+    static let sentWithEmail = "Sent with your email address, Kiri's version, the macOS version and the Mac's model. The address is used only to answer you."
+
+    static let emailPrompt = "Email, if you want an answer"
+
+    private var emailField: some View {
+        TextField(Self.emailPrompt, text: $model.email,
+                  prompt: Text(Self.emailPrompt).foregroundStyle(Color.honeyMuted.opacity(0.8)))
+            .textFieldStyle(.plain)
+            .font(.honey(.body))
+            .textContentType(.emailAddress)
+            .autocorrectionDisabled()
+            .focused($editingEmail)
+            // The prompt is no name for VoiceOver once there is text in the field.
+            .accessibilityLabel(Self.emailPrompt)
+            .padding(.horizontal, 17) // level with the words in the field above
+            .frame(height: 40)
+            .honeyPanel(radius: .control)
+            .overlay {
+                RoundedRectangle(cornerRadius: Honey.Radius.control.value, style: .continuous)
+                    .strokeBorder(editingEmail ? Color.honeyFocus : Color.clear, lineWidth: 2)
+            }
     }
 
     private func screenshotRow(_ shot: WindowShot) -> some View {

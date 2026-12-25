@@ -444,7 +444,7 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.whatsNew)
                 .disabled(WhatsNew.latest == nil)
             Divider()
-            // Anonymous, through Vaka (`FeedbackWindow`, `Telemetry`).
+            // Through Vaka (`FeedbackWindow`, `Telemetry`), anonymous without an address.
             Button("Send Feedback…", systemImage: "bubble.left") { FeedbackWindow.show() }
                 .keyboardShortcut(Keys.sendFeedback)
             // Public: a page in the browser. Writing there needs a GitHub account.
