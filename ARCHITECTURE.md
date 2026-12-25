@@ -117,7 +117,7 @@ Rules for dependencies:
 | Bytes and programs | `HexFile` (reads bytes, keeps the changes, saves), `HexText` (offsets, digits, copied text), `ProgramFile` (what a program is), `MachO`, `ELF`, `PE`, `StaticLibrary` (the readers), `SymbolList` (filter and sort) |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff), `GitState` (branch and uncommitted changes), `GitStatus` (parser, the mark of each file and folder), `GitFilters` (the programs that a repository names) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
-| Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText` |
+| Layout arithmetic | `TabLayout`, `SplitLayout`, `SidebarLayout`, `TextZoomScale`, `StatusText`, `TitleBarAction` (what a double-click on a title bar does) |
 | Folder and position | `FolderChanges`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
 | Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes` |
 | Honey design system | `Honey` (tokens), `HoneyThemes` (generated), `HoneyUI`, `HoneyGlass`, `HoneyComponents`, `StyleGallery`, `Fonts/` |
@@ -216,6 +216,7 @@ classDiagram
 | `WindowTabs` | `WindowTabs.swift` | The tabs of one window: selection, split, moves, close questions |
 | `DocumentTab` | `WindowTabs.swift` | One document with its own editor, selection, scroll position and find bar |
 | `EditorScreen` | `EditorScreen.swift` | The SwiftUI content of the window: sidebar, top bar, editor panels |
+| `titleBar(of:)` | `TitleBarGestures.swift` | A view modifier. It makes the empty top bar move the window, and zoom, fill or minimize it on a double-click (`TitleBarAction` in KiriKit reads the setting of macOS) |
 | `TabEditorSlot` | `EditorPanels.swift` | An AppKit view for one side of the window. It shows the view of the tab on that side |
 | `FrontEditor` | `FrontEditor.swift` | Tells the menus which window, tab, document and folder are in front |
 

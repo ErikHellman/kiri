@@ -166,6 +166,23 @@ enum SelfTest {
             }
             return
         }
+        // -KiriTitleBarTest YES: the checks of a double-click on the top bar
+        // alone (`TitleBarSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriTitleBarTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the title bar checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await titleBarStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE title bar")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriIndentTest YES: the indentation's checks alone
         // (`IndentSelfTest.swift`; part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriIndentTest"), !started {
@@ -2487,6 +2504,7 @@ enum SelfTest {
                         await blameStage(window)
                         await changesStage(window)
                         await branchStage(window)
+                        await titleBarStage(window)
                         await indentStage(window)
                         await multiCaretStage(window)
                         await manyFiles(window)
