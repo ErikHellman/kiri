@@ -311,7 +311,7 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 - A narrow window becomes wider. A tab that moves out ends the split. A restored window is split again.
 - Preview to the Side follows typing and can have the keyboard. ⌃⌘P or another tab ends it.
 - The button for the preview beside the text: when the top bar has it, what it does, and the position in the file.
-- Sync Scrolling: the preview follows the text, and the text follows the preview, also at both ends. The side that follows does not move the other side. With Sync Scrolling off, each side stays.
+- Sync Scrolling: the preview follows the text, and the text follows the preview, also at both ends. The side that follows does not move the other side. With Sync Scrolling off, each side stays. The text keeps its top line when the split makes it narrower. After a split, the preview alone keeps its line when its width changes.
 - The group in the Keyboard Shortcuts window.
 
 ### `-KiriMarkdownTest`

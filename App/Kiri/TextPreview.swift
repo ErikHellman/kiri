@@ -292,6 +292,7 @@ extension DocumentTab {
     /// the top of the text, and shown on its side once it is ready.
     func startPreviewBeside() {
         guard let preview = makePreview() else { return }
+        scrollSync.pageStarts()
         if preview.view.superview == nil, container.bounds.width > 0 {
             var frame = container.frame
             frame.size.width = max(frame.width / 2, 200)

@@ -67,6 +67,13 @@ final class ScrollSync {
     /// The person types: the preview follows the text from here on.
     func textEdited() { leader = .text }
 
+    /// The preview opens beside the text, or its page is loaded anew: it
+    /// goes to the text, and only then tells where it is scrolled.
+    func pageStarts() {
+        leader = .text
+        told = nil
+    }
+
     /// The page was filled, or Sync Scrolling may have been turned on.
     func pageChanged(filled: Bool) {
         guard leader == .text, page != nil else { return }

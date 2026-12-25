@@ -767,6 +767,8 @@ extension SelfTest {
         await settle(600)
         let after = b.markdownPreview?.topLine ?? 0
         report(line > 100 && abs(after - line) <= 2, "the preview stays at its part of the file (line \(line) → \(after))")
+        let top = b.controller.scrollPlace?.line ?? 0
+        report(abs(top - Double(line)) <= 2, "and so does the text, in its narrower panel (line \(line) → \(top))")
         button(hide)?.press()
         let alone = await f.wait(4) { !f.tabs.isSplit && button(hide) == nil }
         report(alone && !b.showsTextPreview && f.layout == "b.md*", "pressed again, it leaves the text alone (\(f.layout))")
@@ -836,6 +838,20 @@ extension SelfTest {
         await scrollPage(to: end * 0.6)
         report(near(text()?.line, 60, 0.2), "and so does the text (line \(text()?.line ?? -1))")
         f.tabs.endSplit()
+        await settle(300)
+
+        // The page alone, at a line of its own: another width keeps it
+        // there, and doesn't bring back where the text was in the split.
+        b.setTextPreview(true)
+        _ = await f.wait(4) { (b.markdownPreview?.topLine ?? 0) > 50 && web.superview === f.window.editorSlot }
+        await settle(300)
+        let alone = b.markdownPreview?.topLine ?? 0
+        let frame = f.window.frame
+        f.window.setFrame(NSRect(x: frame.minX, y: frame.minY, width: frame.width + 60, height: frame.height), display: true)
+        await settle(500)
+        report(alone > 50 && abs((b.markdownPreview?.topLine ?? 0) - alone) <= 2,
+               "after a split, the preview alone stays at its line in another width (\(alone) → \(b.markdownPreview?.topLine ?? -1))")
+        f.window.setFrame(frame, display: true)
         await settle(300)
     }
 

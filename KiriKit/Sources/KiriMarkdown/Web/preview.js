@@ -27,6 +27,9 @@
     return best;
   };
 
+  /** The place of the text that the page was last asked to show (Sync Scrolling). */
+  let followed = null;
+
   /** Where `jump` left the page: a scroll event there isn't the reader's. */
   let jumpedTo = null;
   /** Scrolls the page from here, not by the reader's hand. */
@@ -37,6 +40,8 @@
 
   /** Scrolls the block that has `line` to the top; returns that block's line. */
   const scrollToLine = (line) => {
+    // (From here on the page is at this line, not where the text was.)
+    followed = null;
     if (line <= 1) { jump(0); return 1; }
     let target = null;
     for (const el of blocks()) {
@@ -60,8 +65,6 @@
   let syncing = false;
   /** The reader scrolled the page last, not the text. */
   let leads = false;
-  /** The place the page was last asked to show. */
-  let followed = null;
   /** How many lines the text has. */
   let lineCount = 0;
   /** Where lines are on the page, both rising: `[{line, y}]`; null when to be measured. */

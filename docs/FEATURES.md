@@ -177,6 +177,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 ## Editing
 
 - The editor has line numbers, a current-line highlight and optional line wrapping.
+- When wrapped text gets another width, the line at the top stays at the top.
 - Tab types one level of indentation: a tab, or the spaces to the next level. If the selection holds a whole line or more than one line, Tab indents these lines.
 - ⇧Tab removes one level from each selected line: one tab, or up to that number of spaces.
 - Shift Right (⌘]) and Shift Left (⌘[) do the same for each selected line, wherever the caret is.

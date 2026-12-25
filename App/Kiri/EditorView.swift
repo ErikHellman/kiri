@@ -416,6 +416,15 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             self?.tab?.scrollSync.textMoved(byHand: false)
         }
         view.onSized = { [weak self] in self?.applyPendingPosition() }
+        view.keepingPlace = { [weak self] in
+            guard let self, pendingPosition == nil, textView?.textContainer?.widthTracksTextView == true,
+                  let place = currentPosition(), !place.scrolledToTop else { return nil }
+            return { [weak self] in
+                guard let self, pendingPosition == nil else { return }
+                pendingPosition = place
+                applyPendingPosition()
+            }
+        }
         view.onLiveScroll = { [weak self] in
             self?.model.statusRest.activity()
             self?.tab?.scrollSync.textMoved(byHand: true)

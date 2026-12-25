@@ -180,6 +180,7 @@ final class MarkdownPreview: NSObject, TextPreview {
 
     private func loadShell() {
         shellLoaded = false
+        tab?.scrollSync.pageStarts()
         mermaidLoaded = false
         refused = PreviewHeldBack()
         webView.loadHTMLString(MarkdownPage.shell(style: style, allowsRemote: loadsExternal), baseURL: baseURL)
