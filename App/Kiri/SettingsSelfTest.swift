@@ -40,8 +40,8 @@ extension SelfTest {
         let headings = elements.filter { $0.role == "AXHeading" && $0.name != "Settings" }.map(\.name)
         let percent = "\(Int((UserDefaults.standard.double(forKey: Prefs.textScaleKey).nonZero ?? 1) * 100))%"
         let shown = elements.contains { $0.name == percent || $0.value == percent }
-        report(headings == ["Appearance", "Editor", "Motion", "Updates", "Privacy", "Command line tool"] && shown,
-               "Settings is in six groups, Appearance, Editor, Motion, Updates, Privacy and Command line tool, and shows the text size as \(percent) (\(headings), \(shown))")
+        report(headings == ["Appearance", "Editor", "Motion", "Default app", "Updates", "Privacy", "Command line tool"] && shown,
+               "Settings is in seven groups, Appearance, Editor, Motion, Default app, Updates, Privacy and Command line tool, and shows the text size as \(percent) (\(headings), \(shown))")
 
         // Reopen subfolders, under Reopen at launch: the switch turns it off
         // and on (here among the launch's arguments).
@@ -60,6 +60,8 @@ extension SelfTest {
         } else {
             report(false, "Settings has the switch Reopen subfolders (\(switches))")
         }
+
+        await defaultAppChecks(settings)
 
         // The pointer: on a swatch its theme shows, on the next one that
         // one (entered before the last says it was left), off them the
@@ -123,6 +125,9 @@ extension SelfTest {
         for _ in 0..<40 where Honey.theme != chosen { await settle(25) }
         report(shownBeforeClose && Honey.theme == chosen && preview.theme == nil,
                "closing Settings while a swatch is under the pointer puts the chosen theme back (\(Honey.theme.name))")
+
+        for _ in 0..<40 where DefaultApps.shared.followsFinder { await settle(25) }
+        report(!DefaultApps.shared.followsFinder, "with Settings closed, Default app reads nothing")
 
         let after = UserDefaults.standard.persistentDomain(forName: domain) ?? [:]
         report(NSDictionary(dictionary: saved).isEqual(to: after), "nothing in Settings' checks wrote a saved preference")

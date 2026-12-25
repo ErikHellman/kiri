@@ -49,6 +49,9 @@ enum Prefs {
     /// The version whose notes What's new last showed, or that last
     /// launched with none to show ("0.3.2").
     static let whatsNewSeenKey = "whatsNewSeenVersion"
+    /// Which app each type of file had before Kiri became its default app
+    /// (`DefaultApps`): bundle identifiers by type, for Undo.
+    static let defaultAppHistoryKey = "defaultAppsBefore"
     /// The one question for feedback (`FeedbackAsk`, `FeedbackAskPlan`): on
     /// how many days a file opened, the last of them, and that it is over.
     static let askDaysKey = "feedbackAskDays"
@@ -63,12 +66,12 @@ enum Prefs {
     static func smaller(_ s: Double) -> Double { textScales.last { $0 < s - 0.001 } ?? min(s, textScales[0]) }
 }
 
-/// Kiri ▸ Settings…, in two panes. General has six groups: Appearance
+/// Kiri ▸ Settings…, in two panes. General has seven groups: Appearance
 /// (the color theme, light or dark), Editor (font, text size, wrapping,
-/// indentation, reopening at launch, reopening subfolders), Motion, Updates, Privacy (crash reports,
-/// analytics, what previews load from elsewhere, feedback) and the
-/// command line tool. Shortcuts has
-/// every command's key (`ShortcutsPane`).
+/// indentation, reopening at launch, reopening subfolders), Motion,
+/// Default app (which files Finder opens in Kiri), Updates, Privacy (crash
+/// reports, analytics, what previews load from elsewhere, feedback) and the
+/// command line tool. Shortcuts has every command's key (`ShortcutsPane`).
 struct SettingsView: View {
     static let windowID = "settings"
 
@@ -196,6 +199,7 @@ struct SettingsView: View {
             ("Appearance", AnyView(appearanceGroup)),
             ("Editor", AnyView(editorGroup)),
             ("Motion", AnyView(motionGroup)),
+            ("Default app", AnyView(DefaultAppsRows())),
             ("Updates", AnyView(updatesGroup)),
             ("Privacy", AnyView(privacyGroup)),
             ("Command line tool", AnyView(commandLineToolRow)),

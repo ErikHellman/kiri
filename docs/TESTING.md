@@ -37,6 +37,7 @@ cd KiriKit && swift test
 | Split window arithmetic | `SplitLayoutTests` |
 | Sidebar width | `SidebarLayoutTests` |
 | The macOS setting for a double-click on a title bar | `TitleBarActionTests` |
+| Default app: the files on offer, the texts, the apps for Undo | `DefaultAppFilesTests` |
 | Find in the sidebar | `SidebarSearchTests` |
 | Folder changes from outside Kiri | `FolderChangesTests` |
 | Kept open folders of the sidebar | `ExpandedFoldersTests` |
@@ -179,7 +180,8 @@ Each of these flags runs one part alone.
 
 **`-KiriSettingsTest`**
 
-- The six groups.
+- The seven groups.
+- Default app: Use Kiri, Keep in the question of macOS, Undo, the sheet of Choose…, a type that Finder changed, an app that is gone. It reads the apps again when Kiri comes to the front, but only while Settings is open. **All test launches use `PretendApps` in place of macOS**, so no test changes the default apps of your Mac.
 - The switch Reopen subfolders.
 - The theme swatches: a theme shows under the pointer or the keyboard, and the chosen theme comes back. A press selects one. The window closes with the pointer on a swatch.
 - The Font menu has only monospaced families. The open window follows a new font. A missing font becomes SF Mono.
