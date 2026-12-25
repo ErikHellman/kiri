@@ -209,7 +209,7 @@ A level has at most 8 spaces. A new selection does not change the text that is t
 
 - Tree-sitter colors Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++ and Zig.
 - A small built-in lexer colors other formats, for example TOML, INI, XML, CSV, SQL, Ruby, Objective-C, Makefile, Dockerfile, patches and diffs, PowerShell, batch files, calendars and mails. It also colors files larger than 10 MB.
-- Kiri colors only the visible text, so large files stay fast.
+- Kiri colors the visible text first, and the rest when you pause. In a text of more than about one million characters it colors only the visible part, so large files stay fast.
 
 ## Find and replace
 
