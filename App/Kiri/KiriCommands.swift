@@ -447,8 +447,16 @@ struct KiriCommands: Commands {
             // Anonymous, through Vaka (`FeedbackWindow`, `Telemetry`).
             Button("Send Feedback…", systemImage: "bubble.left") { FeedbackWindow.show() }
                 .keyboardShortcut(Keys.sendFeedback)
+            // Public: a page in the browser. Writing there needs a GitHub account.
+            Button("Discuss Kiri on GitHub", systemImage: "bubble.left.and.bubble.right") {
+                DocumentLink.open(Self.discussionPage, from: nil)
+            }
+            .keyboardShortcut(Keys.discussOnGitHub)
         }
     }
+
+    /// "What is missing in Kiri?", the discussion for ideas and requests.
+    static let discussionPage = URL(string: "https://github.com/ErikHellman/kiri/discussions/77")!
 
     private var languageBinding: Binding<Language> {
         Binding(get: { editor?.language ?? .plainText }, set: { editor?.language = $0 })

@@ -557,4 +557,5 @@ You can use each installed monospaced font. The default is SF Mono.
 - Kiri checks for updates once a day. Kiri ▸ Check for Updates… checks immediately. Kiri verifies the signature of a new version and installs it when you quit.
 - After an update, the first editor shows what changed, one time. You can turn this off in the notice or in Settings ▸ Updates. Help ▸ What's New in Kiri shows it again.
 - Help ▸ Send Feedback… sends an anonymous note. It includes a screenshot only if you turn that on, and you see the screenshot first.
+- Help ▸ Discuss Kiri on GitHub opens the public discussion "What is missing in Kiri?" in the browser. You need a GitHub account to write there.
 - Anonymous crash reports and usage counts each have a switch in Settings ▸ Privacy. They never contain file names, paths or text. See [what Kiri collects](https://kiri.hellsoft.se/privacy.html).

@@ -81,6 +81,7 @@ enum Keys {
     static var commandLineHelp: KeyboardShortcut? { ShortcutStore.shared.shortcut(.commandLineHelp) }
     static var whatsNew: KeyboardShortcut? { ShortcutStore.shared.shortcut(.whatsNew) }
     static var sendFeedback: KeyboardShortcut? { ShortcutStore.shared.shortcut(.sendFeedback) }
+    static var discussOnGitHub: KeyboardShortcut? { ShortcutStore.shared.shortcut(.discussOnGitHub) }
 
     /// ⌘1 … ⌘9 pick a tab by position. (Not changeable: `FixedKey.kiri`.)
     static func tab(_ n: Int) -> KeyboardShortcut {
@@ -326,6 +327,7 @@ struct ShortcutGroup: Identifiable {
             Item("Search all menus", "Help menu"),
             Item("The kiri command's options and examples", "Help menu"),
             Item("Send feedback", "Help menu"),
+            Item("Discuss Kiri on GitHub", "Help menu"),
         ]),
         ]
     }

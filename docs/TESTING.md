@@ -530,6 +530,7 @@ scripts/test-remote.sh <path of Kiri.app> folder   # one stage
 
 ### `-KiriFeedbackTest`
 
+- Help ▸ Discuss Kiri on GitHub opens the page of the discussion. The test reads the address and does not start the browser.
 - Help ▸ Send Feedback… opens the window. The screenshot of the document window is not empty, and it is off until you turn it on.
 - ⌘Return sends only when there is text. A click makes the screenshot larger. Escape and Cancel close the window.
 - A test launch never sends anything.
