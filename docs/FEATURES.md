@@ -78,7 +78,7 @@ A window can show two tabs next to each other, under one tab strip.
 - ⌘W, ⌘1–⌘9 and ⌃⇥ act on the side with the keyboard. ⌃⇥ does not stop at the tab on the other side.
 - Drag the gap between the sides to change their widths. Double-click it to make them equal.
 - View ▸ Swap Sides and Window ▸ Move Tab to Other Side change the order.
-- View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown, SVG, CSV, calendar, mail or RTF file with its preview beside it. The preview follows your typing.
+- View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown, SVG, CSV, calendar, mail or RTF file with its preview beside it. The preview follows your typing. While only the preview shows, a button beside the Text / Preview switch does the same. Click it again to show only the text.
 - If the window is too narrow, it becomes wider. A split window is split again at the next launch.
 
 ## Folder sidebar
@@ -294,7 +294,7 @@ The top bar shows the git branch of the file, for a file in a git repository.
 
 ## Markdown preview
 
-Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃⌘P.
+Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃⌘P. To see the text and the preview at the same time, click the side-by-side button left of the switch, or press ⌥⌃⌘P.
 
 - The preview uses the colors of the theme and the Nunito font.
 - It supports GitHub's tables, task lists, strikethrough and alerts (`> [!NOTE]`). You can tick the boxes of a task list in the preview. This does not change the file.

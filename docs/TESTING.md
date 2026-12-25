@@ -309,6 +309,7 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 - Tabs and Finder files that are dropped on a side, the drop zone and the middle third.
 - A narrow window becomes wider. A tab that moves out ends the split. A restored window is split again.
 - Preview to the Side follows typing and can have the keyboard. ⌃⌘P or another tab ends it.
+- The button for the preview beside the text: when the top bar has it, what it does, and the position in the file.
 - The group in the Keyboard Shortcuts window.
 
 ### `-KiriMarkdownTest`

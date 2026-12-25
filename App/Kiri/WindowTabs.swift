@@ -723,6 +723,8 @@ import SwiftUI
 /// Where a split was asked for, for the one event it sends (`Telemetry`).
 enum SplitSource: String {
     case sidebar, tab, palette, drag, key, menu
+    /// The button in the top bar.
+    case button
 
     /// A menu item's: the palette's when it runs the command, a key's when
     /// one was pressed for it, the menu's when it was chosen there.

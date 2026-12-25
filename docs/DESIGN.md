@@ -191,6 +191,7 @@ A window shows a maximum of two tabs. Each is on its own solid panel, with `Hone
 
 **Preview to the Side** (⌥⌃⌘P)
 
+- While only the preview shows, the top bar has a button (`rectangle.split.2x1`) to the left of the Text / Preview switch. The button puts the preview beside the text. It stays, filled, while both show, and then shows only the text.
 - The text is on the left and its preview is on the right. The preview renders again 150 ms after the last key and keeps its position.
 - ⌥⌘← and ⌥⌘→ move the keyboard. ⌃⌘P shows the preview in place of the text and ends the split. Another tab also ends it.
 
