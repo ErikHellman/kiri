@@ -148,6 +148,7 @@ extension UTType {
             then()
         }
         if first, let place { NSDocumentController.shared.noteNewRecentDocumentURL(place) }
+        if first { FeedbackAsk.shared.fileOpened() }
     }
 
     // MARK: Pictures, videos, PDFs, documents and archives
@@ -476,8 +477,11 @@ extension UTType {
         }
     }
 
-    /// Whether the opening of this file was counted (`Telemetry`).
-    @ObservationIgnored private var counted = false
+    /// Whether the opening of this file was counted (`Telemetry`, and as
+    /// a day of use, `FeedbackAsk`).
+    @ObservationIgnored private var counted = false {
+        didSet { if counted, !oldValue { DispatchQueue.main.async { FeedbackAsk.shared.fileOpened() } } }
+    }
 
     /// The document becomes `read`: when it opens, and again on Revert,
     /// which AppKit reads into the document that is already open.
@@ -734,7 +738,10 @@ extension UTType {
     /// changes before it has been read.)
     override func updateChangeCount(_ change: NSDocument.ChangeType) {
         if isReadOnly, pdf == nil || change != .changeReadOtherContents { return }
-        if [.changeDone, .changeUndone, .changeRedone].contains(change) { remote?.edited() }
+        if [.changeDone, .changeUndone, .changeRedone].contains(change) {
+            remote?.edited()
+            FeedbackAsk.shared.edited(DocumentWindow.tab(of: self)?.model)
+        }
         super.updateChangeCount(change)
     }
 

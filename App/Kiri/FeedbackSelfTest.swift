@@ -9,20 +9,25 @@ extension SelfTest {
     /// Debug flags of the feedback window (`FeedbackWindow`), read when an
     /// editor comes up. A test launch never sends anything (`Telemetry.allowed`).
     ///
-    /// - `-KiriShowFeedback general|crash`: the window, for a picture of it;
-    ///   with `-KiriFeedbackText <text>` typed in, `-KiriFeedbackScreenshotOn YES`
+    /// - `-KiriShowFeedback general|crash|missing`: the window, for a picture of it;
+    ///   with `-KiriFeedbackText <text>` and `-KiriFeedbackEmail <address>`
+    ///   typed in, `-KiriFeedbackScreenshotOn YES`
     ///   the screenshot switched on, `-KiriFeedbackPreview YES` the screenshot's
     ///   larger preview open, `-KiriFeedbackThanks YES` in its "Thank you" state,
     ///   and `-KiriFeedbackShot <path>` writing the screenshot as Vaka would get it.
     /// - `-KiriFeedbackTest YES`: `feedbackStage` alone.
+    /// - `-KiriShowFeedbackAsk YES`: the question "What is missing in Kiri?"
+    ///   over the document, for a picture.
+    /// - `-KiriFeedbackAskTest YES`: `feedbackAskStage` alone.
     static func feedbackFlags(_ textView: NSTextView) -> Bool {
         let defaults = UserDefaults.standard
         if let mode = defaults.string(forKey: "KiriShowFeedback"), !shownFeedback {
             shownFeedback = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                FeedbackWindow.show(mode == "crash" ? .afterCrash(eventId: "selftest") : .general)
+                FeedbackWindow.show(mode == "crash" ? .afterCrash(eventId: "selftest") : mode == "missing" ? .missing : .general)
                 guard let model = FeedbackWindow.model else { report(false, "the feedback window opens"); return }
                 if let text = defaults.string(forKey: "KiriFeedbackText") { model.message = text }
+                if let address = defaults.string(forKey: "KiriFeedbackEmail") { model.email = address }
                 if defaults.bool(forKey: "KiriFeedbackScreenshotOn") { model.includeScreenshot = true }
                 if defaults.bool(forKey: "KiriFeedbackThanks") { model.state = .sent(queued: false) }
                 if let path = defaults.string(forKey: "KiriFeedbackShot"), let shot = model.screenshot {
@@ -51,12 +56,35 @@ extension SelfTest {
             }
             return true
         }
+        if defaults.bool(forKey: "KiriShowFeedbackAsk"), !shownFeedback {
+            shownFeedback = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                if let window = textView.window { showFeedbackAsk(in: window) }
+            }
+            return true
+        }
+        if defaults.bool(forKey: "KiriFeedbackAskTest"), !shownFeedback {
+            shownFeedback = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the question's checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await feedbackAskStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE feedback-ask")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return true
+        }
         return false
     }
 
     /// Help ▸ Send Feedback…: the window, its screenshot of the document
     /// window (drawn, not blank), the switch off until turned on, Send off
-    /// with nothing written, ⌘Return sending, a click on the picture
+    /// with nothing written, ⌘Return sending, the optional address (what
+    /// the form says of it, and a slip in it), a click on the picture
     /// opening it larger, Escape and Cancel closing the window.
     static func feedbackStage() async {
         func wait(_ seconds: Double = 2, until done: () -> Bool) async -> Bool {
@@ -124,6 +152,7 @@ extension SelfTest {
         let sent = await wait { tried() }
         report(sent, "⌘Return sends what is written (\(model.state))")
         model.state = .writing
+        await emailChecks(model, window, send: commandReturn)
 
         // A click on the picture: the larger preview.
         await wakeAccessibility()
@@ -157,6 +186,35 @@ extension SelfTest {
         } else {
             report(false, "the feedback window opens again")
         }
+    }
+
+    /// The address is optional: with one, the form no longer says that the
+    /// feedback is anonymous, and one with a slip in it isn't sent.
+    private static func emailChecks(_ model: FeedbackModel, _ window: NSWindow, send: () async -> Void) async {
+        func names() async -> [String] {
+            await settle(300)
+            await wakeAccessibility()
+            return accessibilityElements(of: window).map(\.name)
+        }
+        let without = await names()
+        report(without.contains(FeedbackView.sentAnonymously) && !without.contains(FeedbackView.sentWithEmail),
+               "without an address the form says that feedback is anonymous")
+        model.email = "me@example"
+        let with = await names()
+        report(with.contains(FeedbackView.sentWithEmail) && !with.contains(FeedbackView.sentAnonymously),
+               "with an address it says that the address is sent")
+        await send()
+        var why = ""
+        if case .failed(let reason) = model.state { why = reason }
+        report(why.contains("email address"), "an address with a slip isn't sent (\(why))")
+        model.email = "me@example.com"
+        await send()
+        why = ""
+        if case .failed(let reason) = model.state { why = reason }
+        report(why.contains("test launches"), "a complete address is (\(why))")
+        model.email = ""
+        model.state = .writing
+        await settle(200)
     }
 
     /// How far apart the picture's tones are (their standard deviation,

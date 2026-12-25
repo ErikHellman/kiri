@@ -3,9 +3,10 @@ import KiriKit
 @preconcurrency import Vaka
 
 /// Crash reports, usage analytics and feedback, with Vaka
-/// (https://vaka.hellsoft.se). All of it is anonymous: Vaka gets a random
-/// id made on this Mac (never a name, an account or an email), the Mac's
-/// model, macOS and Kiri versions, and, for a crash, the stack. Never a
+/// (https://vaka.hellsoft.se). Vaka gets a random id made on this Mac
+/// (never a name or an account), the Mac's model, macOS and Kiri versions,
+/// and, for a crash, the stack. All of it is anonymous, but for feedback
+/// that the person adds their email address to, to get an answer. Never a
 /// file's name, path or text: the events below say what kind of thing
 /// happened, not to what. What is collected, and how to turn it off, is on
 /// the website (site/privacy.html) and in Settings ▸ Privacy.
@@ -154,15 +155,16 @@ enum Telemetry {
 
     enum FeedbackOutcome { case sent, queued, failed(String) }
 
-    /// Sends what the person wrote, and the screenshot if they kept it.
-    static func sendFeedback(_ message: String, screenshot: Vaka.Attachment?, eventId: String?,
+    /// Sends what the person wrote, and the address and the screenshot if
+    /// they gave them. `tags` tell the kinds of feedback apart in Vaka.
+    static func sendFeedback(_ message: String, email: String?, screenshot: Vaka.Attachment?, eventId: String?, tags: [String: String],
                              done: @escaping @MainActor (FeedbackOutcome) -> Void) {
         guard allowed else { done(.failed("Feedback is off in test launches.")); return }
         // Feedback needs the SDK, even with both switches off: started
         // then with nothing of its own (no handlers, no sessions).
         startSDK()
-        let feedback = Vaka.Feedback(message: message, eventId: eventId,
-                                     source: eventId == nil ? .widget : .crashPrompt,
+        let feedback = Vaka.Feedback(message: message, email: email, eventId: eventId,
+                                     source: eventId == nil ? .widget : .crashPrompt, tags: tags,
                                      attachments: screenshot.map { [$0] } ?? [])
         Vaka.captureFeedback(feedback) { result in
             MainActor.assumeIsolated {

@@ -40,6 +40,8 @@ extension KiriDocument {
         if !first { dropRecoveryCopy() }
         DocumentWindow.tab(of: self)?.remoteTextArrived(first: first)
         if first, let place { NSDocumentController.shared.noteNewRecentDocumentURL(place) }
+        // (`Telemetry` doesn't count files on hosts; this stays on the Mac.)
+        if first { FeedbackAsk.shared.fileOpened() }
     }
 
     /// It was asked for by another path ("~/x"), and is open already: the tab
