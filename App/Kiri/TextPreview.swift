@@ -309,6 +309,7 @@ extension DocumentTab {
     /// file), keeping its place.
     func textChangedBesidePreview() {
         guard previewsBeside else { return }
+        scrollSync.textEdited()
         besideRender?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.previewsBeside else { return }

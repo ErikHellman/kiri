@@ -29,7 +29,8 @@ body {
 ::selection { background: var(--selection); }
 
 .page {
-  max-width: 50rem;
+  /* Settings ▸ Editor ▸ Preview width (PreviewWidth). */
+  max-width: var(--page-width, 50rem);
   margin: 0 auto;
   /* Clear of the status bar that floats over the panel's bottom edge. */
   padding: 2rem 2.75rem 5rem;

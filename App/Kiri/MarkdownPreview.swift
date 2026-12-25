@@ -66,6 +66,10 @@ final class MarkdownPreview: NSObject, TextPreview {
     private var generation = 0
     /// What the next time the page is filled scrolls to (nil: keeps its place).
     private var pendingLine: Int?
+    /// The page is on its way to a place of the text (`follow`), and the
+    /// one to go to after that.
+    private var isFollowing = false
+    private var nextPlace: (place: ScrollPlace, lines: Int)?
     private var waiting: [() -> Void] = []
 
     init(tab: DocumentTab) {
@@ -218,6 +222,27 @@ final class MarkdownPreview: NSObject, TextPreview {
                     for ready in waiting { ready() }
                 }
                 if answer?["waiting"] as? Bool == true { self.loadMermaid() }
+                self.tab?.scrollSync.pageChanged(filled: true)
+            }
+        }
+    }
+
+    /// Scrolls the page to where the text beside it is (`ScrollSync`), a
+    /// text of `lines` lines. While the page is on its way, only the latest
+    /// place waits.
+    func follow(_ place: ScrollPlace, lines: Int) {
+        guard shellLoaded, html != nil else { return }
+        guard !isFollowing else { nextPlace = (place, lines); return }
+        isFollowing = true
+        webView.callAsyncJavaScript("kiriPreview.follow(line, rest, lines)",
+                                    arguments: ["line": place.line, "rest": place.rest, "lines": lines],
+                                    in: nil, in: .defaultClient) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isFollowing = false
+                guard let next = self.nextPlace else { return }
+                self.nextPlace = nil
+                self.follow(next.place, lines: next.lines)
             }
         }
     }
@@ -252,7 +277,15 @@ final class MarkdownPreview: NSObject, TextPreview {
                                   dark: match == .darkAqua || match == .accessibilityHighContrastDarkAqua,
                                   highContrast: match == .accessibilityHighContrastAqua
                                       || match == .accessibilityHighContrastDarkAqua,
-                                  textScale: scale, codeFont: EditorFont.shared.shown)
+                                  textScale: scale, codeFont: EditorFont.shared.shown, width: Self.width)
+    }
+
+    /// The setting (Settings ▸ Editor ▸ Preview width).
+    private static var width: PreviewWidth {
+        #if DEBUG || KIRI_SELFTEST
+        if let width = widthForTests { return width }
+        #endif
+        return PreviewWidth(saved: UserDefaults.standard.string(forKey: Prefs.previewWidthKey))
     }
 
     /// Code blocks colored as the editor colors them: Tree-sitter where
@@ -343,7 +376,11 @@ final class MarkdownPreview: NSObject, TextPreview {
 
     /// (Preferences can be written, and so this called, on any thread.)
     @objc private nonisolated func settingsChanged() {
-        Task { @MainActor [weak self] in self?.externalChanged() }
+        Task { @MainActor [weak self] in
+            self?.externalChanged()
+            self?.restyle()
+            self?.tab?.scrollSync.pageChanged(filled: false)
+        }
     }
 
     /// The setting or the answer may have changed: the page is loaded
@@ -378,6 +415,9 @@ final class MarkdownPreview: NSObject, TextPreview {
     fileprivate func received(_ body: Any) {
         guard let message = body as? [String: Any] else { return }
         if let top = message["top"] as? Int { topLine = top }
+        if let place = message["place"] as? [String: Any], let line = place["line"] as? Double, let rest = place["rest"] as? Double {
+            tab?.scrollSync.pageMoved(to: ScrollPlace(line: line, rest: rest))
+        }
         if message["blocked"] as? String == "remote", !refused.remote {
             refused.remote = true
             tellNotice()
@@ -403,6 +443,8 @@ final class MarkdownPreview: NSObject, TextPreview {
     /// it is).
     static var pasteboardForTests: NSPasteboard?
     static var policyForTests: PreviewExternalContent?
+    /// Its width of the page (the saved one stays as it is).
+    static var widthForTests: PreviewWidth?
     /// Forgets the answers, as after a new launch.
     static func forgetAnswersForTests() { answers = [:] }
     #endif

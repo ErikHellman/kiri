@@ -147,6 +147,10 @@ import Testing
         #expect(css.contains("color-scheme: dark"))
         #expect(css.contains("--surface: #251F18;"))
         #expect(css.contains("--syn-keyword: #F08BC0;"))
+        #expect(css.contains("--page-width: 50rem;"))
+        #expect(MarkdownPage.Style(width: .wide).css.contains("--page-width: max(50rem, 75%);"))
+        #expect(MarkdownPage.Style(width: .full).css.contains("--page-width: none;"))
+        #expect(PreviewWidth(saved: nil) == .standard && PreviewWidth(saved: "huge") == .standard && PreviewWidth(saved: "full") == .full)
         #expect(MarkdownPage.Style(codeFont: "JetBrains Mono").css.contains("--mono: \"JetBrains Mono\", ui-monospace"))
     }
 

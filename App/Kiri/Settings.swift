@@ -38,6 +38,12 @@ enum Prefs {
     /// from outside the document's folder (`PreviewExternalContent`);
     /// absent means ask.
     static let previewExternalKey = "previewExternalContent"
+    /// How wide the text of a preview gets (`PreviewWidth`); absent means
+    /// standard.
+    static let previewWidthKey = "previewWidth"
+    /// A Markdown text and the preview beside it scroll together (View ▸
+    /// Sync Scrolling, `ScrollSync`); absent means on.
+    static let syncScrollingKey = "syncScrolling"
     /// A plain launch reopens the last file or folder (`LastOpened`);
     /// absent means on.
     static let reopenAtLaunchKey = "reopenAtLaunch"
@@ -68,10 +74,10 @@ enum Prefs {
 
 /// Kiri ▸ Settings…, in two panes. General has seven groups: Appearance
 /// (the color theme, light or dark), Editor (font, text size, wrapping,
-/// indentation, reopening at launch, reopening subfolders), Motion,
-/// Default app (which files Finder opens in Kiri), Updates, Privacy (crash
-/// reports, analytics, what previews load from elsewhere, feedback) and the
-/// command line tool. Shortcuts has every command's key (`ShortcutsPane`).
+/// the width of previews, indentation, reopening at launch, reopening
+/// subfolders), Motion, Default app (which files Finder opens in Kiri),
+/// Updates, Privacy (crash reports, analytics, what previews load from
+/// elsewhere, feedback) and the command line tool. Shortcuts has every command's key (`ShortcutsPane`).
 struct SettingsView: View {
     static let windowID = "settings"
 
@@ -85,6 +91,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.crashReportsKey) private var crashReports = true
     @AppStorage(Prefs.analyticsKey) private var analytics = true
     @AppStorage(Prefs.previewExternalKey) private var previewExternal = PreviewExternalContent.ask
+    @AppStorage(Prefs.previewWidthKey) private var previewWidth = PreviewWidth.standard
     @AppStorage(Prefs.whatsNewKey) private var whatsNew = true
     @AppStorage(Prefs.reopenAtLaunchKey) private var reopenAtLaunch = true
     @AppStorage(Prefs.reopenSubfoldersKey) private var reopenSubfolders = true
@@ -258,6 +265,9 @@ struct SettingsView: View {
             }
             row("Wrap lines", detail: nil) {
                 Toggle("Wrap lines", isOn: $wrapLines).toggleStyle(.switch).labelsHidden()
+            }
+            row("Preview width", detail: "How wide the text of a Markdown, calendar or mail preview gets. Wide is three quarters of the panel.") {
+                HoneySegmentedPicker(selection: $previewWidth).accessibilityLabel("Preview width")
             }
             row("Indentation", detail: "For a file with no indented lines, in a language without a usual style. An .editorconfig comes first.") {
                 HoneySegmentedPicker(IndentStyle.choices.map { (value: $0.stored, label: $0.choice) }, selection: $indent)

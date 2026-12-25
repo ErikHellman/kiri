@@ -413,9 +413,13 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             self?.blame?.hideCard()
             self?.gitChanges?.layoutChanged()
             self?.positionChanged()
+            self?.tab?.scrollSync.textMoved(byHand: false)
         }
         view.onSized = { [weak self] in self?.applyPendingPosition() }
-        view.onLiveScroll = { [weak self] in self?.model.statusRest.activity() }
+        view.onLiveScroll = { [weak self] in
+            self?.model.statusRest.activity()
+            self?.tab?.scrollSync.textMoved(byHand: true)
+        }
         view.onPointer = { [weak self] point, size in self?.model.statusRest.pointerMoved(to: point, in: size) }
         applyFont()
     }

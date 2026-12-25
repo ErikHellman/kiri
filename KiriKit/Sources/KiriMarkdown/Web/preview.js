@@ -27,26 +27,115 @@
     return best;
   };
 
+  /** Where `jump` left the page: a scroll event there isn't the reader's. */
+  let jumpedTo = null;
+  /** Scrolls the page from here, not by the reader's hand. */
+  const jump = (y) => {
+    window.scrollTo(0, y);
+    jumpedTo = window.scrollY;
+  };
+
   /** Scrolls the block that has `line` to the top; returns that block's line. */
   const scrollToLine = (line) => {
-    if (line <= 1) { window.scrollTo(0, 0); return 1; }
+    if (line <= 1) { jump(0); return 1; }
     let target = null;
     for (const el of blocks()) {
       const l = Number(el.dataset.line);
       if (l <= line) target = el; else break;
     }
-    if (!target) { window.scrollTo(0, 0); return 1; }
+    if (!target) { jump(0); return 1; }
     const y = target.getBoundingClientRect().top + window.scrollY - 12;
-    window.scrollTo(0, Math.max(0, y));
+    jump(Math.max(0, y));
     return topLine();
   };
 
+  // MARK: Sync Scrolling
+
+  // Beside its text the page follows the text's scrolling (`follow`), and
+  // tells the app when the reader scrolls it, so that the text follows.
+  // Both go by a place: the line at the top, with how far into it, and how
+  // many screens the end is away (`ScrollPlace` has the same arithmetic).
+
+  /** The text has been followed: the page tells where it is scrolled to. */
+  let syncing = false;
+  /** The reader scrolled the page last, not the text. */
+  let leads = false;
+  /** The place the page was last asked to show. */
+  let followed = null;
+  /** How many lines the text has. */
+  let lineCount = 0;
+  /** Where lines are on the page, both rising: `[{line, y}]`; null when to be measured. */
+  let marks = null;
+
+  const pageMarks = () => {
+    if (marks) return marks;
+    const list = [{ line: 1, y: 0 }];
+    const add = (line, y) => {
+      const last = list[list.length - 1];
+      if (line > last.line && y > last.y) list.push({ line, y });
+    };
+    for (const el of blocks()) {
+      const r = el.getBoundingClientRect();
+      // (12 px below the top, as `scrollToLine` leaves a block.)
+      if (r.height > 0) add(Number(el.dataset.line), r.top + window.scrollY - 12);
+    }
+    add(lineCount + 1, document.getElementById("kiri-page").getBoundingClientRect().bottom + window.scrollY - 12);
+    marks = list;
+    return list;
+  };
+
+  /** `value` on the scale `from`, put on the scale `to`, between the two marks around it. */
+  const between = (value, from, to) => {
+    const list = pageMarks();
+    let low = 0, high = list.length - 1;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (list[middle][from] <= value) low = middle; else high = middle - 1;
+    }
+    const a = list[low], b = list[low + 1];
+    if (!b) return a[to];
+    return a[to] + (b[to] - a[to]) * Math.max(0, value - a[from]) / (b[from] - a[from]);
+  };
+
+  /** The most the page scrolls. */
+  const pageEnd = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+
+  const placeNow = () => {
+    const end = pageEnd();
+    const y = Math.min(Math.max(window.scrollY, 0), end);
+    const screen = Math.min(window.innerHeight, end);
+    return { line: between(y, "y", "line"), rest: screen > 0 ? Math.min((end - y) / screen, 1) : 1 };
+  };
+
+  const goTo = (place) => {
+    const end = pageEnd();
+    jump(end - place.rest * (end - Math.min(between(place.line, "line", "y"), end)));
+  };
+
+  // A picture that loads, a section that opens or another width moves the
+  // blocks: the page stays at the text's place.
+  const size = () => [document.documentElement.scrollHeight, window.innerWidth, window.innerHeight].join(" ");
+  let sizeThen = "";
+  const settle = () => {
+    marks = null;
+    sizeThen = size();
+    if (syncing && !leads && followed) goTo(followed);
+  };
+  new ResizeObserver(settle).observe(document.getElementById("kiri-page"));
+
   // Where the reader is, told to the app once scrolling settles, so
-  // switching back to the text shows the same place.
+  // switching back to the text shows the same place; beside the text, at
+  // each step too.
   let scrollTimer = 0;
   window.addEventListener("scroll", () => {
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => post({ top: topLine() }), 120);
+    if (!syncing || (jumpedTo !== null && Math.abs(window.scrollY - jumpedTo) < 1)) return;
+    // (Moved by a change of size, not by the reader.)
+    if (!leads && size() !== sizeThen) return settle();
+    jumpedTo = null;
+    leads = true;
+    post({ place: placeNow() });
   }, { passive: true });
 
   const addCopyButtons = (root) => {
@@ -518,8 +607,8 @@
     post({ blocked: "remote" });
   });
 
-  /** A page style without its text size. */
-  const colorsOf = (css) => css.replace(/--scale:[^;]*;/, "");
+  /** A page style without its sizes. */
+  const colorsOf = (css) => css.replace(/--(scale|page-width):[^;]*;/g, "");
 
   const state = () => Object.assign({ top: topLine(), waiting: waiting() }, external());
 
@@ -537,8 +626,11 @@
     async show(html, style, line, inFolder) {
       const page = document.getElementById("kiri-page");
       const keep = line === null ? topLine() : line;
-      // Only the text size changed (a pinch, many times a second): the
-      // diagrams, drawn in the theme's colors, stay as they are.
+      // Beside the text, the exact place, not only its block.
+      const place = syncing && line === null ? placeNow() : null;
+      const stay = () => { if (place) goTo(place); else scrollToLine(keep); };
+      // Only the text size or the width changed (a pinch, many times a
+      // second): the diagrams, drawn in the theme's colors, stay as they are.
       const recolored = style !== null && colorsOf(style) !== colorsOf(document.getElementById("kiri-style").textContent);
       if (style !== null) document.getElementById("kiri-style").textContent = style;
       if (html !== null) {
@@ -550,22 +642,40 @@
         restoreTasks(page);
         prepareZoomables(page);
       }
-      scrollToLine(keep);
+      marks = null;
+      stay();
       if (window.mermaid && document.querySelector("figure.mermaid") && (html !== null || recolored)) {
         await drawMermaid();
         prepareZoomables(page);
-        scrollToLine(keep);
+        marks = null;
+        stay();
       }
       return state();
     },
     /** Draws the diagrams again (Mermaid has loaded), keeping the place. */
     async redraw(line) {
       const keep = line === null ? topLine() : line;
+      const place = syncing && line === null ? placeNow() : null;
       await drawMermaid();
       prepareZoomables(document.getElementById("kiri-page"));
-      scrollToLine(keep);
+      marks = null;
+      if (place) goTo(place); else scrollToLine(keep);
       return state();
     },
+    /**
+     * The text beside the page is scrolled to `line` (with how far into
+     * it) of its `lines`, `rest` screens from its end: the page goes there,
+     * and from now on tells where the reader scrolls it.
+     */
+    follow(line, rest, lines) {
+      syncing = true;
+      leads = false;
+      if (lines !== lineCount) { lineCount = lines; marks = null; }
+      followed = { line, rest };
+      goTo(followed);
+    },
+    /** Where the page is, for the self-test. */
+    place: () => Object.assign(placeNow(), { y: window.scrollY, end: pageEnd() }),
     /**
      * A pinch's magnification, or a ⌘-scroll's (`amount`, 0.1 is 10%
      * larger), at (x, y) in the window; `began` for a gesture's first.

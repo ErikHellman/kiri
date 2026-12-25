@@ -79,6 +79,7 @@ A window can show two tabs next to each other, under one tab strip.
 - Drag the gap between the sides to change their widths. Double-click it to make them equal.
 - View ▸ Swap Sides and Window ▸ Move Tab to Other Side change the order.
 - View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown, SVG, CSV, calendar, mail or RTF file with its preview beside it. The preview follows your typing. While only the preview shows, a button beside the Text / Preview switch does the same. Click it again to show only the text.
+- The text of a Markdown file and the preview beside it scroll together. Scroll either side, and the other side follows. To scroll them separately, turn off View ▸ Sync Scrolling.
 - If the window is too narrow, it becomes wider. A split window is split again at the next launch.
 
 ## Folder sidebar
@@ -302,6 +303,7 @@ Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃�
 - Front matter shows as a table at the top: YAML between `---` lines, or TOML between `+++` lines.
 - ```` ```mermaid ```` blocks become diagrams in the colors of the theme. Mermaid is part of the app. It loads only when a file has a diagram.
 - When you switch, Kiri keeps your position in the file.
+- Settings ▸ Editor ▸ Preview width sets the width of the column. Standard is easy to read. Wide uses 75% of the panel, and Full uses all of it. In a narrow panel, all three look the same. The setting also applies to calendars and mails.
 
 **Links, pictures and safety**
 
@@ -537,7 +539,7 @@ Settings (⌘,) has two panes.
 | Group | Settings |
 |---|---|
 | Appearance | Theme, light or dark |
-| Editor | Font, text size, wrap lines, indentation, reopen at launch, reopen subfolders |
+| Editor | Font, text size, wrap lines, preview width, indentation, reopen at launch, reopen subfolders |
 | Motion | Motion, typing animations |
 | Default app | Which files Finder opens in Kiri. See [Default app](#default-app) |
 | Updates | Automatic checks, What's new |
