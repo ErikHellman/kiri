@@ -878,7 +878,7 @@ flowchart TD
     PR["Pull request"] --> CI["ci.yml<br/>lint, linux, macos"]
     CI --> Main["main"]
     Main --> Night["nightly.yml<br/>universal Release build"]
-    Main -- "site/ changed" --> Pages["pages.yml<br/>kiri.hellsoft.se"]
+    Main -- "site/ or docs/promo/ changed" --> Pages["pages.yml<br/>kiri.hellsoft.se"]
     Main -- "tag vX.Y.Z" --> Prep["release.yml<br/>prepare"]
     Prep --> Build["build<br/>no secrets"]
     Build --> Sign["sign<br/>waits for approval"]
@@ -889,7 +889,7 @@ flowchart TD
 
 [docs/RELEASING.md](docs/RELEASING.md) describes each step.
 
-The website is the static folder `site/`. Two scripts in `scripts/promo` make its images (`promo.mjs`) and its clips (`videos.sh`). [site/AGENTS.md](site/AGENTS.md) describes them. The site counts visits with Vaka (`site/analytics.js`), without cookies and without storage in the browser.
+The website is the static folder `site/`. Three scripts in `scripts/promo` make its images (`promo.mjs`), its clips (`videos.sh`) and its press kit (`press-kit.sh`). `pages.yml` runs `press-kit.sh` before it publishes, so the zip is not in git. [site/AGENTS.md](site/AGENTS.md) describes them. The site counts visits with Vaka (`site/analytics.js`), without cookies and without storage in the browser.
 
 ## 20. Where to change what
 

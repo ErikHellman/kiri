@@ -14,3 +14,6 @@ build/
 
 # Python bytecode (scripts/fake-log.py)
 __pycache__/
+
+# The press kit of the website, made by scripts/promo/press-kit.sh
+/site/press/
