@@ -12,8 +12,35 @@ A beautiful text editor for quick edits. **[kiri.hellsoft.se](https://kiri.hells
 
 Kiri is a native text editor for macOS 26. It is made for quick edits: open a file, change it, and go back to work. It starts in about half a second, colors the syntax of common languages and opens files of any size. It does not replace an IDE.
 
+## Screenshots
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/09-readme-editor-dark.webp">
+  <img alt="A Swift file in Kiri, with tabs and the folder sidebar" src="docs/screenshots/08-readme-editor-light.webp">
+</picture>
+</p>
+
+The editor, with tabs and a folder sidebar. Kiri has a light and a dark look.
+
+![A Markdown file in Kiri, with the text on the left and the preview on the right](docs/screenshots/10-readme-markdown.webp)
+
+Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃⌘P). The preview follows your typing.
+
+<table>
+  <tr>
+    <td width="50%"><img alt="A CSV file in Kiri as a table, sorted by one column and filtered by another" src="docs/screenshots/11-readme-csv.webp"></td>
+    <td width="50%"><img alt="A YAML file on another computer in Kiri, with the remote folder in the sidebar" src="docs/screenshots/12-readme-ssh.webp"></td>
+  </tr>
+  <tr>
+    <td>A CSV file as a table, with a sort and a filter</td>
+    <td>A file on another computer, over SSH</td>
+  </tr>
+</table>
+
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Command line](#command-line)
