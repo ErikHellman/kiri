@@ -889,7 +889,9 @@ flowchart TD
 
 [docs/RELEASING.md](docs/RELEASING.md) describes each step.
 
-The website is the static folder `site/`. Three scripts in `scripts/promo` make its images (`promo.mjs`), its clips (`videos.sh`) and its press kit (`press-kit.sh`). `pages.yml` runs `press-kit.sh` before it publishes, so the zip is not in git. No script makes `docs/promo/ad.webp`, the animated picture at the top of the README: it is the 20-second ad, 1280 pixels wide at 15 frames per second. GitHub does not play an MP4 file from the repository in a README. [site/AGENTS.md](site/AGENTS.md) describes them. The site counts visits with Vaka (`site/analytics.js`), without cookies and without storage in the browser.
+The website is the static folder `site/`. Three scripts in `scripts/promo` make its images (`promo.mjs`), its clips (`videos.sh`) and its press kit (`press-kit.sh`). `pages.yml` runs `press-kit.sh` before it publishes, so the zip is not in git. [site/AGENTS.md](site/AGENTS.md) describes them. The site counts visits with Vaka (`site/analytics.js`), without cookies and without storage in the browser.
+
+No script makes `docs/promo/ad.webp`, the animated picture at the top of the README: it is the 20-second ad, 1280 pixels wide at 15 frames per second. GitHub does not play an MP4 file from the repository in a README.
 
 ## 20. Where to change what
 
