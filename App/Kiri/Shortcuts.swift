@@ -62,6 +62,7 @@ enum Keys {
     static var revertChange: KeyboardShortcut? { ShortcutStore.shared.shortcut(.revertChange) }
     static var splitEditor: KeyboardShortcut? { ShortcutStore.shared.shortcut(.splitEditor) }
     static var previewToSide: KeyboardShortcut? { ShortcutStore.shared.shortcut(.previewToSide) }
+    static var syncScrolling: KeyboardShortcut? { ShortcutStore.shared.shortcut(.syncScrolling) }
     static var swapSides: KeyboardShortcut? { ShortcutStore.shared.shortcut(.swapSides) }
     static var focusLeftSide: KeyboardShortcut? { ShortcutStore.shared.shortcut(.focusLeftSide) }
     static var focusRightSide: KeyboardShortcut? { ShortcutStore.shared.shortcut(.focusRightSide) }
@@ -215,6 +216,7 @@ struct ShortcutGroup: Identifiable {
             Item("Open to the side by dragging", "Drag a tab or a file to a side"),
             Item("Keyboard to the left / right side", "\(g(Keys.focusLeftSide))  \(g(Keys.focusRightSide))"),
             Item("Markdown or SVG preview beside its text", Keys.previewToSide),
+            Item("Scroll text and preview together", "View menu"),
             Item("Swap sides", "View menu"),
             Item("Move tab to the other side", "Window menu"),
             Item("Half and half", "Double-click the gap"),

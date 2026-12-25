@@ -26,14 +26,16 @@ public enum MarkdownPage {
         public var textScale: Double
         /// The editor's font family, "" for SF Mono.
         public var codeFont: String
+        public var width: PreviewWidth
 
         public init(theme: Honey.Theme = .honey, dark: Bool = false, highContrast: Bool = false, textScale: Double = 1,
-                    codeFont: String = "") {
+                    codeFont: String = "", width: PreviewWidth = .standard) {
             self.theme = theme
             self.dark = dark
             self.highContrast = highContrast
             self.textScale = textScale
             self.codeFont = codeFont
+            self.width = width
         }
 
         /// The CSS that sets the page's colors (`--fg`, `--syn-keyword`…)
@@ -45,6 +47,7 @@ public enum MarkdownPage {
             }
             let family = codeFont.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "\\", with: "")
             out += "  --mono: \(family.isEmpty ? "" : "\"\(family)\", ")ui-monospace, \"SF Mono\", Menlo, monospace;\n"
+            out += "  --page-width: \(width.css);\n"
             out += "  --scale: \(textScale);\n}\n"
             return out
         }

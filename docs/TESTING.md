@@ -68,7 +68,8 @@ cd KiriKit && swift test
 | Release notes | `ReleaseNotesTests` |
 | The question for feedback: days, time zones, a wrong clock, each reason not to ask. The email address in the form | `FeedbackAskTests` |
 | Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
-| Markdown to HTML | `MarkdownHTMLTests` |
+| Markdown to HTML, and the widths of the preview | `MarkdownHTMLTests` |
+| The place that the text and the preview tell each other | `ScrollPlaceTests` |
 | Front matter | `FrontMatterTests` |
 | Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
 | Mails: parts, encodings, attachments, safety | `MailPageTests` |
@@ -310,6 +311,7 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 - A narrow window becomes wider. A tab that moves out ends the split. A restored window is split again.
 - Preview to the Side follows typing and can have the keyboard. ⌃⌘P or another tab ends it.
 - The button for the preview beside the text: when the top bar has it, what it does, and the position in the file.
+- Sync Scrolling: the preview follows the text, and the text follows the preview, also at both ends. The side that follows does not move the other side. With Sync Scrolling off, each side stays. The text keeps its top line when the split makes it narrower. After a split, the preview alone keeps its line when its width changes.
 - The group in the Keyboard Shortcuts window.
 
 ### `-KiriMarkdownTest`
@@ -329,6 +331,7 @@ The test checks:
 - **The page:** front matter first, Nunito, colored code with a Copy button, GitHub's table, tasks, alert and strikethrough, a picture from the folder, and a transparent background. Dark mode changes the page and the diagrams.
 - **Task boxes:** a click and Space tick a box only in the page. A new rendering keeps the tick.
 - **Diagrams:** two are drawn, and the broken one shows its error. Each one zooms separately, with a pinch, ⌘-scroll, the buttons and the keyboard. A new rendering keeps the zoom. A double-click and the percentage restore it. A pinch over the text changes the text size.
+- **Preview width:** the column at Standard, Wide and Full. The line at the top stays.
 - **Safety:** no script of the file runs. Links do not change the page. A link to an app, a folder or another app's kind of link asks first, and Cancel opens nothing. Pictures from the internet and from outside the folder wait for Accept. Deny, Always Deny and Always Allow work.
 - Another language closes the preview.
 

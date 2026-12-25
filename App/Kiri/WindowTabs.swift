@@ -66,6 +66,8 @@ import SwiftUI
     @ObservationIgnored private(set) var hexViewer: HexViewer?
     /// The preview beside the text renders again a moment after the last key.
     @ObservationIgnored var besideRender: DispatchWorkItem?
+    /// The text and the preview beside it scroll together.
+    @ObservationIgnored private(set) lazy var scrollSync = ScrollSync(tab: self)
     /// The tab opened on the preview of its file (SVG, RTF), which isn't drawn yet: the
     /// slot shows the paper until it is, not the text (`TabEditorSlot.show`).
     @ObservationIgnored var opensInPreview = false
