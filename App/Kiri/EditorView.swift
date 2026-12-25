@@ -353,6 +353,10 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private var fontFamily = ""
     private var lineIndex = LineIndex()
     private var highlighter: SyntaxHighlighter?
+    #if DEBUG || KIRI_SELFTEST
+    /// All of the text is colored, not only what was on the screen.
+    var hasAllColors: Bool { highlighter?.isFilled ?? true }
+    #endif
     /// The longest line the document has had since it loaded (UTF-16
     /// units): it only grows, so the status bar's width does too.
     private var longestLine = 0
@@ -549,8 +553,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             let before = lineIndex
             if old.upperBound <= lineIndex.length {
                 lineIndex.replace(range: old, with: inserted)
-                highlighter?.didEdit(SyntaxEdit(old: old, newLength: editedRange.length, before: before,
-                                                after: lineIndex))
+                highlighter?.didEdit(SyntaxEdit(old: old, newLength: editedRange.length, before: before, after: lineIndex),
+                                     old: old, newLength: editedRange.length)
             } else {
                 lineIndex = LineIndex(textStorage.string)
                 highlighter?.textReplaced()

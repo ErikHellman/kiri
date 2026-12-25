@@ -120,6 +120,23 @@ public struct SyntaxSnapshot: @unchecked Sendable {
     let tree: Tree
     /// Immutable copy of the text this tree describes.
     public let text: NSString
+    /// Where the parse found something else than the one before it did, in
+    /// this text; nil for the first parse. What was typed or deleted there is
+    /// not always in it: a word in a comment changes no node.
+    public let changes: [Range<Int>]?
+
+    init(grammar: SyntaxGrammar, tree: Tree, text: NSString, changes: [Range<Int>]? = nil) {
+        self.grammar = grammar
+        self.tree = tree
+        self.text = text
+        self.changes = changes
+    }
+
+    /// The same parse for another thread to read (Tree-sitter's trees are
+    /// for one thread each; a copy costs nothing).
+    public func copy() -> SyntaxSnapshot? {
+        tree.copy().map { SyntaxSnapshot(grammar: grammar, tree: $0, text: text, changes: changes) }
+    }
 
     /// Highlighted spans that intersect `range` (UTF-16), innermost last.
     public func spans(in range: Range<Int>) -> [SyntaxSpan] {
@@ -210,9 +227,13 @@ public final class SyntaxParser: @unchecked Sendable {
             tree = nil
             return nil
         }
+        // (Compared with the tree that has the edits, whose offsets are the new text's.)
+        let changes = tree.map { old in
+            new.changedRanges(from: old).map { Int($0.bytes.lowerBound / 2)..<Int($0.bytes.upperBound / 2) }
+        }
         tree = new
         guard let copy = new.copy() else { return nil }
-        return SyntaxSnapshot(grammar: grammar, tree: copy, text: text)
+        return SyntaxSnapshot(grammar: grammar, tree: copy, text: text, changes: changes)
     }
 
     /// Feeds the parser UTF-16LE chunks straight from the NSString (random
