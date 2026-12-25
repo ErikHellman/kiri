@@ -180,7 +180,10 @@ private struct TabScreen: View {
             }
             Spacer(minLength: 0)
             if let state = tabs.branch.repository?.state {
-                BranchLabel(state: state, compact: rowWidth < BranchLabel.fullWidth).transition(.opacity)
+                BranchLabel(state: state, compact: rowWidth < BranchLabel.fullWidth)
+                    // It isn't a button, so it is title bar like the canvas around it.
+                    .titleBar(of: { tabs.window })
+                    .transition(.opacity)
             }
             if model.blameAvailable {
                 BlameButton(model: model).transition(.opacity)
@@ -207,8 +210,8 @@ private struct TabScreen: View {
         .frame(height: 32)
         .padding(.top, Honey.gap)
         .background {
-            // Empty canvas in the top bar moves the window, as a title bar would.
-            Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture())
+            // Empty canvas in the top bar moves and zooms the window, as a title bar would.
+            Color.clear.titleBar(of: { tabs.window })
         }
     }
 

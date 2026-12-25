@@ -34,9 +34,6 @@ struct BranchLabel: View {
         .padding(.horizontal, 4)
         .frame(height: 30)
         .animation(motion.shape, value: state)
-        // The window moves by it, as by the empty canvas around it.
-        .contentShape(Rectangle())
-        .gesture(WindowDragGesture())
         .help(state.help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Git branch")
