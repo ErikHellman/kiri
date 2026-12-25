@@ -288,7 +288,24 @@ final class EditorChanges {
             hidePeek()
             return
         }
+        // (Far from the viewport it isn't measured, which would move the
+        // text: the peek waits on the side where its change is.)
+        let offset = currentLineOffset(of: change), clip = container.scrollView.contentView.bounds
+        if let visible = container.textView.visibleCharacters(), !visible.range.isEmpty,
+           offset < visible.range.lowerBound - Self.peekReach || offset > visible.range.upperBound + Self.peekReach {
+            peek.place(in: container, below: offset < visible.range.lowerBound ? clip.minY - 10_000 : clip.maxY)
+            return
+        }
         peek.place(in: container, below: bottom(of: change))
+    }
+
+    /// How far out of the viewport, in UTF-16 units, a change still has its
+    /// peek placed by where it is: the peek is taller than a line.
+    private static let peekReach = 2000
+
+    private func currentLineOffset(of change: GitChange) -> Int {
+        guard let index = controller?.currentLineIndex else { return 0 }
+        return index.starts[max(0, min(change.lastLine, index.lineCount - 1))]
     }
 
     /// Where the peek goes, in the text view: below the change's last line

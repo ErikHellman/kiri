@@ -44,6 +44,11 @@ final class EditorEffects {
         updateColors()
     }
 
+    #if DEBUG || KIRI_SELFTEST
+    var shownCaret: NSRect? { caretLayer.isHidden ? nil : caretLayer.frame }
+    var shownLine: NSRect? { lineLayer.isHidden ? nil : lineLayer.frame }
+    #endif
+
     func remove() {
         lineLayer.removeFromSuperlayer()
         caretLayer.removeFromSuperlayer()
@@ -58,11 +63,15 @@ final class EditorEffects {
         }
     }
 
-    /// Call after the selection, the text or the layout changed.
+    /// Call after the selection, the text or (not `animated`) the layout
+    /// changed. A new layout, which every step of a scroll is, doesn't
+    /// measure a caret far from the viewport: its layers are hidden until it
+    /// comes near again.
     func update(animated: Bool = true) {
         guard let textView else { return }
-        let lineRect = textView.highlightsCurrentLine ? textView.currentLineRect() : nil
-        let caretRect = textView.caretRect()
+        let measures = animated || textView.caretIsNearViewport
+        let lineRect = measures && textView.highlightsCurrentLine ? textView.currentLineRect() : nil
+        let caretRect = measures ? textView.caretRect() : nil
         let showCaret = caretRect != nil && textView.isCaretActive
 
         CATransaction.begin()
@@ -202,6 +211,15 @@ final class EditorEffects {
     }
 }
 
+extension NSTextLayoutManager {
+    /// Whether `location` is in the text laid out for the viewport (yes
+    /// before there is a viewport).
+    func isNearViewport(_ location: any NSTextLocation) -> Bool {
+        guard let viewport = textViewportLayoutController.viewportRange else { return true }
+        return location.compare(viewport.location) != .orderedAscending && location.compare(viewport.endLocation) != .orderedDescending
+    }
+}
+
 extension KiriTextView {
     /// The caret's rect (zero width), or nil with a selection.
     func caretRect() -> NSRect? {
@@ -281,6 +299,8 @@ extension KiriTextView {
         guard depth == 0, i >= 0, i < text.length, i != start,
               let caretLoc = tlm.textSelections.first?.textRanges.first?.location,
               let loc = tlm.location(caretLoc, offsetBy: i - sel.location),
+              // (Not measured out of sight: that would move the text.)
+              tlm.isNearViewport(loc),
               let end = tlm.location(loc, offsetBy: 1),
               let range = NSTextRange(location: loc, end: end) else { return nil }
         var rect: NSRect?

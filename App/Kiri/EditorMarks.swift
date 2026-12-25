@@ -135,7 +135,7 @@ final class EditorMarks {
             layer.cornerRadius = 4
             layer.zPosition = 5
         }
-        if lineShown, let rect = textView.currentLineRect() {
+        if lineShown, textView.caretIsNearViewport, let rect = textView.currentLineRect() {
             if lineBand.superlayer == nil { Self.add(lineBand, to: host) }
             lineBand.frame = rect
             lineBand.isHidden = false

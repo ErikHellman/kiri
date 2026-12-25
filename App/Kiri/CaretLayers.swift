@@ -54,6 +54,8 @@ final class CaretLayers {
 
     func update(_ carets: MultiCaret?, animated: Bool) {
         guard let textView, let host = textView.layer else { return }
+        // (The first caret far away is not measured, as in `EditorEffects`.)
+        let measures = textView.caretIsNearViewport
         let mode = textView.animation
         var frames: [(id: Int, parent: Int?, frame: NSRect)] = []
         var lines: [NSRect] = []
@@ -61,7 +63,7 @@ final class CaretLayers {
         if let carets, let visible = textView.visibleCharacters() {
             let scale = textView.window?.backingScaleFactor ?? 2
             let active = textView.isCaretActive
-            let current = textView.highlightsCurrentLine ? textView.currentLineRect() : nil
+            let current = measures && textView.highlightsCurrentLine ? textView.currentLineRect() : nil
             for caret in carets.carets.dropFirst() where caret.range.lowerBound <= visible.range.upperBound
                 && caret.range.upperBound >= visible.range.lowerBound {
                 guard frames.count + selected.count < Self.limit else { break }
@@ -115,7 +117,9 @@ final class CaretLayers {
                 EditorEffects.fade(bar, from: 0, duration: Honey.quick)
             }
         }
-        mainFrame = textView.caretRect().map { NSRect(x: $0.minX - 1, y: $0.minY, width: EditorEffects.caretWidth, height: $0.height) }
+        mainFrame = (measures ? textView.caretRect() : nil).map {
+            NSRect(x: $0.minX - 1, y: $0.minY, width: EditorEffects.caretWidth, height: $0.height)
+        }
         CATransaction.commit()
     }
 
