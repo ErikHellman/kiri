@@ -41,6 +41,9 @@ Download        https://github.com/ErikHellman/kiri/releases/latest
 Privacy         https://kiri.hellsoft.se/privacy.html
 Company         https://hellsoft.se
 
+Contact
+Erik Hellman    erik.hellman@hellsoft.se
+
 Notes for writers
 - Write the name as "Kiri". If a reader can confuse it with a different
   product with the same name, write "the Kiri text editor".
