@@ -8,7 +8,7 @@
 
 A beautiful text editor for quick edits. **[kiri.hellsoft.se](https://kiri.hellsoft.se)** · **[Download for Mac](https://github.com/ErikHellman/kiri/releases/latest)**
 
-[![Kiri, a text editor for the Mac, in light and dark](docs/promo/hero.png)](https://kiri.hellsoft.se)
+[![Kiri opens a PDF, a CSV file, an Excel sheet, a zip archive, a 629 MB log, a program and a file on a server](docs/promo/ad.webp)](https://kiri.hellsoft.se/#tour)
 
 Kiri is a native text editor for macOS 26. It is made for quick edits: open a file, change it, and go back to work. It starts in about half a second, colors the syntax of common languages and opens files of any size. It does not replace an IDE.
 

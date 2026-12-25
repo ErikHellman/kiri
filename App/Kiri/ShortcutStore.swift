@@ -20,7 +20,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case splitEditor, previewToSide, swapSides, focusLeftSide, focusRightSide, typingAnimations
     case chooseLanguage, byteOrderMark, shiftRight, shiftLeft, toggleComment
     case nextTab, previousTab, moveTabToNewWindow, moveToOtherSide, mergeAllWindows, bringAllToFront
-    case shortcuts, commandLineHelp, whatsNew, sendFeedback
+    case shortcuts, commandLineHelp, whatsNew, sendFeedback, discussOnGitHub
 
     var id: String { rawValue }
 
@@ -124,6 +124,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .commandLineHelp: Info(title: "Command Line Tool", menu: .help, keywords: "kiri terminal")
         case .whatsNew: Info(title: "What's New in Kiri", menu: .help, keywords: "release notes")
         case .sendFeedback: Info(title: "Send Feedback…", menu: .help, keywords: "bug report")
+        case .discussOnGitHub: Info(title: "Discuss Kiri on GitHub", menu: .help, keywords: "feedback idea missing discussions")
         }
     }
 
