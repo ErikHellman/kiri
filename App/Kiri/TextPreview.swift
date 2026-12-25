@@ -90,6 +90,23 @@ enum TextPreviewKind: CaseIterable {
         }
     }
 
+    /// The top bar's button that shows both, and its help.
+    var showBesideLabel: String {
+        switch self {
+        case .table: "Show Text and Table Side by Side"
+        case .svg: "Show Text and Picture Side by Side"
+        case .markdown, .calendar, .mail, .richText: "Show Text and Preview Side by Side"
+        }
+    }
+
+    var showBesideHelp: String {
+        switch self {
+        case .table: "Show the text and the table side by side"
+        case .svg: "Show the text and the picture side by side"
+        case .markdown, .calendar, .mail, .richText: "Show the text and the preview side by side"
+        }
+    }
+
     fileprivate var event: String {
         switch self {
         case .markdown: "markdown_preview"
@@ -275,12 +292,13 @@ extension DocumentTab {
     /// the top of the text, and shown on its side once it is ready.
     func startPreviewBeside() {
         guard let preview = makePreview() else { return }
+        scrollSync.pageStarts()
         if preview.view.superview == nil, container.bounds.width > 0 {
             var frame = container.frame
             frame.size.width = max(frame.width / 2, 200)
             preview.view.frame = frame
         }
-        preview.show(text: previewText, file: document.location, line: topTextLine) { [weak self] in
+        preview.show(text: previewText, file: document.location, line: lineForPreview) { [weak self] in
             guard let self, self.previewsBeside else { return }
             self.window?.previewSlot(for: self)?.showPreviewBeside(self)
         }
@@ -292,6 +310,7 @@ extension DocumentTab {
     /// file), keeping its place.
     func textChangedBesidePreview() {
         guard previewsBeside else { return }
+        scrollSync.textEdited()
         besideRender?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.previewsBeside else { return }

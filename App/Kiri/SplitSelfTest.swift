@@ -18,7 +18,7 @@ import WebKit
 /// tab coming to the keyboard's side, a file that shows already, a
 /// window too narrow growing, a tab moved out ending the split, the
 /// split kept for the next launch, and Preview to the Side following the
-/// text as it is typed.
+/// text as it is typed and as it is scrolled, with its button in the top bar.
 extension SelfTest {
     private static var splitStarted = false
 
@@ -717,6 +717,8 @@ extension SelfTest {
         b.setTextPreview(true)
         let inPlace = await f.wait(4) { b.markdownPreview?.webView.superview === f.window.editorSlot }
         report(inPlace && !f.tabs.isSplit && b.showsTextPreview, "⌃⌘P then shows the preview in the text's place and ends the split (\(f.layout))")
+        await previewBesideButtonChecks(f, b)
+        await scrollSyncChecks(f, b)
         b.setTextPreview(false)
         await settle(200)
         // Another tab ends it too.
@@ -728,6 +730,129 @@ extension SelfTest {
         // A plain text file has no preview to show.
         report(f.tabs.togglePreviewBeside(source: .menu) == false && !f.tabs.isSplit, "a Swift file has no preview to show beside it")
         b.document.updateChangeCount(.changeCleared)
+    }
+
+    /// The top bar's button: there while the preview shows in the text's
+    /// place, it puts the text on the left and the preview on the right, at
+    /// the same part of the file; then it leaves the text alone.
+    private static func previewBesideButtonChecks(_ f: SplitFixture, _ b: DocumentTab) async {
+        let show = TextPreviewKind.markdown.showBesideLabel, hide = "Show Only the Text"
+        // Long enough to scroll.
+        b.setTextPreview(false)
+        let text = b.container.textView
+        text.insertText((1...150).map { "\nParagraph \($0) of the hive.\n" }.joined(),
+                        replacementRange: NSRange(location: (text.string as NSString).length, length: 0))
+        await settle(200)
+        b.controller.scroll(toTopLine: 120)
+        await wakeAccessibility()
+        guard f.window.occlusionState.contains(.visible) else {
+            print("SELFTEST SKIP the button for the preview beside the text (the window is covered)")
+            return
+        }
+        func button(_ name: String) -> AccessibilityElement? {
+            accessibilityElements(of: f.window).first { $0.role == NSAccessibility.Role.button.rawValue && $0.name == name }
+        }
+        report(button(show) == nil && button(hide) == nil, "with only the text, the top bar has no button for the preview beside it")
+        b.setTextPreview(true)
+        // (The page says where it is a moment after it is in the window.)
+        _ = await f.wait(4) {
+            b.markdownPreview?.webView.superview === f.window.editorSlot && (b.markdownPreview?.topLine ?? 0) > 100 && button(show) != nil
+        }
+        guard let open = button(show) else { report(false, "with only the preview, the top bar has the button “\(show)”"); return }
+        let line = b.markdownPreview?.topLine ?? 0
+        open.press()
+        let ready = await f.wait(6) { f.slotsShowTheirTabs && f.tabs.beside == .preview && button(hide) != nil }
+        report(ready && f.layout == "b.md* | b.md (preview)" && !b.showsTextPreview && button(show) == nil,
+               "the button shows the text on the left and the preview on the right (\(f.layout), drawn \(f.slotsShowTheirTabs))")
+        await settle(600)
+        let after = b.markdownPreview?.topLine ?? 0
+        report(line > 100 && abs(after - line) <= 2, "the preview stays at its part of the file (line \(line) → \(after))")
+        let top = b.controller.scrollPlace?.line ?? 0
+        report(abs(top - Double(line)) <= 2, "and so does the text, in its narrower panel (line \(line) → \(top))")
+        button(hide)?.press()
+        let alone = await f.wait(4) { !f.tabs.isSplit && button(hide) == nil }
+        report(alone && !b.showsTextPreview && f.layout == "b.md*", "pressed again, it leaves the text alone (\(f.layout))")
+    }
+
+    /// View ▸ Sync Scrolling: the text and the preview beside it scroll
+    /// together, whichever is scrolled, and the one that follows never
+    /// moves the other. (The text is the long one of the button's checks.)
+    private static func scrollSyncChecks(_ f: SplitFixture, _ b: DocumentTab) async {
+        ScrollSync.isOnForTests = true
+        defer { ScrollSync.isOnForTests = nil }
+        if !f.tabs.isSplit { _ = f.tabs.togglePreviewBeside(source: .menu) }
+        guard await f.wait(6, until: { f.slotsShowTheirTabs && f.tabs.beside == .preview }), let web = b.markdownPreview?.webView,
+              let scroll = b.container.textView.enclosingScrollView else { report(false, "the preview beside the text for Sync Scrolling"); return }
+        await settle(700)
+        /// `{line, rest, y, end}` of the page.
+        func page() async -> [String: Double] {
+            (await pageJSON(web, "return kiriPreview.place();") ?? [:]).compactMapValues { ($0 as? NSNumber)?.doubleValue }
+        }
+        /// The reader's own scroll of the page.
+        func scrollPage(to y: Double) async {
+            _ = await pageJSON(web, "window.scrollTo(0, \(y)); return {};")
+            await settle(500)
+        }
+        func text() -> ScrollPlace? { b.controller.scrollPlace }
+        func near(_ a: Double?, _ b: Double?, _ most: Double) -> Bool { a.flatMap { a in b.map { abs(a - $0) <= most } } ?? false }
+
+        // The text leads.
+        for line in [40.0, 41.5, 150, 220, 90] {
+            b.controller.scroll(to: ScrollPlace(line: line, rest: 1))
+            await settle(400)
+            let there = await page()
+            report(near(text()?.line, line, 0.2) && near(there["line"], text()?.line, 0.3),
+                   "the preview follows the text to line \(line) (text \(text()?.line ?? -1), page \(there["line"] ?? -1))")
+        }
+        let still = scroll.contentView.bounds.minY
+        await settle(400)
+        report(abs(scroll.contentView.bounds.minY - still) < 1, "the text stays where it was scrolled to while the preview follows")
+
+        // The preview leads.
+        let end = (await page())["end"] ?? 0
+        for share in [0.3, 0.55, 0.2] {
+            await scrollPage(to: end * share)
+            let there = await page()
+            report(near(there["y"], end * share, 1.5) && near(text()?.line, there["line"], 0.3),
+                   "the text follows the preview (page \(there["line"] ?? -1) at \(there["y"] ?? -1) of \(end), text \(text()?.line ?? -1))")
+        }
+
+        // Both ends.
+        await scrollPage(to: end)
+        report(near(text()?.rest, 0, 0.02), "with the preview at its end, the text is at its end (\(text()?.rest ?? -1) screens away)")
+        await scrollPage(to: 0)
+        report(near(scroll.contentView.bounds.minY + scroll.contentInsets.top, 0, 1), "and at its top at the top (\(scroll.contentView.bounds.minY))")
+        // (A command moves the text, not the hand: it leads once the
+        // preview has been left alone for a moment.)
+        await settle(700)
+        b.container.textView.scrollToEndOfDocument(nil)
+        await settle(500)
+        let last = await page()
+        report(near(last["y"], last["end"], 2), "with the text at its end, the preview is at its end (\(last["y"] ?? -1) of \(last["end"] ?? -1))")
+
+        // Off: each for itself.
+        ScrollSync.isOnForTests = false
+        b.controller.scroll(to: ScrollPlace(line: 60, rest: 1))
+        await settle(400)
+        report(near((await page())["y"], last["y"], 1.5), "with Sync Scrolling off, the preview stays")
+        await scrollPage(to: end * 0.6)
+        report(near(text()?.line, 60, 0.2), "and so does the text (line \(text()?.line ?? -1))")
+        f.tabs.endSplit()
+        await settle(300)
+
+        // The page alone, at a line of its own: another width keeps it
+        // there, and doesn't bring back where the text was in the split.
+        b.setTextPreview(true)
+        _ = await f.wait(4) { (b.markdownPreview?.topLine ?? 0) > 50 && web.superview === f.window.editorSlot }
+        await settle(300)
+        let alone = b.markdownPreview?.topLine ?? 0
+        let frame = f.window.frame
+        f.window.setFrame(NSRect(x: frame.minX, y: frame.minY, width: frame.width + 60, height: frame.height), display: true)
+        await settle(500)
+        report(alone > 50 && abs((b.markdownPreview?.topLine ?? 0) - alone) <= 2,
+               "after a split, the preview alone stays at its line in another width (\(alone) → \(b.markdownPreview?.topLine ?? -1))")
+        f.window.setFrame(frame, display: true)
+        await settle(300)
     }
 
     /// Keyboard Shortcuts lists them.

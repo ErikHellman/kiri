@@ -17,7 +17,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case gitBlame, blameLine
     case annotationBar, highlightText, underlineText, strikethroughText, drawOnPage, addNote, addTextBox
     case gitChanges, nextChange, previousChange, showChange, revertChange
-    case splitEditor, previewToSide, swapSides, focusLeftSide, focusRightSide, typingAnimations
+    case splitEditor, previewToSide, syncScrolling, swapSides, focusLeftSide, focusRightSide, typingAnimations
     case chooseLanguage, byteOrderMark, shiftRight, shiftLeft, toggleComment
     case nextTab, previousTab, moveTabToNewWindow, moveToOtherSide, mergeAllWindows, bringAllToFront
     case shortcuts, commandLineHelp, whatsNew, sendFeedback, discussOnGitHub
@@ -98,6 +98,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .revertChange: Info(title: KiriCommands.revertChangeTitle, menu: .view, keywords: "git diff hunk discard undo")
         case .splitEditor: Info(title: "Split Editor / Close Split", menu: .view, menuTitles: [KiriCommands.splitEditorTitle, KiriCommands.closeSplitTitle], keywords: "side by side")
         case .previewToSide: Info(title: KiriCommands.previewToSideTitle, menu: .view, keywords: "side by side split markdown svg")
+        case .syncScrolling: Info(title: KiriCommands.syncScrollingTitle, menu: .view, keywords: "side by side split markdown preview scroll together")
         case .swapSides: Info(title: "Swap Sides", menu: .view, keywords: "side by side split")
         case .focusLeftSide: Info(title: "Focus Left Side", menu: .view, keywords: "side by side split")
         case .focusRightSide: Info(title: "Focus Right Side", menu: .view, keywords: "side by side split")

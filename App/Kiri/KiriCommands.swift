@@ -17,6 +17,7 @@ struct KiriCommands: Commands {
     @AppStorage(Prefs.motionKey) private var motion = HoneyMotionLevel.system
     @AppStorage(Prefs.typingAnimationsKey) private var typingAnimations = true
     @AppStorage(Prefs.gitChangesKey) private var gitChanges = true
+    @AppStorage(Prefs.syncScrollingKey) private var syncScrolling = true
     @Environment(\.openWindow) private var openWindow
 
     /// The palette's own menu items, which it leaves out of its list.
@@ -37,6 +38,7 @@ struct KiriCommands: Commands {
     nonisolated static let splitEditorTitle = "Split Editor"
     nonisolated static let closeSplitTitle = "Close Split"
     nonisolated static let previewToSideTitle = "Preview to the Side"
+    nonisolated static let syncScrollingTitle = "Sync Scrolling"
     nonisolated static let moveToOtherSideTitle = "Move Tab to Other Side"
     /// View ▸ Follow File (`RemoteLog`).
     nonisolated static let followFileTitle = "Follow File"
@@ -317,6 +319,9 @@ struct KiriCommands: Commands {
                                                           set: { _ in SplitAction.togglePreview() }))
                 .keyboardShortcut(Keys.previewToSide)
                 .disabled(!(tab?.canPreviewText ?? false))
+            // A Markdown text and the preview beside it, for every window.
+            Toggle(Self.syncScrollingTitle, isOn: $syncScrolling)
+                .keyboardShortcut(Keys.syncScrolling)
             Button("Swap Sides") { tabs?.swapSides() }
                 .keyboardShortcut(Keys.swapSides)
                 .disabled(tabs?.isSplit != true)

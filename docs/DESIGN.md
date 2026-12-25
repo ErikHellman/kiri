@@ -191,7 +191,9 @@ A window shows a maximum of two tabs. Each is on its own solid panel, with `Hone
 
 **Preview to the Side** (⌥⌃⌘P)
 
+- While only the preview shows, the top bar has a button (`rectangle.split.2x1`) to the left of the Text / Preview switch. The button puts the preview beside the text. It stays, filled, while both show, and then shows only the text.
 - The text is on the left and its preview is on the right. The preview renders again 150 ms after the last key and keeps its position.
+- A Markdown text and its preview scroll together (View ▸ Sync Scrolling, on by default). The side that the person scrolled last leads. The other side follows it without an animation, and never moves the side that leads.
 - ⌥⌘← and ⌥⌘→ move the keyboard. ⌃⌘P shows the preview in place of the text and ends the split. Another tab also ends it.
 
 **Motion**
@@ -406,7 +408,7 @@ Settings (⌘,) is one window. Its size follows its content, up to the height of
 | Group | Rows |
 |---|---|
 | Appearance | Theme (the swatches), Light or dark (System, Light, Dark) |
-| Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Indentation (Tabs, 2, 4 or 8 spaces); Reopen at launch; Reopen subfolders |
+| Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Preview width (Standard, Wide, Full); Indentation (Tabs, 2, 4 or 8 spaces); Reopen at launch; Reopen subfolders |
 | Motion | Motion (System, Full, Reduced, Off); Typing animations |
 | Default app | One row for each group of files (`DefaultAppsRows`): what opens them now, Use Kiri or Undo, and Choose… |
 | Updates | Check automatically, with Check Now and the version; What's new |
@@ -557,7 +559,8 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 ### Markdown preview
 
 - The page has a transparent background, so the paper of the editor panel shows through. Its colors are the tokens of the theme.
-- Text is Nunito, 15 pt at 100%. The text size of the editor scales it. The column has a maximum width of 50 rem.
+- Text is Nunito, 15 pt at 100%. The text size of the editor scales it.
+- The column has the maximum width of Settings ▸ Editor ▸ Preview width: Standard is 50 rem, Wide is 75% of the panel but not less than 50 rem, and Full is the panel without its margins.
 - Code blocks use the syntax tokens and have a Copy button.
 - The notice about external pictures is at the top of the preview.
 - Mermaid diagrams use the colors of the theme. Their zoom buttons show when the pointer is on the diagram.

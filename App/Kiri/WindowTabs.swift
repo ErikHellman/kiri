@@ -66,6 +66,8 @@ import SwiftUI
     @ObservationIgnored private(set) var hexViewer: HexViewer?
     /// The preview beside the text renders again a moment after the last key.
     @ObservationIgnored var besideRender: DispatchWorkItem?
+    /// The text and the preview beside it scroll together.
+    @ObservationIgnored private(set) lazy var scrollSync = ScrollSync(tab: self)
     /// The tab opened on the preview of its file (SVG, RTF), which isn't drawn yet: the
     /// slot shows the paper until it is, not the text (`TabEditorSlot.show`).
     @ObservationIgnored var opensInPreview = false
@@ -723,6 +725,8 @@ import SwiftUI
 /// Where a split was asked for, for the one event it sends (`Telemetry`).
 enum SplitSource: String {
     case sidebar, tab, palette, drag, key, menu
+    /// The button in the top bar.
+    case button
 
     /// A menu item's: the palette's when it runs the command, a key's when
     /// one was pressed for it, the menu's when it was chosen there.

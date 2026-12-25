@@ -192,6 +192,10 @@ private struct TabScreen: View {
                 AnnotateButton(annotate: model.annotate).transition(.opacity)
             }
             if tab.canPreviewText {
+                // Left of the switch, so the switch stays where it was clicked.
+                if tab.showsTextPreview || tabs.beside == .preview {
+                    PreviewBesideButton(tabs: tabs, kind: tab.previewKind ?? .markdown).transition(.opacity)
+                }
                 PreviewSwitch(tab: tab).transition(.opacity)
             }
             if document.isProgram, document.canShowHex {
@@ -282,6 +286,26 @@ private struct PreviewSwitch: View {
                              selection: Binding(get: { tab.showsTextPreview }, set: { tab.setTextPreview($0) }))
             .accessibilityLabel((kind ?? .markdown).switchLabel)
             .help(Keys.help((kind ?? .markdown).switchHelp, .markdownPreview))
+    }
+}
+
+/// The text on the left and its preview on the right, while the preview
+/// shows in the text's place; and back to the text alone (View ▸ Preview
+/// to the Side, ⌥⌃⌘P).
+private struct PreviewBesideButton: View {
+    let tabs: WindowTabs
+    let kind: TextPreviewKind
+
+    var body: some View {
+        let on = tabs.beside == .preview
+        Button {
+            tabs.togglePreviewBeside(source: .button)
+        } label: {
+            Label(on ? "Show Only the Text" : kind.showBesideLabel, systemImage: "rectangle.split.2x1")
+                .symbolVariant(on ? .fill : .none)
+        }
+        .buttonStyle(.honeyIcon)
+        .help(Keys.help(on ? "Show only the text" : kind.showBesideHelp, .previewToSide))
     }
 }
 

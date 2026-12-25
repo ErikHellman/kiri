@@ -712,9 +712,21 @@ final class EditorContainerView: NSView {
         onPointer?(NSPoint(x: point.x, y: isFlipped ? bounds.height - point.y : point.y), bounds.size)
     }
 
+    /// Called around a layout that may give the text another width: before,
+    /// it answers what puts the text back where it was, for after.
+    var keepingPlace: (() -> (() -> Void)?)?
+
     override func layout() {
         updateBlameWidth()
+        // (Lines wrap anew in another width: the same scroll offset is then
+        // another part of the text.)
+        let width = scrollView.frame.width
+        let putBack = width > 0 && window != nil ? keepingPlace?() : nil
         super.layout()
+        if let putBack, scrollView.frame.width != width {
+            scrollView.layoutSubtreeIfNeeded()
+            putBack()
+        }
         guard onSized != nil, window != nil, bounds.height > 0 else { return }
         // (After this pass: the scroll view and the text in it take their
         // sizes from this view's in it.)

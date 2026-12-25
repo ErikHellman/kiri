@@ -78,7 +78,8 @@ A window can show two tabs next to each other, under one tab strip.
 - ⌘W, ⌘1–⌘9 and ⌃⇥ act on the side with the keyboard. ⌃⇥ does not stop at the tab on the other side.
 - Drag the gap between the sides to change their widths. Double-click it to make them equal.
 - View ▸ Swap Sides and Window ▸ Move Tab to Other Side change the order.
-- View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown, SVG, CSV, calendar, mail or RTF file with its preview beside it. The preview follows your typing.
+- View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown, SVG, CSV, calendar, mail or RTF file with its preview beside it. The preview follows your typing. While only the preview shows, a button beside the Text / Preview switch does the same. Click it again to show only the text.
+- The text of a Markdown file and the preview beside it scroll together. Scroll either side, and the other side follows. To scroll them separately, turn off View ▸ Sync Scrolling.
 - If the window is too narrow, it becomes wider. A split window is split again at the next launch.
 
 ## Folder sidebar
@@ -176,6 +177,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 ## Editing
 
 - The editor has line numbers, a current-line highlight and optional line wrapping.
+- When wrapped text gets another width, the line at the top stays at the top.
 - Tab types one level of indentation: a tab, or the spaces to the next level. If the selection holds a whole line or more than one line, Tab indents these lines.
 - ⇧Tab removes one level from each selected line: one tab, or up to that number of spaces.
 - Shift Right (⌘]) and Shift Left (⌘[) do the same for each selected line, wherever the caret is.
@@ -294,7 +296,7 @@ The top bar shows the git branch of the file, for a file in a git repository.
 
 ## Markdown preview
 
-Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃⌘P.
+Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃⌘P. To see the text and the preview at the same time, click the side-by-side button left of the switch, or press ⌥⌃⌘P.
 
 - The preview uses the colors of the theme and the Nunito font.
 - It supports GitHub's tables, task lists, strikethrough and alerts (`> [!NOTE]`). You can tick the boxes of a task list in the preview. This does not change the file.
@@ -302,6 +304,7 @@ Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃�
 - Front matter shows as a table at the top: YAML between `---` lines, or TOML between `+++` lines.
 - ```` ```mermaid ```` blocks become diagrams in the colors of the theme. Mermaid is part of the app. It loads only when a file has a diagram.
 - When you switch, Kiri keeps your position in the file.
+- Settings ▸ Editor ▸ Preview width sets the width of the column. Standard is easy to read. Wide uses 75% of the panel, and Full uses all of it. In a narrow panel, all three look the same. The setting also applies to calendars and mails.
 
 **Links, pictures and safety**
 
@@ -537,7 +540,7 @@ Settings (⌘,) has two panes.
 | Group | Settings |
 |---|---|
 | Appearance | Theme, light or dark |
-| Editor | Font, text size, wrap lines, indentation, reopen at launch, reopen subfolders |
+| Editor | Font, text size, wrap lines, preview width, indentation, reopen at launch, reopen subfolders |
 | Motion | Motion, typing animations |
 | Default app | Which files Finder opens in Kiri. See [Default app](#default-app) |
 | Updates | Automatic checks, What's new |

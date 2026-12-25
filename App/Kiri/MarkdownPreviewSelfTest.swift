@@ -226,6 +226,9 @@ extension SelfTest {
         // Diagrams zoom by themselves.
         await diagramZoomStage(tab, preview)
 
+        // Settings ▸ Editor ▸ Preview width.
+        await widthStage(preview)
+
         // Links go to the app, and the page stays.
         _ = await pageJSON(web, "document.querySelector('a[href=\"https://example.com/kiri\"]').click(); return {};")
         for _ in 0..<20 where opened.urls.isEmpty { await settle(50) }
@@ -309,6 +312,41 @@ extension SelfTest {
         }
         tab.model.language = .markdown
         await settle(200)
+    }
+
+    /// Settings ▸ Editor ▸ Preview width: the page's column in a panel of
+    /// this width and in a wide one, and the line at the top stays. (The
+    /// saved setting stays as it is.)
+    private static func widthStage(_ preview: MarkdownPreview) async {
+        let web = preview.webView
+        let saved = UserDefaults.standard.string(forKey: Prefs.previewWidthKey)
+        defer {
+            MarkdownPreview.widthForTests = nil
+            preview.restyle()
+        }
+        var rem = 0.0
+        func show(_ width: PreviewWidth) async -> (column: Double, room: Double, line: Double) {
+            MarkdownPreview.widthForTests = width
+            preview.restyle()
+            await settle(300)
+            let found = await pageJSON(web, """
+                const page = document.querySelector('.page'), style = getComputedStyle(page.parentElement);
+                return { column: page.getBoundingClientRect().width, line: kiriPreview.place().line,
+                         room: page.parentElement.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+                         rem: parseFloat(getComputedStyle(document.documentElement).fontSize) };
+                """) ?? [:]
+            func number(_ key: String) -> Double { (found[key] as? NSNumber)?.doubleValue ?? -1 }
+            rem = number("rem")
+            return (number("column"), number("room"), number("line"))
+        }
+        let standard = await show(.standard), wide = await show(.wide), full = await show(.full)
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= 1.5 }
+        report(near(standard.column, min(50 * rem, standard.room)), "Preview width Standard is 50 rem at most (\(standard), rem \(rem))")
+        report(near(wide.column, min(max(50 * rem, wide.room * 0.75), wide.room)), "Wide is three quarters of the panel, never less than Standard (\(wide))")
+        report(near(full.column, full.room), "Full is all of the panel (\(full))")
+        report(abs(wide.line - standard.line) < 0.5 && abs(full.line - standard.line) < 0.5,
+               "another width keeps the line at the top (\(standard.line), \(wide.line), \(full.line))")
+        report(UserDefaults.standard.string(forKey: Prefs.previewWidthKey) == saved, "the saved width stays as it was")
     }
 
     /// Task lists in the preview: a click or Space ticks and unticks a
