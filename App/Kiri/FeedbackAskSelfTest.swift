@@ -47,10 +47,11 @@ extension SelfTest {
         let came = await askWait { ask.shows(in: tab.model) }
         await settle(400)
         await wakeAccessibility()
-        let names = accessibilityElements(of: window).map(\.name)
-        report(came && names.contains(FeedbackWindow.question) && names.contains("Answer…") && names.contains("Not now, Escape")
-               && names.contains("You have used Kiri on three days. One sentence helps."),
-               "on the third day the question shows a moment after a file opens (\(came), \(names.contains(FeedbackWindow.question)))")
+        // (Words that are no control or heading are an element's value.)
+        let words = accessibilityElements(of: window).flatMap { [$0.name, $0.value] }
+        let missing = [FeedbackWindow.question, "You have used Kiri on three days. One sentence helps.", "Answer…", "Not now, Escape"]
+            .filter { !words.contains($0) }
+        report(came && missing.isEmpty, "on the third day the question shows a moment after a file opens (\(came), missing: \(missing))")
         report(window.firstResponder === focus && focus === text, "it leaves the keyboard in the text")
         report(ask.planForTests.isOver, "it counts as asked as soon as it shows")
 
@@ -161,7 +162,8 @@ extension SelfTest {
         }
         await settle(300)
         await wakeAccessibility()
-        let names = accessibilityElements(of: form).map(\.name)
+        // The form's own words: the window behind them is called "Send Feedback" in every mode.
+        let names = form.contentView.map { accessibilityElements(of: $0).map(\.name) } ?? []
         report(model.mode == .missing && names.contains(FeedbackWindow.question) && !names.contains("Send Feedback"),
                "Answer… opens the feedback window with the question as its title (\(model.mode))")
         report(FrontEditor.shared.editor.map { !ask.shows(in: $0) } ?? true, "and the question over the editor is gone")

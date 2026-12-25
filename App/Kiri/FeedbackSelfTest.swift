@@ -191,16 +191,16 @@ extension SelfTest {
     /// The address is optional: with one, the form no longer says that the
     /// feedback is anonymous, and one with a slip in it isn't sent.
     private static func emailChecks(_ model: FeedbackModel, _ window: NSWindow, send: () async -> Void) async {
-        func names() async -> [String] {
+        func words() async -> [String] {
             await settle(300)
             await wakeAccessibility()
-            return accessibilityElements(of: window).map(\.name)
+            return accessibilityElements(of: window).flatMap { [$0.name, $0.value] }
         }
-        let without = await names()
+        let without = await words()
         report(without.contains(FeedbackView.sentAnonymously) && !without.contains(FeedbackView.sentWithEmail),
                "without an address the form says that feedback is anonymous")
         model.email = "me@example"
-        let with = await names()
+        let with = await words()
         report(with.contains(FeedbackView.sentWithEmail) && !with.contains(FeedbackView.sentAnonymously),
                "with an address it says that the address is sent")
         await send()
