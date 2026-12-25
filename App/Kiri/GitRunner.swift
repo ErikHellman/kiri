@@ -45,7 +45,7 @@ nonisolated enum GitRunner {
         // show it (`--no-textconv`), and no program started for it: no
         // file monitor, no filters (`filterOverrides`), no server (`offline`).
         guard let filters = await filterOverrides(git, in: folder) else { return .failed }
-        let args = ["-C", folder.path, "-c", "core.fsmonitor=false"] + filters + ["blame", "--porcelain", "--no-textconv",
+        let args = ["-C", folder.path] + filters + ["blame", "--porcelain", "--no-textconv",
                     "--contents", copy.path, "--", name]
         if let output = await offline(git, args) {
             // (Only the headers are read, and a file's lines in another

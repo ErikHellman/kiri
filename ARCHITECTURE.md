@@ -604,7 +604,7 @@ flowchart LR
 Rules for `GitRunner`:
 
 - It uses Homebrew's git, or Apple's git if the developer tools are installed. It never causes the macOS dialog that offers to install the tools.
-- It sets `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0` and `core.fsmonitor=false`. Thus git does not write to the repository, ask for a password or start a program that the repository names.
+- It sets `GIT_OPTIONAL_LOCKS=0` and `GIT_TERMINAL_PROMPT=0`, and `GitRunner.offline` adds `-c core.fsmonitor=false` to every command. Thus git does not write to the repository, ask for a password or start a program that the repository names.
 - `git status` and `git blame` also compare files through the filters of the configuration (`filter.<name>.clean`). Kiri turns off the filters that the repository itself names (`filterOverrides`, `GitFilters`), and keeps the filters of the user, for example Git LFS. `git status` does not look into submodules, because git would start there with the configuration of the submodule.
 - All git commands go through `GitRunner.offline`, so git connects to no server. Thus a partial clone has no changes and no blame for a file whose text is not on the Mac.
 - `git show` gets the message of a commit with `--no-show-signature`, because git can start another program to check a signature.
