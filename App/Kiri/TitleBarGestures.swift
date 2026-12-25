@@ -9,6 +9,8 @@ extension View {
         contentShape(Rectangle())
             .gesture(WindowDragGesture())
             .simultaneousGesture(TapGesture(count: 2).onEnded { window()?.performTitleBarDoubleClick() })
+            // Also the first click on a window that is not in front, as a title bar does.
+            .allowsWindowActivationEvents(true)
     }
 }
 

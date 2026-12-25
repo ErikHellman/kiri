@@ -267,7 +267,7 @@ The test makes its own repository in the temporary folder. It is also part of `-
 
 The window must not be covered. The test is also part of `-KiriBehaviorTest`. It does not change the setting of macOS.
 
-- A double-click on the empty part of the top bar zooms the window, and another one brings the size back. The same for Fill.
+- A double-click on the empty part of the top bar zooms the window, and another one brings the size back. With Fill, another one leaves the window filled, as macOS does.
 - With Do Nothing, the window stays as it is. With Minimize, it goes to the Dock.
 - One click changes nothing.
 

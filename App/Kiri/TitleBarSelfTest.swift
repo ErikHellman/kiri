@@ -61,7 +61,12 @@ extension SelfTest {
             await click(2)
             report(await wait(until: isBig), "a double-click on the top bar \(name) the window (\(size()))")
             await click(2)
-            report(await wait { window.frame == small }, "another one brings its size and place back (\(setting), \(size()))")
+            if setting == "Fill" {
+                // macOS does the same with the title bar of any window.
+                report(isBig(), "another one leaves it filled (\(size()))")
+            } else {
+                report(await wait { window.frame == small }, "another one brings its size and place back (\(setting), \(size()))")
+            }
             window.setFrame(small, display: true)
         }
 
