@@ -126,5 +126,7 @@ import Testing
         for bad in ["me", "me@", "@example.com", "me@example", "me@example.", "me@.com", "me @example.com"] {
             #expect(!FeedbackEmail.isPlausible(bad), "\(bad)")
         }
+        #expect(FeedbackEmail.isPlausible(String(repeating: "a", count: 242) + "@example.com"))
+        #expect(!FeedbackEmail.isPlausible(String(repeating: "a", count: 243) + "@example.com"))
     }
 }

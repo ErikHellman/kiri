@@ -97,9 +97,10 @@ public enum FeedbackEmail {
     }
 
     /// An answer could reach it: something, an @, and a domain with a dot.
-    /// Enough to notice a slip, and never a refusal of a real address.
+    /// Enough to notice a slip, and never a refusal of a real address. (Nor
+    /// is there a real one of more than 254 bytes: Vaka refuses those.)
     public static func isPlausible(_ address: String) -> Bool {
-        guard !address.contains(where: \.isWhitespace), let at = address.lastIndex(of: "@"), at != address.startIndex else { return false }
+        guard address.utf8.count <= 254, !address.contains(where: \.isWhitespace), let at = address.lastIndex(of: "@"), at != address.startIndex else { return false }
         let labels = address[address.index(after: at)...].split(separator: ".", omittingEmptySubsequences: false)
         return labels.count > 1 && !labels.contains { $0.isEmpty }
     }

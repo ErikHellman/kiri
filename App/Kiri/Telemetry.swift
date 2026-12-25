@@ -52,12 +52,21 @@ enum Telemetry {
 
     /// At launch, before anything else can crash: the SDK with what the
     /// switches allow. With both off it isn't started at all (until
-    /// feedback is sent, or a switch is turned on).
+    /// feedback is sent, or a switch is turned on), unless feedback from an
+    /// earlier run still waits to go out.
     static func start() {
         guard allowed else { return }
         purge(crashes: !crashReportsOn, analytics: !analyticsOn)
-        guard crashReportsOn || analyticsOn else { return }
+        guard crashReportsOn || analyticsOn || feedbackWaits else { return }
         startSDK()
+    }
+
+    /// Feedback sent while the Mac was offline is still here (the SDK keeps
+    /// each in a folder of its own in `feedback/`). It goes out when the SDK
+    /// starts: the person did send it, and it may hold their address.
+    private static var feedbackWaits: Bool {
+        let waiting = storage.appendingPathComponent("feedback", isDirectory: true)
+        return (try? FileManager.default.contentsOfDirectory(atPath: waiting.path))?.contains { !$0.hasPrefix(".") } ?? false
     }
 
     private static func startSDK() {
