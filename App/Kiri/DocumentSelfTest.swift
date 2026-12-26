@@ -74,6 +74,7 @@ extension SelfTest {
         report(changed.contains("wax"), "a change on disk shows (“\(changed.prefix(40))”)")
         report(viewer(tab) === word, "in the same viewer")
 
+        await linkChecks(folder, viewer: viewer)
         await backTabChecks(folder, viewer: viewer)
         await fastClickChecks(folder, from: tab.window, viewer: viewer)
 
@@ -109,6 +110,58 @@ extension SelfTest {
         await settle(300)
         report(word.previewForTests == nil, "a closed document lets its preview go")
         if let path = UserDefaults.standard.string(forKey: "KiriDocumentSamples") { await documentSamples(URL(fileURLWithPath: path)) }
+    }
+
+    /// A web link in a document goes to Kiri, which opens it without a
+    /// wait, and not to Quick Look; also after the file changed.
+    private static func linkChecks(_ folder: URL, viewer: (DocumentTab?) -> DocumentViewer?) async {
+        let url = folder.appendingPathComponent("link.docx")
+        guard let first = URL(string: "https://kiri.hellsoft.se/first"), let second = URL(string: "https://kiri.hellsoft.se/second") else { return }
+        _ = writeWord("The website of Kiri", link: first, to: url)
+        guard let doc = await openForTest(url), let shown = viewer(DocumentWindow.tab(of: doc)) else { report(false, "a document with a link opens"); return }
+        var opened: [URL] = []
+        DocumentLink.openedForTests = { opened.append($0) }
+        defer { DocumentLink.openedForTests = nil }
+        await until { documentReady(shown) }
+        await settle(300)
+        let clicked = await clickLink(in: shown)
+        await until(2000) { !opened.isEmpty }
+        report(clicked && opened == [first], "Kiri opens a web link in a document, once (\(clicked), \(opened))")
+
+        _ = writeWord("The other website of Kiri", link: second, to: url)
+        try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 5)], ofItemAtPath: url.path)
+        doc.presentedItemDidChange()
+        var text = ""
+        for _ in 0..<40 where !text.contains("other") { await settle(100); text = await pageText(shown) }
+        await settle(300)
+        opened = []
+        let again = await clickLink(in: shown)
+        await until(2000) { !opened.isEmpty }
+        report(again && opened == [second], "and the link of the changed file (\(again), \(opened))")
+        doc.close()
+        await settle(200)
+    }
+
+    /// Clicks the first link of the page, as the mouse does.
+    private static func clickLink(in viewer: DocumentViewer) async -> Bool {
+        guard let web = viewer.webForTests, let window = web.window else { return false }
+        let script = "(() => { const r = document.querySelector('a[href]')?.getClientRects()[0]; return r ? [r.x + r.width / 2, r.y + r.height / 2] : [] })()"
+        let place = await withCheckedContinuation { (done: CheckedContinuation<[Double], Never>) in
+            web.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in done.resume(returning: (try? result.get()) as? [Double] ?? []) }
+        }
+        guard place.count == 2 else { return false }
+        let point = web.convert(NSPoint(x: place[0], y: web.isFlipped ? place[1] : web.bounds.height - place[1]), to: nil)
+        func event(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        guard let down = event(.leftMouseDown), let up = event(.leftMouseUp) else { return false }
+        // (Events that a test makes don't go by way of the shield's hitTest
+        // with a current event.)
+        viewer.pressForTests()
+        web.mouseDown(with: down)
+        web.mouseUp(with: up)
+        return true
     }
 
     /// A document in a tab that hasn't shown is not drawn until it does.
@@ -225,8 +278,10 @@ extension SelfTest {
         }
     }
 
-    private static func writeWord(_ text: String, to url: URL) -> Bool {
-        let string = NSAttributedString(string: text + "\n", attributes: [.font: NSFont.systemFont(ofSize: 14)])
+    private static func writeWord(_ text: String, link: URL? = nil, to url: URL) -> Bool {
+        var attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 14)]
+        if let link { attributes[.link] = link }
+        let string = NSAttributedString(string: text + "\n", attributes: attributes)
         let data = try? string.data(from: NSRange(location: 0, length: string.length),
                                     documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
         return (try? data?.write(to: url, options: .atomic)) != nil && data != nil

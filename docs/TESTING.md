@@ -462,6 +462,7 @@ The test makes its own documents in the temporary folder.
 - A Word document opens read-only and shows its text. The status bar shows its format. Find does not open. ⌘+ and ⌘0 zoom it.
 - A file that is dropped on a document goes to Kiri, not to the web view of Quick Look.
 - A change on disk shows in the same viewer.
+- Kiri gets a click on a web link, also after a change on disk. The test does not open the link.
 - A document that does not show makes no view. A tab that comes back does not load again. A closed tab releases its view.
 - Six fast clicks in the sidebar draw at most two documents, and the last one shows.
 - A sheet of 5,000 rows has the notice about missing rows. A short sheet has none.
