@@ -129,6 +129,7 @@ struct EditorView: NSViewRepresentable {
         tab.container.textView.setAnimation(animation)
         c.setCrossfade(animation != .none)
         tab.largeViewer?.view.applyFont(family: fontFamily, scale: fontScale)
+        tab.largeViewer?.view.setWrap(wrapLines)
         tab.hexViewer?.view.applyFont(family: fontFamily, scale: fontScale)
         if tab.showsTextPreview { tab.textPreview?.restyle() }
         // (Now its font and wrapping are the settings', a position kept

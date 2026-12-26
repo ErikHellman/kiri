@@ -163,7 +163,9 @@ import SwiftUI
         updateViewer()
         // One viewer after another is no change that SwiftUI sees in
         // `EditorView`, so the slot is told.
-        if mediaViewer != nil || hexViewer != nil, let slot = window?.slot(for: self), slot.tab === self { slot.show(self) }
+        if mediaViewer != nil || hexViewer != nil || largeViewer != nil, let slot = window?.slot(for: self), slot.tab === self {
+            slot.show(self)
+        }
         controller.restorePosition()
         languageFor = new.place
         trackLocation()

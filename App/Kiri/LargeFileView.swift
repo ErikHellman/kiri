@@ -10,8 +10,10 @@ import KiriKit
 // It keeps its own scroll position, as a line number, instead of sitting in
 // an NSScrollView: a file of 100 million lines would be a document view
 // some 2·10⁹ points tall, more than the layer tree can place exactly. Lines
-// don't wrap, and a very long line shows only its start
-// (`LargeFile.displayLimit`). Nothing animates.
+// wrap at its edge, or scroll sideways, as Wrap Lines says (`setWrap`): a
+// line that wraps is several visual lines, all equally high, and only lines
+// near what shows are ever laid out (`LineScroll`). A very long line shows
+// only its start (`LargeFile.displayLimit`). Nothing animates.
 
 /// A place in the text: a line, and a UTF-16 offset in what shows of it.
 struct LargePosition: Comparable, Hashable {
@@ -39,8 +41,11 @@ final class LargeFileView: NSView, NSMenuItemValidation {
 
     // MARK: State
 
-    /// The line at the top, with how far it has scrolled out of sight.
+    /// The line at the top, with how much of its height (all its visual
+    /// lines) has scrolled out of sight.
     private(set) var topLine: Double = 0
+    /// Lines wrap at the view's edge.
+    private(set) var wraps = false
     private var scrollX: CGFloat = 0
     /// The widest line seen so far: how far the text scrolls sideways.
     private var widest: CGFloat = 0
@@ -56,9 +61,39 @@ final class LargeFileView: NSView, NSMenuItemValidation {
     private struct Line {
         let bytes: Range<Int>
         let text: String
-        var layout: CTLine?
+        var layout: Layout?
     }
     private var cache: [Int: Line] = [:]
+
+    /// A line laid out: one visual line, or as many as it wraps to.
+    private struct Layout {
+        /// The width it wraps at; nil: it doesn't.
+        let width: CGFloat?
+        let visualLines: [VisualLine]
+
+        /// Which visual line `column` is on. Where the line wraps, that is
+        /// the one the column starts.
+        func visualLine(ofColumn column: Int) -> Int {
+            visualLines.lastIndex { $0.start <= column } ?? 0
+        }
+    }
+
+    private struct VisualLine {
+        /// Its columns in the line.
+        let start: Int, end: Int
+        /// The line ends with it.
+        let isLast: Bool
+        let line: CTLine
+        let width: CGFloat
+
+        /// Where `column`, one of its own, is from its left edge.
+        func x(ofColumn column: Int) -> CGFloat { CTLineGetOffsetForStringIndex(line, column, nil) }
+    }
+
+    /// The furthest top line, and what it was worked out for (`maxTop`).
+    private var lastTop: (count: Int, visible: Double, width: CGFloat?, top: Double)?
+    /// The gutter's width for a number of digits.
+    private var gutterCache: (digits: Int, width: CGFloat)?
 
     private lazy var scroller = OverlayScroller(view: self, topInset: topInset / 2, bottomInset: bottomInset)
     nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
@@ -89,6 +124,7 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         rows = nil
         rowNumbers = [:]
         cache = [:]
+        lastTop = nil
         topLine = 0
         scrollX = 0
         anchor = LargePosition(line: 0, column: 0)
@@ -106,8 +142,10 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         // Only the lines that match show: find adds those it finds.
         guard rows == nil else { return }
         // (While the file as it opened is still being counted, the view
-        // stays where it is.)
-        let wasAtEnd = following && topLine >= maxTop(lineCount: previousCount) - 0.5
+        // stays where it is. Where the end was is what was last worked out:
+        // one more digit in the gutter may have made the lines narrower.)
+        let end = lastTop.flatMap { $0.count == previousCount ? $0.top : nil } ?? maxTop(lineCount: previousCount)
+        let wasAtEnd = following && isAt(end: end)
         // The last line may have been cut short while it was being written.
         cache.removeValue(forKey: previousCount - 1)
         if wasAtEnd { topLine = maxTop() }
@@ -164,12 +202,13 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         rows = new
         rowNumbers = [:]
         cache = [:]
+        lastTop = nil
         widest = 0
         scrollX = 0
         let a = row(ofByte: anchorByte), c = row(ofByte: caretByte)
         anchor = LargePosition(line: a, column: column(ofByte: anchorByte, line: a))
         caret = LargePosition(line: c, column: column(ofByte: caretByte, line: c))
-        topLine = min(maxTop(), max(0, Double(c) - Double(visibleLineCount) / 2))
+        topLine = min(maxTop(), lineScroll.top(lineScroll.top(of: place(of: caret)), movedBy: -Double(visibleLineCount) / 2))
         needsDisplay = true
         caretMoved()
     }
@@ -181,12 +220,40 @@ final class LargeFileView: NSView, NSMenuItemValidation {
     func applyFont(family: String, scale: Double) {
         if let fontSetting, fontSetting == (family, scale) { return }
         fontSetting = (family, scale)
-        font = EditorFont.font(family, size: Honey.editorFontSize * scale)
-        gutterFont = EditorFont.gutterFont(family, size: max(9, 11 * scale))
-        ascent = font.ascender
-        lineHeight = ceil((font.ascender - font.descender + font.leading) * 1.18)
-        cache = [:]
-        widest = 0
+        relayout {
+            font = EditorFont.font(family, size: Honey.editorFontSize * scale)
+            gutterFont = EditorFont.gutterFont(family, size: max(9, 11 * scale))
+            ascent = font.ascender
+            lineHeight = ceil((font.ascender - font.descender + font.leading) * 1.18)
+            cache = [:]
+            gutterCache = nil
+            lastTop = nil
+            widest = 0
+        }
+    }
+
+    /// Wraps long lines at the view's edge, or scrolls sideways.
+    func setWrap(_ wrap: Bool) {
+        guard wraps != wrap else { return }
+        relayout {
+            // The line at the top stays there: as far out of sight as it
+            // was, or from its start when that was some visual lines down.
+            let line = Int(topLine)
+            let gone = (topLine - Double(line)) * Double(visualLineCount(line))
+            wraps = wrap
+            scrollX = 0
+            widest = 0
+            topLine = Double(line) + (gone < 1 ? gone / Double(visualLineCount(line)) : 0)
+        }
+    }
+
+    /// Does `change`, which gives the lines other heights (the width, the
+    /// font, wrapping). The line at the top stays there, and a view that
+    /// was at the end is at the end: it goes on following the file.
+    private func relayout(_ change: () -> Void) {
+        let atEnd = topLine > 0 && isAtEnd
+        change()
+        topLine = atEnd ? maxTop() : min(topLine, maxTop())
         needsDisplay = true
     }
 
@@ -202,31 +269,54 @@ final class LargeFileView: NSView, NSMenuItemValidation {
 
     // MARK: Geometry
 
-    private var visibleLineCount: Int { max(1, Int((bounds.height - topInset - bottomInset) / lineHeight)) }
+    /// How many visual lines fit above the status bar.
+    private var visibleHeight: Double { Double((bounds.height - topInset - bottomInset) / lineHeight) }
+    private var visibleLineCount: Int { max(1, Int(visibleHeight)) }
+
+    /// The arithmetic of lines that wrap: with wrapping off, each is one
+    /// visual line.
+    private var lineScroll: LineScroll {
+        LineScroll(count: rowCount) { self.visualLineCount($0) }
+    }
+
+    private func visualLineCount(_ line: Int) -> Int { wraps ? layout(line)?.visualLines.count ?? 1 : 1 }
+
+    /// The visual line `p` is on.
+    private func place(of p: LargePosition) -> LineScroll.Place {
+        .init(line: p.line, visualLine: wraps ? layout(p.line)?.visualLine(ofColumn: p.column) ?? 0 : 0)
+    }
 
     /// The top line that shows the last line just above the status bar.
+    /// (Kept: each scroll asks for it, and it lays out the last lines.)
     private func maxTop(lineCount: Int? = nil) -> Double {
-        let count = Double(lineCount ?? rowCount)
-        return max(0, count - Double(bounds.height - topInset - bottomInset) / Double(lineHeight))
+        let count = lineCount ?? rowCount, visible = visibleHeight, width = wrapWidth
+        if let lastTop, lastTop.count == count, lastTop.visible == visible, lastTop.width == width { return lastTop.top }
+        let top = LineScroll(count: count) { self.visualLineCount($0) }.lastTop(showing: visible)
+        lastTop = (count, visible, width, top)
+        return top
     }
 
     /// The last line shows.
-    var isAtEnd: Bool { topLine >= maxTop() - 0.5 }
+    var isAtEnd: Bool { isAt(end: maxTop()) }
+
+    /// The view is at `end`, to half a visual line.
+    private func isAt(end: Double) -> Bool { topLine >= lineScroll.top(end, movedBy: -0.5) }
 
     var gutterWidth: CGFloat {
         let digits = max(3, String(file.lineCount).count)
+        if let gutterCache, gutterCache.digits == digits { return gutterCache.width }
         let w = (String(repeating: "8", count: digits) as NSString).size(withAttributes: [.font: gutterFont]).width
-        return ceil(w) + 22
+        let width = ceil(w) + 22
+        gutterCache = (digits, width)
+        return width
     }
 
     private var textLeft: CGFloat { gutterWidth + textInset }
 
-    /// The top of `line`, in this view.
-    private func y(of line: Int) -> CGFloat { topInset + CGFloat(Double(line) - topLine) * lineHeight }
-
-    private func line(atY y: CGFloat) -> Int {
-        let line = Int(floor(Double((y - topInset) / lineHeight) + topLine))
-        return min(max(0, line), rowCount - 1)
+    /// Where lines wrap, nil when they don't. (Never so narrow that a line
+    /// would be a column of single letters.)
+    private var wrapWidth: CGFloat? {
+        wraps ? max(lineHeight * 4, bounds.width - textLeft - textInset * 2) : nil
     }
 
     private func setTop(_ value: Double) {
@@ -237,21 +327,28 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         scroller.show()
     }
 
+    /// Scrolls down by `distance` visual lines (up, when it is negative).
+    private func scroll(by distance: Double) { setTop(lineScroll.top(topLine, movedBy: distance)) }
+
     private var scrollerPosition: OverlayScroller.Position {
-        .init(top: topLine, maxTop: maxTop(), visible: Double(visibleLineCount))
+        .init(top: topLine, maxTop: maxTop(), visible: Double(rowCount) - maxTop())
     }
 
     private func setScrollX(_ value: CGFloat) {
         let room = max(0, widest + textInset * 2 - (bounds.width - textLeft))
         let clamped = min(max(0, value), room)
-        guard clamped != scrollX else { return }
+        guard !wraps, clamped != scrollX else { return }
         scrollX = clamped
         needsDisplay = true
     }
 
     override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        topLine = min(topLine, maxTop())
+        guard wraps, newSize.width != frame.width else {
+            super.setFrameSize(newSize)
+            topLine = min(topLine, maxTop())
+            return
+        }
+        relayout { super.setFrameSize(newSize) }
     }
 
     // MARK: Lines
@@ -288,18 +385,39 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         return [.font: font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): color]
     }
 
-    /// The layout of line `i`, made once.
-    private func layout(_ i: Int) -> CTLine? {
+    /// The layout of line `i`, made once for each width.
+    private func layout(_ i: Int) -> Layout? {
         guard var l = line(i) else { return nil }
-        if let layout = l.layout { return layout }
-        let layout = CTLineCreateWithAttributedString(NSAttributedString(string: l.text, attributes: textAttributes))
+        let width = wrapWidth
+        if let layout = l.layout, layout.width == width { return layout }
+        let layout = Self.layout(NSAttributedString(string: l.text, attributes: textAttributes), width: width)
         l.layout = layout
         cache[i] = l
         return layout
     }
 
-    private func x(ofColumn column: Int, in layout: CTLine) -> CGFloat {
-        CTLineGetOffsetForStringIndex(layout, column, nil)
+    /// `text` as one visual line, or wrapped at `width`: between words, or
+    /// inside one that is wider than that.
+    private static func layout(_ text: NSAttributedString, width: CGFloat?) -> Layout {
+        func visualLine(_ line: CTLine, _ start: Int, _ end: Int) -> VisualLine {
+            VisualLine(start: start, end: end, isLast: end == text.length, line: line,
+                       width: CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
+        }
+        // (Without the option Core Text may refuse a line that is a lot of
+        // work; `LargeFile.displayLimit` keeps that within bounds.)
+        let options = [kCTTypesetterOptionAllowUnboundedLayout: true] as CFDictionary
+        guard let width, text.length > 0, let typesetter = CTTypesetterCreateWithAttributedStringAndOptions(text, options) else {
+            return Layout(width: width, visualLines: [visualLine(CTLineCreateWithAttributedString(text), 0, text.length)])
+        }
+        var visualLines: [VisualLine] = []
+        var start = 0
+        while start < text.length {
+            let length = max(1, CTTypesetterSuggestLineBreak(typesetter, start, Double(width)))
+            let end = min(text.length, start + length)
+            visualLines.append(visualLine(CTTypesetterCreateLine(typesetter, CFRange(location: start, length: end - start)), start, end))
+            start = end
+        }
+        return Layout(width: width, visualLines: visualLines)
     }
 
     /// The UTF-16 column of byte `offset` (in the file) on line `i`.
@@ -323,67 +441,90 @@ final class LargeFileView: NSView, NSMenuItemValidation {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let first = max(0, Int(floor(topLine)))
-        let count = Int(ceil(bounds.height / lineHeight)) + 2
-        let shown = lines(first..<(first + count))
+        let first = max(0, Int(topLine))
+        // (No line is lower than one visual line: read at once, all that show.)
+        let shown = lines(first..<(first + Int(ceil(bounds.height / lineHeight)) + 2))
         let gutter = gutterWidth
-        let selection = min(anchor, caret)..<max(anchor, caret)
+        var numbers: [(line: Int, top: CGFloat)] = []
 
         // The text, clipped to the right of the gutter.
         ctx.saveGState()
         ctx.clip(to: CGRect(x: gutter, y: 0, width: bounds.width - gutter, height: bounds.height))
-        for i in first..<(first + count) {
-            guard let l = shown[i] else { continue }
-            let top = y(of: i)
-            guard top < dirtyRect.maxY, top + lineHeight > dirtyRect.minY else { continue }
-            let band = CGRect(x: gutter, y: top, width: bounds.width - gutter, height: lineHeight)
-            if i == markedLine {
-                NSColor.honey(Honey.accentSoft).setFill()
-                band.fill()
-            } else if selection.isEmpty, i == caret.line {
-                NSColor.honey(Honey.currentLine).setFill()
-                band.fill()
-            }
-            guard let layout = layout(i) else { continue }
-            let left = textLeft - scrollX
-            let width = CTLineGetTypographicBounds(layout, nil, nil, nil)
-            if CGFloat(width) > widest { widest = CGFloat(width) }
-            // What is selected of this line.
-            if !selection.isEmpty, i >= selection.lowerBound.line, i <= selection.upperBound.line {
-                let from = i == selection.lowerBound.line ? x(ofColumn: selection.lowerBound.column, in: layout) : 0
-                let to = i == selection.upperBound.line ? x(ofColumn: selection.upperBound.column, in: layout)
-                    : CGFloat(width) + 6
-                NSColor.honey(Honey.selection).setFill()
-                CGRect(x: left + from, y: top, width: max(0, to - from), height: lineHeight).fill()
-            }
-            drawMatches(in: l, line: i, layout: layout, left: left, top: top)
-            ctx.saveGState()
-            // Core Text draws upward from its baseline.
-            ctx.textMatrix = .identity
-            ctx.translateBy(x: left, y: top + (lineHeight - (font.ascender - font.descender)) / 2 + ascent)
-            ctx.scaleBy(x: 1, y: -1)
-            ctx.textPosition = .zero
-            CTLineDraw(layout, ctx)
-            ctx.restoreGState()
+        var top = topInset - CGFloat((topLine - Double(first)) * Double(visualLineCount(first))) * lineHeight
+        var i = first
+        while top < bounds.height, let l = shown[i], let layout = layout(i) {
+            numbers.append((i, top))
+            draw(l, line: i, layout: layout, top: top, dirtyRect: dirtyRect, in: ctx)
+            top += CGFloat(layout.visualLines.count) * lineHeight
+            i += 1
         }
         ctx.restoreGState()
 
-        // The line numbers.
+        // The line numbers, each at the first visual line of its line.
         let muted: [NSAttributedString.Key: Any] = [.font: gutterFont, .foregroundColor: NSColor.honey(Honey.gutter)]
         let current: [NSAttributedString.Key: Any] = [.font: gutterFont, .foregroundColor: NSColor.honey(Honey.fg)]
-        for i in first..<min(first + count, rows?.count ?? rowCount) {
+        for (i, top) in numbers {
             let s = String(number(ofRow: i)) as NSString
             let attrs = i == caret.line ? current : muted
             let size = s.size(withAttributes: attrs)
-            let baseline = y(of: i) + (lineHeight - (font.ascender - font.descender)) / 2 + ascent
+            let baseline = top + (lineHeight - (font.ascender - font.descender)) / 2 + ascent
             s.draw(at: NSPoint(x: gutter - size.width - 12, y: baseline - gutterFont.ascender), withAttributes: attrs)
         }
 
         scroller.draw(scrollerPosition)
     }
 
-    private func drawMatches(in l: Line, line i: Int, layout: CTLine, left: CGFloat, top: CGFloat) {
-        guard !matches.isEmpty || currentMatch != nil else { return }
+    /// Draws line `i`, its first visual line at `top`.
+    private func draw(_ l: Line, line i: Int, layout: Layout, top: CGFloat, dirtyRect: NSRect, in ctx: CGContext) {
+        let gutter = gutterWidth, left = textLeft - scrollX
+        let selection = min(anchor, caret)..<max(anchor, caret)
+        let caretLine = selection.isEmpty && i == caret.line ? layout.visualLine(ofColumn: caret.column) : nil
+        let found = matchColumns(in: l, line: i)
+        for (n, v) in layout.visualLines.enumerated() {
+            let top = top + CGFloat(n) * lineHeight
+            guard top < min(dirtyRect.maxY, bounds.height) else { break }
+            guard top + lineHeight > dirtyRect.minY else { continue }
+            let band = CGRect(x: gutter, y: top, width: bounds.width - gutter, height: lineHeight)
+            if i == markedLine {
+                NSColor.honey(Honey.accentSoft).setFill()
+                band.fill()
+            } else if n == caretLine {
+                NSColor.honey(Honey.currentLine).setFill()
+                band.fill()
+            }
+            if !wraps, v.width > widest { widest = v.width }
+            if let part = selectedPart(selection, of: v, line: i) {
+                NSColor.honey(Honey.selection).setFill()
+                CGRect(x: left + part.lowerBound, y: top, width: part.upperBound - part.lowerBound, height: lineHeight).fill()
+            }
+            drawMatches(found, in: v, left: left, top: top)
+            ctx.saveGState()
+            // Core Text draws upward from its baseline.
+            ctx.textMatrix = .identity
+            ctx.translateBy(x: left, y: top + (lineHeight - (font.ascender - font.descender)) / 2 + ascent)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.textPosition = .zero
+            CTLineDraw(v.line, ctx)
+            ctx.restoreGState()
+        }
+    }
+
+    /// What is selected of the visual line `v` of line `i`, from its left
+    /// edge; a little more at the end of a line whose "\n" is selected.
+    private func selectedPart(_ selection: Range<LargePosition>, of v: VisualLine, line i: Int) -> ClosedRange<CGFloat>? {
+        guard !selection.isEmpty, i >= selection.lowerBound.line, i <= selection.upperBound.line else { return nil }
+        let from = i == selection.lowerBound.line ? selection.lowerBound.column : 0
+        let goesOn = i < selection.upperBound.line
+        let to = goesOn ? Int.max : selection.upperBound.column
+        guard to > v.start, from < v.end || (v.isLast && goesOn) else { return nil }
+        let left = from > v.start ? v.x(ofColumn: from) : 0
+        let right = to < v.end ? v.x(ofColumn: to) : v.width + (v.isLast && goesOn ? 6 : 0)
+        return left...max(left, right)
+    }
+
+    /// The matches on line `i`, as columns, the current one last.
+    private func matchColumns(in l: Line, line i: Int) -> [(columns: Range<Int>, isCurrent: Bool)] {
+        guard !matches.isEmpty || currentMatch != nil else { return [] }
         var lo = 0, hi = matches.count
         while lo < hi {
             let mid = (lo + hi) / 2
@@ -397,12 +538,21 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         if let currentMatch, currentMatch.overlaps(l.bytes) || currentMatch.lowerBound == l.bytes.lowerBound {
             here.append(currentMatch)
         }
-        for m in here {
-            let from = x(ofColumn: column(ofByte: m.lowerBound, line: i), in: layout)
-            let to = x(ofColumn: column(ofByte: m.upperBound, line: i), in: layout)
-            let rect = CGRect(x: left + from - 1, y: top + 1, width: max(4, to - from + 2), height: lineHeight - 2)
+        return here.map {
+            (column(ofByte: $0.lowerBound, line: i)..<column(ofByte: $0.upperBound, line: i), $0 == currentMatch)
+        }
+    }
+
+    /// Paints what is on the visual line `v` of each match.
+    private func drawMatches(_ found: [(columns: Range<Int>, isCurrent: Bool)], in v: VisualLine, left: CGFloat, top: CGFloat) {
+        for (columns, isCurrent) in found {
+            let from = max(columns.lowerBound, v.start), to = min(columns.upperBound, v.end)
+            // (One without a width shows too, at its column.)
+            guard from < to || (columns.isEmpty && from == columns.lowerBound && (from < v.end || (from == v.end && v.isLast))) else { continue }
+            let x = v.x(ofColumn: from), width = (to < v.end ? v.x(ofColumn: to) : v.width) - x
+            let rect = CGRect(x: left + x - 1, y: top + 1, width: max(4, width + 2), height: lineHeight - 2)
             let path = NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3)
-            if m == currentMatch {
+            if isCurrent {
                 NSColor.honey(Honey.selection).setFill()
                 path.fill()
                 NSColor.honey(Honey.accent).setStroke()
@@ -422,21 +572,25 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         let dy = precise ? event.scrollingDeltaY : event.scrollingDeltaY * lineHeight * 3
         let dx = precise ? event.scrollingDeltaX : event.scrollingDeltaX * lineHeight * 3
         if abs(dy) >= abs(dx) {
-            setTop(topLine - Double(dy / lineHeight))
+            scroll(by: -Double(dy / lineHeight))
         } else {
             setScrollX(scrollX - dx)
         }
         model?.statusRest.activity()
     }
 
-    /// Brings `line` into sight: in the middle when it is far off.
+    /// Brings `line`, or the visual line of it that holds `column`, into
+    /// sight: in the middle when it is far off.
     func reveal(line: Int, column: Int? = nil) {
-        let visible = Double(bounds.height - topInset - bottomInset) / Double(lineHeight)
-        if Double(line) < topLine || Double(line) + 1 > topLine + visible {
-            setTop(Double(line) - visible / 2)
+        let target = lineScroll.top(of: place(of: LargePosition(line: line, column: column ?? 0)))
+        let visible = visibleHeight
+        // (To a hair: a part of a line is not exact.)
+        let below = lineScroll.distance(from: topLine, to: target, atMost: max(0, visible))
+        if below < -0.001 || below + 1 > visible + 0.001 {
+            setTop(lineScroll.top(target, movedBy: -visible / 2))
         }
-        if let column, let layout = layout(line) {
-            let x = self.x(ofColumn: column, in: layout)
+        if !wraps, let column, let v = layout(line)?.visualLines.first {
+            let x = v.x(ofColumn: column)
             let width = bounds.width - textLeft - 24
             if x < scrollX || x > scrollX + width { setScrollX(x - width / 3) }
         }
@@ -445,23 +599,38 @@ final class LargeFileView: NSView, NSMenuItemValidation {
 
     // MARK: The pointer
 
-    private func position(at point: NSPoint) -> LargePosition {
-        let i = line(atY: point.y)
-        guard let layout = layout(i) else { return LargePosition(line: i, column: 0) }
+    /// The text at `point`. Right of a visual line that isn't its line's
+    /// last, that is the last character on it, or with `extending` (to
+    /// select all of it) the place after that, where the next one starts.
+    private func position(at point: NSPoint, extending: Bool = false) -> LargePosition {
+        let place = lineScroll.place(at: lineScroll.top(topLine, movedBy: Double((point.y - topInset) / lineHeight)))
+        guard let l = line(place.line), let v = layout(place.line)?.visualLines[place.visualLine] else {
+            return LargePosition(line: place.line, column: 0)
+        }
         let x = point.x - textLeft + scrollX
-        var column = CTLineGetStringIndexForPosition(layout, CGPoint(x: max(0, x), y: 0))
-        if column == kCFNotFound { column = 0 }
-        return LargePosition(line: i, column: column)
+        var column = CTLineGetStringIndexForPosition(v.line, CGPoint(x: max(0, x), y: 0))
+        if column == kCFNotFound { column = v.start }
+        return LargePosition(line: place.line, column: extending ? column : Self.column(column, on: v, of: l.text))
+    }
+
+    /// `column`, or the nearest one that is on the visual line `v` of `text`.
+    private static func column(_ column: Int, on v: VisualLine, of text: String) -> Int {
+        if column >= v.end, !v.isLast {
+            return max(v.start, (text as NSString).rangeOfComposedCharacterSequence(at: v.end - 1).location)
+        }
+        return min(max(v.start, column), v.end)
     }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
         if let top = scroller.press(at: point, scrollerPosition) {
-            setTop(top)
+            // (A press beside the knob pages.)
+            if !scroller.isDragging { scroll(by: Double(top < topLine ? -visibleLineCount : visibleLineCount)) }
             return
         }
-        var p = position(at: point)
+        let extending = event.modifierFlags.contains(.shift)
+        var p = position(at: point, extending: extending && event.clickCount == 1)
         switch event.clickCount {
         case 2:
             // The word.
@@ -476,7 +645,7 @@ final class LargeFileView: NSView, NSMenuItemValidation {
             return
         default: break
         }
-        if event.modifierFlags.contains(.shift) {
+        if extending {
             setSelection(anchor: anchor, caret: p)
         } else {
             setSelection(anchor: p, caret: p)
@@ -491,11 +660,11 @@ final class LargeFileView: NSView, NSMenuItemValidation {
             return
         }
         // Past the top or the bottom, the text scrolls along.
-        if point.y < 0 { setTop(topLine - max(1, Double(-point.y / lineHeight))) }
-        if point.y > bounds.height - bottomInset / 2 { setTop(topLine + max(1, Double((point.y - bounds.height) / lineHeight))) }
+        if point.y < 0 { scroll(by: -max(1, Double(-point.y / lineHeight))) }
+        if point.y > bounds.height - bottomInset / 2 { scroll(by: max(1, Double((point.y - bounds.height) / lineHeight))) }
         if point.x > bounds.width { setScrollX(scrollX + 20) }
         if point.x < textLeft { setScrollX(scrollX - 20) }
-        setSelection(anchor: anchor, caret: position(at: point))
+        setSelection(anchor: anchor, caret: position(at: point, extending: true))
     }
 
     override func mouseUp(with event: NSEvent) { scroller.release() }
@@ -593,7 +762,7 @@ final class LargeFileView: NSView, NSMenuItemValidation {
 
     func mark(line: Int?) {
         markedLine = line
-        if let line { reveal(line: line) }
+        if let line { reveal(line: line, column: line == caret.line ? caret.column : nil) }
         needsDisplay = true
     }
 
@@ -617,11 +786,31 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         if responds(to: selector) { perform(selector, with: nil) }
     }
 
-    private func moveCaret(lines: Int, extend: Bool) {
-        let target = min(max(0, caret.line + lines), rowCount - 1)
-        let p = LargePosition(line: target, column: min(caret.column, line(target)?.text.utf16.count ?? 0))
+    /// The caret `steps` visual lines down (up, when negative), as far into
+    /// that one as it is into its own.
+    private func moveCaret(lines steps: Int, extend: Bool) {
+        let from = place(of: caret), to = lineScroll.place(from, movedBy: steps)
+        var column = 0
+        if let l = line(to.line), let here = layout(caret.line)?.visualLines[from.visualLine],
+           let there = layout(to.line)?.visualLines[to.visualLine] {
+            column = Self.column(there.start + max(0, caret.column - here.start), on: there, of: l.text)
+        }
+        moveCaret(to: LargePosition(line: to.line, column: column), extend: extend)
+    }
+
+    /// The caret to the first line or the last; where lines wrap, to the
+    /// start or the end of it.
+    private func moveCaret(toEnd: Bool, extend: Bool) {
+        let target = toEnd ? rowCount - 1 : 0
+        let length = line(target)?.text.utf16.count ?? 0
+        let column = wraps ? (toEnd ? length : 0) : min(caret.column, length)
+        moveCaret(to: LargePosition(line: target, column: column), extend: extend)
+    }
+
+    private func moveCaret(to p: LargePosition, extend: Bool) {
         setSelection(anchor: extend ? anchor : p, caret: p)
-        reveal(line: target)
+        // (Up and down don't scroll sideways.)
+        reveal(line: p.line, column: wraps ? p.column : nil)
     }
 
     private func moveCaret(columns: Int, extend: Bool) {
@@ -647,16 +836,16 @@ final class LargeFileView: NSView, NSMenuItemValidation {
     override func moveRightAndModifySelection(_ sender: Any?) { moveCaret(columns: 1, extend: true) }
     override func pageDown(_ sender: Any?) { moveCaret(lines: visibleLineCount - 1, extend: false) }
     override func pageUp(_ sender: Any?) { moveCaret(lines: -(visibleLineCount - 1), extend: false) }
-    override func scrollPageDown(_ sender: Any?) { setTop(topLine + Double(visibleLineCount - 1)) }
-    override func scrollPageUp(_ sender: Any?) { setTop(topLine - Double(visibleLineCount - 1)) }
+    override func scrollPageDown(_ sender: Any?) { scroll(by: Double(visibleLineCount - 1)) }
+    override func scrollPageUp(_ sender: Any?) { scroll(by: -Double(visibleLineCount - 1)) }
     override func scrollToBeginningOfDocument(_ sender: Any?) { setTop(0) }
     override func scrollToEndOfDocument(_ sender: Any?) { setTop(maxTop()) }
-    override func scrollLineUp(_ sender: Any?) { setTop(topLine - 1) }
-    override func scrollLineDown(_ sender: Any?) { setTop(topLine + 1) }
-    override func moveToBeginningOfDocument(_ sender: Any?) { moveCaret(lines: -rowCount, extend: false) }
-    override func moveToEndOfDocument(_ sender: Any?) { moveCaret(lines: rowCount, extend: false) }
-    override func moveToBeginningOfDocumentAndModifySelection(_ sender: Any?) { moveCaret(lines: -rowCount, extend: true) }
-    override func moveToEndOfDocumentAndModifySelection(_ sender: Any?) { moveCaret(lines: rowCount, extend: true) }
+    override func scrollLineUp(_ sender: Any?) { scroll(by: -1) }
+    override func scrollLineDown(_ sender: Any?) { scroll(by: 1) }
+    override func moveToBeginningOfDocument(_ sender: Any?) { moveCaret(toEnd: false, extend: false) }
+    override func moveToEndOfDocument(_ sender: Any?) { moveCaret(toEnd: true, extend: false) }
+    override func moveToBeginningOfDocumentAndModifySelection(_ sender: Any?) { moveCaret(toEnd: false, extend: true) }
+    override func moveToEndOfDocumentAndModifySelection(_ sender: Any?) { moveCaret(toEnd: true, extend: true) }
     override func moveToBeginningOfLine(_ sender: Any?) {
         let p = LargePosition(line: caret.line, column: 0)
         setSelection(anchor: p, caret: p)
@@ -759,3 +948,30 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         return FileDrop.perform(sender, in: window)
     }
 }
+
+#if DEBUG || KIRI_SELFTEST
+extension LargeFileView {
+    /// The visual lines of `line`: the columns of each, and how wide its
+    /// text is (without the space it ends with).
+    func visualLinesForTests(_ line: Int) -> [(columns: Range<Int>, inkWidth: CGFloat)] {
+        layout(line)?.visualLines.map {
+            ($0.start..<$0.end, $0.width - CGFloat(CTLineGetTrailingWhitespaceWidth($0.line)))
+        } ?? []
+    }
+
+    /// The middle of the left edge of the character at `p`, or a little to
+    /// the right of it.
+    func pointForTests(_ p: LargePosition) -> NSPoint? {
+        let place = place(of: p)
+        guard let v = layout(p.line)?.visualLines[place.visualLine] else { return nil }
+        let below = lineScroll.distance(from: topLine, to: lineScroll.top(of: place), atMost: 10_000)
+        return NSPoint(x: textLeft - scrollX + v.x(ofColumn: p.column) + 1, y: topInset + (CGFloat(below) + 0.5) * lineHeight)
+    }
+
+    func isInSightForTests(_ p: LargePosition) -> Bool {
+        pointForTests(p).map { $0.y > topInset && $0.y < bounds.height - bottomInset } ?? false
+    }
+
+    func positionForTests(at point: NSPoint) -> LargePosition { position(at: point) }
+}
+#endif

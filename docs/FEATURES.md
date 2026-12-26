@@ -373,6 +373,7 @@ A program or a library shows a list of its symbols: functions and data. The Symb
 
 - A file of 50 MB or more opens read-only, after a question. The viewer reads only the lines on the screen. Thus a file of many GB opens immediately and scrolls smoothly.
 - The status bar shows the size. Kiri counts the lines in the background.
+- Long lines wrap at the edge of the window, or scroll sideways when View ▸ Wrap Lines is off, as in the editor. The viewer shows the first 10,000 bytes of a longer line.
 - Find searches the whole file on all processor cores, with match case and regular expressions. **Only matching lines** shows only the lines with a match, as `grep` does.
 - You can use Go to Line, select text and copy text as in the editor.
 - Kiri follows a file that grows. If you are at the end, you stay at the end, as with `tail -f`. If the file becomes shorter or a log rotates, the viewer starts again.
