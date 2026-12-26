@@ -147,6 +147,7 @@ extension SelfTest {
             let count = FileNode.contents(of: big)?.count ?? 0
             print("SELFTEST INFO reading and sorting \(count) files, the disk's cache warm: \(ms(clock.now - start))")
         }
+        await changesOfManyFolders(dir.appendingPathComponent("many").standardizedFileURL)
         await rowsOfManyFolders(dir.appendingPathComponent("many").standardizedFileURL)
         await rowsOfOneFolder(dir.appendingPathComponent("large").standardizedFileURL, big)
     }
@@ -170,6 +171,53 @@ extension SelfTest {
 
     /// The most rows that may be made for a list that shows in `window`.
     private static func most(in window: NSWindow) -> Int { Int(window.frame.height / 27) * 3 }
+
+    /// A checkout or a build beside the window: 10 batches of 20 000 changed
+    /// folders, as the watcher gets them. The main thread must join them,
+    /// read no folder itself and still show what is new.
+    private static func changesOfManyFolders(_ root: URL) async {
+        guard let (window, session) = await openRows(root) else { report(false, "a folder window for many changes"); return }
+        for node in session.root.children.prefix(10) { session.toggle(node) }
+        let first = session.root.children[0], closed = session.root.children[1]
+        _ = session.visibleRows()
+        session.toggle(closed)
+        let sibling = session.root.children[2]
+        await settle(1000)
+        let folders = (0..<20_000).map { "\(root.path)/generated/folder-\($0)/" } + [first.url.path + "/", closed.url.path + "/"]
+        let new = [first.url, closed.url].map { $0.appendingPathComponent("new.txt") }
+        for url in new { try? Data("new\n".utf8).write(to: url) }
+        defer { for url in new { try? FileManager.default.removeItem(at: url) } }
+        let changed = session.selfTestChanged, before = session.selfTestRounds, reads = SidebarProbe.reading
+        let watch = SidebarBlockWatch()
+        await Task.detached { for _ in 0..<10 { changed(folders) } }.value
+        let followed = await wait(5) { session.visibleRows().contains { $0.node.url == new[0] } }
+        let blocked = watch.stop(), rounds = session.selfTestRounds - before
+        print("SELFTEST INFO 10 batches of 20000 changed folders: \(rounds) rounds, the longest block of the main thread \(ms(blocked.longest)), all blocks \(ms(blocked.total))")
+        // (FSEvents adds a round or two of its own for the new files.)
+        report(followed && rounds > 0 && SidebarProbe.reading == reads,
+               "200 000 changed folders show the new file of an open one, and the main thread reads no folder (\(rounds) rounds, \(ms(SidebarProbe.reading - reads)))")
+        report(!closed.hasRead && sibling.hasRead && session.root.children[2] === sibling,
+               "a changed folder that is closed is read when it opens, and one with no change stays as it is")
+        session.toggle(closed)
+        report(session.visibleRows().contains { $0.node.url == new[1] }, "the closed one opens with its new file")
+
+        // Batches that come while the main thread is busy are one round.
+        await settle(1500)
+        let busyBefore = session.selfTestRounds
+        let sent = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            for _ in 0..<20 { changed([first.url.path + "/"]) }
+            sent.signal()
+        }
+        holdMain(until: sent)
+        await settle(1000)
+        let joined = session.selfTestRounds - busyBefore
+        report(joined == 1, "20 batches that come while the main thread is busy are followed at once (\(joined) rounds)")
+        window.performClose(nil)
+        _ = await wait { FolderSessions.session(for: window) == nil }
+    }
+
+    private static func holdMain(until done: DispatchSemaphore) { _ = done.wait(timeout: .now() + 5) }
 
     /// 100 folders of 20 files, which open again as after a relaunch.
     private static func rowsOfManyFolders(_ root: URL) async {

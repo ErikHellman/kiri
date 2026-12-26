@@ -118,7 +118,7 @@ Rules for dependencies:
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff), `GitState` (branch and uncommitted changes), `GitStatus` (parser, the mark of each file and folder), `GitFilters` (the programs that a repository names) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `ScrollPlace` (a place in a text and in its preview), `LineScroll` (scrolling through wrapped lines in the viewer for large files), `SidebarLayout`, `TextZoomScale`, `StatusText`, `TitleBarAction` (what a double-click on a title bar does) |
-| Folder and position | `FolderChanges`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
+| Folder and position | `FolderChanges`, `FolderChangeSet`, `RecentList`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
 | Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes`, `DefaultAppFiles` (the files that Kiri can become the default app for, and the apps for Undo) |
 | Honey design system | `Honey` (tokens), `HoneyThemes` (generated), `HoneyUI`, `HoneyGlass`, `HoneyComponents`, `StyleGallery`, `Fonts/` |
 
@@ -649,7 +649,7 @@ Rules for `GitRunner`:
 ```mermaid
 flowchart LR
     FSEvents --> FW["FolderWatcher"]
-    FW --> FC["FolderChanges<br/>KiriKit"]
+    FW --> FC["FolderChangeSet<br/>KiriKit"]
     FC --> FS["FolderSession<br/>FileNode tree"]
     FC --> FI["FolderIndex<br/>all file paths"]
     FE["FolderExpansion<br/>saved open folders"] <--> FS
@@ -663,7 +663,7 @@ flowchart LR
 ```
 
 - `FolderSession` belongs to the window. All tabs of the window use it.
-- `FileNode` reads the content of a folder when the user opens that folder. For a folder on this Mac, the read and the sort run on the main thread.
+- `FileNode` reads the content of a folder when the user opens that folder. For a folder on this Mac, that read and the sort run on the main thread. After a change on disk they run off the main thread.
 - `SidebarRows` is the visible part of the tree as one flat list, from top to bottom. A folder with thousands of files must not block the main thread, so these rules apply:
   - Each line (`SidebarLine`) is exactly one view: a file or a folder, the field of New File…, or the state of a folder on a host. SwiftUI then makes only the views near the visible area. Do not put the rows of a folder into the view of that folder.
   - The identifier of a line is also the target of `scrollTo`. Thus the list can scroll to a line that has no view yet.
@@ -673,6 +673,10 @@ flowchart LR
   - `FileRow` gets plain values and does not read the session while it draws. Thus an arrow key draws two rows again. `-KiriSidebarRowsTest` checks this and the number of views.
 - `FolderIndex` reads all paths in the background for the palette and for find in the sidebar. It skips `.git`, `node_modules`, build folders and similar folders.
 - `FolderWatcher` uses FSEvents. The tree reads only the changed folders again. The index, if it is in use, reads the whole folder again.
+  - A checkout or a build can change thousands of folders in a second. Thus the queue of the watcher does all work on their paths and puts them in one `FolderChangeSet`. The main thread gets no path.
+  - The main thread follows one set at a time. Sets that come meanwhile join into one more (`WaitingChanges`).
+  - `FolderSession` goes through the folders that the tree has read, and not through the changes. It reads the changed ones that show off the main thread. A closed one forgets its content and reads it when it opens.
+  - The rows are made again only if the content of a folder is different.
 - The palette and the find of the sidebar also refresh the index when they open. The old index stays in use until the new one is ready.
 - `SidebarMenu` has the context menu, New File and Rename.
 - `FolderExpansion` opens the subfolders again that were open the last time, and saves the ones that are open. Each session has one. `ExpandedFolderStore` (KiriKit) keeps the paths.
@@ -685,6 +689,13 @@ flowchart LR
 - **A folder on a host** uses the same session, tree and index. `RemoteTree` reads the folders over SFTP. `FolderIndex` runs `find` on the host, or reads each folder over SFTP if the host runs no commands. There is no `FolderWatcher`: the tree reads its open folders again when Kiri becomes active, after a change that Kiri makes, and with the refresh button.
   - `FolderExpansion` starts when `RemoteTree` has read the root. It reads at most 8 folders at a time. A folder opens when its content is there.
   - A folder that the host refuses stays closed. After a lost connection or Cancel, the folders stay in `pending`. Kiri reads them after the next successful read of another folder.
+
+**Recent files and folders**
+
+- `RecentDocuments` has the list for File ▸ Open Recent, the first-run hint and the palette. macOS keeps the list of this Mac, and Kiri keeps a copy.
+- Do not read `recentDocumentURLs` after Kiri notes a file. The main thread then waits until another process has written the list, which can take seconds. Kiri puts the file at the top of its copy (`RecentList` in KiriKit).
+- Kiri reads the list of macOS at launch, and 2 s after it becomes active. It does not read the list if it noted a file in the last 10 s.
+- `RemoteRecents` keeps the files and folders on hosts and puts them in their places in the list.
 
 ## 11. Commands, shortcuts and the palette
 
@@ -741,6 +752,7 @@ sequenceDiagram
 - `Honey.swift` has the design tokens. `HoneyThemes.swift` has the six themes. **`scripts/themes/make-themes.py` generates `HoneyThemes.swift`. Do not edit it by hand.**
 - `ThemeController` watches the two theme preferences and sets `Honey.theme`. `ThemeFade` crossfades the windows. `ThemePreview` shows a theme without a change to the preference.
 - `Prefs` in `Settings.swift` has the names and defaults of the preferences. Views read them with `@AppStorage`.
+- The Shortcuts pane has a row for each command. `SettingsView` makes it 0.3 s after the window shows, or when the user selects it.
 - `DefaultApps` makes Kiri the default app for a type of file, but only when the user presses a button in Settings ▸ Default app. `Info.plist` declares all types with the rank Alternate or None, so Kiri never takes a type by itself. This includes folders, which are declared so that the Dock icon accepts them. `DefaultApps` finds the type of an extension when Settings opens, because it depends on the installed apps. It changes one type after the other, because macOS can ask the user about each. It reads the result back, and keeps the previous app for Undo. Test launches use `PretendApps` in place of `LaunchServices`.
 - `HoneyMotion` combines the Motion setting with the system's Reduce Motion. Each animation must use it.
 - `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file, a CSV table and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos, PDFs, documents and diagrams zoom themselves.
@@ -892,6 +904,7 @@ These values are in the code. Search for the name before you change one, and cor
 | File positions kept | 500 | `FilePosition` |
 | Open subfolders kept for one folder. The ones nearest to the top stay | 100 | `ExpandedFolders` |
 | Folders with open subfolders kept. The one with the oldest use goes first | 50 | `ExpandedFolders` |
+| The list of recent files is read again after Kiri becomes active / not if a file was noted in the last | 2 s / 10 s | `RecentDocuments` |
 | Open subfolders are saved after the last change | 1 s | `FolderExpansion` |
 | Saved subfolders of a host that Kiri reads at a time | 8 | `FolderExpansion` |
 | Recovery copy after an edit | 5 s | `KiriAppDelegate` |

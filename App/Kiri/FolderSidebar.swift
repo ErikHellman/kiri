@@ -39,9 +39,11 @@ import SwiftUI
     @ObservationIgnored private(set) var git: FolderGit?
 
     /// Files made, renamed and deleted outside Kiri: the folders the tree
-    /// shows read again, and the index too (`changed(_:root:)`).
+    /// shows read again, and the index too (`follow(_:)`).
     // periphery:ignore - kept for as long as the session: letting it go stops the watching
     @ObservationIgnored private var watcher: FolderWatcher?
+    /// The changes that are still to be followed.
+    @ObservationIgnored private let waiting = WaitingChanges()
     /// The index is to read the folder again shortly (`indexSoon()`).
     @ObservationIgnored private var indexPending = false
 
@@ -100,44 +102,94 @@ import SwiftUI
             defer { free(pointer) }
             return String(cString: pointer)
         }
-        let watched = real ?? path
-        watcher = FolderWatcher(path: watched) { [weak self] folders in
-            guard let self else { return }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { self.changed(folders, root: watched) }
-            }
+        roots = [real, path].compactMap { $0 }
+        let changed = changed
+        watcher = FolderWatcher(path: real ?? path, onChange: changed)
+    }
+
+    /// The folder's path on disk, and as it was opened.
+    @ObservationIgnored private var roots: [String] = []
+
+    /// Takes a batch of changed folders (paths; nil for anywhere), on the
+    /// watcher's queue: the main thread gets no path. While it is busy with
+    /// one batch, those that come after join into one more.
+    private var changed: FolderWatcher.Handler {
+        let roots = roots, waiting = waiting, hidden = FileNode.hidden, skipped = FolderIndex.skippedFolders
+        return { [weak self] folders in
+            let changes = folders.map { FolderChangeSet(folders: $0, under: roots, hidden: hidden, skipped: skipped) } ?? .everything
+            guard let self, waiting.add(changes) else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.followWaiting() } }
         }
     }
 
-    /// Something changed in `folders` (paths on disk, under `real`), or
-    /// anywhere (nil). The folders the tree has read, the ones that show
-    /// among them, are read again and show what is there now; one that
-    /// is yet to be read will be read when it opens. (One that is being
-    /// read to open right now is read again after: `FolderExpansion.hold`.)
-    func changed(_ folders: [String]?, root real: String) {
-        guard let folders else {
-            expansion.hold(nil, root: real)
-            refresh()
-            return
+    /// Follows changes that were held back (`FolderExpansion.hold`).
+    func follow(_ changes: FolderChangeSet) {
+        if waiting.add(changes) { followWaiting() }
+    }
+
+    private func followWaiting() {
+        guard let changes = waiting.next() else { return }
+        Task { [weak self] in
+            await self?.apply(changes)
+            self?.followWaiting()
         }
-        var reread = false
-        var reachesIndex = false
-        var places: [[String]] = []
-        for folder in folders {
-            guard let names = FolderChanges.names(of: folder, under: real) ?? FolderChanges.names(of: folder, under: root.url.path) else { continue }
-            places.append(names)
-            if FolderChanges.reachesIndex(names, skipping: FolderIndex.skippedFolders) { reachesIndex = true }
-            if let node = root.readFolder(at: names) {
-                node.reload()
-                reread = true
-            } else {
-                expansion.hold(folder, root: real)
+    }
+
+    /// The folders with changes that show are read again, off the main
+    /// thread, and show what is there now. One that has been read but is
+    /// closed forgets what was in it; one that is yet to be read will be
+    /// when it opens. (One that is being read to open right now is read
+    /// again after: `FolderExpansion.hold`.)
+    private func apply(_ changes: FolderChangeSet) async {
+        #if DEBUG || KIRI_SELFTEST
+        selfTestRounds += 1
+        #endif
+        expansion.hold(changes)
+        if changes.reachesIndex { indexSoon() }
+        if changes.affectsGit { git?.refresh() }
+        let nodes = changedFolders(in: changes)
+        guard !nodes.isEmpty else { return }
+        let before = nodes.map(\.revision)
+        let found = await Self.contents(of: nodes.map(\.url))
+        var hasNew = false
+        // (Something else read the folder meanwhile, if its revision is
+        // another: that is newer.)
+        for (i, node) in nodes.enumerated() where node.revision == before[i] {
+            if node.update(found[i]) { hasNew = true }
+        }
+        if hasNew { generation += 1 }
+    }
+
+    /// The folders of the tree to read again, a folder before what is in
+    /// it. A changed folder brings all that is open in it: when a folder
+    /// takes the name of another, macOS names only the one they are in.
+    private func changedFolders(in changes: FolderChangeSet) -> [FileNode] {
+        var found: [FileNode] = []
+        func walk(_ node: FileNode, key: String, isInChanged: Bool, shows: Bool) {
+            let isChanged = isInChanged || changes.contains(key)
+            if isChanged {
+                guard shows else { node.reload(); return }
+                found.append(node)
+            }
+            for folder in node.readFolders {
+                walk(folder, key: FolderChangeSet.key(of: folder.name, in: key), isInChanged: isChanged,
+                     shows: shows && expanded.contains(folder.url))
             }
         }
-        if reread { generation += 1 }
-        if reachesIndex { indexSoon() }
-        git?.changed(in: places)
+        if root.hasRead { walk(root, key: "", isInChanged: false, shows: true) }
+        return found
     }
+
+    @concurrent private nonisolated static func contents(of folders: [URL]) async -> [FileNode.Contents] {
+        folders.map { FileNode.contents(of: $0) ?? [] }
+    }
+
+    #if DEBUG || KIRI_SELFTEST
+    /// How often changes were followed: once for each batch, or for several.
+    @ObservationIgnored private(set) var selfTestRounds = 0
+    /// What the watcher calls.
+    var selfTestChanged: FolderWatcher.Handler { changed }
+    #endif
 
     /// The index reads the whole folder, so it reads it once for the
     /// changes of a second, however many there are (a checkout, a build).
@@ -263,6 +315,34 @@ import SwiftUI
     func visibleRows() -> [Row] { rows.all }
 }
 
+/// The changes of a folder that wait for the main thread. The watcher adds
+/// to them on its queue, and the main thread takes all of them at once.
+nonisolated private final class WaitingChanges: @unchecked Sendable {
+    private let lock = NSLock()
+    private var changes = FolderChangeSet()
+    /// The main thread knows, and takes what comes until there is no more.
+    private var isTold = false
+
+    /// True if the main thread is to be told.
+    func add(_ new: FolderChangeSet) -> Bool {
+        lock.withLock {
+            guard !new.isEmpty else { return false }
+            changes.formUnion(new)
+            defer { isTold = true }
+            return !isTold
+        }
+    }
+
+    /// All that wait, or nil when there are none.
+    func next() -> FolderChangeSet? {
+        lock.withLock {
+            guard !changes.isEmpty else { isTold = false; return nil }
+            defer { changes = FolderChangeSet() }
+            return changes
+        }
+    }
+}
+
 /// Which window shows which folder. The tabs of a folder window, opened
 /// in it, dragged into it or merged into it, share its sidebar.
 enum FolderSessions {
@@ -320,15 +400,25 @@ enum FolderSessions {
         }
     }
 
+    /// The panel of Open Folder…, while it shows.
+    private static var folderPanel: NSOpenPanel?
+
     /// File ▸ Open Folder…
     static func openFolderPanel() {
+        if let folderPanel { folderPanel.makeKeyAndOrderFront(nil); return }
         let panel = NSOpenPanel()
+        folderPanel = panel
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = "Open Folder"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        KiriCLI.open(KiriCLI.Request(entries: [.folder(url)]))
+        // (Not `runModal`: called from a block of the main queue, as the
+        // palette does, it holds up the queue for as long as the panel shows.)
+        panel.begin { response in
+            folderPanel = nil
+            guard response == .OK, let url = panel.url else { return }
+            KiriCLI.open(KiriCLI.Request(entries: [.folder(url)]))
+        }
     }
 }
 
@@ -452,7 +542,12 @@ struct SidebarEdge: View {
 final class FileNode: Identifiable {
     let url: URL
     let isDirectory: Bool
-    private var loaded: [FileNode]? { didSet { Self.changes += 1 } }
+    private var loaded: [FileNode]? {
+        didSet {
+            Self.changes += 1
+            revision += 1
+        }
+    }
     /// Counts the changes to what rows are made from, in every tree: what is
     /// read and let go of, and what a folder on a host says of its reading
     /// (`remoteState`). Rows made before the last change may not be the ones
@@ -498,20 +593,22 @@ final class FileNode: Identifiable {
 
     func reload() { loaded = nil }
 
-    /// The folder `names` down from this one, if it has been read, and
-    /// every folder on the way: what the tree may be showing of it. A
-    /// folder the tree hides (`hidden`) is never among them.
-    func readFolder(at names: [String]) -> FileNode? {
-        var node = self
-        for name in names {
-            let folders = node.loaded?.filter(\.isDirectory) ?? []
-            guard let next = folders.first(where: { $0.name == name })
-                ?? folders.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { return nil }
-            node = next
-        }
-        return node.loaded == nil ? nil : node
-    }
+    /// Counts how often it was read, or let go of what was read.
+    private(set) var revision = 0
 
+    /// The folders right in it that have been read too.
+    var readFolders: [FileNode] { loaded?.filter { $0.isDirectory && $0.hasRead } ?? [] }
+
+    /// Takes over what is in it now. False if that is what it has: then no
+    /// row is made again. A folder that is still there stays as it is, with
+    /// what was read in it.
+    func update(_ found: Contents) -> Bool {
+        let old = loaded ?? []
+        if loaded != nil, old.count == found.count, zip(old, found).allSatisfy({ $0.isDirectory == $1.isFolder && $0.url == $1.url }) { return false }
+        let folders = Dictionary(old.filter(\.isDirectory).map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+        take(found.map { item in (item.isFolder ? folders[item.url] : nil) ?? FileNode(url: item.url, isDirectory: item.isFolder) })
+        return true
+    }
     enum Place {
         case found(FileNode)
         /// The folder it is in has been read, and it isn't there.

@@ -73,11 +73,6 @@ import KiriKit
         refresh(after: Self.startDelay)
     }
 
-    /// Something changed in the folders `names` down from the root.
-    func changed(in folders: [[String]]) {
-        if folders.contains(where: { GitStatus.isAffected(by: $0, hidden: FileNode.hidden) }) { refresh() }
-    }
-
     /// Asks git now, or as soon as it has rested.
     func refresh() { refresh(after: .zero) }
 

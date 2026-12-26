@@ -119,7 +119,7 @@ extension SelfTest {
         }
         let folderItem = URL(fileURLWithPath: folder.path, isDirectory: true)
         RecentDocuments.shared.selfTestShow([folderItem] + others)
-        defer { RecentDocuments.shared.refresh() }
+        defer { RecentDocuments.shared.show() }
         if let main = NSApp.mainMenu, let menu = main.item(withTitle: "File")?.submenu?.item(withTitle: "Open Recent")?.submenu {
             await settle(250)
             updateMenu(main)

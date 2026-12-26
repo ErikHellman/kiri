@@ -108,6 +108,10 @@ struct SettingsView: View {
     init(scrolls: Bool = true) { self.scrolls = scrolls }
     /// The panel's height, as laid out.
     @State private var panelHeight: CGFloat = 0
+    /// The Shortcuts pane is made a moment after the window shows, or when
+    /// it is chosen.
+    @State private var hasShortcutsPane = false
+    private static let shortcutsDelay: Duration = .milliseconds(300)
 
     var body: some View {
         let motion = HoneyMotion(appearance, systemReduced: reduce)
@@ -120,9 +124,17 @@ struct SettingsView: View {
             ZStack(alignment: .top) {
                 fittedPanel
                     .modifier(PaneVisibility(shown: navigation.pane == .general, motion: motion))
-                ShortcutsPane(height: min(panelHeight, Self.tallestPanel))
-                    .modifier(PaneVisibility(shown: navigation.pane == .shortcuts, motion: motion))
+                if hasShortcutsPane || navigation.pane == .shortcuts {
+                    ShortcutsPane(height: min(panelHeight, Self.tallestPanel))
+                        .modifier(PaneVisibility(shown: navigation.pane == .shortcuts, motion: motion))
+                }
             }
+        }
+        // (The list of every command takes a while to make: the window
+        // shows first.)
+        .task {
+            try? await Task.sleep(for: Self.shortcutsDelay)
+            hasShortcutsPane = true
         }
         .animation(motion.quick, value: navigation.pane)
         .onAppear {
