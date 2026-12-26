@@ -81,7 +81,7 @@ final class EditorChanges {
     /// The tab shows a document, or its file moved (Save As), or it was read
     /// again: its commit is looked for again.
     func documentChanged(_ document: KiriDocument?) {
-        file = document?.holdsText == true ? document?.fileURL?.standardizedFileURL : nil
+        file = document?.holdsText == true && document?.holdsLongText == false ? document?.fileURL?.standardizedFileURL : nil
         original = nil
         changes = nil
         hidePeek()

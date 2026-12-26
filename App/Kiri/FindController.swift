@@ -60,6 +60,8 @@ import Observation
     @ObservationIgnored private var current: Int?
     @ObservationIgnored private var search: TextSearch?
     @ObservationIgnored private var needsSearch = true
+    /// How often the text has changed.
+    @ObservationIgnored private var edits = 0
     @ObservationIgnored private var quiet = false
     @ObservationIgnored private var settingSelection = false
     @ObservationIgnored private var replacing = false
@@ -78,6 +80,9 @@ import Observation
     /// the document never waits for a search.
     static let immediateLimit = 300_000
     static let debounce = 0.04
+    /// A text longer than this is never searched on the main thread, also
+    /// not for a command that has to wait for the matches.
+    static let longText = 4 << 20
 
     /// Says whether a search off the main thread is still wanted.
     nonisolated private final class Token: @unchecked Sendable {
@@ -289,6 +294,11 @@ import Observation
             pendingStep = forward
             return
         }
+        if waitsForSearch {
+            pendingStep = forward
+            refresh(jump: false)
+            return
+        }
         ensureSearched()
         let from = isOpen ? current : TextSearch.index(of: selection, in: matches)
         guard let i = TextSearch.step(from: from, selection: selection, forward: forward, in: matches) else {
@@ -316,6 +326,12 @@ import Observation
     func replaceCurrent() {
         guard !isReadOnly else { return }
         notice = nil
+        if waitsForSearch {
+            // (As with matches and none selected: on to the next one.)
+            pendingStep = true
+            refresh(jump: false)
+            return
+        }
         ensureSearched()
         guard let search, let textView, let controller else { return }
         guard let i = current, matches.indices.contains(i) else {
@@ -351,9 +367,40 @@ import Observation
     func replaceAll() {
         guard !isReadOnly else { return }
         notice = nil
-        guard let textView, let controller, !query.isEmpty,
-              let search = try? TextSearch(query, options: options),
-              let all = search.replaceAll(in: textView.string, with: replacement) else {
+        guard let textView, let storage = textView.textStorage, !query.isEmpty, let search = try? TextSearch(query, options: options) else {
+            if isOpen { refresh(jump: false) }
+            return
+        }
+        guard storage.length > Self.longText else {
+            put(search.replaceAll(in: textView.string, with: replacement))
+            return
+        }
+        // A long text: worked out off the main thread, and put in unless
+        // something else was done meanwhile.
+        cancelPending()
+        let token = Token(), edits = edits, template = replacement
+        self.token = token
+        notice = Self.replacingNotice
+        // swiftlint:disable:next force_cast - an NSString's copy is one
+        let snapshot = (storage.string as NSString).copy() as! NSString as String
+        queue.async {
+            let all = search.replaceAll(in: snapshot, with: template, isCancelled: { token.isCancelled })
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if self.notice == Self.replacingNotice { self.notice = nil }
+                    guard self.token === token, !token.isCancelled, self.edits == edits else { return }
+                    self.token = nil
+                    self.put(all)
+                }
+            }
+        }
+    }
+
+    private static let replacingNotice = "Replacing…"
+
+    /// Replace All, worked out: the text gets it.
+    private func put(_ all: TextSearch.Replacement?) {
+        guard let all, let textView, let controller else {
             if isOpen { refresh(jump: false) }
             return
         }
@@ -377,6 +424,7 @@ import Observation
     /// The text changed: `old` (of the text before) is now `newLength` long.
     func textEdited(old: Range<Int>, newLength: Int) {
         needsSearch = true
+        edits += 1
         guard !matches.isEmpty else {
             if isOpen, !replacing { refreshSoon() }
             return
@@ -517,7 +565,7 @@ import Observation
             refreshPDF(jump: jumpWanted, step: stepWanted)
             return
         }
-        guard isOpen, let textView, let storage = textView.textStorage else { return }
+        guard isOpen || stepWanted != nil, let textView, let storage = textView.textStorage else { return }
         guard !query.isEmpty else {
             store(TextSearch.Matches(), for: nil)
             status = .idle
@@ -565,12 +613,18 @@ import Observation
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.debounce, execute: work)
     }
 
+    /// The matches aren't known, and the text is too long to find them at once.
+    private var waitsForSearch: Bool {
+        guard needsSearch || !listIsForQuery, !(pending && listIsForQuery) else { return false }
+        return (textView?.textStorage?.length ?? 0) > Self.longText
+    }
+
     /// The matches for the query in the text as it is now, found at once if
     /// they aren't known.
     private func ensureSearched() {
         // A large file or a PDF is only ever searched off the main thread.
         if isReadOnly { return }
-        guard needsSearch || !listIsForQuery else { return }
+        guard needsSearch || !listIsForQuery, !waitsForSearch else { return }
         // A long text that is being searched: the list as the edits left it
         // will do until the search is back.
         if pending, listIsForQuery { return }

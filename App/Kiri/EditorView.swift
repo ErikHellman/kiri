@@ -362,6 +362,9 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// The longest line the document has had since it loaded (UTF-16
     /// units): it only grows, so the status bar's width does too.
     private var longestLine = 0
+    /// The width of the text's container, where Kiri and not AppKit says
+    /// how wide the text is (`updateUnwrappedWidth`).
+    private var unwrappedWidth: CGFloat?
     private var indentWork: DispatchWorkItem?
     /// The text is another one than `Indentation.detected` was read from:
     /// loaded, or put in place of all there was.
@@ -463,6 +466,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         storage.endEditing()
         loading = false
         longestLine = lineIndex.longestLine
+        updateUnwrappedWidth()
         updateReserve()
         indentAfresh = true
         detectIndent()
@@ -549,6 +553,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         highlighter?.baseFont = font
         highlighter?.boldFont = EditorFont.font(fontFamily, size: font.pointSize, weight: .bold)
         highlighter?.invalidateColors()
+        updateUnwrappedWidth()
         container?.gutter.font = EditorFont.gutterFont(fontFamily, size: max(9, 11 * fontScale))
         container?.blameGutter.font = .systemFont(ofSize: max(9, 11 * fontScale))
         container?.updateGutterWidth()
@@ -616,9 +621,9 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             untouched = false
             updateStartHint()
         }
-        for line in lineIndex.line(at: range.location)...lineIndex.line(at: NSMaxRange(range)) {
-            longestLine = max(longestLine, lineIndex.range(ofLine: line).count)
-        }
+        let lines = lineIndex.line(at: range.location)...lineIndex.line(at: NSMaxRange(range))
+        for line in lines { longestLine = max(longestLine, lineIndex.range(ofLine: line).count) }
+        updateUnwrappedWidth(edited: lines)
         updateReserve()
         // The indentation is read from the head of the text: once typing
         // pauses, or a key needs it.
@@ -774,15 +779,55 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard let textView, let container = textView.textContainer, let scroll = textView.enclosingScrollView,
               container.widthTracksTextView != wrap else { return }
         container.widthTracksTextView = wrap
-        textView.isHorizontallyResizable = !wrap
         scroll.hasHorizontalScroller = !wrap
         if wrap {
+            unwrappedWidth = nil
+            self.container?.unwrappedWidth = nil
+            textView.isHorizontallyResizable = false
             container.size = NSSize(width: scroll.contentSize.width, height: .greatestFiniteMagnitude)
             textView.frame.size.width = scroll.contentSize.width
         } else {
-            container.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+            updateUnwrappedWidth()
         }
         highlighter?.visibleRangeChanged()
+    }
+
+    /// From this many lines on, Kiri says how wide the text is while its
+    /// lines don't wrap (`updateUnwrappedWidth`).
+    static let ownWidthLines = 5000
+
+    /// Lines that don't wrap: how wide the text is. AppKit finds that out
+    /// by laying out every line, again after each key, which takes seconds
+    /// and gigabytes in a long text. There Kiri adds the letters of each
+    /// line up instead (`LineWidth`), as all have one width.
+    /// - Parameter edited: the lines that changed, nil for another text or
+    ///   font. An edit only makes the text wider.
+    private func updateUnwrappedWidth(edited: ClosedRange<Int>? = nil) {
+        guard let textView, let layout = textView.textContainer, !layout.widthTracksTextView,
+              let text = textView.textStorage?.string as NSString? else { return }
+        var lines = 0...(lineIndex.lineCount - 1)
+        if let edited {
+            guard unwrappedWidth != nil || lineIndex.lineCount >= Self.ownWidthLines else { return }
+            if unwrappedWidth != nil { lines = edited }
+        } else {
+            unwrappedWidth = nil
+        }
+        guard unwrappedWidth != nil || lineIndex.lineCount >= Self.ownWidthLines else {
+            textView.isHorizontallyResizable = true
+            layout.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+            container?.unwrappedWidth = nil
+            return
+        }
+        let letter = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let range = lineIndex.starts[lines.lowerBound]..<lineIndex.range(ofLine: lines.upperBound).upperBound
+        let widest = LineWidth.widest(in: text, range: range, letter: letter, tabStop: textView.tabStop)
+        // (Room for the caret after the last letter, and for rounding.)
+        let width = (widest + 2 * letter + 2 * layout.lineFragmentPadding).rounded(.up)
+        guard width > unwrappedWidth ?? 0 else { return }
+        unwrappedWidth = width
+        textView.isHorizontallyResizable = false
+        layout.size = NSSize(width: width, height: .greatestFiniteMagnitude)
+        container?.unwrappedWidth = width + 2 * textView.textContainerInset.width
     }
 
     /// (A PDF's pages, which Go to Line goes to.)

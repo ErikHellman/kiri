@@ -203,7 +203,7 @@ private struct TabScreen: View {
             }
             HoneyTaskButton("Save", systemImage: "square.and.arrow.down", state: saveState, pending: tabs.dirty, action: save)
                 .help(document.hex != nil && document.isReadOnly ? "Read-only: Enable Editing, in the status bar, lets the bytes be changed"
-                      : document.isLargeFile ? "Read-only: large files open for reading and searching"
+                      : document.isLargeFile ? "Read-only: this large file is open for reading and searching"
                       : document.isReadOnly ? "Read-only: Kiri shows this file, it doesn’t change it" : Keys.help("Save", .save))
                 .disabled(document.isReadOnly)
         }

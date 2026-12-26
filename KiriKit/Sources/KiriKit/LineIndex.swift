@@ -46,17 +46,29 @@ public struct LineIndex: Equatable, Sendable {
     /// Applies an edit: the UTF-16 `range` of the old text was replaced by `text`.
     public mutating func replace(range: Range<Int>, with text: String) {
         precondition(range.lowerBound >= 0 && range.upperBound <= length, "edit outside the text")
-        let inserted = text.utf16.count
+        #if canImport(Darwin)
+        let units = text as NSString
+        #else
+        let units = NSString(string: text)
+        #endif
+        let inserted = units.length
         let delta = inserted - range.count
         // Lines that start inside the replaced range (after its first character) go away.
         let first = line(at: range.lowerBound) + 1
         var last = first
         while last < starts.count, starts[last] <= range.upperBound { last += 1 }
         var newStarts: [Int] = []
-        var offset = range.lowerBound
-        for u in text.utf16 {
-            offset += 1
-            if u == 0x0A { newStarts.append(offset) }
+        // In pieces: the text of an editor is an NSString. In a release build
+        // a walk through its utf16 view, or a copy as UTF-8, takes far longer.
+        var at = 0
+        withUnsafeTemporaryAllocation(of: unichar.self, capacity: min(max(inserted, 1), 1 << 16)) { piece in
+            guard let characters = piece.baseAddress else { return }
+            while at < inserted {
+                let count = min(piece.count, inserted - at)
+                units.getCharacters(characters, range: NSRange(location: at, length: count))
+                for i in 0..<count where characters[i] == 0x0A { newStarts.append(range.lowerBound + at + i + 1) }
+                at += count
+            }
         }
         starts.replaceSubrange(first..<last, with: newStarts)
         if delta != 0 {

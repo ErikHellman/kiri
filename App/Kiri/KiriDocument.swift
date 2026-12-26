@@ -49,10 +49,25 @@ extension UTType {
     /// No Versions browser: Revert goes back to the file.
     override nonisolated class var preservesVersions: Bool { false }
 
-    // Reading and writing stay on the main thread, where the text is.
+    // Reading and writing stay on the main thread, where the text is,
+    // but for a long text: that is written off it (`writeOffMain`).
     override nonisolated class func canConcurrentlyReadDocuments(ofType typeName: String) -> Bool { false }
     override func canAsynchronouslyWrite(to url: URL, ofType typeName: String,
-                                         for saveOperation: NSDocument.SaveOperationType) -> Bool { false }
+                                         for saveOperation: NSDocument.SaveOperationType) -> Bool {
+        holdsText && remote == nil && textLength >= Self.backgroundSaveLength
+    }
+
+    /// A text of at least this many UTF-16 units saves off the main thread.
+    /// (A shorter one takes under 20 ms.)
+    #if DEBUG || KIRI_SELFTEST
+    static var backgroundSaveLength = 4 << 20
+    #else
+    private static let backgroundSaveLength = 4 << 20
+    #endif
+
+    /// The text's length in UTF-16 units, without a walk through it.
+    /// (Without an editor yet, its bytes: near enough.)
+    var textLength: Int { editor?.textView?.textStorage?.length ?? text.utf8.count }
 
     // Kiri reads and writes any file that holds text, whatever the system
     // calls its type: a `.toml`, a `Makefile` or a dotfile saves in place
@@ -68,7 +83,8 @@ extension UTType {
     /// `Makefile.make`.
     override nonisolated func fileNameExtension(forType typeName: String, saveOperation: NSDocument.SaveOperationType) -> String? {
         // (The recovery copy of a document that has no name yet is a .txt.)
-        fileURL == nil && MainActor.assumeIsolated({ remote == nil }) && saveOperation == .autosaveElsewhereOperation ? MainActor.assumeIsolated { pdf == nil ? "txt" : "pdf" } : nil
+        guard fileURL == nil, saveOperation == .autosaveElsewhereOperation else { return nil }
+        return withMainHeld { remote != nil ? nil : pdf == nil ? "txt" : "pdf" }
     }
 
     override init() {
@@ -94,25 +110,48 @@ extension UTType {
 
     // MARK: Large files
 
-    /// Files at least this large (50 MB) open in the read-only viewer
-    /// (`LargeFileView`), after asking: the editor would hold the whole
-    /// text in memory, several times over.
+    /// A file at least this large (50 MB) is a large file: Kiri asks whether
+    /// to edit it or to open it in the read-only viewer (`LargeFileView`),
+    /// which shows only what is on the screen and follows a file that grows.
     static var largeFileThreshold: Int {
         #if DEBUG || KIRI_SELFTEST
         if let limit = largeFileThresholdForTests { return limit }
         #endif
-        // (Measured on a release build: the editor shows a 10 MB file as
-        // quickly as a 1 MB one, a 50 MB one in 1.3 s, 100 MB in 2.2 s
-        // with 550 MB of memory, 500 MB in 9.4 s with 2.3 GB.)
         return 50 << 20
     }
+
+    /// The largest file that the editor opens. It holds the whole text in
+    /// memory: about four times the size of the file, and for a moment about
+    /// fifteen times in Replace All.
+    static var editLimit: Int {
+        #if DEBUG || KIRI_SELFTEST
+        if let limit = editLimitForTests { return limit }
+        #endif
+        return editLimit(memory: ProcessInfo.processInfo.physicalMemory)
+    }
+
+    /// 250 MB, 500 MB with 16 GB of memory, or 1 GB with 32 GB: what
+    /// Replace All needs for a moment is then about half of the memory.
+    static func editLimit(memory: UInt64) -> Int {
+        memory >= 32 << 30 ? 1 << 30 : memory >= 16 << 30 ? 500 << 20 : 250 << 20
+    }
+
     #if DEBUG || KIRI_SELFTEST
     /// A smaller limit for a self-test.
     static var largeFileThresholdForTests: Int?
+    static var editLimitForTests: Int?
     #endif
 
-    /// The file, when it opened read-only for being too large for the
-    /// editor. `text` is empty then, and nothing saves.
+    /// The person chose to edit this large file: it stays in the editor,
+    /// also when it is read again.
+    @ObservationIgnored private var editsLargeFile = false
+
+    /// The text is as long as a large file's. What would read all of it
+    /// again and again is off: previews, git blame and git changes.
+    var holdsLongText: Bool { holdsText && textLength >= Self.largeFileThreshold }
+
+    /// The file, when it opened in the read-only viewer of large files.
+    /// `text` is empty then, and nothing saves.
     private(set) var largeFile: LargeFile?
     /// The document is a large file, shown read-only: no editor, no
     /// syntax colors, no animations of its text, and no saving.
@@ -320,27 +359,68 @@ extension UTType {
         }
     }
 
-    /// A file of `size` bytes at `url` is too large for the editor: whether
-    /// to open it read-only, asking first unless it is open already (a
-    /// Revert, or a file that grew past the limit while it was open),
-    /// reopened as it was (a restored window) or only looked at (the
-    /// folder sidebar's preview). False is Cancel.
-    private func openLargeFile(at url: URL, size: Int) -> Bool {
-        if isLargeFile || counted { return true }
+    /// How a large file opens.
+    enum LargeFileChoice { case edit, readOnly, cancel }
+
+    /// The file of `size` bytes at `url` is large: whether to edit it or to
+    /// open it read-only. That is asked, unless it is known already: the
+    /// person chose to edit it, it is open (a Revert, or a file that grew
+    /// while it was open), it is reopened as it was (a restored window), or
+    /// it is only looked at (the folder sidebar's preview).
+    private func openLargeFile(at url: URL, size: Int) -> LargeFileChoice {
+        let canEdit = size <= Self.editLimit
+        // (What was typed is never out of reach, however much it is.)
+        if editsLargeFile && canEdit || RecoveryCopies.holds(url) { return .edit }
+        if isLargeFile || counted { return .readOnly }
         let controller = NSDocumentController.shared as? KiriDocumentController
-        if controller?.opensQuietly(url) == true { return true }
+        if controller?.opensQuietly(url) == true { return .readOnly }
         #if DEBUG || KIRI_SELFTEST
-        if let answer = LargeFileAnswer.forTests { return answer }
+        if let answer = LargeFileAnswer.forTests { return answer == .edit && !canEdit ? .readOnly : answer }
         #endif
+        func told(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
         let alert = NSAlert()
-        let name = url.lastPathComponent
-        let bytes = ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
-        alert.messageText = "“\(name)” is \(bytes)"
-        alert.informativeText = "Files this large open read-only, for reading and searching. Lines show as they "
-            + "are needed, and search runs on the whole file."
+        alert.messageText = "“\(url.lastPathComponent)” is \(told(size))"
+        if canEdit {
+            alert.informativeText = "Read-only is best for logs and for a quick look: it uses little memory and follows a file that "
+                + "grows. To edit, Kiri reads the whole file into memory."
+            alert.addButton(withTitle: "Edit")
+        } else {
+            alert.informativeText = "Files over \(Self.editLimit >= 1 << 30 ? "1 GB" : "\(Self.editLimit >> 20) MB") open read-only on this Mac, for reading and searching. "
+                + "Lines show as they are needed, and search runs on the whole file."
+        }
         alert.addButton(withTitle: "Open Read-Only")
         alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
+        let button = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        return (canEdit ? [.edit, .readOnly, .cancel] : [.readOnly, .cancel])[min(button, canEdit ? 2 : 1)]
+    }
+
+    /// A large file that shows read-only can be edited instead.
+    var canEditLargeFile: Bool {
+        guard let largeFile, remote == nil, let fileURL else { return false }
+        return largeFile.size <= Self.editLimit && (NSDocumentController.shared as? KiriDocumentController)?.isStream(fileURL) != true
+    }
+
+    /// Edit, in the status bar of a large file: its text in the editor, with
+    /// the caret where it was.
+    func editLargeFile() {
+        guard canEditLargeFile, let largeFile, let fileURL, let fileType else { return }
+        let line = largeViewer?.view.caret.line
+        editsLargeFile = true
+        self.largeFile = nil
+        do {
+            try read(from: fileURL, ofType: fileType)
+        } catch {
+            editsLargeFile = false
+            self.largeFile = largeFile
+            presentError(error)
+            return
+        }
+        undoManager?.removeAllActions()
+        updateChangeCount(.changeCleared)
+        fileModificationDate = (try? FileManager.default.attributesOfItem(atPath: fileURL.path))?[.modificationDate] as? Date
+        let tab = DocumentWindow.tab(of: self)
+        tab?.documentChangedKind()
+        if let line { tab?.controller.goTo(line: line + 1) }
     }
 
     override nonisolated func read(from url: URL, ofType typeName: String) throws {
@@ -393,17 +473,21 @@ extension UTType {
         }
         // A large file with NUL in its first bytes is no text to read: hex,
         // without a question. (Nor is UTF-16, at that size.)
-        let isLarge = MainActor.assumeIsolated { size >= Self.largeFileThreshold || isLargeFile }
+        // (Nor one that is being edited: that is text, whatever it holds.)
+        let isLarge = MainActor.assumeIsolated { (size >= Self.largeFileThreshold || isLargeFile) && !editsLargeFile && !RecoveryCopies.holds(url) }
         if isLarge, !stream, Self.holdsNUL(url) {
             try showAsHex(url)
             return
         }
-        let large = MainActor.assumeIsolated { () -> Bool? in
-            guard size >= Self.largeFileThreshold || isLargeFile || stream else { return nil }
-            return openLargeFile(at: url, size: size)
+        let large = MainActor.assumeIsolated { () -> LargeFileChoice? in
+            if stream { return .readOnly }
+            guard size >= Self.largeFileThreshold || isLargeFile else { return nil }
+            let choice = openLargeFile(at: url, size: size)
+            if choice == .edit { editsLargeFile = true }
+            return choice
         }
         switch large {
-        case nil:
+        case nil, .edit?:
             do {
                 try super.read(from: url, ofType: typeName)
             } catch let error as CocoaError where error.code == .fileReadUnknownStringEncoding {
@@ -411,9 +495,9 @@ extension UTType {
                 guard MainActor.assumeIsolated({ remote == nil }) else { throw error }
                 try showAsHex(url)
             }
-        case false?:
+        case .cancel?:
             throw CocoaError(.userCancelled)
-        case true?:
+        case .readOnly?:
             // (A stream can't be read twice, so not in hex either.)
             if stream, Self.holdsNUL(url) { throw CocoaError(.fileReadUnknownStringEncoding) }
             let opened = try LargeFile(url: url)
@@ -520,6 +604,10 @@ extension UTType {
 
     override nonisolated func write(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
                                     originalContentsURL absoluteOriginalContentsURL: URL?) throws {
+        if !Thread.isMainThread {
+            try writeOffMain(to: url, isRecoveryCopy: saveOperation == .autosaveElsewhereOperation)
+            return
+        }
         // The bytes: a copy of the file with the changes in it, which
         // AppKit then puts in the file's place in one step.
         let isHex = try MainActor.assumeIsolated { () throws -> Bool in
@@ -554,6 +642,40 @@ extension UTType {
         try super.write(to: url, ofType: typeName, for: saveOperation, originalContentsURL: absoluteOriginalContentsURL)
     }
 
+    /// A long text (`canAsynchronouslyWrite`): AppKit calls this on a thread
+    /// of its own and holds the main thread until it hears that it can go
+    /// on. That is as soon as the text is at hand as it is now: what is
+    /// typed from then on is not part of this save, and AppKit knows it.
+    private nonisolated func writeOffMain(to url: URL, isRecoveryCopy: Bool) throws {
+        var file = withMainHeld { contents() }
+        unblockUserInteraction()
+        let data: Data
+        do { data = try file.data() } catch {
+            // (As above: a recovery copy never fails for its encoding.)
+            guard isRecoveryCopy else { throw CocoaError(.fileWriteInapplicableStringEncoding) }
+            file.encoding = .utf8
+            data = try file.data()
+        }
+        try data.write(to: url, options: .atomic)
+    }
+
+    /// Reads the document's state from AppKit's writing thread, while the
+    /// main thread waits for it: before `unblockUserInteraction`, and
+    /// nowhere else.
+    private nonisolated func withMainHeld<T>(_ read: @MainActor () -> T) -> T {
+        withoutActuallyEscaping(read) { read in
+            unsafeBitCast(read, to: (() -> T).self)()
+        }
+    }
+
+    /// AppKit asks this on the main thread as it starts to write, after any
+    /// save before this one: what was typed while it waited is in this one,
+    /// and what comes now is an undo step, and a change, of its own.
+    override func changeCountToken(for saveOperation: NSDocument.SaveOperationType) -> Any {
+        endTyping()
+        return super.changeCountToken(for: saveOperation)
+    }
+
     /// A save keeps a preview tab: a file that was saved here is one
     /// being worked on. (A recovery copy is no save.)
     override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
@@ -568,7 +690,9 @@ extension UTType {
         // What is typed so far is part of what is saved, and its undo step ends.
         if saveOperation != .autosaveElsewhereOperation { pdf?.commitTyping() }
         endTyping()
+        writes += 1
         super.save(to: url, ofType: typeName, for: saveOperation) { error in
+            MainActor.assumeIsolated { self.writes -= 1 }
             if error == nil, saveOperation != .autosaveElsewhereOperation {
                 MainActor.assumeIsolated {
                     PreviewTabs.keep(self)
@@ -580,6 +704,9 @@ extension UTType {
             completionHandler(error)
         }
     }
+
+    /// How many saves and recovery copies are being written.
+    @ObservationIgnored private var writes = 0
 
     /// What is typed from here on is an undo step of its own. In the step of
     /// what was typed before a save (or a recovery copy, or a reload) it
@@ -621,6 +748,18 @@ extension UTType {
             save(to: copy, ofType: UTType.plainText.identifier, for: .autosaveElsewhereOperation, completionHandler: completionHandler)
             return
         }
+        // A copy that can wait does, for a save that is still being written:
+        // AppKit would hold the main thread until that is done. And a long
+        // text is not written whole every few seconds of typing.
+        if autosavingIsImplicitlyCancellable {
+            let rest = holdsLongText ? Self.longRecoveryDelay - Date().timeIntervalSince(lastRecoveryCopy) : 0
+            if writes > 0 || rest > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + max(rest, 1)) { [weak self] in self?.scheduleAutosaving() }
+                completionHandler(CocoaError(.userCancelled))
+                return
+            }
+        }
+        lastRecoveryCopy = Date()
         guard let fileURL, hasUnautosavedChanges else {
             super.autosave(withImplicitCancellability: autosavingIsImplicitlyCancellable, completionHandler: completionHandler)
             return
@@ -629,6 +768,11 @@ extension UTType {
         save(to: copy, ofType: autosavingFileType ?? fileType ?? UTType.plainText.identifier,
              for: .autosaveElsewhereOperation, completionHandler: completionHandler)
     }
+
+    /// When the last recovery copy was begun, and how long the next one of a
+    /// long text waits after it.
+    @ObservationIgnored private var lastRecoveryCopy = Date.distantPast
+    static let longRecoveryDelay: TimeInterval = 30
 
     /// Save, for a file on a host: the text is sent there (`RemoteFile`).
     override func save(withDelegate delegate: Any?, didSave didSaveSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
@@ -709,8 +853,26 @@ extension UTType {
         guard !isDocumentEdited, let fileURL, let fileType,
               let onDisk = (try? FileManager.default.attributesOfItem(atPath: fileURL.path))?[.modificationDate] as? Date,
               onDisk != fileModificationDate else { return }
+        // A long text that keeps changing (a log) takes a tenth of the time
+        // at most: a read holds the app up.
+        let wait = nextReload.timeIntervalSinceNow
+        guard wait <= 0 else {
+            guard !reloadIsWaiting else { return }
+            reloadIsWaiting = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                self?.reloadIsWaiting = false
+                self?.reloadIfChangedOnDisk()
+            }
+            return
+        }
+        let start = Date()
         try? revert(toContentsOf: fileURL, ofType: fileType)
+        if holdsLongText { nextReload = Date() + 9 * Date().timeIntervalSince(start) }
     }
+
+    /// No reading of a long text again before this.
+    @ObservationIgnored private var nextReload = Date.distantPast
+    @ObservationIgnored private var reloadIsWaiting = false
 
     // MARK: The save format
 
@@ -895,6 +1057,11 @@ enum RecoveryCopies {
         if UserDefaults.standard.bool(forKey: "ApplePersistenceIgnoreState") { return temporary }
         return (try? FileManager.default.url(for: .autosavedInformationDirectory, in: .userDomainMask,
                                              appropriateFor: nil, create: true)) ?? temporary
+    }
+
+    /// `url` is one of the copies.
+    static func holds(_ url: URL) -> Bool {
+        url.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath() == folder.standardizedFileURL.resolvingSymlinksInPath()
     }
 
     /// A name no other copy has: "notes (Autosaved 3F9A61C2).md". Files of

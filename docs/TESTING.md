@@ -18,7 +18,7 @@ cd KiriKit && swift test
 | Subject | Test file |
 |---|---|
 | Color tokens, contrast, themes, the Save button's shape | `HoneyTests` |
-| Encodings, line endings, line index, languages, fallback lexer | `DocumentModelTests` |
+| Encodings, line endings, line index, line widths, languages, fallback lexer | `DocumentModelTests` |
 | Find and replace | `TextSearchTests` |
 | Find in a PDF | `PageSearchTests` |
 | Marks on a PDF: colors, corners, limits, signatures, the check of a saved file | `PageMarksTests` |
@@ -113,6 +113,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
+| [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, and the limits for editing |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
@@ -327,6 +328,16 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 - Sync Scrolling: the preview follows the text, and the text follows the preview, also at both ends. The side that follows does not move the other side. With Sync Scrolling off, each side stays. The text keeps its top line when the split makes it narrower. After a split, the preview alone keeps its line when its width changes.
 - The group in the Keyboard Shortcuts window.
 
+### `-KiriLongTextTest`
+
+The test writes its own files to the temporary folder. `-KiriLongTextStage <name>` runs one stage alone: `end`, `width`, `save`, `find` or `limit`.
+
+- **`end`, a text of 600,000 lines, with Wrap Lines on and off:** ⌘↓, three keys at the end, a line up and undo each take less than one second. The caret shows at the end of the text.
+- **`width`, 5,000 lines that do not wrap:** the widest line (tabs, Chinese characters) is on one row and fits in the width of the text. A line that grows makes the text wider, and the editor scrolls to the caret. A text with short lines is as wide as the editor, also after the window changes its width.
+- **`save`:** a long text is saved off the main thread. The file has the text of the moment of the save, and what is typed during the save stays an unsaved change. The test also saves twice in a row, with an encoding that cannot hold the text, to a folder without write permission and under a new name, and it closes the tab during a save. A recovery copy waits for a save.
+- **`find`:** Find Next with the bar closed and Replace All run off the main thread. Replace All is one undo step. If the user types before it is ready, it changes nothing.
+- **`limit`, with small limits for the test:** Edit and Open Read-Only, the Edit button in the status bar, a file above the limit, a change on disk, and a recovery copy above the limit.
+
 ### `-KiriScrollTest`
 
 The test writes its own Markdown files to the temporary folder. It posts the events of a mouse wheel that spins freely, 120 each second, from its own thread. After each frame it compares how far the text went with how far the wheel asked. It runs with typing animations on and off.
@@ -532,7 +543,7 @@ These flags prepare a screenshot of a PDF:
 
 | Flag | Effect |
 |---|---|
-| `-KiriLargeFileAnswer YES\|NO` | Answers the question "Open it read-only?" |
+| `-KiriLargeFileAnswer edit\|readOnly\|cancel` | Answers the question that Kiri asks for a large file |
 | `-KiriFind <word>` | Opens find. Add `-KiriFindCase`, `-KiriFindRegex` or `-KiriFindNext <n>` |
 | `-KiriGoToLine <n>` | Goes to a line |
 

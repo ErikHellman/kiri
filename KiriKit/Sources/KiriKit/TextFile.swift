@@ -35,14 +35,19 @@ public enum LineEnding: String, CaseIterable, Sendable {
     public static func detect(in text: String) -> LineEnding {
         var lf = 0, crlf = 0, cr = 0
         var previousCR = false
-        for u in text.utf8 {
-            if u == 0x0D {
-                if previousCR { cr += 1 }
-                previousCR = true
-            } else {
-                if u == 0x0A { if previousCR { crlf += 1 } else { lf += 1 } }
-                else if previousCR { cr += 1 }
-                previousCR = false
+        var text = text
+        text.withUTF8 { bytes in
+            // (Most files have no CR, and finding that out is quick.)
+            guard bytes.holds(0x0D) else { return }
+            for u in bytes {
+                if u == 0x0D {
+                    if previousCR { cr += 1 }
+                    previousCR = true
+                } else {
+                    if u == 0x0A { if previousCR { crlf += 1 } else { lf += 1 } }
+                    else if previousCR { cr += 1 }
+                    previousCR = false
+                }
             }
         }
         if previousCR { cr += 1 }
@@ -53,8 +58,23 @@ public enum LineEnding: String, CaseIterable, Sendable {
 
     /// `text` with every line ending (LF, CRLF or CR) turned into "\n".
     public static func normalize(_ text: String) -> String {
-        guard text.utf8.contains(0x0D) else { return text }
-        return text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        var native = text
+        return native.withUTF8 { bytes in
+            guard bytes.holds(0x0D) else { return nil }
+            return String(unsafeUninitializedCapacity: bytes.count) { out in
+                var count = 0
+                var previousCR = false
+                for u in bytes {
+                    // (The "\n" of a "\r\n" is there already, for its "\r".)
+                    if u != 0x0A || !previousCR {
+                        out[count] = u == 0x0D ? 0x0A : u
+                        count += 1
+                    }
+                    previousCR = u == 0x0D
+                }
+                return count
+            }
+        } ?? text
     }
 
     /// `text` (with "\n" line endings) using this line ending.
@@ -133,11 +153,12 @@ public struct TextFile: Equatable, Sendable {
     public init(data: Data) throws {
         let bytes = [UInt8](data)
         let (encoding, bomLength) = Self.detectEncoding(bytes)
-        let body = Data(bytes[bomLength...])
-        guard let raw = String(data: body, encoding: encoding.foundation) else { throw TextFileError.binary }
+        let raw = encoding == .utf8 ? String(validating: bytes[bomLength...], as: UTF8.self)
+            : String(data: Data(bytes[bomLength...]), encoding: encoding.foundation)
+        guard let raw else { throw TextFileError.binary }
         // NUL is legal text but a sure sign of a binary file in UTF-8 / Latin 1.
         // (Some programs end RTF, which is text, with one.)
-        if !encoding.isUnicode || encoding == .utf8, raw.utf8.contains(0), !(raw.hasPrefix("{\\rtf") && raw.utf8.dropLast().contains(0) == false) {
+        if !encoding.isUnicode || encoding == .utf8, bytes.holdsNUL, !(raw.hasPrefix("{\\rtf") && raw.utf8.dropLast().contains(0) == false) {
             throw TextFileError.binary
         }
         self.init(text: LineEnding.normalize(raw), encoding: encoding, lineEnding: LineEnding.detect(in: raw),
@@ -161,7 +182,7 @@ public struct TextFile: Equatable, Sendable {
             return (e, e.bom.count)
         }
         // UTF-16 without a BOM: mostly-ASCII text has a NUL in every other byte.
-        if bytes.count >= 4, bytes.count % 2 == 0, bytes.contains(0) {
+        if bytes.count >= 4, bytes.count % 2 == 0, bytes.holdsNUL {
             let sample = bytes.prefix(4096)
             let evenNUL = stride(from: 0, to: sample.count, by: 2).filter { sample[sample.startIndex + $0] == 0 }.count
             let oddNUL = stride(from: 1, to: sample.count, by: 2).filter { sample[sample.startIndex + $0] == 0 }.count
@@ -169,7 +190,19 @@ public struct TextFile: Equatable, Sendable {
             if oddNUL > half * 6 / 10, evenNUL == 0 { return (.utf16LE, 0) }
             if evenNUL > half * 6 / 10, oddNUL == 0 { return (.utf16BE, 0) }
         }
-        if String(data: Data(bytes), encoding: .utf8) != nil { return (.utf8, 0) }
+        if String(validating: bytes, as: UTF8.self) != nil { return (.utf8, 0) }
         return (.windowsLatin1, 0)
     }
+}
+
+private extension UnsafeBufferPointer<UInt8> {
+    /// Whether `byte` is among these: `contains`, many times faster.
+    func holds(_ byte: UInt8) -> Bool {
+        guard let baseAddress else { return false }
+        return memchr(baseAddress, Int32(byte), count) != nil
+    }
+}
+
+private extension [UInt8] {
+    var holdsNUL: Bool { withUnsafeBufferPointer { $0.holds(0) } }
 }

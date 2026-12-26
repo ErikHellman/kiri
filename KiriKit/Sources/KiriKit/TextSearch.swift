@@ -95,12 +95,16 @@ public struct TextSearch: @unchecked Sendable {
     public func matches(in text: String, limit: Int = TextSearch.defaultLimit,
                         isCancelled: (() -> Bool)? = nil) -> Matches? {
         var found = Matches()
-        var cancelled = false
+        var cancelled = false, steps = 0
         guard !query.isEmpty else { return found }
+        if let isCancelled, isCancelled() { return nil }
         let whole = NSRange(location: 0, length: text.utf16.count)
         regex.enumerateMatches(in: text, options: isCancelled == nil ? [] : [.reportProgress], range: whole) {
             result, _, stop in
-            if let isCancelled, isCancelled() {
+            // (Called at almost every letter: asking each time would take most
+            // of the search.)
+            steps &+= 1
+            if steps & 255 == 0, let isCancelled, isCancelled() {
                 cancelled = true
                 stop.pointee = true
                 return
@@ -182,26 +186,44 @@ public struct TextSearch: @unchecked Sendable {
     }
 
     /// Every match in `text` replaced with `template`, as one edit, or nil
-    /// when there are none.
-    public func replaceAll(in text: String, with template: String) -> Replacement? {
+    /// when there are none. `isCancelled` is asked at each match; when it
+    /// says yes the result is nil.
+    public func replaceAll(in text: String, with template: String, isCancelled: (() -> Bool)? = nil) -> Replacement? {
         guard !query.isEmpty else { return nil }
         let source = NSString(string: text)
         let icu = icuTemplate(template)
         let out = NSMutableString(capacity: 0) // (Linux has only this initialiser)
-        var first = -1, end = 0, count = 0
-        regex.enumerateMatches(in: text, options: [], range: NSRange(location: 0, length: source.length)) { result, _, _ in
+        var first = -1, end = 0, count = 0, cancelled = false
+        regex.enumerateMatches(in: text, options: [], range: NSRange(location: 0, length: source.length)) { result, _, stop in
             guard let result, result.range.length > 0 else { return }
-            if first < 0 {
-                first = result.range.location
-            } else {
-                out.append(source.substring(with: NSRange(location: end, length: result.range.location - end)))
+            if let isCancelled, isCancelled() {
+                cancelled = true
+                stop.pointee = true
+                return
             }
-            out.append(regex.replacementString(for: result, in: text, offset: 0, template: icu))
+            // (The pieces go at once: together they are as long as the text.)
+            Self.releasing {
+                if first < 0 {
+                    first = result.range.location
+                } else {
+                    out.append(source.substring(with: NSRange(location: end, length: result.range.location - end)))
+                }
+                out.append(regex.replacementString(for: result, in: text, offset: 0, template: icu))
+            }
             end = result.range.location + result.range.length
             count += 1
         }
-        guard count > 0 else { return nil }
+        guard count > 0, !cancelled else { return nil }
         return Replacement(range: first..<end, text: String(out), count: count)
+    }
+
+    /// Runs `work` in an autorelease pool, where there are any.
+    private static func releasing(_ work: () -> Void) {
+        #if canImport(Darwin)
+        autoreleasepool(invoking: work)
+        #else
+        work()
+        #endif
     }
 
     /// `text` with every match replaced, and how many there were.

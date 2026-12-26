@@ -48,7 +48,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - **Only a save changes the file.** Use ⌘S, the Save button, or File ▸ Save As….
 - The Save button is a small glass circle when there is nothing to save. It becomes an amber Save pill when the document has unsaved changes. The tab then shows a dot.
 - When you close a tab or quit, Kiri asks about unsaved changes.
-- Five seconds after an edit, Kiri writes a recovery copy to `~/Library/Autosave Information`. It never writes one beside your file. After a crash, the next launch opens the document with its unsaved changes. A save, a revert or a close deletes the copy.
+- Five seconds after an edit, Kiri writes a recovery copy to `~/Library/Autosave Information`. For a text of 50 MB or more, it writes one at most every 30 seconds. It never writes one beside your file. After a crash, the next launch opens the document with its unsaved changes. A save, a revert or a close deletes the copy.
 - File ▸ Revert to Saved goes back to the content of the file.
 - If another program changes the file (for example git or a formatter), Kiri loads the new content when the document has no unsaved changes. If it has unsaved changes, Save asks before it overwrites the file.
 - File ▸ Open Recent has the last five files and folders. A folder opens in a folder window.
@@ -217,14 +217,14 @@ A level has at most 8 spaces. A new selection does not change the text that is t
 
 - Tree-sitter colors Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++ and Zig.
 - A small built-in lexer colors other formats, for example TOML, INI, XML, CSV, SQL, Ruby, Objective-C, Makefile, Dockerfile, patches and diffs, PowerShell, batch files, calendars and mails. It also colors files larger than 10 MB.
-- Kiri colors the visible text first, and the rest when you pause. In a text of more than about one million characters it colors only the visible part, so large files stay fast.
+- Kiri colors the visible text first, and the rest when you pause. In a text of more than about one million characters it colors only the visible part, so large files stay fast. In a file of more than 10 MB, the colors are simpler: strings, numbers, line comments and common keywords.
 
 ## Find and replace
 
 - The find bar (⌘F, or ⌥⌘F with replace) floats over the top of the editor. The text does not move down.
 - Matches highlight while you type, with a count ("3 of 12").
 - Options: match case, and regular expressions (ICU syntax, `$1` in the replacement).
-- Replace and Replace All are one undo step each.
+- Replace and Replace All are one undo step each. In a very long text, Replace All works in the background, and the find bar shows “Replacing…”. If you change the text before it is ready, it replaces nothing.
 - The search text is the shared find text of macOS. If you press ⌘E in another app, Kiri uses that text.
 - Kiri searches long files in the background.
 
@@ -346,7 +346,7 @@ A CSV or TSV file opens as text. Use the Text / Table switch in the top bar, Vie
 - When you switch, Kiri keeps your position in the file. The sort and the filters stay until you close the tab, or change the header row or the separator. Kiri does not store them.
 - Find, Go to Line and commands that edit go to the text.
 - Rows with too few or too many cells show too. If a quote never closes, Kiri shows it as plain text, and a notice names its line.
-- A file of 50 MB or more opens in the viewer for large files, which has no table.
+- A file of 50 MB or more has no table.
 
 ## Calendars, mails and RTF
 
@@ -379,7 +379,14 @@ A program or a library shows a list of its symbols: functions and data. The Symb
 
 ## Large files and live logs
 
-- A file of 50 MB or more opens read-only, after a question. The viewer reads only the lines on the screen. Thus a file of many GB opens immediately and scrolls smoothly.
+- For a file of 50 MB or more, Kiri asks: **Edit** or **Open Read-Only**.
+- **Edit** reads the whole file into the editor. This works for files of up to 250 MB, up to 500 MB on a Mac with 16 GB of memory, and up to 1 GB with 32 GB. The memory that Kiri uses is about four times the size of the file.
+  - You can type while Kiri saves the file.
+  - Previews, git blame and the marks for git changes are off. The colors are the simpler ones for files of more than 10 MB.
+- **Open Read-Only** is best for logs and for a quick look. The viewer reads only the lines on the screen. Thus a file of many GB opens immediately and scrolls smoothly. To change the file after all, click **Edit** in the status bar.
+
+In the read-only viewer:
+
 - The status bar shows the size. Kiri counts the lines in the background.
 - Long lines wrap at the edge of the window, or scroll sideways when View ▸ Wrap Lines is off, as in the editor. The viewer shows the first 10,000 bytes of a longer line.
 - Find searches the whole file on all processor cores, with match case and regular expressions. **Only matching lines** shows only the lines with a match, as `grep` does.
