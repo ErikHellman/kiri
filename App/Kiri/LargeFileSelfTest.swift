@@ -329,6 +329,15 @@ extension SelfTest {
         let view = viewer.view, find = tab.model.find
         report(view.superview != nil && view.window != nil, "a large file that takes another's tab shows in it")
         report(view.wraps == setting, "Wrap Lines reaches the viewer of a large file (\(view.wraps), set \(setting))")
+        // Changed while the file is open, as View ▸ Wrap Lines does, among
+        // the launch's arguments: nothing is saved.
+        let given = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Prefs.wrapLinesKey]
+        setArgument(Prefs.wrapLinesKey, plist: !setting)
+        for _ in 0..<80 where view.wraps == setting { await settle(25) }
+        let changed = view.wraps != setting
+        setArgument(Prefs.wrapLinesKey, plist: given)
+        for _ in 0..<80 where view.wraps != setting { await settle(25) }
+        report(changed && view.wraps == setting, "Wrap Lines, changed, reaches the large file that shows (\(setting) → \(changed) → \(view.wraps))")
         for _ in 0..<100 where viewer.file.lineCount < 405 { await settle(25) }
 
         // Its own size, whatever the window's.

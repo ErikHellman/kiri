@@ -517,7 +517,7 @@ These flags prepare a screenshot of a PDF:
 - Find counts the matches and goes to them. Go to Line works.
 - The viewer follows a file that grows, and starts again when the file becomes shorter.
 - A large file that replaces another one in the preview tab shows there.
-- Wrap Lines reaches the viewer. Wrapped lines contain all the text and fit the width. The end, a match and Go to Line deep in a long line come into sight. The arrow keys go by visual line. The top line stays when the width or the setting changes, and a view at the end stays at the end.
+- Wrap Lines reaches the viewer, also when it changes while the file is open. Wrapped lines contain all the text and fit the width. The end, a match and Go to Line deep in a long line come into sight. The arrow keys go by visual line. The top line stays when the width or the setting changes, and a view at the end stays at the end.
 
 | Flag | Effect |
 |---|---|
