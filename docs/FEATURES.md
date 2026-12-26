@@ -48,7 +48,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - **Only a save changes the file.** Use ⌘S, the Save button, or File ▸ Save As….
 - The Save button is a small glass circle when there is nothing to save. It becomes an amber Save pill when the document has unsaved changes. The tab then shows a dot.
 - When you close a tab or quit, Kiri asks about unsaved changes.
-- Five seconds after an edit, Kiri writes a recovery copy to `~/Library/Autosave Information`. It never writes one beside your file. After a crash, the next launch opens the document with its unsaved changes. A save, a revert or a close deletes the copy.
+- Five seconds after an edit, Kiri writes a recovery copy to `~/Library/Autosave Information`. For a text of 50 MB or more, it writes one at most every 30 seconds. It never writes one beside your file. After a crash, the next launch opens the document with its unsaved changes. A save, a revert or a close deletes the copy.
 - File ▸ Revert to Saved goes back to the content of the file.
 - If another program changes the file (for example git or a formatter), Kiri loads the new content when the document has no unsaved changes. If it has unsaved changes, Save asks before it overwrites the file.
 - File ▸ Open Recent has the last five files and folders. A folder opens in a folder window.
@@ -216,7 +216,7 @@ A level has at most 8 spaces. A new selection does not change the text that is t
 - The find bar (⌘F, or ⌥⌘F with replace) floats over the top of the editor. The text does not move down.
 - Matches highlight while you type, with a count ("3 of 12").
 - Options: match case, and regular expressions (ICU syntax, `$1` in the replacement).
-- Replace and Replace All are one undo step each.
+- Replace and Replace All are one undo step each. In a very long text, Replace All works in the background, and the find bar shows “Replacing…”. If you change the text before it is ready, it replaces nothing.
 - The search text is the shared find text of macOS. If you press ⌘E in another app, Kiri uses that text.
 - Kiri searches long files in the background.
 

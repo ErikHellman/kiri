@@ -327,6 +327,8 @@ import Observation
         guard !isReadOnly else { return }
         notice = nil
         if waitsForSearch {
+            // (As with matches and none selected: on to the next one.)
+            pendingStep = true
             refresh(jump: false)
             return
         }

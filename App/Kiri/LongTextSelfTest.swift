@@ -309,6 +309,28 @@ extension SelfTest {
         await wait { find.notice == nil && !find.isSearching }
         await settle(100)
         report(text.string.utf16.count == length + 1 && find.notice == nil, "what is typed meanwhile stays, and nothing is replaced (\(find.notice ?? "no notice"))")
+
+        // The same for a file that another program changes.
+        text.undoManager?.undo()
+        await settle(50)
+        await wait { !find.isSearching }
+        let other = String(repeating: "another needle\n", count: 300_000)
+        find.replaceAll()
+        if let url = tab.document.fileURL, let type = tab.document.fileType {
+            try? Data(other.utf8).write(to: url)
+            try? tab.document.revert(toContentsOf: url, ofType: type)
+        }
+        await wait { find.notice == nil && !find.isSearching }
+        await settle(100)
+        report(text.string == other, "nor is anything in a text that was read again meanwhile")
+
+        find.query = "another"
+        text.setSelectedRange(NSRange(location: 40, length: 0))
+        find.close()
+        find.query = "needle"
+        find.replaceCurrent()
+        await wait { text.selectedRange().length == 6 }
+        report(text.string == other && text.selectedRange().length == 6, "Replace before the matches are known goes to the next one (\(text.selectedRange()))")
         find.close()
         tab.document.close()
         await settle(100)

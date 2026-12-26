@@ -130,8 +130,8 @@ extension UTType {
         return editLimit(memory: ProcessInfo.processInfo.physicalMemory)
     }
 
-    /// 250 MB, 500 MB with 16 GB of memory, or 1 GB with 32 GB: Replace All
-    /// then fits in half of the memory.
+    /// 250 MB, 500 MB with 16 GB of memory, or 1 GB with 32 GB: what
+    /// Replace All needs for a moment is then about half of the memory.
     static func editLimit(memory: UInt64) -> Int {
         memory >= 32 << 30 ? 1 << 30 : memory >= 16 << 30 ? 500 << 20 : 250 << 20
     }
