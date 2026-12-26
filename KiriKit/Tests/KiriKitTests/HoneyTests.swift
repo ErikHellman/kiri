@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import KiriKit
 
@@ -197,4 +198,42 @@ struct FallbackHighlighterTests {
         let spans = FallbackHighlighter.spans(in: text, language: .rust, range: 5..<20)
         #expect(spans.first?.range == 0..<12)
     }
+
+    /// Any part of a text gets the colors that it has in the whole text.
+    @Test(arguments: [Language.rust, .toml, .diff, .batch, .powershell, .calendar])
+    func aRangeHasTheColorsOfTheText(_ language: Language) {
+        let text = "[a]\nkey = \"é 🐝\" // no\n+let x = 42\r\n\n  'open\nBEGIN:B\nrem 7\n$v -Opt `b` # end"
+        let length = text.utf16.count
+        let whole = FallbackHighlighter.spans(in: text, language: language)
+        func parts(_ spans: [SyntaxSpan], in range: Range<Int>) -> [SyntaxSpan] {
+            spans.map { SyntaxSpan($0.range.clamped(to: range), $0.kind) }.filter { !$0.range.isEmpty }
+        }
+        for lower in 0...length {
+            for upper in lower...length {
+                let some = FallbackHighlighter.spans(in: text, language: language, range: lower..<upper)
+                #expect(parts(some, in: lower..<upper) == parts(whole, in: lower..<upper), "\(lower)..<\(upper)")
+            }
+        }
+    }
+
+    @Test func aMailHasFieldsOnlyInItsHeader() {
+        let text = "From: a\nTo: b\n\nNote: c\n"
+        #expect(FallbackHighlighter.spans(in: text, language: .email, range: 9..<12).first == SyntaxSpan(8..<10, .property))
+        #expect(FallbackHighlighter.spans(in: text, language: .email, range: 15..<20).isEmpty)
+    }
+
+    #if canImport(Darwin)
+    /// The colors of the visible lines take no longer in a large text. (The
+    /// text of an editor is an NSString: 250 ms at this size when all of it
+    /// was read each time.)
+    @Test func aRangeOfALargeTextIsQuick() {
+        let line = "let name = \"value\" // a line of a large file\n"
+        let text = NSMutableString(string: String(repeating: line, count: 500_000)) as String
+        let middle = text.utf16.count / 2
+        let took = ContinuousClock().measure {
+            for _ in 0..<10 { _ = FallbackHighlighter.spans(in: text, language: .rust, range: middle..<middle + 8000) }
+        }
+        #expect(took < timeLimit(.milliseconds(500)), "ten times: \(took)")
+    }
+    #endif
 }

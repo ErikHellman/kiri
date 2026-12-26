@@ -93,6 +93,38 @@ public struct SyntaxSpan: Equatable, Sendable {
     }
 }
 
+/// The whole lines around a range of a text.
+struct TextLines {
+    /// Where they start in the text (UTF-16).
+    let start: Int
+    let units: [UInt16]
+    /// The range, in `units`.
+    let range: Range<Int>
+
+    init(of text: String, around range: Range<Int>?) {
+        let all = text.utf16
+        guard let range else {
+            start = 0
+            units = Array(all)
+            self.range = 0..<units.count
+            return
+        }
+        let first = all.index(all.startIndex, offsetBy: max(0, range.lowerBound), limitedBy: all.endIndex) ?? all.endIndex
+        let last = all.index(first, offsetBy: range.count, limitedBy: all.endIndex) ?? all.endIndex
+        var from = first, to = last
+        while from > all.startIndex {
+            let before = all.index(before: from)
+            if all[before] == 0x0A { break }
+            from = before
+        }
+        while to < all.endIndex, all[to] != 0x0A { to = all.index(after: to) }
+        start = all.distance(from: all.startIndex, to: from)
+        units = Array(all[from..<to])
+        let lower = all.distance(from: from, to: first)
+        self.range = lower..<lower + all.distance(from: first, to: last)
+    }
+}
+
 /// A small lexer for languages without a tree-sitter grammar: strings,
 /// numbers, line comments and a handful of common keywords. Good enough to
 /// make TOML, INI, logs or Rust readable without being wrong in loud ways.
@@ -105,18 +137,25 @@ public enum FallbackHighlighter {
         "SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "DELETE", "CREATE", "TABLE", "AND", "OR", "NOT",
     ]
 
-    /// Spans for `text` (UTF-16 offsets), within `range` if given.
+    /// Spans for `text` (UTF-16 offsets), within `range` if given. It reads
+    /// only the lines of `range`, so a span ends at the last of them at the
+    /// latest, and the time doesn't depend on the length of the text.
     public static func spans(in text: String, language: Language, range: Range<Int>? = nil) -> [SyntaxSpan] {
-        if let spans = LineHighlighter.spans(in: text, language: language, range: range) { return spans }
-        let units = Array(text.utf16)
-        let lower = range?.lowerBound ?? 0
-        let upper = min(range?.upperBound ?? units.count, units.count)
+        let lines = TextLines(of: text, around: range)
+        let spans = LineHighlighter.spans(in: lines, of: text, language: language) ?? spans(in: lines, language: language)
+        return lines.start == 0 ? spans : spans.map {
+            SyntaxSpan($0.range.lowerBound + lines.start..<$0.range.upperBound + lines.start, $0.kind)
+        }
+    }
+
+    /// Spans in `lines`, as offsets in its units.
+    private static func spans(in lines: TextLines, language: Language) -> [SyntaxSpan] {
+        let units = lines.units, lower = lines.range.lowerBound, upper = lines.range.upperBound
         var spans: [SyntaxSpan] = []
         let comment = language.lineComment.map { Array($0.utf16) }
         let isMarkup = language == .xml || language == .html
-        var i = lower
-        // Start at a line boundary so strings and comments are found whole.
-        while i > 0 && units[i - 1] != 0x0A { i -= 1 }
+        // From a line boundary, so strings and comments are found whole.
+        var i = 0
 
         func at(_ p: [UInt16], _ j: Int) -> Bool {
             j + p.count <= units.count && Array(units[j..<(j + p.count)]) == p

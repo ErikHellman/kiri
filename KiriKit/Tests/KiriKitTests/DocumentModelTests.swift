@@ -71,6 +71,25 @@ import Testing
         #expect(throws: TextFileError.unencodable(.windowsLatin1)) { try file.data() }
     }
 
+    @Test func normalizesEveryLineEnding() {
+        #expect(LineEnding.normalize("a\r\nb\rc\n\r\r\n🐝\r") == "a\nb\nc\n\n\n🐝\n")
+        #expect(LineEnding.normalize("a\nb") == "a\nb")
+        #expect(LineEnding.normalize("").isEmpty)
+    }
+
+    /// What opening a file costs before it shows, for LF and CRLF.
+    @Test(arguments: ["\n", "\r\n"]) func readsALargeFileQuickly(_ ending: String) throws {
+        let data = Data(String(repeating: "a line of a large file, é, with its text" + ending, count: 500_000).utf8)
+        var file = TextFile()
+        let read = try ContinuousClock().measure { file = try TextFile(data: data) }
+        #expect(read < timeLimit(.seconds(2)), "read in \(read)")
+        let text = file.text
+        var index = LineIndex()
+        let indexed = ContinuousClock().measure { index = LineIndex(text) }
+        #expect(indexed < timeLimit(.seconds(2)), "indexed in \(indexed)")
+        #expect(index.lineCount == 500_001 && index.length == text.utf16.count)
+    }
+
     @Test func lineEndingDetection() {
         #expect(LineEnding.detect(in: "") == .lf)
         #expect(LineEnding.detect(in: "a\r\nb\r\nc\n") == .crlf)

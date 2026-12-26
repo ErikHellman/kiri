@@ -46,18 +46,27 @@ public struct LineIndex: Equatable, Sendable {
     /// Applies an edit: the UTF-16 `range` of the old text was replaced by `text`.
     public mutating func replace(range: Range<Int>, with text: String) {
         precondition(range.lowerBound >= 0 && range.upperBound <= length, "edit outside the text")
-        let inserted = text.utf16.count
-        let delta = inserted - range.count
         // Lines that start inside the replaced range (after its first character) go away.
         let first = line(at: range.lowerBound) + 1
         var last = first
         while last < starts.count, starts[last] <= range.upperBound { last += 1 }
         var newStarts: [Int] = []
         var offset = range.lowerBound
-        for u in text.utf16 {
-            offset += 1
-            if u == 0x0A { newStarts.append(offset) }
+        // All of the UTF-8 at once: the text of an editor is an NSString, and
+        // reading that one unit at a time takes ten times as long.
+        var text = text
+        text.withUTF8 { bytes in
+            for byte in bytes {
+                // The UTF-16 units of a character count at its first byte.
+                if byte < 0x80 {
+                    offset += 1
+                    if byte == 0x0A { newStarts.append(offset) }
+                } else if byte >= 0xC0 {
+                    offset += byte >= 0xF0 ? 2 : 1
+                }
+            }
         }
+        let delta = offset - range.lowerBound - range.count
         starts.replaceSubrange(first..<last, with: newStarts)
         if delta != 0 {
             for i in (first + newStarts.count)..<starts.count { starts[i] += delta }

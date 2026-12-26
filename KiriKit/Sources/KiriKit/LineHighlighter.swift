@@ -3,9 +3,9 @@ import Foundation
 /// Colors formats whose every line says what it is: patches, the scripts of
 /// Windows, and the fields of calendars and mails.
 enum LineHighlighter {
-    /// Spans for `text` as `FallbackHighlighter` gives them, or nil for a
-    /// language that it colors itself.
-    static func spans(in text: String, language: Language, range: Range<Int>?) -> [SyntaxSpan]? {
+    /// Spans in `lines` of `text`, as offsets in the units of `lines`, or nil
+    /// for a language that `FallbackHighlighter` colors itself.
+    static func spans(in lines: TextLines, of text: String, language: Language) -> [SyntaxSpan]? {
         let color: (inout Line) -> Void
         switch language {
         case .diff: color = diff
@@ -15,17 +15,17 @@ enum LineHighlighter {
         case .email: color = email
         default: return nil
         }
-        let units = Array(text.utf16)
-        let lower = min(range?.lowerBound ?? 0, units.count), upper = min(range?.upperBound ?? units.count, units.count)
-        var start = lower
-        while start > 0, units[start - 1] != 0x0A { start -= 1 }
+        let units = lines.units, lower = lines.range.lowerBound, upper = lines.range.upperBound
+        // The lines of a mail before the first empty one are its fields.
+        var isInHeader = language == .email && isInHeader(text, lines.start)
+        var start = 0
         var spans: [SyntaxSpan] = []
         while start < upper {
             var end = start
             while end < units.count, units[end] != 0x0A { end += 1 }
             var line = Line(units: units[start..<end])
-            // The lines of a mail before the first empty one are its fields.
-            if language == .email { line.isInHeader = isInHeader(units, start) }
+            if line.units.allSatisfy({ $0 == 0x0D }) || lines.start + start >= headerLimit { isInHeader = false }
+            line.isInHeader = isInHeader
             color(&line)
             spans += line.spans
             start = end + 1
@@ -86,16 +86,19 @@ enum LineHighlighter {
         line.add(colon..<colon + 1, .punctuation)
     }
 
-    private static func isInHeader(_ units: [UInt16], _ start: Int) -> Bool {
-        // (An empty line, in either line ending, ends it. Fields are short:
-        // a line far into the text is in none.)
-        guard start < 1 << 16 else { return false }
+    /// Fields are short: a line this far into the text is in none.
+    private static let headerLimit = 1 << 16
+
+    /// Whether the line of `text` that starts at `start` can be a field: no
+    /// line before it is empty, in either line ending.
+    private static func isInHeader(_ text: String, _ start: Int) -> Bool {
+        guard start < headerLimit else { return false }
         var length = 0
-        for i in 0..<start {
-            if units[i] == 0x0A {
+        for unit in text.utf16.prefix(start) {
+            if unit == 0x0A {
                 if length == 0 { return false }
                 length = 0
-            } else if units[i] != 0x0D { length += 1 }
+            } else if unit != 0x0D { length += 1 }
         }
         return true
     }
