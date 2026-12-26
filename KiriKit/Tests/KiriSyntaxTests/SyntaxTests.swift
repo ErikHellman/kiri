@@ -115,6 +115,49 @@ func text(of span: SyntaxSpan, in s: String) -> String {
     }
 }
 
+/// What the editor needs to color all of a text in pieces, and to color
+/// again only what an edit changed.
+struct SyntaxPiecesTests {
+    @Test(arguments: SyntaxGrammar.supportedIDs)
+    func piecesLookLikeTheWhole(id: String) throws {
+        let sample = try #require(samples.first { $0.id == id })
+        let text = String(repeating: sample.text, count: 12) as NSString
+        let grammar = try #require(SyntaxGrammar.forLanguage(id: id))
+        let snap = try #require(SyntaxParser(grammar: grammar)?.parse(text)?.copy())
+        func looks(_ range: Range<Int>) -> [String] {
+            SyntaxRun.runs(of: snap.spans(in: range), in: range).flatMap { run in
+                run.range.map { "\($0) \(run.color?.rawValue ?? "-") \(run.face?.rawValue ?? "-")" }
+            }
+        }
+        let whole = 0..<text.length
+        let pieces = stride(from: 0, to: text.length, by: 97).flatMap { looks($0..<min($0 + 97, text.length)) }
+        #expect(pieces == looks(whole))
+    }
+
+    @Test func aParseSaysWhatChanged() throws {
+        let row = "let a = 1 // one\n"
+        let text = String(repeating: row, count: 200) + "// */\n"
+        let grammar = try #require(SyntaxGrammar.forLanguage(id: "swift"))
+        let parser = try #require(SyntaxParser(grammar: grammar))
+        let first = try #require(parser.parse(text as NSString))
+        #expect(first.changes == nil)
+        func type(_ what: String, at offset: Int, in text: String) throws -> (text: String, changes: [Range<Int>]) {
+            let new = (text as NSString).replacingCharacters(in: NSRange(location: offset, length: 0), with: what)
+            let edit = SyntaxEdit(old: offset..<offset, newLength: what.utf16.count, before: LineIndex(text), after: LineIndex(new))
+            return (new, try #require(parser.parse(new as NSString, edits: [edit])?.changes))
+        }
+        // A letter in a comment is nobody else's business.
+        let half = 100 * row.utf16.count
+        let word = try type("x", at: half + 13, in: text)
+        #expect(word.changes.allSatisfy { half..<half + row.utf16.count + 1 ~= $0.lowerBound && $0.count < 40 })
+        // A comment that opens there takes all that follows.
+        let open = try type("/*", at: half, in: word.text)
+        #expect(open.changes.contains { $0.upperBound > half + 90 * row.utf16.count })
+        #expect(open.changes.allSatisfy { $0.lowerBound >= half - row.utf16.count })
+    }
+}
+
+
 /// One test at a time: run side by side on a busy CI runner, the full
 /// parses (about 1.3 s each) slowed the 4 MB JSON one past the parser's
 /// 2 s timeout (`SyntaxParser`), and it came back empty.

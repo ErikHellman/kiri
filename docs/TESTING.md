@@ -74,7 +74,7 @@ cd KiriKit && swift test
 | Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
 | Mails: parts, encodings, attachments, safety | `MailPageTests` |
 | Safety of the preview: links, pictures, raw HTML | `PreviewSafetyTests` |
-| Tree-sitter highlighting | `SyntaxTests` |
+| Tree-sitter highlighting | `SyntaxTests`, `SyntaxRunTests` (spans as runs, colors that move with an edit) |
 
 The scripts have tests in `scripts/tests`. The `linux` job in CI runs them.
 
@@ -110,6 +110,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
+| [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
@@ -313,6 +314,18 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 - The button for the preview beside the text: when the top bar has it, what it does, and the position in the file.
 - Sync Scrolling: the preview follows the text, and the text follows the preview, also at both ends. The side that follows does not move the other side. With Sync Scrolling off, each side stays. The text keeps its top line when the split makes it narrower. After a split, the preview alone keeps its line when its width changes.
 - The group in the Keyboard Shortcuts window.
+
+### `-KiriScrollTest`
+
+The test writes its own Markdown files to the temporary folder. It posts the events of a mouse wheel that spins freely, 120 each second, from its own thread. After each frame it compares how far the text went with how far the wheel asked. It runs with typing animations on and off.
+
+- **A file of 3,000 lines, down and up again:** the text never goes against the wheel. The test does not check if the text goes too far in the direction of the wheel. TextKit 2 causes this in a text of more than about 2,000 paragraphs.
+- **A new file of 1,900 lines, up from the end:** the text goes as far as the wheel asks, in both directions.
+- The tolerance is 60 pt, about three lines. The wheel moves the text by up to 30 or 60 lines with one event.
+- At rest, all of the text gets its colors. The text on the screen stays at its place. The document is not edited, and there is nothing to undo.
+- A caret far away is not drawn. When it scrolls back, the caret and its line are immediately at the correct place. Typing scrolls to a caret that is out of sight.
+- After an edit, all of the text has its colors again. A code block that opens at the top changes the colors at the end. New colors that change the height of the text do not count as a scroll, so they do not delay the next ones.
+- The window is above all others, almost transparent, and ignores the pointer. If the screen is locked, the test skips its checks.
 
 ### `-KiriMarkdownTest`
 

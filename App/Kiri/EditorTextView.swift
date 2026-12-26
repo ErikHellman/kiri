@@ -299,12 +299,36 @@ final class KiriTextView: NSTextView {
     override func layout() {
         super.layout()
         caretsMayHaveMoved()
+        currentLineMayHaveMoved()
         marksIfLoaded?.setNeedsUpdate()
+    }
+
+    /// Whether the caret is in the text laid out for the viewport. Asked
+    /// before the caret or its line is measured while the text scrolls: to
+    /// measure text far away, TextKit 2 has to lay it out, and its real
+    /// height instead of the estimated one moves the text on the screen.
+    var caretIsNearViewport: Bool {
+        guard let tlm = textLayoutManager, let caret = tlm.textSelections.first?.textRanges.first?.location else { return false }
+        return tlm.isNearViewport(caret)
+    }
+
+    /// The current line as `drawBackground` last drew it.
+    private var drawnLine: NSRect?
+
+    /// Without typing animations the current line is part of the drawn
+    /// background: it is drawn again when it comes near the viewport, or is
+    /// somewhere else there.
+    private func currentLineMayHaveMoved() {
+        guard effects == nil, highlightsCurrentLine else { return }
+        let line = caretIsNearViewport ? currentLineRect() : nil
+        guard line != drawnLine else { return }
+        for rect in [drawnLine, line].compactMap(\.self) { setNeedsDisplay(rect) }
+        drawnLine = line
     }
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
-        guard effects == nil, highlightsCurrentLine, let lineRect = currentLineRect(), lineRect.intersects(rect)
+        guard effects == nil, highlightsCurrentLine, caretIsNearViewport, let lineRect = currentLineRect(), lineRect.intersects(rect)
         else { return }
         NSColor.honey(Honey.currentLine).setFill()
         lineRect.fill()
@@ -346,7 +370,7 @@ final class KiriTextView: NSTextView {
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         if ranges != selectedRanges { carets.selectionSetOutside(ranges) }
         guard let effects else {
-            let old = currentLineRect()
+            let old = caretIsNearViewport ? currentLineRect() : nil
             super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
             if let old { setNeedsDisplay(old) }
             if let new = currentLineRect() { setNeedsDisplay(new) }

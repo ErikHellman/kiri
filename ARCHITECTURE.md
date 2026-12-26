@@ -109,7 +109,7 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `Indentation` (what a file indents with, and why), `EditorConfig` (the indentation in `.editorconfig` files) |
+| Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `Indentation` (what a file indents with, and why), `EditorConfig` (the indentation in `.editorconfig` files) |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
@@ -358,6 +358,8 @@ flowchart LR
 
 The effects are Core Animation layers above or below the text. They never change the text layout or the text storage.
 
+**Rule: do not measure text far from the viewport while the text scrolls.** TextKit 2 only estimates the height of text that it did not lay out. To measure such text, it must lay it out. The real height then replaces the estimate, and the text on the screen moves. Before `layout()`, or code that it calls, measures the caret, its line or a bracket, it asks `caretIsNearViewport` or `isNearViewport`. A layer that is far away is hidden.
+
 | Type | Draws |
 |---|---|
 | `EditorEffects` | The gliding caret, the current line, the matching bracket |
@@ -400,7 +402,11 @@ sequenceDiagram
 ```
 
 - Only one parse runs at a time for each editor. New edits wait and go into the next parse.
-- Only the visible text and a margin around it get colors. A scroll colors more.
+- The visible text and a margin around it get their colors first. A scroll colors more.
+- The rest of the text gets its colors when the text is at rest: no edit and no scroll for a short time, and no text that is still being composed. `SyntaxHighlighter.fill` finds the colors in pieces on its own queue, with a copy of the snapshot, the piece nearest to the viewport first. If the text changes in the meantime, it ignores the result. The reason is the rule in [Overlays](#overlays): new colors on text that scrolls into view cause a new layout, and the text moves. In a text above the limit, only the visible text gets colors. There, and before the colors are complete, a scroll up through new text still moves the text a little.
+- `SyntaxRun` (KiriKit) makes runs without overlap from the spans. Kiri changes only the attributes that differ. Text that already has its colors keeps its layout.
+- After an edit, the colors out of sight move with the text. Only the parts that Tree-sitter reports as changed (`SyntaxSnapshot.changes`) get their colors again.
+- Colors are not an edit. They do not go through undo and do not mark the document as edited.
 - `FallbackHighlighter` (KiriKit) handles formats without a grammar, such as TOML, INI, XML, SQL and Dockerfile. It also handles files that are too large for Tree-sitter.
 - Offsets in the app are UTF-16 code units. Tree-sitter uses bytes of UTF-16 text, so a byte offset is two times the UTF-16 offset.
 - To add a language, follow the steps in [KiriKit/AGENTS.md](KiriKit/AGENTS.md).
@@ -743,6 +749,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 |---|---|---|
 | Typing, layout, drawing, reading and writing documents | Main thread | – |
 | Tree-sitter parsing | Queue `se.hellsoft.kiri.syntax`, one for each editor | A snapshot with a version. An old version is not used |
+| The colors of the text out of sight | Queue `se.hellsoft.kiri.syntax.fill`, one for each editor | Runs for one piece of the text. A version and a number stop an old answer |
 | Find in long texts | Queue `se.hellsoft.kiri.find` | Matches. A cancel token stops an old search |
 | Line count and search in large files | Queue `se.hellsoft.kiri.large-file` and all cores | Progress and results in steps |
 | Markdown, a calendar or a mail to HTML | Detached task | HTML for the web view |
@@ -825,6 +832,9 @@ These values are in the code. Search for the name before you change one, and cor
 | A file opens in the large-file viewer | 50 MB | `KiriDocument` |
 | Tree-sitter limit, then the fallback lexer | 10 MB | `SyntaxHighlighter` |
 | Time limit for one parse | 2 s | `SyntaxEngine` |
+| Colors out of sight: largest text / one piece | 1,048,576 / 16,384 UTF-16 units | `SyntaxHighlighter` |
+| Colors out of sight after typing and scrolling stop | 0.25 s | `SyntaxHighlighter` |
+| Paragraphs that TextKit 2 keeps laid out. Above it, a fast scroll up can go too far | about 2,000 | macOS, measured |
 | Find on the main thread | 300,000 UTF-16 units | `FindController` |
 | Marked matches in the visible area | 3,000 | `EditorMarks` |
 | Text that Kiri reads to find the indentation | 65,536 UTF-16 units or 200 indented lines | `IndentStyle` |
