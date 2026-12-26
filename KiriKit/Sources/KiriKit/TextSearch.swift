@@ -182,15 +182,21 @@ public struct TextSearch: @unchecked Sendable {
     }
 
     /// Every match in `text` replaced with `template`, as one edit, or nil
-    /// when there are none.
-    public func replaceAll(in text: String, with template: String) -> Replacement? {
+    /// when there are none. `isCancelled` is asked at each match; when it
+    /// says yes the result is nil.
+    public func replaceAll(in text: String, with template: String, isCancelled: (() -> Bool)? = nil) -> Replacement? {
         guard !query.isEmpty else { return nil }
         let source = NSString(string: text)
         let icu = icuTemplate(template)
         let out = NSMutableString(capacity: 0) // (Linux has only this initialiser)
-        var first = -1, end = 0, count = 0
-        regex.enumerateMatches(in: text, options: [], range: NSRange(location: 0, length: source.length)) { result, _, _ in
+        var first = -1, end = 0, count = 0, cancelled = false
+        regex.enumerateMatches(in: text, options: [], range: NSRange(location: 0, length: source.length)) { result, _, stop in
             guard let result, result.range.length > 0 else { return }
+            if let isCancelled, isCancelled() {
+                cancelled = true
+                stop.pointee = true
+                return
+            }
             if first < 0 {
                 first = result.range.location
             } else {
@@ -200,7 +206,7 @@ public struct TextSearch: @unchecked Sendable {
             end = result.range.location + result.range.length
             count += 1
         }
-        guard count > 0 else { return nil }
+        guard count > 0, !cancelled else { return nil }
         return Replacement(range: first..<end, text: String(out), count: count)
     }
 

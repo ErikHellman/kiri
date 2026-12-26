@@ -132,6 +132,11 @@ struct EditorStatusBar: View {
                 } else if items.contains(.encoding) {
                     largeFile(large).transition(arrive)
                 }
+                if log == nil, document.canEditLargeFile, items.contains(.language) {
+                    HoneyStatusButton("Edit", tone: .accent, onFocusChange: focusChanged) { document.editLargeFile() }
+                        .help("Read the whole file into memory, to change it")
+                        .transition(arrive)
+                }
             } else if let table = model.tableStatus {
                 // A CSV file as a table: how it is read, and its rows.
                 if items.contains(.language) { language.transition(arrive) }
@@ -211,7 +216,7 @@ struct EditorStatusBar: View {
         let widest = status.counting == nil ? [] : [["Read-only", status.size, "Counting lines 100%"].joined(separator: " · ")]
         return HoneyStatusItem(text, systemImage: "lock", reserving: widest)
             .contentTransition(rolling)
-            .help("Large files open read-only, for reading and searching")
+            .help("The file is open for reading and searching")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text)
             .accessibilityAddTraits(.isStaticText)

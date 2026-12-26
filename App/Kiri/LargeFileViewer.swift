@@ -2,12 +2,17 @@ import AppKit
 import KiriKit
 
 #if DEBUG || KIRI_SELFTEST
-/// The answer the self-tests give to "Open it read-only?", instead of
-/// the alert. Nil asks.
+/// The answer the self-tests give to the question of a large file, instead
+/// of the alert. Nil asks.
 enum LargeFileAnswer {
-    /// `-KiriLargeFileAnswer YES` (or NO) sets it for a test launch.
-    static var forTests: Bool? = UserDefaults.standard.object(forKey: "KiriLargeFileAnswer") == nil ? nil
-        : UserDefaults.standard.bool(forKey: "KiriLargeFileAnswer")
+    /// `-KiriLargeFileAnswer edit` (or readOnly, or cancel) sets it for a
+    /// test launch.
+    static var forTests: KiriDocument.LargeFileChoice? = switch UserDefaults.standard.string(forKey: "KiriLargeFileAnswer") {
+    case "edit": .edit
+    case "readOnly": .readOnly
+    case "cancel": .cancel
+    default: nil
+    }
 }
 #endif
 

@@ -257,9 +257,7 @@ extension KiriDocument {
     /// The file at `url` is a recovery copy of one that was changed in hex.
     /// Only Kiri's own copies are asked: a file from anywhere else says nothing.
     func isHexCopy(_ url: URL) -> Bool {
-        url.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
-            == RecoveryCopies.folder.standardizedFileURL.resolvingSymlinksInPath()
-            && getxattr(url.path, Self.hexAttribute, nil, 0, 0, 0) > 0
+        RecoveryCopies.holds(url) && getxattr(url.path, Self.hexAttribute, nil, 0, 0, 0) > 0
     }
 }
 

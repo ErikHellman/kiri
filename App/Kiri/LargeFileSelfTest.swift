@@ -63,11 +63,11 @@ extension SelfTest {
         }
 
         // Cancel: nothing opens.
-        LargeFileAnswer.forTests = false
+        LargeFileAnswer.forTests = .cancel
         let cancelled = await open(url)
         report(cancelled == nil && NSDocumentController.shared.document(for: url) == nil, "Cancel on the read-only question opens nothing")
 
-        LargeFileAnswer.forTests = true
+        LargeFileAnswer.forTests = .readOnly
         guard let document = await open(url) else { report(false, "a large file opens read-only"); return }
         await settle(300)
         guard let tab = DocumentWindow.tab(of: document), let viewer = tab.largeViewer else {
@@ -189,7 +189,7 @@ extension SelfTest {
         // get): the folder sidebar's preview, and a window brought back.
         try? Data(String(repeating: "quiet line\n", count: 2000).utf8).write(to: url)
         KiriDocument.largeFileThresholdForTests = 4096
-        LargeFileAnswer.forTests = false
+        LargeFileAnswer.forTests = .cancel
         if let window = NSApp.windows.first(where: { $0 is DocumentNSWindow }) {
             let shown: NSWindow? = await withCheckedContinuation { done in
                 SidebarOpen.open(url, keep: false, from: window) { done.resume(returning: $0) }
@@ -213,7 +213,7 @@ extension SelfTest {
         await wrappedLinesStage(in: folder)
 
         // A binary file over the limit shows in hex, without a question.
-        LargeFileAnswer.forTests = true
+        LargeFileAnswer.forTests = .readOnly
         let binary = folder.appendingPathComponent("disk.img")
         try? Data([0x00, 0x01, 0x02] + [UInt8](repeating: 0x41, count: 8192)).write(to: binary)
         let refused = await open(binary)
@@ -246,7 +246,7 @@ extension SelfTest {
         // Piped input that goes on (`adb logcat | kiri -`): the file the
         // script copies it into opens read-only at once, whatever its
         // size, and follows it; its tab closed, the file and its folder go.
-        LargeFileAnswer.forTests = false
+        LargeFileAnswer.forTests = .cancel
         let streamFolder = KiriCLI.requestDirectory.appendingPathComponent("request.selftest\(UInt32.random(in: 0...UInt32.max)).stream")
         try? FileManager.default.createDirectory(at: streamFolder, withIntermediateDirectories: true)
         let streamFile = streamFolder.appendingPathComponent("Piped input.log")
@@ -276,7 +276,7 @@ extension SelfTest {
             report(false, "piped input that goes on opens in the read-only viewer")
             try? FileManager.default.removeItem(at: streamFolder)
         }
-        LargeFileAnswer.forTests = true
+        LargeFileAnswer.forTests = .readOnly
 
         // Under the limit: the editor, as always.
         let small = folder.appendingPathComponent("small.log")
@@ -301,7 +301,7 @@ extension SelfTest {
     /// is checked is worked out when asked, not drawn: a covered window
     /// isn't. The setting itself is only read.)
     private static func wrappedLinesStage(in folder: URL) async {
-        LargeFileAnswer.forTests = true
+        LargeFileAnswer.forTests = .readOnly
         let words = (0..<900).map { "word\($0)" }.joined(separator: " ")
         // Line 1 is short, line 2 has 900 words, line 3 no space at all and
         // more than shows of a line, line 4 is empty; then 400 like them.

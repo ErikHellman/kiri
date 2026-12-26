@@ -529,7 +529,7 @@ These flags prepare a screenshot of a PDF:
 
 | Flag | Effect |
 |---|---|
-| `-KiriLargeFileAnswer YES\|NO` | Answers the question "Open it read-only?" |
+| `-KiriLargeFileAnswer edit\|readOnly\|cancel` | Answers the question that Kiri asks for a large file |
 | `-KiriFind <word>` | Opens find. Add `-KiriFindCase`, `-KiriFindRegex` or `-KiriFindNext <n>` |
 | `-KiriGoToLine <n>` | Goes to a line |
 

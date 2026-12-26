@@ -122,11 +122,11 @@ enum TextPreviewKind: CaseIterable {
 extension DocumentTab {
     /// What the tab's text can show as: its language is Markdown (from the
     /// file's name or picked) or CSV, or it is an SVG file (shown as XML),
-    /// and it isn't a large file (read-only).
+    /// and it isn't as long as a large file.
     var previewKind: TextPreviewKind? { Self.previewKind(of: document, language: model.language) }
 
     private static func previewKind(of document: KiriDocument, language: Language) -> TextPreviewKind? {
-        guard document.holdsText else { return nil }
+        guard document.holdsText, !document.holdsLongText else { return nil }
         if language == .markdown { return .markdown }
         if language == .csv { return .table }
         if language == .calendar { return .calendar }

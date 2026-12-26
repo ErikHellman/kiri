@@ -176,8 +176,7 @@ extension KiriDocument {
     /// of a file on a host, the document is that file again. Only Kiri's
     /// own copies are asked: a file from anywhere else says nothing.
     func recoverRemote(from url: URL) {
-        guard url.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
-                == RecoveryCopies.folder.standardizedFileURL.resolvingSymlinksInPath() else { return }
+        guard RecoveryCopies.holds(url) else { return }
         var data = Data(count: 16 << 10)
         let count = data.withUnsafeMutableBytes { getxattr(url.path, Self.attribute, $0.baseAddress, $0.count, 0, 0) }
         guard count > 0, let record = try? JSONDecoder().decode([String: String].self, from: data.prefix(count)),

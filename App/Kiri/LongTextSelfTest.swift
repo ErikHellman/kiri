@@ -5,7 +5,8 @@ import KiriKit
 /// `-KiriLongTextTest YES`: a text of 600,000 lines, with and without
 /// wrapped lines. Its end is there at once, and so is what is typed there:
 /// each step that is measured has a second, where a layout of all the lines
-/// takes many. The test's own files go to the temporary folder.
+/// takes many. It saves off the main thread: what is typed meanwhile is not
+/// in the file, and still a change. The test's own files go to the temporary folder.
 /// -KiriLongTextStage <name> runs one stage alone.
 extension SelfTest {
     private static var longTextStarted = false
@@ -19,7 +20,8 @@ extension SelfTest {
                 let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kiri-long-text-test-\(getpid())")
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let only = UserDefaults.standard.string(forKey: "KiriLongTextStage")
-                let stages: [(String, (URL) async -> Void)] = [("end", longTextEnds), ("width", longTextWidth)]
+                let stages: [(String, (URL) async -> Void)] = [("end", longTextEnds), ("width", longTextWidth), ("save", longTextSaves),
+                                                             ("find", longTextFinds), ("limit", longTextLimits)]
                 for (name, stage) in stages where only == nil || only == name { await stage(folder) }
                 try? FileManager.default.removeItem(at: folder)
                 reportStayedInTheBackground()
@@ -151,6 +153,234 @@ extension SelfTest {
         await settle(100)
         report(abs(text.frame.width - scroll.contentSize.width) < 1 && text.autoresizingMask == [.width], "Wrap Lines gives the text the editor's width again")
         tab.document.close()
+        await settle(100)
+    }
+
+    private static func longTextSaves(_ folder: URL) async {
+        let lines = (0..<longTextLines).map { String(format: "%08d\n", $0) }.joined()
+        guard let tab = await openLongText(lines, "saved.txt", in: folder), let doc = tab.document as KiriDocument?, let url = doc.fileURL,
+              let fileType = doc.fileType else { return report(false, "a long text opens to be saved") }
+        let text = tab.container.textView
+        _ = tab.window?.makeFirstResponder(text)
+        func typed(_ letters: String) { text.insertText(letters, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        /// Typed, and the event is over: AppKit counts the change then.
+        func type(_ letters: String) async {
+            typed(letters)
+            await settle(20)
+        }
+        func onDisk(_ url: URL? = nil) -> String { (try? String(contentsOf: url ?? doc.fileURL ?? folder, encoding: .utf8)) ?? "" }
+
+        /// Starts a save; what is typed `meanwhile` is typed as soon as the
+        /// main thread is free again.
+        func save(to target: URL? = nil, _ operation: NSDocument.SaveOperationType = .saveOperation, meanwhile: () -> Void = {})
+            async -> (error: Error?, inBackground: Bool) {
+            var error: Error?, finished = false
+            doc.save(to: target ?? doc.fileURL ?? url, ofType: fileType, for: operation) {
+                error = $0
+                finished = true
+            }
+            let inBackground = !finished
+            meanwhile()
+            for _ in 0..<500 where !finished { await settle(20) }
+            return (error, inBackground && finished)
+        }
+
+        // (What the file had stays: its permissions, an extended attribute.)
+        chmod(url.path, 0o750)
+        _ = "kept".withCString { setxattr(url.path, "se.hellsoft.kiri.test", $0, 4, 0, 0) }
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        await type("x")
+        var saved = await save { typed("y") }
+        report(saved.error == nil && saved.inBackground, "a long text saves off the main thread (\(saved.error.map { "\($0)" } ?? "no error"))")
+        report(onDisk() == "x" + lines, "the file is the text as it was at the save")
+        report(text.string.hasPrefix("xy0") && doc.isDocumentEdited && doc.hasUnautosavedChanges, "what is typed during the save is a change that isn't saved")
+        let mode = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? Int
+        report(mode == 0o750 && getxattr(url.path, "se.hellsoft.kiri.test", nil, 0, 0, 0) == 4,
+               "the file keeps its permissions and attributes (\(mode.map { String($0, radix: 8) } ?? "none"))")
+        text.undoManager?.undo()
+        report(text.string.hasPrefix("x0"), "it is an undo step of its own")
+        text.undoManager?.redo()
+        saved = await save()
+        report(saved.error == nil && onDisk() == "xy" + lines && !doc.isDocumentEdited, "the next save has it, and the document has no changes")
+
+        // Two saves, with a letter typed between them.
+        await type("1")
+        var isFirstDone = false
+        doc.save(to: doc.fileURL ?? url, ofType: fileType, for: .saveOperation) { _ in isFirstDone = true }
+        typed("2")
+        let second = await save()
+        report(isFirstDone && second.error == nil && onDisk() == "xy12" + lines && !doc.isDocumentEdited, "a save during a save has all of the text")
+
+        // A recovery copy.
+        await type("r")
+        var copied: Error?, isCopied = false
+        doc.autosave(withImplicitCancellability: false) {
+            copied = $0
+            isCopied = true
+        }
+        let copiesInBackground = !isCopied
+        typed("s")
+        for _ in 0..<500 where !isCopied { await settle(20) }
+        let copy = doc.autosavedContentsFileURL
+        report(copied == nil && copiesInBackground && onDisk(copy) == "xy12r" + lines, "a recovery copy is written off the main thread too (\(copied.map { "\($0)" } ?? "no error"), \(copiesInBackground), \(copy?.path ?? "no copy"), \(onDisk(copy).prefix(8)))")
+        await settle(50)
+        report(doc.isDocumentEdited && doc.hasUnautosavedChanges && onDisk() == "xy12" + lines, "the file stays, and what came after the copy is still to be copied (\(doc.isDocumentEdited), \(doc.hasUnautosavedChanges))")
+
+        // Text that doesn't fit its encoding: the save says so, a copy doesn't.
+        doc.setEncoding(.windowsLatin1)
+        await type("漢")
+        saved = await save()
+        report(saved.error != nil && doc.isDocumentEdited && onDisk() == "xy12" + lines, "a save that fails leaves the file and the changes (\(saved.error.map { "\(($0 as NSError).code)" } ?? "no error"))")
+        saved = await save(to: copy, .autosaveElsewhereOperation)
+        report(saved.error == nil && onDisk(copy) == "xy12rs漢" + lines, "its recovery copy is UTF-8")
+        doc.setEncoding(.utf8)
+
+        // A folder nobody can write to.
+        let locked = folder.appendingPathComponent("locked")
+        try? FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        chmod(locked.path, 0o500)
+        saved = await save(to: locked.appendingPathComponent("no.txt"), .saveToOperation)
+        report(saved.error != nil && doc.isDocumentEdited, "a save where nothing can be written says so")
+        chmod(locked.path, 0o700)
+
+        // Save As, through a link, and a tab that closes at once.
+        let other = folder.appendingPathComponent("other.txt")
+        saved = await save(to: other, .saveAsOperation)
+        report(saved.error == nil && doc.fileURL?.lastPathComponent == "other.txt" && doc.location == doc.fileURL && !doc.isDocumentEdited
+               && onDisk(other) == "xy12rs漢" + lines, "Save As moves the document to the new file")
+        report(copy.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false, "the recovery copy is gone after the save")
+        await type("z")
+        doc.save(to: other, ofType: fileType, for: .saveOperation) { _ in }
+        doc.close()
+        for _ in 0..<200 where !onDisk(other).hasPrefix("xy12rs漢z") { await settle(20) }
+        report(onDisk(other) == "xy12rs漢z" + lines, "a save goes on when the tab closes")
+    }
+
+    /// Find Next with the bar closed and Replace All, off the main thread.
+    private static func longTextFinds(_ folder: URL) async {
+        let every = 1000, count = longTextLines / every
+        let lines = (0..<longTextLines).map { $0 % every == 0 ? "needle\($0)\n" : "\($0)\n" }.joined()
+        guard let tab = await openLongText(lines + String(repeating: "end of the text\n", count: 30_000), "found.txt", in: folder) else {
+            return report(false, "a long text opens to be searched")
+        }
+        let text = tab.container.textView, find = tab.model.find, length = text.string.utf16.count
+        _ = tab.window?.makeFirstResponder(text)
+        report(length > FindController.longText, "the text is long (\(length))")
+        func wait(_ done: () -> Bool) async { for _ in 0..<500 where !done() { await settle(20) } }
+
+        // (A pasteboard of the test's own.)
+        find.board = NSPasteboard.withUniqueName()
+        find.query = "NEEDLE"
+        text.setSelectedRange(NSRange(location: 3, length: 0))
+        find.step(forward: true)
+        let waits = text.selectedRange().length == 0 && find.isSearching
+        await wait { text.selectedRange().length == 6 }
+        report(waits && (text.string as NSString).substring(with: text.selectedRange()) == "needle" && !find.isOpen,
+               "Find Next with the bar closed searches off the main thread, then goes there (\(text.selectedRange()))")
+        let first = text.selectedRange().location
+        find.step(forward: true)
+        await settle(50)
+        report(text.selectedRange().location > first, "the next one is known already")
+
+        find.show(replace: true)
+        find.replacement = "pin"
+        await wait { !find.isSearching }
+        find.replaceAll()
+        let began = find.notice
+        await wait { find.notice != began }
+        report(began == "Replacing…" && find.notice == "Replaced \(count.formatted())" && text.string.utf16.count == length - 3 * count,
+               "Replace All works off the main thread (\(find.notice ?? "no notice"))")
+        text.undoManager?.undo()
+        await settle(50)
+        report(text.string.utf16.count == length, "and is one undo step")
+
+        await wait { !find.isSearching }
+        find.replaceAll()
+        text.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        await wait { find.notice == nil && !find.isSearching }
+        await settle(100)
+        report(text.string.utf16.count == length + 1 && find.notice == nil, "what is typed meanwhile stays, and nothing is replaced (\(find.notice ?? "no notice"))")
+        find.close()
+        tab.document.close()
+        await settle(100)
+    }
+
+    /// Which files open in the editor: a large one when asked to, up to a
+    /// limit. (Over limits of 4,096 and 100,000 bytes.)
+    private static func longTextLimits(_ folder: URL) async {
+        report(KiriDocument.editLimit(memory: 8 << 30) == 250 << 20 && KiriDocument.editLimit(memory: 16 << 30) == 1 << 30,
+               "the editor opens 250 MB, or 1 GB with 16 GB of memory")
+        KiriDocument.largeFileThresholdForTests = 4096
+        KiriDocument.editLimitForTests = 100_000
+        defer {
+            KiriDocument.largeFileThresholdForTests = nil
+            KiriDocument.editLimitForTests = nil
+            LargeFileAnswer.forTests = nil
+        }
+        let lines = (1...500).map { "# line \($0)\n" }.joined()
+        func isEdited(_ tab: DocumentTab, _ text: String) -> Bool {
+            !tab.document.isLargeFile && tab.largeViewer == nil && tab.container.textView.string == text && tab.container.textView.isEditable
+        }
+
+        LargeFileAnswer.forTests = .edit
+        guard let edited = await openLongText(lines, "edited.md", in: folder), let url = edited.document.fileURL else {
+            return report(false, "a large file opens to be edited")
+        }
+        report(isEdited(edited, lines) && !edited.document.isReadOnly, "Edit opens a large file in the editor")
+        report(edited.previewKind == nil, "it has no preview")
+        edited.container.textView.insertText("new ", replacementRange: NSRange(location: 0, length: 0))
+        await settle(50)
+        let failed: Error? = await withCheckedContinuation { done in
+            edited.document.save(to: url, ofType: edited.document.fileType ?? "public.plain-text", for: .saveOperation) { done.resume(returning: $0) }
+        }
+        report(failed == nil && (try? String(contentsOf: url, encoding: .utf8)) == "new " + lines && isEdited(edited, "new " + lines), "it saves, and stays in the editor")
+        try? Data((lines + "more\n").utf8).write(to: url)
+        try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: url.path)
+        edited.document.presentedItemDidChange()
+        for _ in 0..<100 where !isEdited(edited, lines + "more\n") { await settle(20) }
+        report(isEdited(edited, lines + "more\n") && !edited.document.isDocumentEdited, "a change on disk is read into the editor")
+        edited.document.close()
+
+        LargeFileAnswer.forTests = .readOnly
+        guard let looked = await openLongText(lines, "looked.txt", in: folder), let viewer = looked.largeViewer else {
+            return report(false, "a large file opens read-only")
+        }
+        for _ in 0..<100 where viewer.file.lineCount < 500 { await settle(20) }
+        looked.controller.goTo(line: 300)
+        report(looked.document.canEditLargeFile && looked.document.isReadOnly, "one that is open read-only can be edited")
+        looked.document.editLargeFile()
+        await settle(200)
+        report(isEdited(looked, lines) && looked.model.line == 300 && looked.model.largeStatus == nil && !looked.document.isDocumentEdited,
+               "Edit shows it in the editor, at the same line (\(looked.model.line))")
+        looked.container.textView.insertText("typed", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await settle(50)
+        report(looked.document.isDocumentEdited, "and it can be changed")
+
+        // Unsaved text comes back in the editor, whatever its size.
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            looked.document.autosave(withImplicitCancellability: false) { _ in done.resume() }
+        }
+        let typed = looked.container.textView.string
+        if let copy = looked.document.autosavedContentsFileURL, let bytes = try? Data(contentsOf: copy), let original = looked.document.fileURL {
+            looked.document.close()
+            try? bytes.write(to: copy)
+            KiriDocument.editLimitForTests = 4097
+            let back: NSDocument? = await withCheckedContinuation { done in
+                NSDocumentController.shared.reopenDocument(for: original, withContentsOf: copy, display: true) { document, _, _ in done.resume(returning: document) }
+            }
+            await settle(200)
+            report((back as? KiriDocument)?.text == typed && (back as? KiriDocument)?.isLargeFile == false, "a recovery copy opens in the editor, also over the limit")
+            back?.close()
+            try? FileManager.default.removeItem(at: copy)
+            KiriDocument.editLimitForTests = 100_000
+        } else {
+            report(false, "a recovery copy of a large file")
+        }
+
+        LargeFileAnswer.forTests = .edit
+        let over = await openLongText(String(repeating: lines, count: 20), "over.txt", in: folder)
+        report(over?.document.isLargeFile == true && over?.document.canEditLargeFile == false, "a file over the limit only opens read-only")
+        over?.document.close()
         await settle(100)
     }
 }
