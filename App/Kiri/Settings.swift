@@ -433,6 +433,7 @@ struct SettingsView: View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.honey(.body, weight: .bold))
+                    .fixedSize(horizontal: false, vertical: true)
                 if let detail {
                     Text(detail).font(.honey(.caption)).foregroundStyle(Color.honeyMuted)
                         .fixedSize(horizontal: false, vertical: true)
