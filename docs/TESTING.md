@@ -67,6 +67,8 @@ cd KiriKit && swift test
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
 | Text zoom | `TextZoomScaleTests` |
 | Release notes | `ReleaseNotesTests` |
+| Recent files: order, folders, limit | `RecentListTests` |
+| Changes on disk in thousands of folders | `FolderChangeSetTests` |
 | The question for feedback: days, time zones, a wrong clock, each reason not to ask. The email address in the form | `FeedbackAskTests` |
 | Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
 | Markdown to HTML, and the widths of the preview | `MarkdownHTMLTests` |
@@ -141,7 +143,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 - Nothing changes the file before a save: not its bytes, its date or its inode, also after an autosave.
 - The recovery copy: Kiri writes it automatically, outside the folder of the file. Save, Revert and close delete it.
 - The close question: Cancel, Don't Save and Save.
-- Revert to Saved, a file that another program changed (also one that gets much shorter while its end shows), Save on an untitled document, and File ▸ Open Recent.
+- Revert to Saved, a file that another program changed (also one that gets much shorter while its end shows), Save on an untitled document, and File ▸ Open Recent. Files that open go to the top of Open Recent, and Kiri does not ask macOS for its list then.
 - `kiri -w` waits through Cancel, Save, Don't Save and a cancelled quit.
 
 ### `-KiriBehaviorTest`
@@ -463,6 +465,7 @@ The test makes its own documents in the temporary folder.
 - A Word document opens read-only and shows its text. The status bar shows its format. Find does not open. ⌘+ and ⌘0 zoom it.
 - A file that is dropped on a document goes to Kiri, not to the web view of Quick Look.
 - A change on disk shows in the same viewer.
+- Kiri gets a click on a web link, also after a change on disk and in a workbook with two sheets. The test does not open the link.
 - A document that does not show makes no view. A tab that comes back does not load again. A closed tab releases its view.
 - Six fast clicks in the sidebar draw at most two documents, and the last one shows.
 - A sheet of 5,000 rows has the notice about missing rows. A short sheet has none.
@@ -651,6 +654,7 @@ The test makes its own folders in the temporary folder: one with 5,000 files, an
 - **The checks count rows.** `SidebarProbe` counts the rows that SwiftUI makes or draws again. An open folder makes only the rows near the visible area. ↓ draws two rows. Find, Home and End make only the rows near their path.
 - All 5,000 files have a git mark. When the marks go and come back, only the rows near the visible area are drawn.
 - The list scrolls to the match of find, also in a closed folder, and each time to the first and the last row.
+- 200,000 changed folders, in 10 batches: the open folder shows its new file and the main thread reads no folder. Batches that come while the main thread is busy are followed in one round.
 - **The times are information.** The lines with `SELFTEST INFO` show the longest block of the main thread, and separately the time to read and sort the folder. They do not fail the test. Use a Release build with `KIRI_SELFTEST` for them.
 - SwiftUI draws only a visible window. Thus the test puts its windows above all others. They are almost transparent and ignore the pointer. If the screen is locked, the test skips its checks.
 

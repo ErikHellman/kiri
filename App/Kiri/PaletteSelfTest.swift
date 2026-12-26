@@ -357,7 +357,7 @@ extension SelfTest {
         palette.cancel()
 
         await paletteFiles(window)
-        RecentDocuments.shared.refresh()
+        RecentDocuments.shared.show()
         FrontEditor.shared.selfTestMain(window)
 
         // Nothing here wrote a preference.

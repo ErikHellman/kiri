@@ -61,7 +61,8 @@ enum DocumentLink {
         #if DEBUG || KIRI_SELFTEST
         if let opened = openedForTests { return opened(url) }
         #endif
-        NSWorkspace.shared.open(url)
+        // (Not `open(url)`: the main thread waits in it until the app has it.)
+        NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
     }
 
     /// Asks, on the window, and goes on only on Open.

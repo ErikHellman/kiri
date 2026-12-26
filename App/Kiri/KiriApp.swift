@@ -270,18 +270,22 @@ final class KiriDocumentController: NSDocumentController {
     override func noteNewRecentDocumentURL(_ url: URL) {
         if glanced.contains(url.standardizedFileURL) { return }
         if url.remote != nil {
-            RemoteRecents.note(url, before: recentDocumentURLs.first)
-            RecentDocuments.shared.refresh()
+            RecentDocuments.shared.noteRemote(url)
             return
         }
         #if DEBUG || KIRI_SELFTEST
         selfTestNoted.append(url.standardizedFileURL)
         // A test launch opens temporary files by the dozen: they stay out
         // of the person's Open Recent, which every copy of Kiri shares.
-        if SelfTest.isTestLaunch { return }
+        if SelfTest.isTestLaunch {
+            if RecentDocuments.selfTestSystem != nil { RecentDocuments.shared.note(url) }
+            return
+        }
         #endif
+        // (First: the list may be read here for the first time, and macOS
+        // answers at once only while it has nothing to write.)
+        RecentDocuments.shared.note(url)
         super.noteNewRecentDocumentURL(url)
-        RecentDocuments.shared.refresh()
     }
 
     #if DEBUG || KIRI_SELFTEST
@@ -357,23 +361,108 @@ final class KiriDocumentController: NSDocumentController {
 
     override func clearRecentDocuments(_ sender: Any?) {
         super.clearRecentDocuments(sender)
-        RemoteRecents.clear()
-        RecentDocuments.shared.refresh()
+        RecentDocuments.shared.cleared()
     }
 }
 
 /// The recent files and folders, newest first: File ▸ Open Recent shows
 /// the first `menuCount`, the empty editor's first-run hint the same
 /// (`StartHint`), and the command palette all of them.
+///
+/// macOS keeps the list, and Kiri keeps a copy of it (`local`). Do not read
+/// `recentDocumentURLs` after a file was noted: the main thread then waits
+/// until macOS has written the list, which can take seconds. The copy is
+/// read at launch, and again a while after Kiri comes to the front.
 @Observable final class RecentDocuments {
     static let shared = RecentDocuments()
     static let menuCount = 5
+    /// How long after Kiri comes to the front the list is read again, and
+    /// how long nothing must have been noted then.
+    static let readDelay: Duration = .seconds(2), quiet: Duration = .seconds(10)
+
+    private(set) var urls: [URL] = []
+    /// Those of this Mac.
+    @ObservationIgnored private var local: [URL] = []
+    /// The most that macOS keeps (System Settings ▸ Desktop & Dock).
+    @ObservationIgnored private var limit = 10
+    @ObservationIgnored private var lastNoted: ContinuousClock.Instant?
+    @ObservationIgnored private var reading: Task<Void, Never>?
+
+    private init() {
+        read()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { RecentDocuments.shared.readSoon() }
+        }
+    }
+
+    /// `url` was opened, or closed: it is the newest.
+    func note(_ url: URL) {
+        lastNoted = .now
+        local = RecentList.noting(url, in: local, limit: limit)
+        show()
+    }
+
+    /// The same for one on a host.
+    func noteRemote(_ url: URL) {
+        RemoteRecents.note(url, before: local.first)
+        show()
+    }
+
+    func cleared() {
+        lastNoted = .now
+        local = []
+        RemoteRecents.clear()
+        show()
+    }
+
+    /// The remote ones changed.
+    func show() {
+        let now = RemoteRecents.merged(with: local)
+        if now != urls { urls = now }
+    }
+
+    /// Takes over what macOS has. Something else can change its list:
+    /// another copy of Kiri, System Settings, a file that got another name.
+    private func read() {
+        local = Self.system()
+        limit = NSDocumentController.shared.maximumRecentDocumentCount
+        show()
+    }
+
+    /// Reads the list again, unless a file was noted a moment ago: Kiri
+    /// comes to the front with each file that Finder opens in it.
+    private func readSoon() {
+        reading?.cancel()
+        reading = Task {
+            try? await Task.sleep(for: Self.readDelay)
+            guard !Task.isCancelled, lastNoted.map({ ContinuousClock.now - $0 >= Self.quiet }) ?? true else { return }
+            read()
+        }
+    }
+
     #if DEBUG || KIRI_SELFTEST
-    // A test launch starts with none (its own files never go in the
-    // list, and the person's aren't shown): `selfTestShow` sets some.
-    private(set) var urls: [URL] = SelfTest.isTestLaunch ? [] : RemoteRecents.merged(with: NSDocumentController.shared.recentDocumentURLs)
+    /// A test launch has no recent files: its own never go in the person's
+    /// list, and the person's aren't shown. A test that sets this has a
+    /// list of its own, to which what it opens is added.
+    static var selfTestSystem: [URL]?
+    /// How often the list of macOS was asked for.
+    private(set) static var selfTestReads = 0
+
+    private static func system() -> [URL] {
+        selfTestReads += 1
+        return SelfTest.isTestLaunch ? selfTestSystem ?? [] : NSDocumentController.shared.recentDocumentURLs
+    }
+
+    /// The test's list starts (or ends, with nil).
+    func selfTestFollow(_ list: [URL]?) {
+        Self.selfTestSystem = list
+        lastNoted = nil
+        read()
+    }
+
+    func selfTestBecomeActive() { readSoon() }
     #else
-    private(set) var urls: [URL] = RemoteRecents.merged(with: NSDocumentController.shared.recentDocumentURLs)
+    private static func system() -> [URL] { NSDocumentController.shared.recentDocumentURLs }
     #endif
 
     /// What Open Recent and the hint list.
@@ -399,15 +488,6 @@ final class KiriDocumentController: NSDocumentController {
                 if let error, (error as? CocoaError)?.code != .userCancelled { _ = NSApp.presentError(error) }
             }
         }
-    }
-
-    func refresh() {
-        #if DEBUG || KIRI_SELFTEST
-        // (A test launch's own list, which is empty.)
-        if SelfTest.isTestLaunch { urls = RemoteRecents.merged(with: []); return }
-        #endif
-        let now = RemoteRecents.merged(with: NSDocumentController.shared.recentDocumentURLs)
-        if now != urls { urls = now }
     }
 
     #if DEBUG || KIRI_SELFTEST

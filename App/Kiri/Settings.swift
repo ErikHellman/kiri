@@ -108,6 +108,10 @@ struct SettingsView: View {
     init(scrolls: Bool = true) { self.scrolls = scrolls }
     /// The panel's height, as laid out.
     @State private var panelHeight: CGFloat = 0
+    /// The Shortcuts pane is made a moment after the window shows, or when
+    /// it is chosen.
+    @State private var hasShortcutsPane = false
+    private static let shortcutsDelay: Duration = .milliseconds(300)
 
     var body: some View {
         let motion = HoneyMotion(appearance, systemReduced: reduce)
@@ -120,9 +124,17 @@ struct SettingsView: View {
             ZStack(alignment: .top) {
                 fittedPanel
                     .modifier(PaneVisibility(shown: navigation.pane == .general, motion: motion))
-                ShortcutsPane(height: min(panelHeight, Self.tallestPanel))
-                    .modifier(PaneVisibility(shown: navigation.pane == .shortcuts, motion: motion))
+                if hasShortcutsPane || navigation.pane == .shortcuts {
+                    ShortcutsPane(height: min(panelHeight, Self.tallestPanel))
+                        .modifier(PaneVisibility(shown: navigation.pane == .shortcuts, motion: motion))
+                }
             }
+        }
+        // (The list of every command takes a while to make: the window
+        // shows first.)
+        .task {
+            try? await Task.sleep(for: Self.shortcutsDelay)
+            hasShortcutsPane = true
         }
         .animation(motion.quick, value: navigation.pane)
         .onAppear {
@@ -299,12 +311,15 @@ struct SettingsView: View {
     /// each in its own face, and a line of code in the chosen one at the
     /// editor's size, under it.
     private var fontRow: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // (Until the list is read, the menu has the font in use.)
+        let shown = editorFont.shown
+        let families = editorFont.families.contains(shown) || shown.isEmpty ? editorFont.families : [shown] + editorFont.families
+        return VStack(alignment: .leading, spacing: 10) {
             row("Font", detail: "The editor's typeface. The size is the text size's.") {
                 Picker("Font", selection: Binding(get: { editorFont.shown }, set: { editorFont.choose($0) })) {
                     Text(EditorFont.systemName).font(Font(EditorFont.font("", size: 13))).tag("")
                     Divider()
-                    ForEach(EditorFont.families, id: \.self) { family in
+                    ForEach(families, id: \.self) { family in
                         Text(family).font(Font(EditorFont.font(family, size: 13))).tag(family)
                     }
                 }
@@ -315,6 +330,7 @@ struct SettingsView: View {
             }
             FontSample(family: editorFont.shown, scale: textScale)
         }
+        .task { await editorFont.loadFamilies() }
     }
 
     /// Updates, and what Kiri shows after one.

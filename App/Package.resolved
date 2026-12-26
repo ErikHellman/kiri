@@ -1,5 +1,5 @@
 {
-  "originHash" : "ff3b6ea17132d48221a85e45f9a1d8da5a7aedf16e6a70e3dcb7a3f228df2310",
+  "originHash" : "186fa79cf0e726c8803e70bb1a69a39d83c760b85a74fab24051bb9cf89cda97",
   "pins" : [
     {
       "identity" : "sparkle",
@@ -213,8 +213,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ErikHellman/vaka",
       "state" : {
-        "revision" : "5e3b5a861759907217ec79cd5d05ee9ff614a182",
-        "version" : "0.5.0"
+        "revision" : "bad2482be7c982cf2bb1cbf68838b150a6df5ecc",
+        "version" : "0.9.3"
       }
     }
   ],

@@ -435,6 +435,8 @@ struct ShortcutsPane: View {
         .onChange(of: model.query) { model.queryChanged() }
         .onChange(of: model.conflictsOnly) { model.queryChanged() }
         .onChange(of: model.focusRequests) { searchFocused = true }
+        // (Chosen before it was there, it did not see the request.)
+        .onAppear { if SettingsNavigation.shared.pane == .shortcuts { searchFocused = true } }
         // While a key is recorded the recorder has the only focus ring; the
         // keyboard comes back to the search after, if it was there.
         .onChange(of: model.recording) { old, new in

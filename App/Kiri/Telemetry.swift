@@ -227,11 +227,14 @@ enum Telemetry {
     /// the last run's crash report and session, and queued batches' items
     /// of that kind, so none of it goes out. (The files are the SDK's:
     /// JSON batches of `{"items": [{"type": …}]}` in `pending/`, the crash
-    /// report in `crash.txt`, the last run's state in `scope.json`.)
+    /// report in `crash.txt`, a freeze that has not ended in `hang.json`,
+    /// the last run's state in `scope.json`.)
     private static func purge(crashes: Bool, analytics: Bool) {
         guard crashes || analytics else { return }
         let fm = FileManager.default
-        if crashes { try? fm.removeItem(at: storage.appendingPathComponent("crash.txt")) }
+        if crashes {
+            for name in ["crash.txt", "hang.json"] { try? fm.removeItem(at: storage.appendingPathComponent(name)) }
+        }
 
         let scopeURL = storage.appendingPathComponent("scope.json")
         if let data = try? Data(contentsOf: scopeURL),
