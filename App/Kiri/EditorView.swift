@@ -378,7 +378,17 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private var isUntitled = false
     /// The document's undo manager: text edits registered here make the
     /// document dirty, and File ▸ Save cleans it.
-    weak var undoManager: UndoManager?
+    weak var undoManager: UndoManager? {
+        didSet {
+            let center = NotificationCenter.default
+            for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+                center.removeObserver(self, name: name, object: nil)
+                if let undoManager { center.addObserver(self, selector: #selector(undoneOrRedone), name: name, object: undoManager) }
+            }
+        }
+    }
+    /// The editor's text has an edit that `document.text` doesn't have yet.
+    private var textIsAhead = false
     /// Where the document was the last time it was open, still to be
     /// scrolled to once the editor has a size (`FilePositions`). Anything
     /// that moves the caret on purpose first (`kiri file:12`, Go to Line,
@@ -583,6 +593,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             container?.blameGutter.lineIndex = lineIndex
             container?.updateGutterWidth()
             if !loading {
+                textIsAhead = true
                 documentEdited(editedRange)
                 blame?.edited(before: before, after: lineIndex, old: old, new: editedRange, lineCount: gitLineCount)
                 gitChanges?.edited()
@@ -595,8 +606,17 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func textDidChange(_ notification: Notification) {
         if let textView { document?.text = textView.string }
+        textIsAhead = false
         updateCaret()
         model.statusRest.activity()
+    }
+
+    /// NSTextView (TextKit 2, macOS 27) undoes and redoes typing without
+    /// `textDidChange`: the document would keep, and save, the text from
+    /// before.
+    @objc private func undoneOrRedone(_ notification: Notification) {
+        guard textIsAhead, let textView else { return }
+        textDidChange(Notification(name: NSText.didChangeNotification, object: textView))
     }
 
     // MARK: What the status bar and the first-run hint follow
