@@ -324,7 +324,7 @@ The test writes its own Markdown files to the temporary folder. It posts the eve
 - The tolerance is 60 pt, about three lines. The wheel moves the text by up to 30 or 60 lines with one event.
 - At rest, all of the text gets its colors. The text on the screen stays at its place. The document is not edited, and there is nothing to undo.
 - A caret far away is not drawn. When it scrolls back, the caret and its line are immediately at the correct place. Typing scrolls to a caret that is out of sight.
-- After an edit, all of the text has its colors again. A code block that opens at the top changes the colors at the end.
+- After an edit, all of the text has its colors again. A code block that opens at the top changes the colors at the end. New colors that change the height of the text do not count as a scroll, so they do not delay the next ones.
 - The window is above all others, almost transparent, and ignores the pointer. If the screen is locked, the test skips its checks.
 
 ### `-KiriMarkdownTest`

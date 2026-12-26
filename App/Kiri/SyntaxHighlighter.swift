@@ -109,9 +109,12 @@ final class SyntaxHighlighter {
         setNeedsHighlight()
     }
 
-    /// The viewport moved.
+    /// The viewport moved, or the text view got another size: new colors can
+    /// do that too, so it alone is no activity.
     func visibleRangeChanged() {
-        lastActivity = .now
+        let place = textView?.enclosingScrollView?.contentView.bounds.origin
+        if place != lastPlace { lastActivity = .now }
+        lastPlace = place
         setNeedsHighlight()
     }
 
@@ -222,6 +225,8 @@ final class SyntaxHighlighter {
     private let fillQueue = DispatchQueue(label: "se.hellsoft.kiri.syntax.fill", qos: .utility)
     /// The last edit, scroll or change of the language or the fonts.
     private var lastActivity = ContinuousClock.now
+    /// Where the text was scrolled to.
+    private var lastPlace: NSPoint?
     /// Counts what makes colors found before it wrong, besides edits.
     private var looks = 0
     private var fillScheduled = false
@@ -233,6 +238,11 @@ final class SyntaxHighlighter {
     /// A piece of the rest (UTF-16 units): what the spans are found for at
     /// once, about 10 ms of work.
     private static let fillPiece = 16 * 1024
+
+    #if DEBUG || KIRI_SELFTEST
+    /// How often the rest had to wait again because the text wasn't at rest.
+    private(set) var fillPauses = 0
+    #endif
 
     /// Whether all of the text has its colors, or never will.
     var isFilled: Bool { missing == nil }
@@ -280,7 +290,12 @@ final class SyntaxHighlighter {
     /// to the text, if it is still the same and still at rest by then.
     private func fill() {
         guard !loadingGrammar, let textView, let range = missing else { return }
-        guard isAtRest else { return setNeedsFill() }
+        guard isAtRest else {
+            #if DEBUG || KIRI_SELFTEST
+            fillPauses += 1
+            #endif
+            return setNeedsFill()
+        }
         let find: () -> [SyntaxSpan]
         if parser != nil {
             // (The next parse asks for it again.)

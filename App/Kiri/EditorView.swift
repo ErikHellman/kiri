@@ -356,6 +356,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     #if DEBUG || KIRI_SELFTEST
     /// All of the text is colored, not only what was on the screen.
     var hasAllColors: Bool { highlighter?.isFilled ?? true }
+    var fillPauses: Int { highlighter?.fillPauses ?? 0 }
     #endif
     /// The longest line the document has had since it loaded (UTF-16
     /// units): it only grows, so the status bar's width does too.

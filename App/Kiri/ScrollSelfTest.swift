@@ -152,8 +152,12 @@ extension SelfTest {
         let was = isHeading(heading), fence = "\n~~~\n"
         text.insertText(fence, replacementRange: NSRange(location: 0, length: 0))
         await settle(100)
+        let pauses = page.tab.controller.fillPauses
         await page.waitForColors()
         report(was && !isHeading(heading + fence.utf16.count), "a code block that opens at the top changes the colors at the end")
+        // (New colors can change the height of the text, which is no scroll.)
+        let more = page.tab.controller.fillPauses - pauses
+        report(more <= 2, "the colors don't wait for themselves (\(more) pauses)")
     }
 
     /// The open file, and what its text did on the screen.
@@ -406,13 +410,20 @@ extension SelfTest {
         var hasStopped: Bool { ended.load(ordering: .relaxed) }
         func stop() { ends.store(true, ordering: .relaxed) }
 
-        func turn(_ list: [NSEvent]) {
+        /// AppKit takes posted events from any thread, but the SDK of Xcode 26
+        /// says that only the main actor may call it. So the main actor looks
+        /// the method up, and the thread calls it directly.
+        private typealias Post = @convention(c) @Sendable (AnyObject, Selector, NSEvent, Bool) -> Void
+
+        @MainActor func turn(_ list: [NSEvent]) {
             nonisolated(unsafe) let events = list
+            let app = NSApplication.shared, selector = #selector(NSApplication.postEvent(_:atStart:))
+            let post = unsafeBitCast(app.method(for: selector), to: Post.self)
             Thread.detachNewThread { [self] in
                 var due = CACurrentMediaTime()
                 for i in events.indices where !ends.load(ordering: .relaxed) {
                     nonisolated(unsafe) let event = events[i]
-                    NSApp.postEvent(event, atStart: false)
+                    post(app, selector, event, false)
                     due += 1.0 / 120
                     let wait = due - CACurrentMediaTime()
                     if wait > 0 { Thread.sleep(forTimeInterval: wait) }
