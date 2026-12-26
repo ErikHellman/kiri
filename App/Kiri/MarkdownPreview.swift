@@ -270,15 +270,7 @@ final class MarkdownPreview: NSObject, TextPreview {
     }()
 
     private func currentStyle() -> MarkdownPage.Style {
-        let appearance = tab?.window?.effectiveAppearance ?? webView.effectiveAppearance
-        let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua,
-                                                .accessibilityHighContrastDarkAqua])
-        let scale = UserDefaults.standard.object(forKey: Prefs.textScaleKey) as? Double ?? 1
-        return MarkdownPage.Style(theme: Honey.theme,
-                                  dark: match == .darkAqua || match == .accessibilityHighContrastDarkAqua,
-                                  highContrast: match == .accessibilityHighContrastAqua
-                                      || match == .accessibilityHighContrastDarkAqua,
-                                  textScale: scale, codeFont: EditorFont.shared.shown, width: Self.width)
+        .current(tab?.window?.effectiveAppearance ?? webView.effectiveAppearance, width: Self.width)
     }
 
     /// The setting (Settings ▸ Editor ▸ Preview width).
@@ -458,6 +450,21 @@ final class MarkdownPreview: NSObject, TextPreview {
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             owner?.received(message.body)
         }
+    }
+}
+
+extension MarkdownPage.Style {
+    /// How a page looks now, in `appearance`: the theme, and the editor's
+    /// text size and font.
+    static func current(_ appearance: NSAppearance, width: PreviewWidth) -> MarkdownPage.Style {
+        let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua,
+                                                .accessibilityHighContrastDarkAqua])
+        let scale = UserDefaults.standard.object(forKey: Prefs.textScaleKey) as? Double ?? 1
+        return MarkdownPage.Style(theme: Honey.theme,
+                                  dark: match == .darkAqua || match == .accessibilityHighContrastDarkAqua,
+                                  highContrast: match == .accessibilityHighContrastAqua
+                                      || match == .accessibilityHighContrastDarkAqua,
+                                  textScale: scale, codeFont: EditorFont.shared.shown, width: width)
     }
 }
 

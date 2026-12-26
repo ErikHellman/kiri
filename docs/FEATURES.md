@@ -14,6 +14,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - [Syntax highlighting](#syntax-highlighting)
 - [Find and replace](#find-and-replace)
 - [Command palette, language picker and Go to Line](#command-palette-language-picker-and-go-to-line)
+- [Help](#help)
 - [Git blame](#git-blame)
 - [Git changes](#git-changes)
 - [Git branch](#git-branch)
@@ -236,7 +237,7 @@ A level has at most 8 spaces. A new selection does not change the text that is t
 - The palette reads its commands from the menu bar. Each command shows its menu and its key.
 - Without text, it lists the other tabs, then the recent files, then the commands.
 - ↑ and ↓ select a row. Return opens the file or runs the command. Esc or ⌘K closes the palette.
-- `>` shows only commands. `:` goes to a line.
+- `>` shows only commands. `:` goes to a line. `?` shows only articles of the [help](#help). Without `?`, up to three articles show below the files and commands, if they are a good match.
 - When you select a theme, light or dark, or a language, the window shows it immediately. Return keeps it. Esc or another row restores the previous one.
 - Kiri reads the files of the folder in the background, up to 20,000 files. It ignores `.git`, `node_modules`, build folders and similar folders.
 
@@ -249,6 +250,19 @@ A level has at most 8 spaces. A new selection does not change the text that is t
 
 - This is the palette with a colon in the field. `:42` shows line 42 while you type. `:42:7` also sets the column. Return keeps the position. Esc goes back.
 - In a PDF it is **Go to Page**: `:5` shows page 5.
+
+## Help
+
+Help ▸ Kiri Help opens a window with short articles about all features.
+
+- **Search:** type what you want to do, such as "save as root" or "multiple cursors". You can also type a key, such as "cmd+w". ↑ and ↓ select an article and Return opens it. A typing mistake is no problem.
+- If no article is a good match, the window shows the nearest ones and a button for the feedback form.
+- The articles show the keys that Kiri has now, also after you change a key.
+- Many articles have a button that runs the command. A command for a document acts on the last document window.
+- Esc clears the search. If the search is empty, Esc closes the window.
+- The palette also finds articles: type `?` first. The search field of the Help menu finds them too.
+- Kiri has all articles in the app. It needs no internet connection for them.
+- With usage analytics on, Kiri sends what you type in this search. See [Updates, feedback and privacy](#updates-feedback-and-privacy).
 
 ## Git blame
 
@@ -599,4 +613,4 @@ Kiri never becomes the default app by itself. In Settings ▸ Default app, you s
 - Help ▸ Send Feedback… sends a note. The note is anonymous, unless you add your email address to get an answer. It includes a screenshot only if you turn that on, and you see the screenshot first.
 - Kiri asks "What is missing in Kiri?" one time, over the editor, on the third day that you open a file. Answer… opens the feedback form. Not now, Escape or an edit closes the question. Kiri does not ask if you already sent feedback with version 1.0.1 or later, or if crash reports and usage analytics are both off.
 - Help ▸ Discuss Kiri on GitHub opens the public discussion "What is missing in Kiri?" in the browser. You need a GitHub account to write there.
-- Anonymous crash reports and usage counts each have a switch in Settings ▸ Privacy. They never contain file names, paths or text. See [what Kiri collects](https://kiri.hellsoft.se/privacy.html).
+- Anonymous crash reports and usage counts each have a switch in Settings ▸ Privacy. They never contain file names, paths or the text of a file. The usage counts contain one text: what you type in the search of the help, in its window or after `?` in the palette. Kiri does not send it if it looks like an address, a path, a long number or a key. See [what Kiri collects](https://kiri.hellsoft.se/privacy.html).

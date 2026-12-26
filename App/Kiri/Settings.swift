@@ -371,7 +371,7 @@ struct SettingsView: View {
             row("Crash reports", detail: "When Kiri crashes or stops responding, send an anonymous report so it can be fixed.") {
                 Toggle("Send crash reports", isOn: $crashReports).toggleStyle(.switch).labelsHidden()
             }
-            row("Usage analytics", detail: "Anonymous counts of which features, settings and languages are used. Never file names or text.") {
+            row("Usage analytics", detail: "Anonymous counts of which features, settings and languages are used, and what you type in the search of the help. Never the names or the text of your files.") {
                 Toggle("Send usage analytics", isOn: $analytics).toggleStyle(.switch).labelsHidden()
             }
             row("Pictures from elsewhere in previews",

@@ -42,13 +42,14 @@ A new menu command needs:
 2. A `Keys` accessor and an item in `ShortcutGroup.all` in `Shortcuts.swift`, for the Keyboard Shortcuts window.
 3. A menu item in `KiriCommands.swift` that uses `Keys`. The command palette reads its rows from the menu bar.
 4. A line in the keyboard shortcuts of the root `README.md`, and its behavior in `docs/FEATURES.md`.
+5. Its name in an article of the help (`docs/help`), as `{command}`. A test checks this.
 
 ## Preferences, motion and look
 
 - The keys of the preferences are in `Prefs` (`Settings.swift`).
 - Colors, type, spacing and timing come from the Honey tokens of KiriKit (`Honey.*`, `docs/DESIGN.md`). Never use literal values. Then the six themes and light and dark work.
 - Animations follow the Motion setting and Reduce Motion (`HoneyMotionLevel`). With motion off, the end state shows immediately.
-- Telemetry (`Telemetry.swift`) is anonymous. Never send the name, the path or the text of a file. `site/privacy.html` lists each event and its content. Change that page together with the events.
+- Telemetry (`Telemetry.swift`) is anonymous. Never send the name, the path or the text of a file. The search of the help is the only text that an event has. `site/privacy.html` lists each event and its content. Change that page together with the events.
 
 ## Self-tests
 

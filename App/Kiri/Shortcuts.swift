@@ -79,6 +79,7 @@ enum Keys {
     static var moveToOtherSide: KeyboardShortcut? { ShortcutStore.shared.shortcut(.moveToOtherSide) }
     static var mergeAllWindows: KeyboardShortcut? { ShortcutStore.shared.shortcut(.mergeAllWindows) }
     static var bringAllToFront: KeyboardShortcut? { ShortcutStore.shared.shortcut(.bringAllToFront) }
+    static var kiriHelp: KeyboardShortcut? { ShortcutStore.shared.shortcut(.kiriHelp) }
     static var shortcuts: KeyboardShortcut? { ShortcutStore.shared.shortcut(.shortcuts) }
     static var commandLineHelp: KeyboardShortcut? { ShortcutStore.shared.shortcut(.commandLineHelp) }
     static var whatsNew: KeyboardShortcut? { ShortcutStore.shared.shortcut(.whatsNew) }
@@ -280,6 +281,7 @@ struct ShortcutGroup: Identifiable {
             Item("Run the chosen result", "↩"),
             Item("Commands only", "Type >"),
             Item("A line of the document (Go to Line)", "Type :42"),
+            Item("Help for what you want to do", "Type ?"),
             Item("Close the palette", "⎋"),
         ]),
         ShortcutGroup(title: "Language", systemImage: "chevron.left.forwardslash.chevron.right", items: [

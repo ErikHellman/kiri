@@ -1,5 +1,6 @@
 import AppKit
 import KiriKit
+import KiriMarkdown
 import Observation
 import SwiftUI
 
@@ -14,6 +15,8 @@ struct PaletteRow: Equatable, Identifiable {
         case folder(URL)
         /// A menu item is chosen.
         case command(MenuCommand)
+        /// An article of the help shows, in the help window.
+        case help(HelpArticle)
         /// The document gets this language (the language picker).
         case language(Language)
         /// This goes in the field (Open Remote): a host, a folder on it.
@@ -43,6 +46,7 @@ struct PaletteRow: Equatable, Identifiable {
         case .file(let url): "file:" + (url.remote?.description ?? url.path)
         case .folder(let url): "folder:" + (url.remote?.description ?? url.path)
         case .command(let command): "command:" + command.id
+        case .help(let article): "help:" + article.id
         case .language(let language): "language:" + language.id
         case .remoteText(let text): "remote:" + text
         }
@@ -53,7 +57,7 @@ struct PaletteRow: Equatable, Identifiable {
     /// apart. Nil where there is nothing shorter to say.
     var shortDetail: String? {
         switch action {
-        case .command, .language, .remoteText: return nil
+        case .command, .help, .language, .remoteText: return nil
         case .tab, .file, .folder:
             guard let slash = detail.lastIndex(of: "/"), detail.index(after: slash) < detail.endIndex else { return nil }
             return "…" + detail[slash...]
@@ -69,6 +73,7 @@ struct PaletteRow: Equatable, Identifiable {
         case .file: break
         case .folder: parts.append("folder")
         case .command(let command): if command.isOn { parts.append("checked") }
+        case .help: parts.append("help article")
         case .language: if isCurrent { parts.append("current") }
         case .remoteText(let text): parts.append(text.hasSuffix(":~/") ? "host" : "folder")
         }
@@ -123,6 +128,8 @@ struct PaletteRow: Equatable, Identifiable {
         case everything
         /// `>`: commands only.
         case commands
+        /// `?`: articles of the help only.
+        case help
         /// `:`: a line of this document (`:42`, `:42:7` for a column),
         /// shown as it is typed. Go to Line (`GoToLineController`).
         case line
@@ -130,7 +137,12 @@ struct PaletteRow: Equatable, Identifiable {
 
     var mode: Mode {
         guard kind == .palette else { return .everything }
-        return text.hasPrefix(">") ? .commands : text.hasPrefix(":") ? .line : .everything
+        return switch text.first {
+        case ">": .commands
+        case "?": .help
+        case ":": .line
+        default: .everything
+        }
     }
 
     /// What the panel is for.
@@ -211,6 +223,7 @@ struct PaletteRow: Equatable, Identifiable {
         }
         if kind == .language { return "No language matches “\(query)”. Its name or a file extension finds it." }
         if query.isEmpty { return "Nothing to show yet." }
+        if mode == .help { return HelpLibrary.shared.isLoaded ? "No article matches “\(query)”. Other words may find it." : nil }
         return mode == .commands ? "No command matches “\(query)”. Fewer letters may find it."
             : "No file, tab or command matches “\(query)”. Fewer letters may find it."
     }
@@ -554,6 +567,7 @@ struct PaletteRow: Equatable, Identifiable {
         stopWatchingOption()
         moved = false
         show(nil)
+        if let given = helpLog.end() { Telemetry.helpSearch(given, place: .palette) }
         remote?.close()
         remote = nil
         remoteStatus = nil
@@ -697,6 +711,11 @@ struct PaletteRow: Equatable, Identifiable {
             close()
             return
         }
+        // Counted as a search of the help only after `?`: what is typed
+        // without it may be a file's name.
+        if case .help(let article) = row.action, mode == .help, let asked = helpLog.opened(for: query) {
+            Telemetry.helpSearch(asked, place: .palette, opened: article.id)
+        }
         // A host or a folder on it: the panel stays, and lists what is there.
         if case .remoteText(let next) = row.action {
             remote?.forgetFailures()
@@ -738,6 +757,8 @@ struct PaletteRow: Equatable, Identifiable {
             MenuCommands.perform(command)
         case .language(let language):
             setLanguage(language)
+        case .help(let article):
+            HelpWindow.show(article.id)
         case .remoteText:
             break
         }
@@ -757,6 +778,10 @@ struct PaletteRow: Equatable, Identifiable {
     private func textChanged() {
         guard isOpen, let goToLine = model?.goToLine else { return }
         moved = false
+        // (Taking the `?` away ends a search of the help, as closing does.)
+        if let given = helpLog.changed(to: kind == .palette && mode == .help ? query : "") {
+            Telemetry.helpSearch(given, place: .palette)
+        }
         if kind == .language {
             searchLanguages()
         } else if kind == .remote {
@@ -785,7 +810,9 @@ struct PaletteRow: Equatable, Identifiable {
         let selected = keepingSelection && moved ? selectedRow?.id : nil
         let fuzzy = FuzzyQuery(query)
         var found: [PaletteRow] = []
-        if fuzzy.isEmpty {
+        if mode == .help {
+            found = helpRows()
+        } else if fuzzy.isEmpty {
             if mode == .everything {
                 found += tabs.map { tabRow($0) }
                 found += recents.map { Self.recentRow($0) }
@@ -832,6 +859,7 @@ struct PaletteRow: Equatable, Identifiable {
                 return a.offset < b.offset
             }
             found = order.prefix(limit).map(\.element.row)
+            if mode == .everything { found += helpRows() }
         }
         rows = found
         // A reading of the folder that comes in while the list shows
@@ -840,6 +868,29 @@ struct PaletteRow: Equatable, Identifiable {
         updatePreview()
         if !keepingSelection { announce(rowsChanged: true) }
     }
+
+    /// The articles of the help for what is typed. After `?` all that it
+    /// finds, and every article with nothing typed. Without `?` at most
+    /// three, below the files and commands, and only good matches.
+    private func helpRows() -> [PaletteRow] {
+        let library = HelpLibrary.shared
+        guard library.isLoaded else {
+            // (Read when it is first needed, never at launch.)
+            library.load { [weak self] in self?.search(keepingSelection: true) }
+            return []
+        }
+        let articles = mode == .help
+            ? query.isEmpty ? library.articles : library.search(query).map(\.article)
+            : query.count < 3 ? [] : library.search(query, limit: Self.helpRowLimit).filter(\.isGood).map(\.article)
+        return articles.map {
+            PaletteRow(action: .help($0), symbol: "questionmark.circle", title: $0.title, detail: mode == .help ? $0.section : "Help")
+        }
+    }
+
+    /// The most articles in the list of everything.
+    static let helpRowLimit = 3
+    /// The searches after `?`, for the usage analytics.
+    @ObservationIgnored private var helpLog = HelpSearchLog()
 
     /// The language picker's list for what is typed. With nothing typed
     /// the selection starts on the language in force, where ↑ and ↓ go on

@@ -17,6 +17,7 @@ Read these first:
 | `ARCHITECTURE.md` | A module, a main type or a file that it names; a data flow or a diagram; a thread or a queue; stored data; a limit or a timing; a security rule; a dependency; CI or the release process |
 | `README.md` (root) | A feature in its list, a keyboard shortcut, the `kiri` command, the build, the folder layout |
 | `docs/FEATURES.md` | Any behavior that a user can see |
+| `docs/help/` | Any behavior that an article of the help describes, or a new feature. See [Help articles](#help-articles) |
 | `docs/DESIGN.md` | A color, a size, an animation, a component or a new UI pattern |
 | `docs/TESTING.md` | A unit test file, a self-test or a `-Kiri…` flag |
 | `docs/RELEASING.md` | The release process, a secret or an update setting |
@@ -25,6 +26,22 @@ Read these first:
 
 - If the change makes nothing in `ARCHITECTURE.md` and `README.md` wrong or incomplete, do not edit them. Say in the pull request that you checked them.
 - If you find an old mistake in a document, correct it.
+
+### Help articles
+
+`docs/help` has the articles of the help in the app (Help ▸ Kiri Help). **A pull request that changes a feature also changes its article. A new feature gets an article, or a part of one.** `HelpTests` checks the rules below.
+
+- Each file is one article about one thing that a user wants to do. The name of the file is its id. `docs/help/README.md` lists all articles in their sections.
+- The front matter has these keys:
+  - `title`: the same text as the heading and the index.
+  - `questions`: what a user asks, in the words of a user. At least two.
+  - `phrases`: more words that find the article, with commas between them. At least five. Add the terms of other editors, such as "multi cursor". Do not repeat the title.
+  - `command`: a `ShortcutCommand`. The article gets a button that runs it. Optional.
+  - `related`: the ids of one to four other articles.
+- The first paragraph is the answer. An article has at most 120 words and one picture (WebP, in `docs/help/images`).
+- Write `{save}` for the key of a command, never the key itself, because the user can change it. A command that has no key becomes its place in the menus.
+- Each command of the menus is in at least one article.
+- After you change `phrases` or `HelpSearch`, run `HelpTests`. The right article must be in the first three results for 90% of the questions in `HelpQuestions.swift`.
 
 ### How to write documentation
 
@@ -87,4 +104,4 @@ Follow `docs/RELEASING.md`.
 2. Merge it to `main`.
 3. Tag the merged commit.
 
-The release workflow stops without the notes. The same text is the GitHub release, the update window of Sparkle and the What's new notice in Kiri. The app bundles the folder `docs/release-notes/`, so do not put other files in it.
+The release workflow stops without the notes. The same text is the GitHub release, the update window of Sparkle and the What's new notice in Kiri. The app bundles the folders `docs/release-notes/` and `docs/help/`, so do not put other files in them.

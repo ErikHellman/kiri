@@ -20,7 +20,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case splitEditor, previewToSide, syncScrolling, swapSides, focusLeftSide, focusRightSide, typingAnimations
     case chooseLanguage, byteOrderMark, shiftRight, shiftLeft, toggleComment
     case nextTab, previousTab, moveTabToNewWindow, moveToOtherSide, mergeAllWindows, bringAllToFront
-    case shortcuts, commandLineHelp, whatsNew, sendFeedback, discussOnGitHub
+    case kiriHelp, shortcuts, commandLineHelp, whatsNew, sendFeedback, discussOnGitHub
 
     var id: String { rawValue }
 
@@ -122,6 +122,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .moveToOtherSide: Info(title: KiriCommands.moveToOtherSideTitle, menu: .window, keywords: "side by side split")
         case .mergeAllWindows: Info(title: "Merge All Windows", menu: .window)
         case .bringAllToFront: Info(title: "Bring All to Front", menu: .window)
+        case .kiriHelp: Info(title: KiriCommands.helpTitle, menu: .help, keywords: "how to guide manual articles documentation")
         case .shortcuts: Info(title: "Keyboard Shortcuts", menu: .help, keywords: "keys")
         case .commandLineHelp: Info(title: "Command Line Tool", menu: .help, keywords: "kiri terminal")
         case .whatsNew: Info(title: "What's New in Kiri", menu: .help, keywords: "release notes")

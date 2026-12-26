@@ -150,6 +150,38 @@ public struct KeyCombo: Hashable, Sendable, CustomStringConvertible {
         self.init(key, modifiers)
     }
 
+    /// A combo as a person types it in a search: "cmd+w", "⌘W",
+    /// "Ctrl-Shift-Down", "command shift o". Nil for anything else, also a
+    /// key without ⌘ or ⌃, which is only a word.
+    public init?(typed text: String) {
+        var rest = Substring(text.trimmingCharacters(in: .whitespaces).lowercased())
+        var modifiers: Modifiers = []
+        func takeModifier() -> Bool {
+            for (modifier, glyph, words) in Self.typedModifiers {
+                if rest.hasPrefix(glyph), rest.count > 1 {
+                    rest = rest.dropFirst()
+                } else if let word = words.first(where: { rest.hasPrefix($0) }), rest.count > word.count + 1,
+                          let separator = rest.dropFirst(word.count).first, " +-".contains(separator) {
+                    rest = rest.dropFirst(word.count + 1)
+                } else {
+                    continue
+                }
+                modifiers.insert(modifier)
+                return true
+            }
+            return false
+        }
+        while takeModifier() {}
+        let names = ["enter": "return", "esc": "escape", "backspace": "delete"]
+        guard !modifiers.isDisjoint(with: [.command, .control]), let key = Key(name: names[String(rest)] ?? String(rest)) else { return nil }
+        self.init(key, modifiers)
+    }
+
+    private static let typedModifiers: [(Modifiers, glyph: String, words: [String])] = [
+        (.control, "⌃", ["ctrl", "control"]), (.option, "⌥", ["option", "opt", "alt"]),
+        (.shift, "⇧", ["shift"]), (.command, "⌘", ["cmd", "command"]),
+    ]
+
     // MARK: What makes a shortcut
 
     /// Why this can't be a shortcut on its own: a key without ⌘ or ⌃ types

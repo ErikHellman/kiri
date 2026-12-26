@@ -111,13 +111,17 @@ struct CommandPalette: View {
         if palette.kind == .language { return panelWidth < 360 ? "Language" : "Search languages by name or file extension" }
         if palette.kind == .remote { return panelWidth < 360 ? "host:/path" : "A host, or host:/path" }
         if palette.toSide { return panelWidth < 360 ? "To the side" : "A file or tab to show to the side" }
-        return panelWidth < 360 ? "Search" : "Search files, tabs and commands"
+        return panelWidth < 360 ? "Search" : "Search files, tabs, commands and help"
     }
 
     private var symbol: String {
         if palette.kind == .language { return "chevron.left.forwardslash.chevron.right" }
         if palette.kind == .remote { return "network" }
-        return palette.mode == .line ? "arrow.right.to.line" : "magnifyingglass"
+        return switch palette.mode {
+        case .line: "arrow.right.to.line"
+        case .help: "questionmark.circle"
+        case .everything, .commands: "magnifyingglass"
+        }
     }
 
     private var field: some View {

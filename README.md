@@ -78,7 +78,8 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 - **Syntax highlighting** with Tree-sitter for Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++ and Zig. A small lexer colors TOML, INI, XML, SQL and more.
 - **Multi-line editing** with many carets.
 - **Find and replace** with regular expressions.
-- **Command palette** for files, tabs, commands and lines.
+- **Command palette** for files, tabs, commands, lines and help.
+- **Built-in help:** short articles that you find by what you want to do.
 - **Git blame**, **git changes** in the gutter with Revert and in the sidebar, and the **git branch** in the top bar.
 - **Markdown preview** with tables, task lists, front matter and Mermaid diagrams.
 - **CSV files as a table** that you can sort and filter by its columns.
@@ -114,7 +115,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 
 | Keys | Action |
 |---|---|
-| ⌘K or ⌘P | Command palette. Type `>` for commands only, `:` for a line |
+| ⌘K or ⌘P | Command palette. Type `>` for commands only, `:` for a line, `?` for help |
 | ⌘F / ⌥⌘F | Find / find and replace. In the bar: Return and ⇧Return for next and previous, Tab between the fields, Esc to close |
 | ⌘G / ⇧⌘G | Next / previous match, also when the bar is closed |
 | ⌘E / ⌘J | Use the selection as the search text / scroll to the selection |

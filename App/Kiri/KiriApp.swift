@@ -109,6 +109,8 @@ final class KiriAppDelegate: NSObject, NSApplicationDelegate {
         LaunchDocument.finishedLaunching(simplyOpened: simplyOpened)
         // Sparkle: a check once a day, the first a moment after launch.
         Updater.start()
+        // The articles of the help in the Help menu's search.
+        HelpMenuSearch.start()
         // Pinch and ⌘-scroll zoom.
         ZoomGestures.start()
     }

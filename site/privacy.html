@@ -35,7 +35,7 @@
 
   <main id="top" class="prose">
     <h1>Privacy</h1>
-    <p class="lead">Kiri never sends your files, their names or anything you type in them. To get better, it can send three things: reports when it crashes, counts of which features are used, and feedback you write yourself. The first two are anonymous, and can be turned off with one switch each. Feedback is anonymous too, unless you add your email address to get an answer.</p>
+    <p class="lead">Kiri never sends your files, their names or anything you type in them. To get better, it can send three things: reports when it crashes, counts of which features are used (with what you search for in Kiri's help), and feedback you write yourself. The first two are anonymous, and can be turned off with one switch each. Feedback is anonymous too, unless you add your email address to get an answer.</p>
 
     <div class="summary">
       <div class="card">
@@ -44,7 +44,7 @@
       </div>
       <div class="card">
         <h3>Usage analytics</h3>
-        <p>On until you turn it off. Which features, settings and languages get used.</p>
+        <p>On until you turn it off. Which features, settings and languages get used, and what you search for in the help.</p>
       </div>
       <div class="card">
         <h3>Feedback</h3>
@@ -66,6 +66,7 @@ defaults write se.hellsoft.kiri usageAnalytics -bool false</code></pre>
       <li>The one exception is yours to make: the feedback form has an optional field for your email address. If you fill it in, that feedback is not anonymous. See <a href="#feedback">Feedback</a>.</li>
       <li>Your IP address is not stored.</li>
       <li>Nothing contains a file's name, a folder's name, a path you opened or any text from a document.</li>
+      <li>The one text in the usage analytics is what you type in the search of Kiri's help: in the help window, or after <code>?</code> in the command palette. Kiri does not send it if it looks like an address, a path, a long number or a key. What you type anywhere else is never sent. See <a href="#analytics">Usage analytics</a>.</li>
       <li>To start over with a new random id: <code>defaults delete se.hellsoft.kiri se.hellsoft.vaka.anon_id</code>, then restart Kiri.</li>
     </ul>
 
@@ -95,13 +96,15 @@ defaults write se.hellsoft.kiri usageAnalytics -bool false</code></pre>
         <tr><td>A Markdown preview shows Mermaid diagrams</td><td>Only that it happened</td></tr>
         <tr><td>Two things are shown side by side</td><td>Whether they are two tabs or a file and its preview, and how it was started (such as from a tab, the sidebar, a button or a key)</td></tr>
         <tr><td>The command palette, Go to Line or the language picker opens</td><td>Which of the three</td></tr>
+        <tr><td>You search in Kiri's help</td><td>What you typed there (up to 100 characters), how many articles matched, which article you opened and its place in the list, and whether it was in the help window or after <code>?</code> in the command palette. One event for each search, when you open an article, clear the search or close the help. Not what you type in the search field of the macOS Help menu</td></tr>
+        <tr><td>You press the button of a help article</td><td>Which command it runs, and whether the command was available</td></tr>
         <tr><td>Find opens</td><td>Whether it was Find or Find and Replace</td></tr>
         <tr><td>Find in the folder sidebar opens</td><td>Only that it happened</td></tr>
         <tr><td>Git blame is turned on or off</td><td>Which of the two</td></tr>
         <tr><td>A git change is reverted</td><td>Whether the lines were added, changed or deleted</td></tr>
         <tr><td>You start to record a keyboard shortcut in Settings</td><td>Which command it is for (such as Save), not the keys</td></tr>
         <tr><td>A keyboard shortcut changes in Settings</td><td>Which command it is for, and whether its key was set, removed or reset, not the keys</td></tr>
-        <tr><td>Settings, Keyboard Shortcuts, Send Feedback, What's New, Command Line Tool or About Kiri opens</td><td>Which window, and in Settings which pane</td></tr>
+        <tr><td>Settings, Keyboard Shortcuts, Send Feedback, What's New, Command Line Tool, Kiri Help or About Kiri opens</td><td>Which window, and in Settings which pane</td></tr>
         <tr><td>Kiri asks what is missing (it does this once)</td><td>That the question showed, and whether you chose to answer or closed it</td></tr>
         <tr><td>Feedback is sent</td><td>Whether it had a screenshot, whether it was about a crash, and whether it answers Kiri's question. Not whether it had an email address</td></tr>
         <tr><td>A session starts and ends</td><td>How long Kiri was open, and whether it crashed</td></tr>
