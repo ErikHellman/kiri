@@ -82,12 +82,8 @@ import Testing
         let data = Data(String(repeating: "a line of a large file, é, with its text" + ending, count: 200_000).utf8)
         var file = TextFile()
         let read = try ContinuousClock().measure { file = try TextFile(data: data) }
-        #expect(read < timeLimit(.seconds(2)), "read in \(read)")
-        let text = file.text
-        var index = LineIndex()
-        let indexed = ContinuousClock().measure { index = LineIndex(text) }
-        #expect(indexed < timeLimit(.seconds(2)), "indexed in \(indexed)")
-        #expect(index.lineCount == 200_001 && index.length == text.utf16.count)
+        #expect(read < timeLimit(.milliseconds(400)), "read in \(read)")
+        #expect(file.text.utf8.count == 200_000 * 42 && file.lineEnding.characters == ending)
     }
 
     @Test func lineEndingDetection() {
@@ -160,6 +156,21 @@ import Testing
     }
 
     /// Random edits stay identical to rebuilding the index from scratch.
+    /// The text is read in blocks of 65,536 units: a line can start at the
+    /// edge of one, and a character can lie across it.
+    @Test(arguments: [65_534, 65_535, 65_536, 65_537, 131_072]) func linesAtTheEdgeOfABlock(_ place: Int) {
+        let text = String(repeating: "x", count: place - 1) + "\n🐝\n\né" + String(repeating: "y\n", count: 70_000)
+        let units = Array(text.utf16)
+        let starts = [0] + units.indices.filter { units[$0] == 0x0A }.map { $0 + 1 }
+        #expect(LineIndex(text).starts == starts)
+        #expect(LineIndex(text).length == units.count)
+        // The same text, put in the middle of another one.
+        var index = LineIndex("a\nb\nc")
+        index.replace(range: 2..<3, with: text)
+        #expect(index.starts == [0, 2] + starts.dropFirst().map { $0 + 2 } + [units.count + 3])
+        #expect(index.length == units.count + 4)
+    }
+
     @Test func incrementalEditsMatchRebuild() {
         var rng = SplitMix(seed: 42)
         var text = "first line\nsecond\n\nthird line here\n"

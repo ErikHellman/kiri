@@ -233,7 +233,7 @@ struct FallbackHighlighterTests {
         let took = ContinuousClock().measure {
             for _ in 0..<10 { _ = FallbackHighlighter.spans(in: text, language: .rust, range: middle..<middle + 8000) }
         }
-        #expect(took < timeLimit(.milliseconds(500)), "ten times: \(took)")
+        #expect(took < timeLimit(.milliseconds(100)), "ten times: \(took)")
     }
     #endif
 }

@@ -58,8 +58,8 @@ public struct LineIndex: Equatable, Sendable {
         var last = first
         while last < starts.count, starts[last] <= range.upperBound { last += 1 }
         var newStarts: [Int] = []
-        // In pieces: the text of an editor is an NSString, and a walk through
-        // its utf16 view, or a copy as UTF-8, takes ten times as long.
+        // In pieces: the text of an editor is an NSString. In a release build
+        // a walk through its utf16 view, or a copy as UTF-8, takes far longer.
         var at = 0
         withUnsafeTemporaryAllocation(of: unichar.self, capacity: min(max(inserted, 1), 1 << 16)) { piece in
             guard let characters = piece.baseAddress else { return }

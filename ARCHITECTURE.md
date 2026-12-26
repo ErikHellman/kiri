@@ -351,7 +351,7 @@ flowchart LR
 ```
 
 - **The text storage is the source of truth.** `EditorController` copies the text to the document after each edit.
-- `LineIndex` maps offsets to lines. It changes only the lines that an edit touches. It reads the text in blocks, because the text of an editor is an `NSString`: a walk through its `utf16` view, or a conversion to UTF-8, is about ten times slower.
+- `LineIndex` maps offsets to lines. It changes only the lines that an edit touches. It reads the text in blocks, because the text of an editor is an `NSString`: in a release build, a walk through its `utf16` view, or a conversion to UTF-8, is much slower.
 - `EditorModel` is the observable state that SwiftUI reads. It also owns the find, palette and Go to Line controllers of the tab.
 
 ### Overlays
