@@ -19,7 +19,7 @@ Install the command with {installCommandLineTool}. Then type `kiri` and a file n
 kiri notes.md            # open a file
 kiri main.swift:42       # open at line 42
 kiri ~/project           # open a folder
-git diff | kiri -        # open the output of a command
+git diff | kiri -        # open a command's output
 kiri myhost:/etc/hosts   # open a file on a server
 ```
 

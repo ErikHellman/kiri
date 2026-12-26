@@ -360,6 +360,7 @@ The Markdown file must have:
 - a Swift code block;
 - a picture that is 240 px wide;
 - two correct Mermaid diagrams and a broken one;
+- a paragraph that starts with `Text between`;
 - links to `https://example.com/kiri` and `notes.md`;
 - several screens of text.
 

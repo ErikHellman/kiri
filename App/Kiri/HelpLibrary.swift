@@ -139,6 +139,13 @@ enum HelpCommands {
 final class HelpMenuSearch: NSObject, NSUserInterfaceItemSearching {
     private static let shared = HelpMenuSearch()
 
+    /// An article in the menu. It has its title with it, because AppKit
+    /// doesn't say on which thread it asks for the title.
+    private nonisolated struct Item: Sendable {
+        let article: String
+        let title: String
+    }
+
     /// A moment after launch, so that it costs the launch nothing. The
     /// articles are read when somebody types in the menu.
     static func start() {
@@ -154,19 +161,18 @@ final class HelpMenuSearch: NSObject, NSUserInterfaceItemSearching {
         Task { @MainActor in
             HelpLibrary.shared.load {
                 let found = HelpLibrary.shared.search(searchString, limit: min(resultLimit, 5)).filter(\.isGood)
-                answer(found.map(\.article.id))
+                answer(found.map { Item(article: $0.article.id, title: $0.article.title) })
             }
         }
     }
 
     nonisolated func localizedTitles(forItem item: Any) -> [String] {
-        guard let id = item as? String else { return [] }
-        return MainActor.assumeIsolated { [HelpLibrary.shared.book?[id]?.title ?? id] }
+        (item as? Item).map { [$0.title] } ?? []
     }
 
     nonisolated func performAction(forItem item: Any) {
-        guard let id = item as? String else { return }
-        Task { @MainActor in HelpWindow.show(id) }
+        guard let article = (item as? Item)?.article else { return }
+        Task { @MainActor in HelpWindow.show(article) }
     }
 
     /// "Show All Help Topics" of the menu.

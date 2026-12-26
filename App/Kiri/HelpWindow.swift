@@ -196,8 +196,9 @@ struct HelpView: View {
             .scrollIndicators(.automatic)
             .onChange(of: model.highlighted) { if let id = model.highlighted { proxy.scrollTo(id) } }
             .onChange(of: library.isLoaded, initial: true) {
-                // (Opened at an article: its row is in sight.)
-                if let id = model.article { DispatchQueue.main.async { proxy.scrollTo(id) } }
+                // (Opened at an article: its row is in sight, with others
+                // around it and not at the edge of the window.)
+                if let id = model.article { DispatchQueue.main.async { proxy.scrollTo(id, anchor: .center) } }
             }
         }
     }
