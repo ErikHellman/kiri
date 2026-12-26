@@ -43,7 +43,7 @@ multi    multi-line-editing  1280 0    -    6
 branch   git-branch          1280 0    -    6.5
 indent   indentation         1280 0    -    3
 sync     scroll-sync         1280 0    -    6.8
-bigedit  large-files         1280 0    -    6
+bigedit  large-files         1280 0    -    5.6
 help     help                1280 0    -    9
 "
 
