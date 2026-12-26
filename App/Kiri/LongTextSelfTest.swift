@@ -157,6 +157,7 @@ extension SelfTest {
     }
 
     private static func longTextSaves(_ folder: URL) async {
+        await undoneTextSaves(folder)
         let lines = (0..<longTextLines).map { String(format: "%08d\n", $0) }.joined()
         guard let tab = await openLongText(lines, "saved.txt", in: folder), let doc = tab.document as KiriDocument?, let url = doc.fileURL,
               let fileType = doc.fileType else { return report(false, "a long text opens to be saved") }
@@ -199,6 +200,8 @@ extension SelfTest {
                "the file keeps its permissions and attributes (\(mode.map { String($0, radix: 8) } ?? "none"))")
         text.undoManager?.undo()
         report(text.string.hasPrefix("x0"), "it is an undo step of its own")
+        await settle(20)
+        report(!doc.isDocumentEdited, "without it the document is as it was saved")
         text.undoManager?.redo()
         saved = await save()
         report(saved.error == nil && onDisk() == "xy" + lines && !doc.isDocumentEdited, "the next save has it, and the document has no changes")
@@ -210,6 +213,25 @@ extension SelfTest {
         typed("2")
         let second = await save()
         report(isFirstDone && second.error == nil && onDisk() == "xy12" + lines && !doc.isDocumentEdited, "a save during a save has all of the text")
+
+        // Key presses, as typing sends them: all through a save, and after it.
+        let length = text.string.utf16.count
+        await type("k")
+        isFirstDone = false
+        doc.save(to: doc.fileURL ?? url, ofType: fileType, for: .saveOperation) { _ in isFirstDone = true }
+        var after = 0
+        for _ in 0..<500 where after < 5 {
+            if isFirstDone { after += 1 }
+            pressKey("k", in: tab.window)
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        await settle(50)
+        let pressed = text.string.utf16.count - length
+        report(pressed > 6 && onDisk() == "xy12k" + lines && doc.isDocumentEdited && doc.hasUnautosavedChanges,
+               "keys that are pressed during a save and after it are changes that aren't saved (\(pressed - 1) keys)")
+        while text.string.utf16.count > length, text.undoManager?.canUndo == true { text.undoManager?.undo() }
+        saved = await save()
+        report(saved.error == nil && onDisk() == "xy12" + lines && !doc.isDocumentEdited, "undo takes them away again, and the next save has no changes left")
 
         // A recovery copy.
         await type("r")
@@ -258,11 +280,54 @@ extension SelfTest {
         report(saved.error == nil && doc.fileURL?.lastPathComponent == "other.txt" && doc.location == doc.fileURL && !doc.isDocumentEdited
                && onDisk(other) == "xy12rs漢" + lines, "Save As moves the document to the new file")
         report(copy.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false, "the recovery copy is gone after the save")
+        let third = folder.appendingPathComponent("third.txt")
+        saved = await save(to: third, .saveAsOperation) { typed("w") }
+        report(saved.error == nil && onDisk(third) == "xy12rs漢" + lines && doc.isDocumentEdited, "what is typed during Save As is a change too")
+        text.undoManager?.undo()
+        saved = await save(to: other, .saveAsOperation)
         await type("z")
         doc.save(to: other, ofType: fileType, for: .saveOperation) { _ in }
         doc.close()
         for _ in 0..<200 where !onDisk(other).hasPrefix("xy12rs漢z") { await settle(20) }
         report(onDisk(other) == "xy12rs漢z" + lines, "a save goes on when the tab closes")
+    }
+
+    /// Undo and Redo, then Save, with the actions of the menus: the file is
+    /// what the editor shows.
+    private static func undoneTextSaves(_ folder: URL) async {
+        guard let tab = await openLongText("one\ntwo\n", "undone.txt", in: folder), let url = tab.document.fileURL else {
+            return report(false, "a short text opens to be saved")
+        }
+        let doc = tab.document, text = tab.container.textView
+        _ = tab.window?.makeFirstResponder(text)
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        for _ in 0..<3 {
+            pressKey("k", in: tab.window)
+            await settle(20)
+        }
+        func saved(after action: Selector?) async -> String {
+            if let action { NSApp.sendAction(action, to: tab.window, from: nil) }
+            await settle(50)
+            NSApp.sendAction(#selector(NSDocument.save(_:)), to: doc, from: nil)
+            for _ in 0..<100 where doc.isDocumentEdited { await settle(20) }
+            return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        }
+        let typed = await saved(after: nil)
+        let undone = await saved(after: Selector(("undo:"))), shown = text.string
+        report(typed == "kkkone\ntwo\n" && undone == "one\ntwo\n" && shown == undone, "a save after Undo has the text without what was undone (\(undone.prefix(6)))")
+        let redone = await saved(after: Selector(("redo:")))
+        report(redone == typed && text.string == redone, "and a save after Redo has it again (\(redone.prefix(6)))")
+        doc.close()
+    }
+
+    /// One key press, to this window only.
+    private static func pressKey(_ key: String, in window: NSWindow?) {
+        guard let window else { return }
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+                                        isARepeat: false, keyCode: 0) { NSApp.postEvent(e, atStart: false) }
+        }
     }
 
     /// Find Next with the bar closed and Replace All, off the main thread.
