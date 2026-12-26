@@ -86,6 +86,14 @@ A window can show two tabs next to each other, under one tab strip.
 
 Open a folder with `kiri <folder>` or File ▸ Open Folder…. Its files show in a sidebar beside the editor.
 
+**From Finder and the Dock**
+
+- Right-click a folder in Finder and select Open in Kiri. The folder opens in its own window, and Kiri comes to the front. If you select more than one folder, each folder gets a window.
+- If Kiri is not running, it starts and shows only the folder. It does not open the last file or folder again.
+- You can also drop a folder on the Kiri icon in the Dock.
+- Open in Kiri is a macOS service. After you install or update Kiri, it can take a few seconds until Finder shows it. To turn it off, use System Settings ▸ Keyboard ▸ Keyboard Shortcuts… ▸ Services.
+- Finder stays the default app for folders.
+
 **Preview tab**
 
 - A click on a file, or Space, shows the file in the preview tab. The title of this tab is slanted. The next file that you click replaces it, so you can look through a folder with only one tab. These files do not go into Open Recent.
@@ -109,7 +117,7 @@ Open a folder with `kiri <folder>` or File ▸ Open Folder…. Its files show in
 
 **Open subfolders**
 
-- When you open a folder again, the subfolders that were open in its sidebar open too. This applies after a relaunch, and with Open Recent, Open Folder…, Open Remote… and `kiri <folder>`.
+- When you open a folder again, the subfolders that were open in its sidebar open too. This applies after a relaunch, and with Open Recent, Open Folder…, Open in Kiri, Open Remote… and `kiri <folder>`.
 - The top of the folder shows first. The subfolders open immediately after it.
 - If a subfolder is in a closed folder, it opens when you open that folder.
 - Kiri ignores a subfolder that was deleted or renamed.

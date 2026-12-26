@@ -103,6 +103,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriSettingsTest`](#parts-of--kiribehaviortest) | Settings ▸ General |
 | [`-KiriPositionTest`](#parts-of--kiribehaviortest) | Kept file positions |
 | [`-KiriReopenTest`](#parts-of--kiribehaviortest) | The last file or folder, Open Recent |
+| [`-KiriFinderServiceTest`](#parts-of--kiribehaviortest) | Open in Kiri in Finder, the event of a launch |
 | [`-KiriShortcutsTest`](#-kirishortcutstest) | Settings ▸ Shortcuts |
 | [`-KiriBlameTest`](#-kiriblametest) | Git blame |
 | [`-KiriChangesTest`](#-kirichangestest) | Git changes |
@@ -202,6 +203,15 @@ Each of these flags runs one part alone.
 - Kiri notes a folder window as its folder and the file in front. An untitled tab does not change this.
 - Items that are gone are ignored. Reopen at launch can be off.
 - Open Recent lists five items with their symbols. A folder opens in a folder window. The palette does the same.
+
+**`-KiriFinderServiceTest`**
+
+- `Info.plist` declares the service for folders, and its message is the method of `FinderService`. Folders have the rank Alternate.
+- One folder opens one folder window. Two folders open two. Text, a file or a folder that is gone opens nothing and gives macOS an error.
+- A launch for the service, a file or a `kiri://` request does not open the last file. A plain launch does.
+- A test launch does not provide the service, so it never takes a folder that you send to your own Kiri.
+
+The test does not use the Finder menu or the Dock. Test these by hand: right-click a folder with Kiri closed and with Kiri open, and drop a folder on the Dock icon. A build that you start registers its own Open in Kiri with macOS. To remove it, run `lsregister -u <path of Kiri.app>` and then `/System/Library/CoreServices/pbs -update`. `lsregister` is in `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/`.
 
 ### `-KiriShortcutsTest`
 
