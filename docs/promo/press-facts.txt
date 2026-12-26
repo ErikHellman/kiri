@@ -25,7 +25,7 @@ makes it. It does not replace an IDE.
 Facts
 Name            Kiri
 Kind of app     Text editor and file viewer
-Version         1.1, released on 26 December 2026
+Version         1.2, released on 26 December 2026
                 (1.0 came on 23 December 2026)
 Price           Free
 License         MIT or Apache 2.0, source on GitHub

@@ -185,8 +185,6 @@ p { margin: 0; }
 .row + .row { margin-top: 96px; }
 .row.reverse { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
 .row.reverse .row-text { order: 2; }
-/* A feature that is on the page before its release. */
-.row-text .soon { display: inline-block; margin: 0 0 14px; padding: 5px 14px; border-radius: 999px; font-size: 0.92rem; font-weight: 700; color: var(--accent-ink); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .row-text p { margin-top: 16px; font-size: 1.1rem; font-weight: 600; color: var(--fg-muted); }
 @media (max-width: 900px) {
   .row, .row.reverse { grid-template-columns: minmax(0, 1fr); gap: 28px; }
