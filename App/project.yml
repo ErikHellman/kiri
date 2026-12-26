@@ -33,7 +33,7 @@ packages:
   # Anonymous crash reports, analytics and feedback (App/Kiri/Telemetry.swift).
   Vaka:
     url: https://github.com/ErikHellman/vaka
-    exactVersion: 0.5.0
+    exactVersion: 0.9.3
 targets:
   Kiri:
     type: application
