@@ -526,7 +526,7 @@ The status bar floats over the bottom of the text.
 
 ## Themes and animations
 
-- Kiri has six color themes: Honey, Matcha, Sakura, Tide, Lavender and Graphite. Each has a light, a dark and a high-contrast version. The Dock icon follows the theme.
+- Kiri has six color themes: Honey, Matcha, Sakura, Tide, Lavender and Graphite. Each theme has a light mode and a dark mode, and both have a high-contrast version. The Dock icon follows the theme.
 - In Settings, point at a theme to see it in all windows. Click to keep it.
 - A change of the theme, or between light and dark, fades over a quarter of a second.
 - **Typing animations** (on by default): the caret glides, the current line moves smoothly, the matching bracket pulses, and new syntax colors fade in.
