@@ -110,7 +110,7 @@ enum MenuCommands {
 
     /// The item's key as a `KeyboardShortcut`, so it is written and spoken
     /// as Kiri's own keys are.
-    private static func shortcut(of item: NSMenuItem) -> KeyboardShortcut? {
+    static func shortcut(of item: NSMenuItem) -> KeyboardShortcut? {
         guard let character = item.keyEquivalent.first, item.keyEquivalent.count == 1 else { return nil }
         let mask = item.keyEquivalentModifierMask
         var modifiers: EventModifiers = []

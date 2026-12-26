@@ -107,8 +107,10 @@ public enum MarkdownPage {
 
     /// The page, without its content: `update` puts that in. The policy is
     /// the page's for as long as it is loaded, so letting the web in (or
-    /// out again) means loading the page again.
-    public static func shell(style: Style, allowsRemote: Bool = false) -> String {
+    /// out again) means loading the page again. A page that never changes
+    /// (an article of the help) has its `content`, and `css` of its own, from
+    /// the start.
+    public static func shell(style: Style, allowsRemote: Bool = false, content: String = "", css: String = "") -> String {
         let csp = contentSecurityPolicy(allowsRemote: allowsRemote)
         return """
         <!doctype html>
@@ -119,10 +121,10 @@ public enum MarkdownPage {
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style id="kiri-fonts">\(fontFaces)</style>
         <style id="kiri-style">\(style.css)</style>
-        <style>\(stylesheet)</style>
+        <style>\(stylesheet)\(css)</style>
         </head>
         <body>
-        <main class="page" id="kiri-page"></main>
+        <main class="page" id="kiri-page">\(content)</main>
         </body>
         </html>
         """

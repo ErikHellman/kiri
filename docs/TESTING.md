@@ -75,6 +75,7 @@ cd KiriKit && swift test
 | Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
 | Mails: parts, encodings, attachments, safety | `MailPageTests` |
 | Safety of the preview: links, pictures, raw HTML | `PreviewSafetyTests` |
+| The help: the rules for its articles, the search with 126 questions, what is sent | `HelpTests`, `HelpQuestions` |
 | Tree-sitter highlighting | `SyntaxTests`, `SyntaxRunTests` (spans as runs, colors that move with an edit) |
 
 The scripts have tests in `scripts/tests`. The `linux` job in CI runs them.
@@ -126,6 +127,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
 | [`-KiriRemoteTest`](#-kiriremotetest) | Files, folders and logs on a host. Use `scripts/test-remote.sh` |
 | [`-KiriAboutTest`](#-kiriabouttest) | About Kiri |
+| [`-KiriHelpTest`](#-kirihelptest) | Kiri Help, and its articles in the palette and in the Help menu |
 | [`-KiriFeedbackTest`](#-kirifeedbacktest) | Send Feedback |
 | [`-KiriFeedbackAskTest`](#-kirifeedbackasktest) | The question "What is missing in Kiri?" |
 | [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new. Needs a notes file and no `<file>` |
@@ -592,6 +594,19 @@ scripts/test-remote.sh <path of Kiri.app> folder   # one stage
 - Send Feedback… opens the feedback form and closes the window. Escape closes the window.
 
 For a picture, use `-KiriShowAbout YES`.
+
+### `-KiriHelpTest`
+
+- The app does not read the articles at launch.
+- Help ▸ Kiri Help is the first item of its menu. The app has all articles, and each command in them exists.
+- Typing finds an article and Return opens it. Its page shows the keys that Kiri has now. A link opens another article.
+- The button of an article runs its command in the document window. It says so when the command is off for the file.
+- A search is counted one time: with the article, or without one when it is given up. An email address and a path are not counted. A test launch sends nothing.
+- Escape clears the search and then closes the window.
+- The palette: `?` lists all articles. Without `?`, articles are below the other rows and the search is not counted.
+- The search of the Help menu finds and opens an article.
+
+For a picture, use `-KiriShowHelp <article>`, or `-KiriShowHelp YES` for the window without an article.
 
 ### `-KiriFeedbackTest`
 

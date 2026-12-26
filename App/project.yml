@@ -51,6 +51,11 @@ targets:
       - path: ../docs/release-notes
         type: folder
         buildPhase: resources
+      # The help (HelpLibrary.swift): an article per file and the index, as
+      # Contents/Resources/help.
+      - path: ../docs/help
+        type: folder
+        buildPhase: resources
     info:
       path: Kiri/Info.plist
       properties:

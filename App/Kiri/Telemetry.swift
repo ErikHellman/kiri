@@ -1,5 +1,6 @@
 import AppKit
 import KiriKit
+import KiriMarkdown
 @preconcurrency import Vaka
 
 /// Crash reports, usage analytics and feedback, with Vaka
@@ -8,7 +9,8 @@ import KiriKit
 /// and, for a crash, the stack. All of it is anonymous, but for feedback
 /// that the person adds their email address to, to get an answer. Never a
 /// file's name, path or text: the events below say what kind of thing
-/// happened, not to what. What is collected, and how to turn it off, is on
+/// happened, not to what. The one text in them is what a person types in
+/// the search of the help (`helpSearch`). What is collected, and how to turn it off, is on
 /// the website (site/privacy.html) and in Settings ▸ Privacy.
 ///
 /// Crash reports and analytics have a switch each (`Prefs`), both on until
@@ -112,7 +114,8 @@ enum Telemetry {
     }
 
     /// Something was done. `props` say what kind of thing, never which
-    /// file or what text: a language's id, a count, a setting.
+    /// file or what text: a language's id, a count, a setting. (Only
+    /// `helpSearch` has a text.)
     static func track(_ name: String, _ props: [String: Any] = [:]) {
         guard analyticsOn, started else { return }
         Vaka.track(name, props)
@@ -143,6 +146,34 @@ enum Telemetry {
         }
         track("file_open", ["language": language.id, "size": size])
     }
+
+    enum HelpPlace: String { case window, palette }
+
+    /// A search of the help is over: what was typed, how many articles
+    /// matched it well, and the one that was opened. It tells us which
+    /// articles are missing or hard to find. Nothing is sent of a text that
+    /// may be something of the person's own (`HelpSearch.report`), nor of
+    /// what is typed anywhere else.
+    static func helpSearch(_ query: String, place: HelpPlace, opened: String? = nil) {
+        guard let text = HelpSearch.report(query) else { return }
+        let found = HelpLibrary.shared.search(query)
+        var props: [String: Any] = ["query": text, "results": found.filter(\.isGood).count, "place": place.rawValue]
+        if let opened {
+            props["article"] = opened
+            // (From 1; not there when the article was found another way.)
+            if let at = found.firstIndex(where: { $0.article.id == opened }) { props["position"] = at + 1 }
+        }
+        #if DEBUG || KIRI_SELFTEST
+        helpSearchForTests?(props)
+        #endif
+        track("help_search", props)
+    }
+
+    #if DEBUG || KIRI_SELFTEST
+    /// What a self-test is told of searches of the help. (A test launch
+    /// sends nothing.)
+    static var helpSearchForTests: (([String: Any]) -> Void)?
+    #endif
 
     // MARK: Crash reports
 

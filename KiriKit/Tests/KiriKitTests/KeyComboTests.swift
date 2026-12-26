@@ -87,6 +87,19 @@ import Testing
         #expect(table[.swap] == nil && !table.hasChanges)
     }
 
+    @Test func aTypedKeyIsRead() {
+        #expect(KeyCombo(typed: "cmd+w") == KeyCombo("w", .command))
+        #expect(KeyCombo(typed: "⌘W") == KeyCombo("w", .command))
+        #expect(KeyCombo(typed: " Ctrl-Shift-Down ") == KeyCombo(.down, [.control, .shift]))
+        #expect(KeyCombo(typed: "command shift o") == KeyCombo("o", [.shift, .command]))
+        #expect(KeyCombo(typed: "option+cmd+enter") == KeyCombo(.return, [.option, .command]))
+        #expect(KeyCombo(typed: "cmd++") == KeyCombo("+", .command))
+        #expect(KeyCombo(typed: "⌘-") == KeyCombo("-", .command))
+        for text in ["", "cmd", "cmd+", "⌘", "shift+a", "alt a", "command line", "control the caret", "w"] {
+            #expect(KeyCombo(typed: text) == nil, "\(text)")
+        }
+    }
+
     @Test func aTableIsKeptAsStrings() {
         var table = ShortcutTable(defaults: defaults)
         table.set(.find, KeyCombo("f", [.shift, .command]))

@@ -57,6 +57,8 @@ struct KiriCommands: Commands {
     nonisolated static let showChangeTitle = "Show Change"
     nonisolated static let revertChangeTitle = "Revert Change"
 
+    /// Help ▸ Kiri Help (`HelpWindow`).
+    nonisolated static let helpTitle = "Kiri Help"
     /// Edit ▸ Multi-Line Editing and the two under it (`EditorCarets`).
     nonisolated static let multiLineTitle = "Multi-Line Editing"
     nonisolated static let addCaretAboveTitle = "Add Caret Above"
@@ -441,8 +443,11 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.bringAllToFront)
         }
 
-        // Help: there is no help book, so Kiri Help becomes the shortcuts.
+        // Help: Kiri's own window in place of a help book. Its articles
+        // are also in the menu's search field (`HelpMenuSearch`).
         CommandGroup(replacing: .help) {
+            Button(Self.helpTitle, systemImage: "questionmark.circle") { HelpWindow.show() }
+                .keyboardShortcut(Keys.kiriHelp)
             Button("Keyboard Shortcuts") { openWindow(id: ShortcutsView.windowID) }
                 .keyboardShortcut(Keys.shortcuts)
             // The `kiri` command: options and examples, piping among them.

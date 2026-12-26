@@ -61,7 +61,7 @@ flowchart TD
         Video["KiriVideo.framework<br/>App/KiriVideo"]
         Script["kiri shell script<br/>App/CLI/kiri"]
         Askpass["kiri-askpass<br/>App/CLI/kiri-askpass"]
-        Notes["Release notes<br/>docs/release-notes"]
+        Notes["Release notes and help<br/>docs/release-notes, docs/help"]
     end
     subgraph pkg["KiriKit package (KiriKit/)"]
         KiriKit["KiriKit<br/>models, logic, Honey UI"]
@@ -96,7 +96,7 @@ flowchart TD
 | `KiriVideo` | `App/KiriVideo` | The video player view and the MIDI player. It is the only code that uses AVKit | macOS 26 |
 | `KiriKit` | `KiriKit/Sources/KiriKit` | Text file model, search, git parsers, SFTP and ssh, layout arithmetic, fallback lexer, Honey tokens and components | macOS and Linux. SwiftUI code is behind `#if canImport(SwiftUI)` |
 | `KiriSyntax` | `KiriKit/Sources/KiriSyntax` | Tree-sitter parsing and highlight queries | macOS. On Linux it builds without Tree-sitter |
-| `KiriMarkdown` | `KiriKit/Sources/KiriMarkdown` | The HTML page of the Markdown preview, front matter, HTML cleaning, Mermaid, and the pages of calendars and mails | macOS and Linux |
+| `KiriMarkdown` | `KiriKit/Sources/KiriMarkdown` | The HTML page of the Markdown preview, front matter, HTML cleaning, Mermaid, the pages of calendars and mails, and the articles and the search of the help | macOS and Linux |
 
 Rules for dependencies:
 
@@ -140,7 +140,7 @@ sequenceDiagram
     AK->>Del: applicationDidFinishLaunching
     Del->>Del: FinderService.start
     Del->>LD: finishedLaunching
-    Del->>Del: Start Updater and ZoomGestures
+    Del->>Del: Start Updater, HelpMenuSearch (2 s later) and ZoomGestures
     LD->>LD: Wait for launch and restoration
     alt A file, a folder or a restored window is open
         LD-->>AK: Nothing to do
@@ -150,7 +150,7 @@ sequenceDiagram
 ```
 
 - `KiriApp` (`KiriApp.swift`) is the SwiftUI entry point. Its scenes are only the secondary windows: Settings, Keyboard Shortcuts and Command Line Tool. Debug builds also have the Style Gallery. These scenes do not open at launch.
-- `AboutWindow` and `FeedbackWindow` are not scenes. Each makes its `NSWindow` when the user opens it, so they add nothing to the launch.
+- `AboutWindow`, `HelpWindow` and `FeedbackWindow` are not scenes. Each makes its `NSWindow` when the user opens it, so they add nothing to the launch.
 - `KiriAppDelegate` creates the AppKit side. Editor windows are not SwiftUI scenes.
 - `LaunchDocument` decides what a launch without a file shows. It acts only after the launch **and** the window restoration are complete.
 - `FinderService` provides the macOS service "Open in Kiri" for folders. `NSServices` in `App/project.yml` declares it, and Finder shows it in the context menu of a folder. macOS starts Kiri for the service with the same event as a plain launch, but with a mark (`keyAELaunchedAsServiceItem`). `LaunchDocument.simplyOpened` reads the mark, so such a launch shows only the folder.
@@ -701,10 +701,28 @@ flowchart LR
 
 - The menu bar is the list of commands. `MenuCommands` reads the palette's rows from the menus, so a new menu item is in the palette automatically.
 - `ShortcutCommand` names each command that can have a key. `ShortcutStore` stores only the keys that the user changed. `KeyCombo` and `ShortcutTable` in KiriKit parse keys and find conflicts.
-- `PaletteController` has five modes: everything, commands only (`>`), go to line (`:`), languages, and places on a host (Open Remote, with `RemoteBrowser`).
+- `PaletteController` has six modes: everything, commands only (`>`), articles of the help (`?`), go to line (`:`), languages, and places on a host (Open Remote, with `RemoteBrowser`).
 - Menu actions go to `FrontEditor` to find the window and the tab in front.
 
 To add a command, follow the steps in [App/AGENTS.md](App/AGENTS.md).
+
+### The help
+
+```mermaid
+flowchart LR
+    MD["docs/help/*.md<br/>in the app bundle"] --> Lib["HelpLibrary<br/>HelpBook, HelpSearch"]
+    Lib --> Win["HelpWindow<br/>Help ▸ Kiri Help"]
+    Lib --> Pal["PaletteController"]
+    Lib --> HM["HelpMenuSearch<br/>Help menu"]
+    HC["HelpCommands<br/>keys of the menu bar"] --> Win
+```
+
+- Each article is a Markdown file in `docs/help`. `docs/help/README.md` is the index: it gives the sections and the order. `HelpArticle` and `HelpBook` (KiriMarkdown) read them. The front matter has the questions, the phrases, the command and the related articles.
+- `HelpLibrary` reads the articles in the background, the first time that something needs them. It never does this at launch.
+- `HelpSearch` (KiriMarkdown) ranks the articles with BM25. A word counts more in the title than in the questions and the phrases, and less in the first paragraph. It strips the endings of words, finds the beginnings of words, and accepts one typing mistake. There is no language model: in our tests, the phrases found more than the text embeddings of macOS.
+- An article writes `{save}` for the key of a command. `HelpCommands` puts in the key that the menu bar has now, or the place in the menus if the command comes without a key. It also runs the command of an article.
+- `HelpPage` shows an article on the page of the Markdown preview. The page runs no script and loads only pictures of the help folder. The web view exists only while an article is open.
+- `HelpSearchLog` decides when a search is over, and `HelpSearch.report` which text can be sent. See section 14.
 
 ## 12. The `kiri` command
 
@@ -758,7 +776,7 @@ sequenceDiagram
 
 `FeedbackAskPlan` in KiriKit has the rules of the question. It counts the days on which a file opens, also a file on a host. On the third day, `FeedbackAsk` waits 20 s after a file opens. Then it shows the question if the moment is suitable. If not, the next file that opens tries again. The question counts as asked when it shows, so it never shows two times.
 
-**Rule:** never send file names, paths, host names or text. Kiri does not report files or folders on hosts. When you add or change an event, update the table in `site/privacy.html` in the same pull request.
+**Rule:** never send file names, paths, host names or text. Kiri does not report files or folders on hosts. There is one exception: the event `help_search` has the text that the user types in the search of the help. In the palette, this is only the text after `?`. `HelpSearch.report` drops a text that can contain personal data: an address, a path, a long number or a key. When you add or change an event, update the table in `site/privacy.html` in the same pull request.
 
 ## 15. Concurrency
 
@@ -829,6 +847,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Links in a preview | A link that opens another app, or a program, asks first (`DocumentLink`) |
 | PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
 | Documents of Office and iWork | Quick Look draws them, and macOS decides what it loads. In tests it loaded no picture and no template from the network. A web link opens in the browser without a question. Links to files, to mail and to other apps did nothing. Kiri cannot check a link before it opens, because the public API has no call for it. An iWork file from before 2013 shows a PDF in another process: `DocumentShield` takes all clicks on it. Kiri does not get the password |
+| The help | Its page has the policy of the Markdown preview and runs no script. A web link opens in the browser |
 | Mermaid diagrams | DOMPurify cleans the result. The page shows it as an image |
 | Git | No file-system monitor, no text conversion programs, no filters, no server, no signature programs and no prompts from the repository's configuration. See section 9 |
 | Hosts | ssh of macOS checks the key of the host. Kiri shows the fingerprint of a new host and refuses a changed key. A host name cannot start with `-`, and `--` comes before it. Each path in a script is quoted. Agent, X11 and port forwarding are off. Kiri never writes to `~/.ssh/config` |
@@ -943,6 +962,8 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Task | Start here |
 |---|---|
 | Add a menu command or a key | `Shortcuts.swift`, `ShortcutStore.swift`, `KiriCommands.swift` |
+| Add or change an article of the help | `docs/help/`. The rules are in [AGENTS.md](AGENTS.md#help-articles) |
+| Change the help window or its search | `HelpWindow.swift`, `HelpPage.swift`, `HelpLibrary.swift`, `HelpSearch.swift` |
 | Add a language | `KiriKit/Package.swift`, `SyntaxEngine.swift`, `KiriSyntax/Queries`, `Language.swift` |
 | Change how a file opens | `KiriDocument.swift`, `TextFile.swift`, `MediaKind.swift` |
 | Add a read-only viewer | `MediaViewer.swift` (protocol `MediaContent`), `MediaKind.swift` |
