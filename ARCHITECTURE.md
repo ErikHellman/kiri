@@ -819,7 +819,7 @@ Rules:
 | Last file or folder | `UserDefaults`, key `KiriLastOpened` |
 | Recovery copies | `~/Library/Autosave Information` |
 | Restored windows | The saved state of AppKit |
-| Crash reports and feedback that wait | `~/Library/Application Support/<bundle id>/Vaka` |
+| Crash reports, reports about freezes and feedback that wait | `~/Library/Application Support/<bundle id>/Vaka` |
 | Requests of the `kiri` command | `kiri-cli/` in the per-user temporary folder |
 | Recent files and folders on hosts | `UserDefaults`, key `KiriRemoteRecents` |
 | Place of a recovery copy whose file is on a host | The extended attribute `se.hellsoft.kiri.remote` of the copy |

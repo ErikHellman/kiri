@@ -70,10 +70,11 @@ defaults write se.hellsoft.kiri usageAnalytics -bool false</code></pre>
     </ul>
 
     <h2 id="crash-reports">Crash reports</h2>
-    <p>When Kiri crashes, it writes a small report on your Mac and sends it the next time it starts. When Kiri stops responding for two seconds or more, it sends a report about that freeze. A report has:</p>
+    <p>When Kiri crashes, it writes a small report on your Mac and sends it the next time it starts. When Kiri stops responding for two seconds or more, it writes a report about that freeze on your Mac and sends it when the freeze ends, or the next time Kiri starts. A report has:</p>
     <ul>
       <li>The kind of crash (such as <code>EXC_BAD_ACCESS</code>) and the call stack: memory addresses in Kiri and in the macOS frameworks it uses, with the names of those programs and libraries. Function names are filled in later on the server, from Kiri's own debug files.</li>
       <li>Kiri's version and build, the macOS version, the Mac's model (such as <code>Mac15,6</code>) and processor type.</li>
+      <li>For a freeze: how long it was, whether it ended, whether Kiri was the active app, and how long Kiri had been running.</li>
       <li>Which of Kiri's own windows were shown last (such as Settings or What's New), and whether the session ended in a crash.</li>
       <li>The random id described above.</li>
     </ul>
