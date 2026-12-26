@@ -8,16 +8,17 @@ import WebKit
 /// script world of its own that the page can't reach, and opens the link
 /// without a wait (`DocumentLink`).
 ///
-/// Should a link get past this (in a part of the page the script can't
-/// see), Quick Look opens it as before.
+/// Should a link get past this, Quick Look opens it as before.
 final class DocumentLinks: NSObject, WKScriptMessageHandler {
     private static let world = WKContentWorld.world(name: "KiriDocumentLinks")
     private static let name = "kiriLink"
     private weak var web: WKWebView?
 
-    /// Called for each press in the preview. The script then reaches the
-    /// page before the click does, also when the page is a new one since
-    /// the last press (the file changed on disk).
+    /// Called when Quick Look has made its web view, which loads the page a
+    /// moment later: each part of it gets the script as it loads. Called
+    /// for each press too, for a page that was there before (one that
+    /// asked for its password first): the script reaches it before the
+    /// click does.
     func listen(in web: WKWebView) {
         if self.web !== web {
             stop()
@@ -26,6 +27,9 @@ final class DocumentLinks: NSObject, WKScriptMessageHandler {
             // (A second one of a name is an error that stops the app.)
             content.removeScriptMessageHandler(forName: Self.name, contentWorld: Self.world)
             content.add(self, contentWorld: Self.world, name: Self.name)
+            // Each sheet of a workbook is a frame of another origin, which
+            // a script in the page around it can't reach.
+            content.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Self.world))
         }
         web.evaluateJavaScript(Self.script, in: nil, in: Self.world)
     }
@@ -40,8 +44,7 @@ final class DocumentLinks: NSObject, WKScriptMessageHandler {
         DocumentLink.open(url, from: web?.window)
     }
 
-    /// A sheet can be in a frame of the page. Only a real click counts, and
-    /// only on a link to a web page.
+    /// Only a real click counts, and only on a link to a web page.
     private static let script = """
         (() => {
           const click = (event) => {
@@ -51,16 +54,9 @@ final class DocumentLinks: NSObject, WKScriptMessageHandler {
             event.stopPropagation();
             window.webkit.messageHandlers.kiriLink.postMessage(link.href);
           };
-          const listen = (page) => {
-            if (!page.kiriLinks) {
-              page.kiriLinks = true;
-              page.addEventListener('click', click, true);
-            }
-            for (const frame of page.querySelectorAll('iframe, frame')) {
-              try { if (frame.contentDocument) listen(frame.contentDocument); } catch (error) {}
-            }
-          };
-          listen(document);
+          if (document.kiriLinks) return;
+          document.kiriLinks = true;
+          document.addEventListener('click', click, true);
         })();
         """
 }

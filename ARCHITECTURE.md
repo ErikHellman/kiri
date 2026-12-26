@@ -524,7 +524,7 @@ flowchart TD
 - When the file changes on disk, the viewer calls `refreshPreviewItem`. Slides stay at their place. Other documents go to the top.
 - Word, Excel and most iWork documents are in a `WKWebView` inside `QLPreviewView`. The viewer finds it to zoom with ⌘+, ⌘− and ⌘-scroll. Slides have no such view and zoom only with a pinch.
 - `DocumentShield` is above the preview. It takes dropped files, which the web view would take. See section 17 for its second task.
-- Quick Look opens a clicked web link itself, and the main thread waits for it. Thus `DocumentLinks` puts a click listener into the page, in its own `WKContentWorld`, and `DocumentLink` opens the link. `DocumentShield` starts this at each press of the mouse, so it also works after a refresh. If a link gets past the listener, Quick Look opens it.
+- Quick Look opens a clicked web link itself, and the main thread waits for it. Thus `DocumentLinks` puts a click listener into the page, in its own `WKContentWorld`, and `DocumentLink` opens the link. The web view gets the listener as a user script for all frames, because each sheet of a workbook is a frame of another origin. Quick Look does not tell when it adds the web view, so the viewer looks for it for 5 s after a file begins to show. `DocumentShield` also starts the listener at each press of the mouse. If a link gets past it, Quick Look opens the link.
 - Do not use `NSWorkspace.open(_:)` for a link. The main thread waits in it. Use `open(_:configuration:)`.
 - iWork documents that are a folder (a package) are not supported. They are folders in Kiri.
 

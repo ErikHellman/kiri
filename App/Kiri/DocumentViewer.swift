@@ -21,8 +21,10 @@ final class DocumentViewer: MediaContent {
     private var url: URL?
     /// The preview, once the file has shown.
     private var preview: QuickLookView?
-    /// Opens the links of the page inside, from the first press on it.
+    /// Opens the links of the page inside.
     private let links = DocumentLinks()
+    /// Waits for the web view of a file that begins to show.
+    private var listening: Task<Void, Never>?
     /// The load going on; a new one, or `stop`, ends it.
     private var loading: Task<Void, Never>?
     private var stopped = false
@@ -110,6 +112,7 @@ final class DocumentViewer: MediaContent {
         preview = shown
         root.show(preview: shown.view)
         shown.show(url)
+        listenAsItLoads()
     }
 
     /// Off the main thread, while Quick Look draws.
@@ -148,8 +151,25 @@ final class DocumentViewer: MediaContent {
         if let web { links.listen(in: web) }
     }
 
+    /// Quick Look says nothing when it adds its web view, or takes another
+    /// one for the next file. It loads the page 50 to 200 ms later.
+    private func listenAsItLoads() {
+        listening?.cancel()
+        listening = Task { [weak self] in
+            var last: WKWebView?
+            for _ in 0..<250 {
+                try? await Task.sleep(for: .milliseconds(20))
+                guard !Task.isCancelled, let self else { return }
+                guard let web, web !== last else { continue }
+                last = web
+                links.listen(in: web)
+            }
+        }
+    }
+
     private func closePreview() {
         guard let preview else { return }
+        listening?.cancel()
         links.stop()
         self.preview = nil
         root.show(preview: nil)
