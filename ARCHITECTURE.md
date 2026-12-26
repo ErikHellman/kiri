@@ -138,6 +138,7 @@ sequenceDiagram
     Del->>Del: Install the kiri:// handler, FrontEditor, LastOpened, WhatsNew
     AK->>AK: Restore windows, open files from Finder
     AK->>Del: applicationDidFinishLaunching
+    Del->>Del: FinderService.start
     Del->>LD: finishedLaunching
     Del->>Del: Start Updater and ZoomGestures
     LD->>LD: Wait for launch and restoration
@@ -151,6 +152,7 @@ sequenceDiagram
 - `KiriApp` (`KiriApp.swift`) is the SwiftUI entry point. Its scenes are only the secondary windows: Settings, Keyboard Shortcuts and Command Line Tool. Debug builds also have the Style Gallery. These scenes do not open at launch.
 - `KiriAppDelegate` creates the AppKit side. Editor windows are not SwiftUI scenes.
 - `LaunchDocument` decides what a launch without a file shows. It acts only after the launch **and** the window restoration are complete.
+- `FinderService` provides the macOS service "Open in Kiri" for folders. `NSServices` in `App/project.yml` declares it, and Finder shows it in the context menu of a folder. macOS starts Kiri for the service with the same event as a plain launch, but with a mark (`keyAELaunchedAsServiceItem`). `LaunchDocument.simplyOpened` reads the mark, so such a launch shows only the folder.
 - SwiftUI makes all items of the menu bar at launch. Format ▸ Language is the longest list, so at launch it has only the language of the front document. `LanguageMenu` adds the others 0.1 seconds after the first window shows.
 - `-KiriLaunchTiming YES` prints the launch times (`LaunchTimer`).
 
@@ -725,7 +727,7 @@ sequenceDiagram
 - `Honey.swift` has the design tokens. `HoneyThemes.swift` has the six themes. **`scripts/themes/make-themes.py` generates `HoneyThemes.swift`. Do not edit it by hand.**
 - `ThemeController` watches the two theme preferences and sets `Honey.theme`. `ThemeFade` crossfades the windows. `ThemePreview` shows a theme without a change to the preference.
 - `Prefs` in `Settings.swift` has the names and defaults of the preferences. Views read them with `@AppStorage`.
-- `DefaultApps` makes Kiri the default app for a type of file, but only when the user presses a button in Settings ▸ Default app. `Info.plist` declares all types with the rank Alternate or None, so Kiri never takes a type by itself. `DefaultApps` finds the type of an extension when Settings opens, because it depends on the installed apps. It changes one type after the other, because macOS can ask the user about each. It reads the result back, and keeps the previous app for Undo. Test launches use `PretendApps` in place of `LaunchServices`.
+- `DefaultApps` makes Kiri the default app for a type of file, but only when the user presses a button in Settings ▸ Default app. `Info.plist` declares all types with the rank Alternate or None, so Kiri never takes a type by itself. This includes folders, which are declared so that the Dock icon accepts them. `DefaultApps` finds the type of an extension when Settings opens, because it depends on the installed apps. It changes one type after the other, because macOS can ask the user about each. It reads the result back, and keeps the previous app for Undo. Test launches use `PretendApps` in place of `LaunchServices`.
 - `HoneyMotion` combines the Motion setting with the system's Reduce Motion. Each animation must use it.
 - `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file, a CSV table and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos, PDFs, documents and diagrams zoom themselves.
 

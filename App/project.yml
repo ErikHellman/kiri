@@ -153,6 +153,26 @@ targets:
             NSDocumentClass: KiriDocument
             LSItemContentTypes:
               - public.data
+          # A folder dropped on the Dock icon opens in a folder window.
+          # Finder stays the default app for folders, and shows no Open With
+          # for them: the service below is what its menu has. No document
+          # class, so folders go to `application(_:open:)`.
+          - CFBundleTypeName: Folder
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.folder
+        # "Open in Kiri" in the context menu of a folder (FinderService.swift).
+        # Without NSRequiredContext, even an empty one, macOS doesn't show it.
+        NSServices:
+          - NSMenuItem:
+              default: Open in Kiri
+            NSMessage: openInKiri
+            NSPortName: Kiri
+            NSSendFileTypes:
+              - public.folder
+            NSRequiredContext: {}
+            NSServiceDescription: Opens the folder in a Kiri window.
         # `kiri` command-line requests (App/CLI/kiri, KiriCLI.swift).
         CFBundleURLTypes:
           - CFBundleURLName: se.hellsoft.kiri.cli

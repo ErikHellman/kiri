@@ -260,6 +260,21 @@ enum SelfTest {
             }
             return
         }
+        // -KiriFinderServiceTest YES: "Open in Kiri" for a folder in Finder
+        // (`FinderServiceSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriFinderServiceTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                Task { @MainActor in
+                    await finderServiceStage()
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE finder-service")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriWhatsNewTest YES (with -KiriShowWhatsNew <notes>): What's
         // new's checks alone (`WhatsNewSelfTest.swift`).
         if UserDefaults.standard.bool(forKey: "KiriWhatsNewTest"), !started {
@@ -2503,6 +2518,7 @@ enum SelfTest {
                         await shortcutsStage(window)
                         await positionStage(window)
                         await reopenStage(window)
+                        await finderServiceStage()
                         await blameStage(window)
                         await changesStage(window)
                         await branchStage(window)

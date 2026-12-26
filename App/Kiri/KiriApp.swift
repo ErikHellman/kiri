@@ -98,14 +98,14 @@ final class KiriAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // (In case no editor shows, which is what fills it otherwise.)
         LanguageMenu.shared.fill(after: 2)
-        // What Kiri was launched for: simply to be opened (the "open
-        // application" event is being handled now), or to open documents or
-        // a kiri:// request, which then come by themselves a moment later
-        // (no event is current here in that case).
-        let event = NSAppleEventManager.shared().currentAppleEvent
-        let simplyOpened = event.map { $0.eventClass == kCoreEventClass && $0.eventID == kAEOpenApplication } ?? false
+        // The "open application" event is being handled now if Kiri was simply
+        // opened. Documents and a kiri:// request come by themselves a moment
+        // later, and no event is current here in that case.
+        let simplyOpened = LaunchDocument.simplyOpened(NSAppleEventManager.shared().currentAppleEvent)
         // Again, in case SwiftUI set up its own URL handler in between.
         KiriCLI.install()
+        // "Open in Kiri" for a folder in Finder, which can come right away.
+        FinderService.start()
         LaunchDocument.finishedLaunching(simplyOpened: simplyOpened)
         // Sparkle: a check once a day, the first a moment after launch.
         Updater.start()
@@ -113,10 +113,10 @@ final class KiriAppDelegate: NSObject, NSApplicationDelegate {
         ZoomGestures.start()
     }
 
-    /// What is sent to Kiri (Finder, the Dock's recent items, `open -a
-    /// Kiri`) that the document controller wasn't given: a folder, which
-    /// opens in a folder window, as Open Folder… does (by way of the
-    /// controller, `KiriDocumentController.openDocument`). Files go
+    /// What is sent to Kiri (Finder, a drop on the Dock icon, its recent
+    /// items, `open -a Kiri`) that the document controller wasn't given: a
+    /// folder, which opens in a folder window, as Open Folder… does (by way
+    /// of the controller, `KiriDocumentController.openDocument`). Files go
     /// straight to the controller and never come here.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls { RecentDocuments.open(url) }
@@ -153,6 +153,15 @@ enum LaunchDocument {
                 openIfNothingElse()
             }
         }
+    }
+
+    /// Whether `event`, the one that launched Kiri, only opens it. macOS
+    /// sends the same event when it starts Kiri for its service
+    /// (`FinderService`), with a mark: the folder comes next, and nothing
+    /// else is wanted beside it.
+    static func simplyOpened(_ event: NSAppleEventDescriptor?) -> Bool {
+        guard let event, event.eventClass == kCoreEventClass, event.eventID == kAEOpenApplication else { return false }
+        return event.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue != keyAELaunchedAsServiceItem
     }
 
     static func finishedLaunching(simplyOpened: Bool) {

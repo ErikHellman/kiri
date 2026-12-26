@@ -71,6 +71,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 - **Tabs** in one window. A file that opens never makes a new window.
 - **Side by side.** Show two tabs, or a text and its preview, in one window.
 - **Folder sidebar** with a preview tab, search, rename, new files and the git status of each file.
+- **Open in Kiri** in the context menu of a folder in Finder.
 
 **Editing**
 
