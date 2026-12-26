@@ -203,7 +203,7 @@ extension SelfTest {
 
         // Batches that come while the main thread is busy are one round.
         await settle(1500)
-        let busyBefore = session.selfTestRounds
+        let busyBefore = session.selfTestRounds, generation = session.generation
         let sent = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             for _ in 0..<20 { changed([first.url.path + "/"]) }
@@ -212,7 +212,8 @@ extension SelfTest {
         holdMain(until: sent)
         await settle(1000)
         let joined = session.selfTestRounds - busyBefore
-        report(joined == 1, "20 batches that come while the main thread is busy are followed at once (\(joined) rounds)")
+        report(joined == 1 && session.generation == generation,
+               "20 batches that come while the main thread is busy are followed at once, and no row is made again for a folder with the same files (\(joined) rounds)")
         window.performClose(nil)
         _ = await wait { FolderSessions.session(for: window) == nil }
     }

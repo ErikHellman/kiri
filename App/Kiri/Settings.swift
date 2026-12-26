@@ -311,12 +311,15 @@ struct SettingsView: View {
     /// each in its own face, and a line of code in the chosen one at the
     /// editor's size, under it.
     private var fontRow: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // (Until the list is read, the menu has the font in use.)
+        let shown = editorFont.shown
+        let families = editorFont.families.contains(shown) || shown.isEmpty ? editorFont.families : [shown] + editorFont.families
+        return VStack(alignment: .leading, spacing: 10) {
             row("Font", detail: "The editor's typeface. The size is the text size's.") {
                 Picker("Font", selection: Binding(get: { editorFont.shown }, set: { editorFont.choose($0) })) {
                     Text(EditorFont.systemName).font(Font(EditorFont.font("", size: 13))).tag("")
                     Divider()
-                    ForEach(EditorFont.families, id: \.self) { family in
+                    ForEach(families, id: \.self) { family in
                         Text(family).font(Font(EditorFont.font(family, size: 13))).tag(family)
                     }
                 }
@@ -327,6 +330,7 @@ struct SettingsView: View {
             }
             FontSample(family: editorFont.shown, scale: textScale)
         }
+        .task { await editorFont.loadFamilies() }
     }
 
     /// Updates, and what Kiri shows after one.

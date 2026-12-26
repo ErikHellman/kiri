@@ -45,33 +45,46 @@ import Observation
     // MARK: The families
 
     /// The installed families whose letters all have one width, by name,
-    /// for the menu (SF Mono is its first item, apart). Read once: a font
-    /// installed while Kiri runs shows after a relaunch.
-    static let families: [String] = {
-        let manager = NSFontManager.shared
-        let names = manager.availableFontNames(with: .fixedPitchFontMask) ?? []
-        let candidates = Set(names.compactMap { NSFont(name: $0, size: 13)?.familyName })
-        return candidates
+    /// for the menu (SF Mono is its first item, apart). Empty until
+    /// Settings has opened (`loadFamilies`).
+    private(set) var families: [String] = []
+    @ObservationIgnored private var isLoading = false
+
+    /// Reads the list, once: a font installed while Kiri runs shows after a
+    /// relaunch. Off the main thread, as macOS opens every font for it.
+    func loadFamilies() async {
+        guard !isLoading else { return }
+        isLoading = true
+        families = await Self.installedFamilies()
+    }
+
+    @concurrent private nonisolated static func installedFamilies() async -> [String] {
+        let traits = [kCTFontSymbolicTrait: CTFontSymbolicTraits.traitMonoSpace.rawValue]
+        let wanted = CTFontDescriptorCreateWithAttributes([kCTFontTraitsAttribute: traits] as CFDictionary)
+        let faces = CTFontDescriptorCreateMatchingFontDescriptors(wanted, nil) as? [CTFontDescriptor] ?? []
+        return Set(faces.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String })
             // Hidden system faces (".SF Mono"), and SF Mono itself where a
             // copy is installed: it is the first item already.
-            .filter { !$0.hasPrefix(".") && $0 != "SF Mono" }
-            .filter { isMonospaced(regular($0, size: 13)) }
+            .filter { !$0.hasPrefix(".") && $0 != "SF Mono" && isMonospaced($0) }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }()
+    }
+
+    /// The family sets text: the letters, digits and brackets of code,
+    /// every one as wide as the next. (The fixed-pitch trait alone lets in
+    /// symbol and bitmap faces.)
+    private nonisolated static func isMonospaced(_ family: String) -> Bool {
+        let font = CTFontCreateWithFontDescriptor(CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary), 13, nil)
+        guard CTFontCopyFamilyName(font) as String == family else { return false }
+        let sample = Array("iW0m{_ ".utf16)
+        var glyphs = [CGGlyph](repeating: 0, count: sample.count)
+        guard CTFontGetGlyphsForCharacters(font, sample, &glyphs, sample.count) else { return false }
+        var advances = [CGSize](repeating: .zero, count: sample.count)
+        CTFontGetAdvancesForGlyphs(font, .horizontal, glyphs, &advances, sample.count)
+        return advances.allSatisfy { abs($0.width - advances[0].width) < 0.01 }
+    }
 
     static func isInstalled(_ family: String) -> Bool {
         !family.isEmpty && NSFontManager.shared.availableMembers(ofFontFamily: family)?.isEmpty == false
-    }
-
-    /// A face that sets text: the letters, digits and brackets of code,
-    /// every one as wide as the next. (The fixed-pitch trait alone lets in
-    /// symbol and bitmap faces.)
-    static func isMonospaced(_ font: NSFont?) -> Bool {
-        guard let font else { return false }
-        let sample = "iW0m{_ "
-        guard font.coveredCharacterSet.isSuperset(of: CharacterSet(charactersIn: sample)) else { return false }
-        let widths = sample.map { (String($0) as NSString).size(withAttributes: [.font: font]).width }
-        return widths.allSatisfy { abs($0 - widths[0]) < 0.01 }
     }
 
     // MARK: The fonts

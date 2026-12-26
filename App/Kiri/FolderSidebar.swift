@@ -150,12 +150,14 @@ import SwiftUI
         let nodes = changedFolders(in: changes)
         guard !nodes.isEmpty else { return }
         let before = nodes.map(\.revision)
-        let found = await Self.contents(of: nodes.map(\.url))
+        let found = await Self.changedContents(of: nodes.map { ($0.url, $0.contents) })
         var hasNew = false
         // (Something else read the folder meanwhile, if its revision is
         // another: that is newer.)
         for (i, node) in nodes.enumerated() where node.revision == before[i] {
-            if node.update(found[i]) { hasNew = true }
+            guard let contents = found[i] else { continue }
+            node.update(contents)
+            hasNew = true
         }
         if hasNew { generation += 1 }
     }
@@ -180,8 +182,13 @@ import SwiftUI
         return found
     }
 
-    @concurrent private nonisolated static func contents(of folders: [URL]) async -> [FileNode.Contents] {
-        folders.map { FileNode.contents(of: $0) ?? [] }
+    /// What is in each folder now; nil if that is what it had. (A file that
+    /// is only written makes no row again, however big its folder is.)
+    @concurrent private nonisolated static func changedContents(of folders: [(url: URL, had: FileNode.Contents)]) async -> [FileNode.Contents?] {
+        folders.map { url, had in
+            let now = FileNode.contents(of: url) ?? []
+            return now.count == had.count && zip(now, had).allSatisfy { $0.isFolder == $1.isFolder && $0.url == $1.url } ? nil : now
+        }
     }
 
     #if DEBUG || KIRI_SELFTEST
@@ -599,15 +606,14 @@ final class FileNode: Identifiable {
     /// The folders right in it that have been read too.
     var readFolders: [FileNode] { loaded?.filter { $0.isDirectory && $0.hasRead } ?? [] }
 
-    /// Takes over what is in it now. False if that is what it has: then no
-    /// row is made again. A folder that is still there stays as it is, with
-    /// what was read in it.
-    func update(_ found: Contents) -> Bool {
-        let old = loaded ?? []
-        if loaded != nil, old.count == found.count, zip(old, found).allSatisfy({ $0.isDirectory == $1.isFolder && $0.url == $1.url }) { return false }
-        let folders = Dictionary(old.filter(\.isDirectory).map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+    /// What was read in it.
+    var contents: Contents { loaded?.map { ($0.url, $0.isDirectory) } ?? [] }
+
+    /// Takes over what is in it now. A folder that is still there stays as
+    /// it is, with what was read in it.
+    func update(_ found: Contents) {
+        let folders = Dictionary((loaded ?? []).filter(\.isDirectory).map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
         take(found.map { item in (item.isFolder ? folders[item.url] : nil) ?? FileNode(url: item.url, isDirectory: item.isFolder) })
-        return true
     }
     enum Place {
         case found(FileNode)
