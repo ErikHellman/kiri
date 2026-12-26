@@ -42,7 +42,7 @@ enum RemoteRecents {
         guard let index = entries.firstIndex(where: { $0.url.remote == old }) else { return }
         entries[index].url = new.url
         save()
-        RecentDocuments.shared.refresh()
+        RecentDocuments.shared.show()
     }
 
     static func clear() {

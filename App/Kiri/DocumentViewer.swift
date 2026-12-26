@@ -21,6 +21,10 @@ final class DocumentViewer: MediaContent {
     private var url: URL?
     /// The preview, once the file has shown.
     private var preview: QuickLookView?
+    /// Opens the links of the page inside.
+    private let links = DocumentLinks()
+    /// Waits for the web view of a file that begins to show.
+    private var listening: Task<Void, Never>?
     /// The load going on; a new one, or `stop`, ends it.
     private var loading: Task<Void, Never>?
     private var stopped = false
@@ -39,6 +43,7 @@ final class DocumentViewer: MediaContent {
         self.format = format
         root = DocumentPreviewHost()
         root.onWindow = { [weak self] in self?.showIfNeeded() }
+        root.shield.onPress = { [weak self] in self?.listenForLinks() }
     }
 
     var view: NSView { root }
@@ -107,6 +112,7 @@ final class DocumentViewer: MediaContent {
         preview = shown
         root.show(preview: shown.view)
         shown.show(url)
+        listenAsItLoads()
     }
 
     /// Off the main thread, while Quick Look draws.
@@ -141,8 +147,30 @@ final class DocumentViewer: MediaContent {
         closePreview()
     }
 
+    private func listenForLinks() {
+        if let web { links.listen(in: web) }
+    }
+
+    /// Quick Look says nothing when it adds its web view, or takes another
+    /// one for the next file. It loads the page 50 to 200 ms later.
+    private func listenAsItLoads() {
+        listening?.cancel()
+        listening = Task { [weak self] in
+            var last: WKWebView?
+            for _ in 0..<250 {
+                try? await Task.sleep(for: .milliseconds(20))
+                guard !Task.isCancelled, let self else { return }
+                guard let web, web !== last else { continue }
+                last = web
+                links.listen(in: web)
+            }
+        }
+    }
+
     private func closePreview() {
         guard let preview else { return }
+        listening?.cancel()
+        links.stop()
         self.preview = nil
         root.show(preview: nil)
         // (After this the view can't be used again.)
@@ -196,6 +224,7 @@ final class DocumentViewer: MediaContent {
     var previewForTests: NSView? { preview?.view }
     var webForTests: WKWebView? { web }
     var messageForTests: NSView? { root.message }
+    func pressForTests() { root.shield.onPress?() }
     #endif
 }
 
@@ -270,12 +299,15 @@ final class DocumentPreviewHost: NSView {
     }
 }
 
-/// Over a preview, to keep two things from it. Files dropped on a document
+/// Over a preview, to keep three things from it. Files dropped on a document
 /// open in Kiri (the web view of Quick Look would take the drop). And the
 /// PDF inside an old iWork file gets no clicks: another process shows it,
-/// and Kiri can't check what a link in it would open. All else goes through.
+/// and Kiri can't check what a link in it would open. A press on a web view
+/// goes through, and is told first (`DocumentLinks`). All else goes through.
 final class DocumentShield: NSView {
     var takesClicks = false
+    /// The mouse goes down on the preview, which hasn't got it yet.
+    var onPress: (() -> Void)?
 
     init() {
         super.init(frame: .zero)
@@ -285,7 +317,11 @@ final class DocumentShield: NSView {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not made from a nib") }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard takesClicks, let type = NSApp.currentEvent?.type else { return nil }
+        guard let type = NSApp.currentEvent?.type else { return nil }
+        guard takesClicks else {
+            if type == .leftMouseDown { onPress?() }
+            return nil
+        }
         let clicks: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp,
                                               .otherMouseDown, .otherMouseUp]
         return clicks.contains(type) ? super.hitTest(point) : nil

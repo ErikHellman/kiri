@@ -139,7 +139,9 @@ extension SelfTest {
     private static func fontChecks(_ original: NSWindow) async {
         let store = EditorFont.shared
         let givenFamily = store.family
-        let families = EditorFont.families
+        await store.loadFamilies()
+        _ = await wait(5) { !store.families.isEmpty }
+        let families = store.families
         print("SELFTEST info editor fonts: \(families.joined(separator: ", "))")
         // Measured here, apart from how the list was made: every family's
         // regular face sets i, W, m, 0 and a space equally wide.

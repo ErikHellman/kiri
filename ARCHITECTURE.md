@@ -118,7 +118,7 @@ Rules for dependencies:
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff), `GitState` (branch and uncommitted changes), `GitStatus` (parser, the mark of each file and folder), `GitFilters` (the programs that a repository names) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `ScrollPlace` (a place in a text and in its preview), `LineScroll` (scrolling through wrapped lines in the viewer for large files), `SidebarLayout`, `TextZoomScale`, `StatusText`, `TitleBarAction` (what a double-click on a title bar does) |
-| Folder and position | `FolderChanges`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
+| Folder and position | `FolderChanges`, `FolderChangeSet`, `RecentList`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
 | Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes`, `DefaultAppFiles` (the files that Kiri can become the default app for, and the apps for Undo) |
 | Honey design system | `Honey` (tokens), `HoneyThemes` (generated), `HoneyUI`, `HoneyGlass`, `HoneyComponents`, `StyleGallery`, `Fonts/` |
 
@@ -524,6 +524,8 @@ flowchart TD
 - When the file changes on disk, the viewer calls `refreshPreviewItem`. Slides stay at their place. Other documents go to the top.
 - Word, Excel and most iWork documents are in a `WKWebView` inside `QLPreviewView`. The viewer finds it to zoom with ⌘+, ⌘− and ⌘-scroll. Slides have no such view and zoom only with a pinch.
 - `DocumentShield` is above the preview. It takes dropped files, which the web view would take. See section 17 for its second task.
+- Quick Look opens a clicked web link itself, and the main thread waits for it. Thus `DocumentLinks` puts a click listener into the page, in its own `WKContentWorld`, and `DocumentLink` opens the link. The web view gets the listener as a user script for all frames, because each sheet of a workbook is a frame of another origin. Quick Look does not tell when it adds the web view, so the viewer looks for it for 5 s after a file begins to show. `DocumentShield` also starts the listener at each press of the mouse. If a link gets past it, Quick Look opens the link.
+- Do not use `NSWorkspace.open(_:)` for a link. The main thread waits in it. Use `open(_:configuration:)`.
 - iWork documents that are a folder (a package) are not supported. They are folders in Kiri.
 
 **Archives**
@@ -649,7 +651,7 @@ Rules for `GitRunner`:
 ```mermaid
 flowchart LR
     FSEvents --> FW["FolderWatcher"]
-    FW --> FC["FolderChanges<br/>KiriKit"]
+    FW --> FC["FolderChangeSet<br/>KiriKit"]
     FC --> FS["FolderSession<br/>FileNode tree"]
     FC --> FI["FolderIndex<br/>all file paths"]
     FE["FolderExpansion<br/>saved open folders"] <--> FS
@@ -663,7 +665,7 @@ flowchart LR
 ```
 
 - `FolderSession` belongs to the window. All tabs of the window use it.
-- `FileNode` reads the content of a folder when the user opens that folder. For a folder on this Mac, the read and the sort run on the main thread.
+- `FileNode` reads the content of a folder when the user opens that folder. For a folder on this Mac, that read and the sort run on the main thread. After a change on disk they run off the main thread.
 - `SidebarRows` is the visible part of the tree as one flat list, from top to bottom. A folder with thousands of files must not block the main thread, so these rules apply:
   - Each line (`SidebarLine`) is exactly one view: a file or a folder, the field of New File…, or the state of a folder on a host. SwiftUI then makes only the views near the visible area. Do not put the rows of a folder into the view of that folder.
   - The identifier of a line is also the target of `scrollTo`. Thus the list can scroll to a line that has no view yet.
@@ -673,6 +675,10 @@ flowchart LR
   - `FileRow` gets plain values and does not read the session while it draws. Thus an arrow key draws two rows again. `-KiriSidebarRowsTest` checks this and the number of views.
 - `FolderIndex` reads all paths in the background for the palette and for find in the sidebar. It skips `.git`, `node_modules`, build folders and similar folders.
 - `FolderWatcher` uses FSEvents. The tree reads only the changed folders again. The index, if it is in use, reads the whole folder again.
+  - A checkout or a build can change thousands of folders in a second. Thus the queue of the watcher does all work on their paths and puts them in one `FolderChangeSet`. The main thread gets no path.
+  - The main thread follows one set at a time. Sets that come meanwhile join into one more (`WaitingChanges`).
+  - `FolderSession` goes through the folders that the tree has read, and not through the changes. It reads the changed ones that show off the main thread. A closed one forgets its content and reads it when it opens.
+  - The rows are made again only if the content of a folder is different.
 - The palette and the find of the sidebar also refresh the index when they open. The old index stays in use until the new one is ready.
 - `SidebarMenu` has the context menu, New File and Rename.
 - `FolderExpansion` opens the subfolders again that were open the last time, and saves the ones that are open. Each session has one. `ExpandedFolderStore` (KiriKit) keeps the paths.
@@ -685,6 +691,13 @@ flowchart LR
 - **A folder on a host** uses the same session, tree and index. `RemoteTree` reads the folders over SFTP. `FolderIndex` runs `find` on the host, or reads each folder over SFTP if the host runs no commands. There is no `FolderWatcher`: the tree reads its open folders again when Kiri becomes active, after a change that Kiri makes, and with the refresh button.
   - `FolderExpansion` starts when `RemoteTree` has read the root. It reads at most 8 folders at a time. A folder opens when its content is there.
   - A folder that the host refuses stays closed. After a lost connection or Cancel, the folders stay in `pending`. Kiri reads them after the next successful read of another folder.
+
+**Recent files and folders**
+
+- `RecentDocuments` has the list for File ▸ Open Recent, the first-run hint and the palette. macOS keeps the list of this Mac, and Kiri keeps a copy.
+- Do not read `recentDocumentURLs` after Kiri notes a file. The main thread then waits until another process has written the list, which can take seconds. Kiri puts the file at the top of its copy (`RecentList` in KiriKit).
+- Kiri reads the list of macOS at launch, and 2 s after it becomes active. It does not read the list if it noted a file in the last 10 s.
+- `RemoteRecents` keeps the files and folders on hosts and puts them in their places in the list.
 
 ## 11. Commands, shortcuts and the palette
 
@@ -741,6 +754,7 @@ sequenceDiagram
 - `Honey.swift` has the design tokens. `HoneyThemes.swift` has the six themes. **`scripts/themes/make-themes.py` generates `HoneyThemes.swift`. Do not edit it by hand.**
 - `ThemeController` watches the two theme preferences and sets `Honey.theme`. `ThemeFade` crossfades the windows. `ThemePreview` shows a theme without a change to the preference.
 - `Prefs` in `Settings.swift` has the names and defaults of the preferences. Views read them with `@AppStorage`.
+- The Shortcuts pane has a row for each command. `SettingsView` makes it a moment after the rest of the window, or when the user selects it. `EditorFont` reads the list of fonts off the main thread when Settings opens.
 - `DefaultApps` makes Kiri the default app for a type of file, but only when the user presses a button in Settings ▸ Default app. `Info.plist` declares all types with the rank Alternate or None, so Kiri never takes a type by itself. This includes folders, which are declared so that the Dock icon accepts them. `DefaultApps` finds the type of an extension when Settings opens, because it depends on the installed apps. It changes one type after the other, because macOS can ask the user about each. It reads the result back, and keeps the previous app for Undo. Test launches use `PretendApps` in place of `LaunchServices`.
 - `HoneyMotion` combines the Motion setting with the system's Reduce Motion. Each animation must use it.
 - `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file, a CSV table and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos, PDFs, documents and diagrams zoom themselves.
@@ -805,7 +819,7 @@ Rules:
 | Last file or folder | `UserDefaults`, key `KiriLastOpened` |
 | Recovery copies | `~/Library/Autosave Information` |
 | Restored windows | The saved state of AppKit |
-| Crash reports and feedback that wait | `~/Library/Application Support/<bundle id>/Vaka` |
+| Crash reports, reports about freezes and feedback that wait | `~/Library/Application Support/<bundle id>/Vaka` |
 | Requests of the `kiri` command | `kiri-cli/` in the per-user temporary folder |
 | Recent files and folders on hosts | `UserDefaults`, key `KiriRemoteRecents` |
 | Place of a recovery copy whose file is on a host | The extended attribute `se.hellsoft.kiri.remote` of the copy |
@@ -828,7 +842,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Programs, fonts, certificates and other files that Kiri reads itself | The readers check each offset, size and count, and have limits. The unit tests give them damaged files. A program never runs. Fonts go to CoreText, which is part of macOS |
 | Links in a preview | A link that opens another app, or a program, asks first (`DocumentLink`) |
 | PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
-| Documents of Office and iWork | Quick Look draws them, and macOS decides what it loads. In tests it loaded no picture and no template from the network. A web link opens in the browser without a question. Links to files, to mail and to other apps did nothing. Kiri cannot check a link before it opens, because the public API has no call for it. An iWork file from before 2013 shows a PDF in another process: `DocumentShield` takes all clicks on it. Kiri does not get the password |
+| Documents of Office and iWork | Quick Look draws them, and macOS decides what it loads. In tests it loaded no picture and no template from the network. A web link opens in the browser without a question. Links to files, to mail and to other apps did nothing. Kiri opens the web links that its listener sees (`http` and `https` only, and only after a real click). Kiri does not see other links before they open, because the public API has no call for it. An iWork file from before 2013 shows a PDF in another process: `DocumentShield` takes all clicks on it. Kiri does not get the password |
 | Mermaid diagrams | DOMPurify cleans the result. The page shows it as an image |
 | Git | No file-system monitor, no text conversion programs, no filters, no server, no signature programs and no prompts from the repository's configuration. See section 9 |
 | Hosts | ssh of macOS checks the key of the host. Kiri shows the fingerprint of a new host and refuses a changed key. A host name cannot start with `-`, and `--` comes before it. Each path in a script is quoted. Agent, X11 and port forwarding are off. Kiri never writes to `~/.ssh/config` |
@@ -892,6 +906,7 @@ These values are in the code. Search for the name before you change one, and cor
 | File positions kept | 500 | `FilePosition` |
 | Open subfolders kept for one folder. The ones nearest to the top stay | 100 | `ExpandedFolders` |
 | Folders with open subfolders kept. The one with the oldest use goes first | 50 | `ExpandedFolders` |
+| The list of recent files is read again after Kiri becomes active / not if a file was noted in the last | 2 s / 10 s | `RecentDocuments` |
 | Open subfolders are saved after the last change | 1 s | `FolderExpansion` |
 | Saved subfolders of a host that Kiri reads at a time | 8 | `FolderExpansion` |
 | Recovery copy after an edit | 5 s | `KiriAppDelegate` |

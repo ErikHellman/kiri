@@ -48,7 +48,7 @@ final class FolderExpansion {
     /// Folders of this Mac are being read to open.
     private var isReading = false
     /// What changed on disk meanwhile, in folders the tree has not read.
-    private var held: [(folders: [String]?, root: String)] = []
+    private var held = FolderChangeSet()
     /// The person opened or closed something since the last save.
     private var isDirty = false
     /// The saved list was used, which counts for how long it is kept.
@@ -155,10 +155,10 @@ final class FolderExpansion {
         isClosed = true
     }
 
-    /// Something changed in `folder` (nil: anywhere), which the tree has not
-    /// read. If it is being read right now, that may have come too early.
-    func hold(_ folder: String?, root: String) {
-        if isReading { held.append((folder.map { [$0] }, root)) }
+    /// Something changed on disk. If folders are being read to open right
+    /// now, that may have come too early for one of them.
+    func hold(_ changes: FolderChangeSet) {
+        if isReading { held.formUnion(changes) }
     }
 
     private func changed(_ url: URL) {
@@ -263,8 +263,8 @@ final class FolderExpansion {
                 session.treeChanged()
             }
             let changes = held
-            held = []
-            for change in changes { session.changed(change.folders, root: change.root) }
+            held = FolderChangeSet()
+            session.follow(changes)
         }
         openPending()
     }

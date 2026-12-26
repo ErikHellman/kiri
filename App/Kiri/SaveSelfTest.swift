@@ -495,7 +495,7 @@ extension SelfTest {
             report(false, "File ▸ Open Recent exists"); return
         }
         let recent = NSDocumentController.shared.recentDocumentURLs
-        RecentDocuments.shared.refresh()
+        RecentDocuments.shared.show()
         await settle(250)
         updateMenu(main)
         let listed = menu.items.filter { !$0.isSeparatorItem && $0.title != "Clear Menu" }
@@ -510,7 +510,7 @@ extension SelfTest {
         for folder in [a, b] { try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         let files = [file("notes.md", "in a\n", in: a), file("notes.md", "in b\n", in: b), file("other.txt", "other\n", in: a)]
         RecentDocuments.shared.selfTestShow(files)
-        defer { RecentDocuments.shared.refresh() }
+        defer { RecentDocuments.shared.show() }
         await settle(250)
         updateMenu(main)
         let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
@@ -525,6 +525,33 @@ extension SelfTest {
         let tab = await tab(of: chosen)
         report(tab?.text.string == "in b\n", "choosing one opens that file")
         chosen?.close()
+        await recentWithoutWaiting(files)
+    }
+
+    /// Kiri keeps the list itself: macOS is not asked for its own after a
+    /// file was noted, as it answers only when it has written the list.
+    private static func recentWithoutWaiting(_ files: [URL]) async {
+        let list = RecentDocuments.shared
+        let older = files[0].deletingLastPathComponent().appendingPathComponent("older.txt")
+        defer { list.selfTestFollow(nil) }
+        list.selfTestFollow([older])
+        let reads = RecentDocuments.selfTestReads
+        for url in [files[1], files[2], files[1]] {
+            guard let tab = await open(url) else { report(false, "a file opens for the check of its place in Open Recent"); return }
+            tab.doc.close()
+        }
+        let names = list.urls.map(\.standardizedFileURL.path)
+        list.selfTestBecomeActive()
+        try? await Task.sleep(for: RecentDocuments.readDelay + .milliseconds(300))
+        report(names == [files[1], files[2], older].map(\.standardizedFileURL.path) && RecentDocuments.selfTestReads == reads,
+               "files that open go to the top of Open Recent, and macOS is not asked for its list then (\(names.count) items, \(RecentDocuments.selfTestReads - reads) reads)")
+
+        // Later, what something else changed in the list of macOS shows too.
+        list.selfTestFollow([files[2]])
+        RecentDocuments.selfTestSystem = [files[0], files[2]]
+        list.selfTestBecomeActive()
+        let followed = await wait(5) { list.urls == [files[0], files[2]] }
+        report(followed, "the list of macOS is read again a while after Kiri comes to the front (\(list.urls.count) items)")
     }
 
     /// File ▸ Revert to Saved: asks, then reads the file into the document

@@ -74,6 +74,7 @@ extension SelfTest {
         report(changed.contains("wax"), "a change on disk shows (“\(changed.prefix(40))”)")
         report(viewer(tab) === word, "in the same viewer")
 
+        await linkChecks(folder, viewer: viewer)
         await backTabChecks(folder, viewer: viewer)
         await fastClickChecks(folder, from: tab.window, viewer: viewer)
 
@@ -109,6 +110,74 @@ extension SelfTest {
         await settle(300)
         report(word.previewForTests == nil, "a closed document lets its preview go")
         if let path = UserDefaults.standard.string(forKey: "KiriDocumentSamples") { await documentSamples(URL(fileURLWithPath: path)) }
+    }
+
+    /// A web link in a document goes to Kiri, which opens it without a
+    /// wait, and not to Quick Look; also after the file changed.
+    private static func linkChecks(_ folder: URL, viewer: (DocumentTab?) -> DocumentViewer?) async {
+        let url = folder.appendingPathComponent("link.docx")
+        guard let first = URL(string: "https://kiri.hellsoft.se/first"), let second = URL(string: "https://kiri.hellsoft.se/second") else { return }
+        _ = writeLink("The website of Kiri", to: first, in: url)
+        guard let doc = await openForTest(url), let shown = viewer(DocumentWindow.tab(of: doc)) else { report(false, "a document with a link opens"); return }
+        var opened: [URL] = []
+        DocumentLink.openedForTests = { opened.append($0) }
+        defer { DocumentLink.openedForTests = nil }
+        await until { documentReady(shown) }
+        await settle(300)
+        let clicked = await clickLink(in: shown)
+        await until(2000) { !opened.isEmpty }
+        report(clicked && opened == [first], "Kiri opens a web link in a document, once (\(clicked), \(opened))")
+
+        _ = writeLink("The other website of Kiri", to: second, in: url)
+        try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 5)], ofItemAtPath: url.path)
+        doc.presentedItemDidChange()
+        var text = ""
+        for _ in 0..<40 where !text.contains("other") { await settle(100); text = await pageText(shown) }
+        await settle(300)
+        opened = []
+        let again = await clickLink(in: shown)
+        await until(2000) { !opened.isEmpty }
+        report(again && opened == [second], "and the link of the changed file (\(again), \(opened))")
+        doc.close()
+
+        // A workbook with two sheets: each is in a frame, which tells the
+        // page around it nothing. The link is in its first cell.
+        let book = folder.appendingPathComponent("links.xlsx")
+        _ = writeSheet(row: 3, link: first, to: book)
+        guard let doc = await openForTest(book), let shown = viewer(DocumentWindow.tab(of: doc)) else { report(false, "a workbook with a link opens"); return }
+        await until { documentReady(shown) }
+        await settle(600)
+        opened = []
+        let inSheet = await clickLink(in: shown, at: "(() => { const r = document.querySelector('iframe, frame')?.getClientRects()[0]; return r ? [r.x + 40, r.y + 12] : [] })()")
+        await until(2000) { !opened.isEmpty }
+        report(inSheet && opened == [first], "and the link in a sheet of a workbook with two (\(inSheet), \(opened))")
+        doc.close()
+        await settle(200)
+    }
+
+    private static let firstLink =
+        "(() => { const r = document.querySelector('a[href]')?.getClientRects()[0]; return r ? [r.x + r.width / 2, r.y + r.height / 2] : [] })()"
+
+    /// Clicks the place in the page that `script` gives, as the mouse does:
+    /// the first link.
+    private static func clickLink(in viewer: DocumentViewer, at script: String = firstLink) async -> Bool {
+        guard let web = viewer.webForTests, let window = web.window else { return false }
+        let place = await withCheckedContinuation { (done: CheckedContinuation<[Double], Never>) in
+            web.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in done.resume(returning: (try? result.get()) as? [Double] ?? []) }
+        }
+        guard place.count == 2 else { return false }
+        let point = web.convert(NSPoint(x: place[0], y: web.isFlipped ? place[1] : web.bounds.height - place[1]), to: nil)
+        func event(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        guard let down = event(.leftMouseDown), let up = event(.leftMouseUp) else { return false }
+        // (Events that a test makes don't go by way of the shield's hitTest
+        // with a current event.)
+        viewer.pressForTests()
+        web.mouseDown(with: down)
+        web.mouseUp(with: up)
+        return true
     }
 
     /// A document in a tab that hasn't shown is not drawn until it does.
@@ -232,20 +301,50 @@ extension SelfTest {
         return (try? data?.write(to: url, options: .atomic)) != nil && data != nil
     }
 
-    /// The least that is an Excel file: one sheet with a value in A1 and in column A of `row`.
-    private static func writeSheet(row: Int, to url: URL) -> Bool {
-        let folder = url.deletingPathExtension()
+    private static let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    private static let package = "http://schemas.openxmlformats.org/package/2006"
+    private static let relationships = "application/vnd.openxmlformats-package.relationships+xml"
+
+    /// A Word document with one link. (macOS leaves the links out of those
+    /// that it writes.)
+    private static func writeLink(_ text: String, to link: URL, in url: URL) -> Bool {
+        let main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        let type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+        return writeParts([
+            "[Content_Types].xml": "<Types xmlns=\"\(package)/content-types\"><Default Extension=\"rels\" ContentType=\"\(relationships)\"/><Override PartName=\"/word/document.xml\" ContentType=\"\(type)\"/></Types>",
+            "_rels/.rels": "<Relationships xmlns=\"\(package)/relationships\"><Relationship Id=\"r1\" Type=\"\(office)/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
+            "word/document.xml": "<w:document xmlns:w=\"\(main)\" xmlns:r=\"\(office)\"><w:body><w:p><w:hyperlink r:id=\"r1\"><w:r><w:t>\(text)</w:t></w:r></w:hyperlink></w:p></w:body></w:document>",
+            "word/_rels/document.xml.rels": "<Relationships xmlns=\"\(package)/relationships\"><Relationship Id=\"r1\" Type=\"\(office)/hyperlink\" Target=\"\(link.absoluteString)\" TargetMode=\"External\"/></Relationships>",
+        ], to: url)
+    }
+
+    /// The least that is an Excel file: one sheet with a value in A1 and in
+    /// column A of `row`. With a link, A1 has it, and there is a second sheet.
+    private static func writeSheet(row: Int, link: URL? = nil, to url: URL) -> Bool {
         let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-        let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-        let package = "http://schemas.openxmlformats.org/package/2006"
         let type = "application/vnd.openxmlformats-officedocument.spreadsheetml"
-        let parts = [
-            "[Content_Types].xml": "<Types xmlns=\"\(package)/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"\(type).sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"\(type).worksheet+xml\"/></Types>",
+        let count = link == nil ? 1 : 2
+        func sheets(_ text: (Int) -> String) -> String { (1...count).map(text).joined() }
+        let cells = "<sheetData><row r=\"1\"><c r=\"A1\"><v>123456</v></c></row><row r=\"\(row)\"><c r=\"A\(row)\"><v>2</v></c></row></sheetData>"
+        var parts = [
+            "[Content_Types].xml": "<Types xmlns=\"\(package)/content-types\"><Default Extension=\"rels\" ContentType=\"\(relationships)\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"\(type).sheet.main+xml\"/>"
+                + sheets { "<Override PartName=\"/xl/worksheets/sheet\($0).xml\" ContentType=\"\(type).worksheet+xml\"/>" } + "</Types>",
             "_rels/.rels": "<Relationships xmlns=\"\(package)/relationships\"><Relationship Id=\"r1\" Type=\"\(office)/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
-            "xl/workbook.xml": "<workbook xmlns=\"\(main)\" xmlns:r=\"\(office)\"><sheets><sheet name=\"One\" sheetId=\"1\" r:id=\"r1\"/></sheets></workbook>",
-            "xl/_rels/workbook.xml.rels": "<Relationships xmlns=\"\(package)/relationships\"><Relationship Id=\"r1\" Type=\"\(office)/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
-            "xl/worksheets/sheet1.xml": "<worksheet xmlns=\"\(main)\"><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"\(row)\"><c r=\"A\(row)\"><v>2</v></c></row></sheetData></worksheet>",
+            "xl/workbook.xml": "<workbook xmlns=\"\(main)\" xmlns:r=\"\(office)\"><sheets>" + sheets { "<sheet name=\"Sheet \($0)\" sheetId=\"\($0)\" r:id=\"r\($0)\"/>" } + "</sheets></workbook>",
+            "xl/_rels/workbook.xml.rels": "<Relationships xmlns=\"\(package)/relationships\">"
+                + sheets { "<Relationship Id=\"r\($0)\" Type=\"\(office)/worksheet\" Target=\"worksheets/sheet\($0).xml\"/>" } + "</Relationships>",
         ]
+        for i in 1...count { parts["xl/worksheets/sheet\(i).xml"] = "<worksheet xmlns=\"\(main)\">\(cells)</worksheet>" }
+        if let link {
+            parts["xl/worksheets/sheet1.xml"] = "<worksheet xmlns=\"\(main)\" xmlns:r=\"\(office)\">\(cells)<hyperlinks><hyperlink ref=\"A1\" r:id=\"r1\"/></hyperlinks></worksheet>"
+            parts["xl/worksheets/_rels/sheet1.xml.rels"] = "<Relationships xmlns=\"\(package)/relationships\"><Relationship Id=\"r1\" Type=\"\(office)/hyperlink\" Target=\"\(link.absoluteString)\" TargetMode=\"External\"/></Relationships>"
+        }
+        return writeParts(parts, to: url)
+    }
+
+    /// Packs the parts of an Office document, by path.
+    private static func writeParts(_ parts: [String: String], to url: URL) -> Bool {
+        let folder = url.deletingPathExtension()
         for (path, text) in parts {
             let file = folder.appendingPathComponent(path)
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
