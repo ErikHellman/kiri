@@ -43,6 +43,7 @@ cd KiriKit && swift test
 | Kept open folders of the sidebar | `ExpandedFoldersTests` |
 | File icons | `FileIconTests` |
 | Large files: index and search | `LargeFileTests` |
+| Large files: scrolling through wrapped lines | `LineScrollTests` |
 | File kinds and archives | `MediaTests` |
 | 7z archives and installer packages, also damaged ones; fonts and certificates by their first bytes | `PackedListTests` |
 | Certificates and provisioning profiles, also damaged ones | `CertificateFileTests` |
@@ -515,6 +516,8 @@ These flags prepare a screenshot of a PDF:
 - The viewer counts the lines. Nothing saves the file.
 - Find counts the matches and goes to them. Go to Line works.
 - The viewer follows a file that grows, and starts again when the file becomes shorter.
+- A large file that replaces another one in the preview tab shows there.
+- Wrap Lines reaches the viewer, also when it changes while the file is open. Wrapped lines contain all the text and fit the width. The end, a match and Go to Line deep in a long line come into sight. The arrow keys go by visual line. The top line stays when the width or the setting changes, and a view at the end stays at the end.
 
 | Flag | Effect |
 |---|---|

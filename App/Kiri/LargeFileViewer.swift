@@ -53,6 +53,11 @@ final class LargeFileViewer {
         self.model = model
         view = LargeFileView(file: file)
         view.model = model
+        // As `EditorView` gives them to it when they change: one that takes
+        // the place of another file's viewer is shown without that.
+        let defaults = UserDefaults.standard
+        view.applyFont(family: EditorFont.shared.shown, scale: defaults.object(forKey: Prefs.textScaleKey) as? Double ?? 1)
+        view.setWrap(defaults.object(forKey: Prefs.wrapLinesKey) as? Bool ?? true)
         model.large = self
         document.largeViewer = self
         lastCount = file.lineCount

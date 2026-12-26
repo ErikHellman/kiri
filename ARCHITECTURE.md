@@ -117,7 +117,7 @@ Rules for dependencies:
 | Bytes and programs | `HexFile` (reads bytes, keeps the changes, saves), `HexText` (offsets, digits, copied text), `ProgramFile` (what a program is), `MachO`, `ELF`, `PE`, `StaticLibrary` (the readers), `SymbolList` (filter and sort) |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff), `GitState` (branch and uncommitted changes), `GitStatus` (parser, the mark of each file and folder), `GitFilters` (the programs that a repository names) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
-| Layout arithmetic | `TabLayout`, `SplitLayout`, `ScrollPlace` (a place in a text and in its preview), `SidebarLayout`, `TextZoomScale`, `StatusText`, `TitleBarAction` (what a double-click on a title bar does) |
+| Layout arithmetic | `TabLayout`, `SplitLayout`, `ScrollPlace` (a place in a text and in its preview), `LineScroll` (scrolling through wrapped lines in the viewer for large files), `SidebarLayout`, `TextZoomScale`, `StatusText`, `TitleBarAction` (what a double-click on a title bar does) |
 | Folder and position | `FolderChanges`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
 | Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes`, `DefaultAppFiles` (the files that Kiri can become the default app for, and the apps for Undo) |
 | Honey design system | `Honey` (tokens), `HoneyThemes` (generated), `HoneyUI`, `HoneyGlass`, `HoneyComponents`, `StyleGallery`, `Fonts/` |
@@ -447,6 +447,8 @@ flowchart LR
 - `LargeFile` reads with `pread`. It does not use `mmap`: if another program shortens a mapped file, the app gets `SIGBUS` and stops.
 - It keeps a sparse line index, with one checkpoint for each group of lines. It counts the lines in the background on all cores.
 - `LargeFileView` draws only the visible lines.
+- With Wrap Lines on, a line is one or more visual lines. The view lays out only the lines on the screen, and the last ones to find the end. It never knows the height of the whole text.
+- The scroll position is a line and the part of its height that is out of sight, for example 41.5. Thus it stays correct when the width changes. `LineScroll` (KiriKit) has the arithmetic.
 - The viewer checks the file size at a fixed interval. If the file grew, it reads the new part. If the file became shorter, it starts again.
 
 **Videos**
@@ -841,7 +843,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Indentation again after typing stops | 0.3 s | `EditorController` |
 | Largest `.editorconfig` / longest pattern in it | 128 KB / 1,024 characters | `EditorConfig` |
 | Matches kept for a large file | 1,000,000 | `LargeFileSearch` |
-| Characters shown of one line in a large file | 10,000 | `LargeFile` |
+| Bytes shown of one line in a large file | 10,000 | `LargeFile` |
 | Columns of a CSV table | 16,384 | `CSVTable` |
 | Text shown of one cell | 1,000 bytes | `CSVTable` |
 | Rows that give the first column widths | 300 | `TableMeasure` |
