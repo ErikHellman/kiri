@@ -6,6 +6,7 @@ import SwiftUI
 /// window all read them here, so they can't drift apart. Nil: the command
 /// has no key.
 enum Keys {
+    static var about: KeyboardShortcut? { ShortcutStore.shared.shortcut(.about) }
     static var settings: KeyboardShortcut? { ShortcutStore.shared.shortcut(.settings) }
     static var installCommandLineTool: KeyboardShortcut? { ShortcutStore.shared.shortcut(.installCommandLineTool) }
     static var checkForUpdates: KeyboardShortcut? { ShortcutStore.shared.shortcut(.checkForUpdates) }
@@ -329,6 +330,7 @@ struct ShortcutGroup: Identifiable {
             Item("Search all menus", "Help menu"),
             Item("The kiri command's options and examples", "Help menu"),
             Item("Send feedback", "Help menu"),
+            Item("Version, website and issues (About Kiri)", "Kiri menu"),
             Item("Discuss Kiri on GitHub", "Help menu"),
         ]),
         ]

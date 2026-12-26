@@ -149,6 +149,7 @@ sequenceDiagram
 ```
 
 - `KiriApp` (`KiriApp.swift`) is the SwiftUI entry point. Its scenes are only the secondary windows: Settings, Keyboard Shortcuts and Command Line Tool. Debug builds also have the Style Gallery. These scenes do not open at launch.
+- `AboutWindow` and `FeedbackWindow` are not scenes. Each makes its `NSWindow` when the user opens it, so they add nothing to the launch.
 - `KiriAppDelegate` creates the AppKit side. Editor windows are not SwiftUI scenes.
 - `LaunchDocument` decides what a launch without a file shows. It acts only after the launch **and** the window restoration are complete.
 - SwiftUI makes all items of the menu bar at launch. Format ▸ Language is the longest list, so at launch it has only the language of the front document. `LanguageMenu` adds the others 0.1 seconds after the first window shows.
@@ -735,6 +736,7 @@ sequenceDiagram
 |---|---|---|
 | `Telemetry` | Vaka (`https://vaka.hellman.cloud`) | Crash reports and usage counts, each with its own switch in Settings. A launch with a `-Kiri…` argument sends nothing |
 | `FeedbackWindow` | Vaka | The user's note, plus an email address and a screenshot if the user adds them. The address is only in the feedback, never in an event or in the preferences |
+| `AboutWindow` | None | Kiri ▸ About Kiri. Shows the version and opens the website, the issues on GitHub or `FeedbackWindow` |
 | `FeedbackAsk` | None | Asks "What is missing in Kiri?" one time, over the editor. The answer goes through `FeedbackWindow`, with the tag `prompt = missing` |
 | `Updater` | Sparkle, from GitHub releases | Checks once a day. The feed and the disk image must have a valid signature |
 | `WhatsNew` | None | Shows the bundled release notes once after an update |

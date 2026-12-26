@@ -123,6 +123,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriPDFAnnotateTest`](#-kiripdfannotatetest) | Marks, notes, text boxes and drawings on a PDF, and saving it |
 | [`-KiriLargeFileTest`](#-kirilargefiletest) | Large files |
 | [`-KiriRemoteTest`](#-kiriremotetest) | Files, folders and logs on a host. Use `scripts/test-remote.sh` |
+| [`-KiriAboutTest`](#-kiriabouttest) | About Kiri |
 | [`-KiriFeedbackTest`](#-kirifeedbacktest) | Send Feedback |
 | [`-KiriFeedbackAskTest`](#-kirifeedbackasktest) | The question "What is missing in Kiri?" |
 | [`-KiriWhatsNewTest`](#-kiriwhatsnewtest) | What's new. Needs a notes file and no `<file>` |
@@ -561,6 +562,15 @@ scripts/test-remote.sh <path of Kiri.app> folder   # one stage
 | `-KiriRemoteStage <stage>` | Runs one stage |
 | `-KiriRemoteSSH <program>` | Starts this program in place of ssh |
 | `-KiriRemoteShow <state>` | Shows one state for a picture and prints the number of its window: `hosts`, `panel`, `signin`, `hostkey`, `folder`, `sudo`, `refused`, `idle` or `log` |
+
+### `-KiriAboutTest`
+
+- Kiri ▸ About Kiri is the first item of its menu. It opens one window, also when you select it again.
+- The window shows the version and is as tall as its content.
+- The two links open the website and the issues on GitHub. The test reads the addresses and does not start the browser.
+- Send Feedback… opens the feedback form and closes the window. Escape closes the window.
+
+For a picture, use `-KiriShowAbout YES`.
 
 ### `-KiriFeedbackTest`
 
