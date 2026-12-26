@@ -14,6 +14,8 @@ related: [palette, folder, find]
 
 Press {goToFile} and type some letters of the name. "grsw" finds Greeter.swift. Return opens the file.
 
+![The search field of the sidebar with the text hive. A match in the folder Sources has a frame](images/find-file.webp)
+
 **To see where a file is in the tree,** press {focusSidebar} and then {find}. Type a part of the name. The sidebar also looks in closed folders.
 
 - {findNext} and {findPrevious} go to the next and the previous match.

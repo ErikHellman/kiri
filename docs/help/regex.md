@@ -22,4 +22,6 @@ Press {find} and turn on regular expressions in the find bar. Some useful patter
 | `cat\|dog` | One of the two words |
 | `\bset\b` | The whole word "set" |
 
+![The find bar with a regular expression. All numbers before mg have a color](images/regex.webp)
+
 In the replacement, `$1` is the text of the first group. To change "Last, First" to "First Last", find `(\w+), (\w+)` and replace it with `$2 $1`.

@@ -15,6 +15,8 @@ related: [pdf-notes, pdf-locked, pdf-read]
 
 Select the text and press {highlightText} to highlight it, or {underlineText} to underline it. To strike it through, use {strikethroughText}.
 
+![A PDF with two highlights and an underline. The annotation bar is above the page](images/pdf-mark.webp)
+
 - **Many marks:** press the key without a selection. The tool stays on, and marks all text that you drag over. Esc turns it off.
 - **Color:** click the mark and select a color in the annotation bar.
 - **Remove:** click the mark and press ⌫.

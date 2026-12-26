@@ -15,6 +15,8 @@ related: [pdf-mark, pdf-locked]
 
 Turn on a tool, then click on the page:
 
+![A PDF with a drawn ring and an open note](images/pdf-notes.webp)
+
 - **Note** ({addNote}): a small icon with a text that opens in a card.
 - **Text box** ({addTextBox}): text on the page itself. Use it to fill in a form.
 - **Pen** ({drawOnPage}): draw with the pointer, for example a signature. Esc turns the pen off.

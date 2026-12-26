@@ -14,6 +14,8 @@ related: [csv, pdf-read]
 
 Open the document as usual. You do not need the app that made it. It is read-only, and macOS draws it as Quick Look does.
 
+![A Word document with headings and a list](images/office.webp)
+
 - Zoom with {bigger} and {smaller}, or with a pinch.
 - You cannot select, copy or find text.
 

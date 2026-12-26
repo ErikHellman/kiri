@@ -15,6 +15,8 @@ related: [theme, wrap]
 
 Press {bigger} for bigger text and {smaller} for smaller text. {actualSize} goes back to the normal size. You can also pinch on the trackpad, or scroll while you hold ⌘.
 
+![Settings, Editor: the font, a sample of it and the text size](images/text-size.webp)
+
 The text size changes in all windows. Pictures and PDFs zoom alone.
 
 **To change the font,** open Settings ▸ Editor. The list has all monospaced fonts on your Mac. To use another one, such as JetBrains Mono, install it with Font Book first.

@@ -258,6 +258,7 @@ Help ▸ Kiri Help opens a window with short articles about all features.
 - **Search:** type what you want to do, such as "save as root" or "multiple cursors". You can also type a key, such as "cmd+w". ↑ and ↓ select an article and Return opens it. A typing mistake is no problem.
 - If no article is a good match, the window shows the nearest ones and a button for the feedback form.
 - The articles show the keys that Kiri has now, also after you change a key.
+- Most articles have a picture.
 - Many articles have a button that runs the command. A command for a document acts on the last document window.
 - Esc clears the search. If the search is empty, Esc closes the window.
 - The palette also finds articles: type `?` first. The search field of the Help menu finds them too.

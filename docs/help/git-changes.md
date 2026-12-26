@@ -15,6 +15,8 @@ related: [git-revert, git-sidebar, git-blame]
 
 Look at the marks beside the line numbers. They compare your text with the last commit, also before you save.
 
+![Marks beside the line numbers: a red wedge, a changed line and an added line](images/git-changes.webp)
+
 - **Green bar:** added lines.
 - **Bar with round ends,** in the color of the theme: changed lines.
 - **Red wedge:** deleted lines.

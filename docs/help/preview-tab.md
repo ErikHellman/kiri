@@ -13,6 +13,8 @@ related: [tabs, folder]
 
 Click a file in the sidebar to show it in the preview tab. The next file that you click replaces it. The title of this tab is slanted.
 
+![Two tabs. The title of the preview tab is slanted, also in the sidebar](images/preview-tab.webp)
+
 **To keep the file open,** do one of these:
 
 - Double-click the file or its tab.

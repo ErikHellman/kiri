@@ -14,6 +14,8 @@ related: [csv]
 
 Show the file as a table with {markdownPreview} first.
 
+![The filter panel of a column with its values](images/csv-filter.webp)
+
 - **Sort:** click a header. Click again for the opposite order, and one more time for the order of the file.
 - **Filter:** click the filter button at the right end of a header. Set a condition, such as "contains" or "> 100", or select values in the list.
 - **More than one filter:** a row shows only if it passes all of them.

@@ -14,6 +14,8 @@ related: [hex, text-size]
 
 Open the file as usual. It is read-only.
 
+![A font with sample text in many sizes](images/fonts-certs.webp)
+
 - **Fonts** (TTF, OTF, WOFF): a sample text, the license and all characters. Click a character to see its code, and press ⌘C to copy it. Kiri does not install the font.
 - **Certificates** (`.cer`, `.crt`, `.der`): the owner, the issuer, the dates and the fingerprints. A PEM file is text and opens in the editor.
 - **Provisioning profiles:** the app, the team, the dates and the certificates.

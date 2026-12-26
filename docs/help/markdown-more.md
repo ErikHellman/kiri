@@ -15,6 +15,8 @@ related: [markdown]
 
 Type one of these in a Markdown file, and open the preview with {markdownPreview}.
 
+![The preview of a file with a flowchart and a table](images/markdown-more.webp)
+
 A diagram:
 
 ````markdown

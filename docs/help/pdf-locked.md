@@ -14,6 +14,8 @@ related: [pdf-mark, pdf-notes]
 
 Open the annotation bar with {annotationBar}. It shows the reason:
 
+![The annotation bar with the text: The author of this PDF doesn't allow annotations](images/pdf-locked.webp)
+
 - **Signed:** a change makes the signature invalid. Click Annotate a Copy to work on a copy without a valid signature.
 - **Encrypted:** a save could remove the encryption.
 - **Not permitted:** the author of the file does not allow annotations.

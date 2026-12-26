@@ -15,6 +15,8 @@ related: [csv-filter, office]
 
 Open the file and press {markdownPreview}, or use the Text / Table switch in the top bar.
 
+![CSV file as table](images/csv.webp)
+
 - **Separator:** Kiri finds it. If all the text is in one column, click the separator in the status bar and select another one.
 - **Header:** the same menu has First Row Is Header.
 - **Copy:** select rows and press ⌘C. You can paste them in a spreadsheet.

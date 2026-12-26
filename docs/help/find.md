@@ -15,6 +15,8 @@ related: [regex, find-file, go-to-line]
 
 Press {find} to find text, or {findAndReplace} to find and replace it. The matches show while you type, with their number ("3 of 12").
 
+![The find bar with a replace field. The matches in the text have a color](images/find.webp)
+
 - **Next and previous match:** {findNext} and {findPrevious}.
 - **One replacement:** press Return in the replace field.
 - **All replacements:** click Replace All. One ⌘Z undoes all of them.

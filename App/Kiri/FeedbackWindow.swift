@@ -105,7 +105,7 @@ struct WindowShot {
     /// obsolete (for ScreenCaptureKit, which asks for screen recording
     /// permission even for an app's own windows), so it is looked up when
     /// needed; nil if it is gone or gives nothing.
-    private static func windowServerPicture(of window: NSWindow) -> Data? {
+    static func windowServerImage(of window: NSWindow) -> CGImage? {
         typealias Create = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard window.windowNumber > 0, let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let create = unsafeBitCast(symbol, to: Create.self)
@@ -113,7 +113,11 @@ struct WindowShot {
         let options = CGWindowImageOption.boundsIgnoreFraming.rawValue | CGWindowImageOption.bestResolution.rawValue
         guard let image = create(.null, includingWindow, UInt32(window.windowNumber), options)?.takeRetainedValue(),
               image.width > 1, image.height > 1 else { return nil }
-        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+        return image
+    }
+
+    private static func windowServerPicture(of window: NSWindow) -> Data? {
+        windowServerImage(of: window).flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
     }
 
     /// The editor (text and line numbers: AppKit views, which draw through

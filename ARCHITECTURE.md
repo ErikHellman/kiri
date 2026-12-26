@@ -731,6 +731,7 @@ flowchart LR
 ```
 
 - Each article is a Markdown file in `docs/help`. `docs/help/README.md` is the index: it gives the sections and the order. `HelpArticle` and `HelpBook` (KiriMarkdown) read them. The front matter has the questions, the phrases, the command and the related articles.
+- The pictures of the articles are in `docs/help/images`. `scripts/help/shots.sh` makes them with the Debug build (`HelpShots`).
 - `HelpLibrary` reads the articles in the background, the first time that something needs them. It never does this at launch.
 - `HelpSearch` (KiriMarkdown) ranks the articles with BM25. A word counts more in the title than in the questions and the phrases, and less in the first paragraph. It strips the endings of words, finds the beginnings of words, and accepts one typing mistake. There is no language model: in our tests, the phrases found more than the text embeddings of macOS.
 - An article writes `{save}` for the key of a command. `HelpCommands` puts in the key that the menu bar has now, or the place in the menus if the command comes without a key. It also runs the command of an article.

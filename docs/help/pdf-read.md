@@ -15,6 +15,8 @@ related: [pdf-mark, pdf-notes, pdf-locked]
 
 Open the PDF as usual. It opens at the page where you left it.
 
+![A page of a PDF. The status bar shows the page number](images/pdf-read.webp)
+
 - **Find text:** {find}. It looks through all pages.
 - **Go to a page:** {goToLine}, then the number.
 - **Zoom:** {bigger} and {smaller}, or a pinch. {actualSize} shows the real size.

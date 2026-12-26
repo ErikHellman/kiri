@@ -14,6 +14,8 @@ related: [text-size, not-in-kiri]
 
 Open the file as usual. It shows in place of the text, and it is read-only.
 
+![A drawing. The status bar shows its size](images/media.webp)
+
 - **Pictures:** JPEG, PNG, GIF, WebP, HEIC, TIFF and more. Pinch to zoom, and drag to move. A double-click fits the picture again.
 - **Videos and sounds:** MP4, MOV, MP3, WAV, FLAC and other formats of macOS.
 - **MIDI files:** Space plays and pauses. ← and → move 5 seconds.

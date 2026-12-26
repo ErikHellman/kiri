@@ -15,6 +15,8 @@ related: [indent, find, regex]
 
 Add a caret on more than one line. Then type, delete or paste at all of them.
 
+![Four lines with a caret at the start of each line](images/multi-caret.webp)
+
 1. Put the caret in the first line.
 2. Press {addCaretBelow} for each line below, or {addCaretAbove} for each line above.
 3. Type.

@@ -39,6 +39,7 @@ Read these first:
   - `command`: a `ShortcutCommand`. The article gets a button that runs it. Optional.
   - `related`: the ids of one to four other articles.
 - The first paragraph is the answer. An article has at most 120 words and one picture (WebP, in `docs/help/images`).
+- `scripts/help/shots.sh <article>` makes the picture of an article (`docs/help/images/<article>.webp`) from the Debug build and made-up files. Run it after you change what the picture shows, and look at the result. The words of the alt text count.
 - Write `{save}` for the key of a command, never the key itself, because the user can change it. A command that has no key becomes its place in the menus.
 - Each command of the menus is in at least one article.
 - After you change `phrases` or `HelpSearch`, run `HelpTests`. The right article must be in the first three results for 90% of the questions in `HelpQuestions.swift`.

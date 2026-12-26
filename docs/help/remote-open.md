@@ -15,6 +15,8 @@ related: [remote-login, remote-save, remote-logs]
 
 Press {openRemote}. Select a host and look through its folders, or type a path such as `myhost:/etc/hosts`. A file opens as a tab, and a folder opens in its own window.
 
+![The Open Remote panel with the hosts garden, hive and weather-station](images/remote-open.webp)
+
 The list has the places that you used last, and the hosts of `~/.ssh/config`.
 
 In a terminal on your Mac:

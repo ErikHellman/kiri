@@ -14,6 +14,8 @@ related: [move, palette, hex]
 
 Press {goToLine} and type a number. Kiri shows the line while you type. Return stays there, and Esc goes back.
 
+![The palette with :42. Line 42 is highlighted in the text](images/go-to-line.webp)
+
 - **Line and column:** `:42:7` goes to line 42, column 7.
 - **In a PDF,** the number is a page.
 - **In the hex view,** it is an offset, for example 496 or `0x1F0`.

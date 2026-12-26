@@ -14,6 +14,8 @@ related: [git-changes, git-branch, folder]
 
 The color and the letter show how a file differs from the last commit:
 
+![The sidebar of a folder. Three files have the letters U, M and A](images/git-sidebar.webp)
+
 | Letter | Color | Meaning |
 |---|---|---|
 | M | Color of the theme | Changed |

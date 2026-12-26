@@ -14,6 +14,8 @@ related: [recover, changed-outside]
 
 Press {save}, or click the Save button in the top bar. Kiri has no autosave, so only a save changes your file.
 
+![A tab with a dot after its name, and the Save button in the top bar](images/save.webp)
+
 - A dot on the tab shows that the file has unsaved changes.
 - To save with another name or in another folder, press {saveAs}.
 - When you close a tab or quit, Kiri asks about unsaved changes.
