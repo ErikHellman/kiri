@@ -15,6 +15,8 @@ related: [palette, multi-caret]
 
 Open Settings ▸ Shortcuts. Click a key, then press the new one.
 
+![Settings, Shortcuts: the commands with their keys](images/shortcuts.webp)
+
 - **Find a command:** type its name or its key in the search field.
 - **Remove a key:** click it and press ⌫.
 - **Go back to the first key:** click the arrow beside it. Reset All… does this for all keys.

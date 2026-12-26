@@ -377,9 +377,17 @@ extension UTType {
         #if DEBUG || KIRI_SELFTEST
         if let answer = LargeFileAnswer.forTests { return answer == .edit && !canEdit ? .readOnly : answer }
         #endif
-        func told(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+        let button = Self.largeFileQuestion(name: url.lastPathComponent, size: size, canEdit: canEdit).runModal().rawValue
+            - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        return (canEdit ? [.edit, .readOnly, .cancel] : [.readOnly, .cancel])[min(button, canEdit ? 2 : 1)]
+    }
+
+    /// The question of a large file, or for a file that is too large to edit
+    /// what opens.
+    static func largeFileQuestion(name: String, size: Int, canEdit: Bool) -> NSAlert {
+        let told = ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
         let alert = NSAlert()
-        alert.messageText = "“\(url.lastPathComponent)” is \(told(size))"
+        alert.messageText = "“\(name)” is \(told)"
         if canEdit {
             alert.informativeText = "Read-only is best for logs and for a quick look: it uses little memory and follows a file that "
                 + "grows. To edit, Kiri reads the whole file into memory."
@@ -390,8 +398,7 @@ extension UTType {
         }
         alert.addButton(withTitle: "Open Read-Only")
         alert.addButton(withTitle: "Cancel")
-        let button = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-        return (canEdit ? [.edit, .readOnly, .cancel] : [.readOnly, .cancel])[min(button, canEdit ? 2 : 1)]
+        return alert
     }
 
     /// A large file that shows read-only can be edited instead.

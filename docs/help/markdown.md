@@ -15,6 +15,8 @@ related: [markdown-more, blocked-images, split]
 
 Press {markdownPreview} to change between the text and the preview. Press {previewToSide} to see both, side by side. The preview follows your typing.
 
+![A Markdown file. The text is on the left and the preview is on the right](images/markdown.webp)
+
 - **Scroll together:** {syncScrolling} is on by default. Turn it off to scroll each side alone.
 - **Width:** Settings ▸ Editor ▸ Preview width has Standard, Wide and Full.
 - **Copy code:** each code block has a Copy button.

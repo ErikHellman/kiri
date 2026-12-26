@@ -15,6 +15,8 @@ related: [tabs, markdown]
 
 Press {splitEditor} to show the last tab beside this one. Press it again to close the split.
 
+![Two files side by side. A colored edge shows the active side](images/split.webp)
+
 - **Open a file to the side:** ⌥-click it in the sidebar, or drag a tab to the left or right side.
 - **Go to the other side:** {focusLeftSide} or {focusRightSide}.
 - **Change the order:** {swapSides}, or {moveToOtherSide} for one tab.

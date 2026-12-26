@@ -15,6 +15,8 @@ related: [programs, go-to-line, find]
 
 Press {hex} to see the bytes of a file. Press it again to go back. A file that Kiri cannot show in another way opens in this view.
 
+![Bytes as numbers, with their text beside them](images/hex.webp)
+
 - **Find:** {find} finds text, or bytes such as `FF D8 FF`.
 - **Go to an offset:** {goToLine}, then a number or `0x1F0`.
 - **Between the numbers and the text:** Tab.

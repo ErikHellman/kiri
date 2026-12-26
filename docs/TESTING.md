@@ -612,6 +612,23 @@ For a picture, use `-KiriShowAbout YES`.
 
 For a picture, use `-KiriShowHelp <article>`, or `-KiriShowHelp YES` for the window without an article.
 
+### Pictures of the help articles
+
+`scripts/help/shots.sh [article …]` makes `docs/help/images/<article>.webp` from the Debug build. It makes the sample files and starts one app for each picture. The app stays in the background, shows no alert and saves no preference. The screen must be unlocked. The script needs `cwebp` and ImageMagick (`brew install webp imagemagick`). `HelpShots.swift` reads these flags:
+
+| Flag | Effect |
+|---|---|
+| `-KiriHelpShots <folder>` | Writes `<article>.png` in this folder, 2 pixels for a point, and quits |
+| `-KiriHelpShot <article>` | The article. Some articles have a state that no other flag reaches |
+| `-KiriHelpShotWait <seconds>` | How long the state needs. 3 seconds is the minimum |
+| `-KiriHelpShotSize <width>x<height>` | The size of the document window. The default is 720x460 |
+| `-KiriHelpShotCut "<x> <y> <width> <height>"` | The part to keep, in points from the top left. A negative y counts from the bottom |
+| `-KiriHelpShotLog <path>` | The log that `logs`, `remote-logs` and `remote-login` open |
+
+With `-KiriShowHelp <article>`, the picture is of the help window.
+
+The parts of Settings (`default-app`, `text-size`, `privacy`) have fixed positions in the script. After you change the General pane, look at these pictures.
+
 ### `-KiriFeedbackTest`
 
 - Help ▸ Discuss Kiri on GitHub opens the page of the discussion. The test reads the address and does not start the browser.

@@ -271,7 +271,7 @@ cd KiriKit && swift test
 | `App/` | The macOS app (`Kiri/`), the video player framework (`KiriVideo/`), the `kiri` and `kiri-askpass` scripts (`CLI/`) and the XcodeGen spec |
 | `KiriKit/` | A Swift package with the logic and the design system: `KiriKit`, `KiriSyntax` and `KiriMarkdown` |
 | `docs/` | Documentation, screenshots, promotional graphics and the release notes |
-| `scripts/` | Build, release, icon, theme and test-data scripts |
+| `scripts/` | Build, release, icon, theme, help picture and test-data scripts |
 | `site/` | The website, [kiri.hellsoft.se](https://kiri.hellsoft.se). A push to `main` publishes it |
 | `.github/` | CI, the nightly build, the release and the website workflows |
 

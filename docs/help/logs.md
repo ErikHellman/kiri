@@ -13,6 +13,8 @@ related: [large-files, remote-logs, cli]
 
 Open the log and go to its end. If the log has 50 MB or more and is read-only, Kiri shows new lines as they arrive.
 
+![A log with the search text WARN. Only the lines with this word show](images/logs.webp)
+
 To follow the output of a command, use the terminal:
 
 ```sh

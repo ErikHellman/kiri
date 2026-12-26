@@ -14,6 +14,8 @@ related: [find-file, go-to-line, shortcuts]
 
 Press {palette} and type some letters of what you want. For example, "tc" finds Toggle Comment.
 
+![The palette with the text tc. The first result is Toggle Comment](images/palette.webp)
+
 The palette finds files of the folder, open tabs, recent files and all commands. Each command shows its key.
 
 - Use ↑ and ↓ to select a row, and Return to open or run it.

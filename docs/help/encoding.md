@@ -14,6 +14,8 @@ related: [status-bar, save]
 
 Click the encoding or the line endings in the status bar, and select another one. Then save the file.
 
+![The status bar of a file with the encoding Windows Latin 1 and CRLF line endings](images/encoding.webp)
+
 - **Encodings:** UTF-8, UTF-16, UTF-32 and Windows Latin 1.
 - **Line endings:** LF (macOS and Linux), CRLF (Windows) and CR (old Mac files).
 - **Byte order mark:** {byteOrderMark} turns it on or off.

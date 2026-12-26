@@ -13,6 +13,8 @@ related: [git-changes, git-sidebar, not-in-kiri]
 
 The top bar shows the branch of the file.
 
+![The top bar with the branch summer-honey and a dot after the name](images/git-branch.webp)
+
 - **A dot after the name** means that the repository has changes that are not committed.
 - **Detached** and a commit show when you are not on a branch, for example during a rebase.
 - In a narrow window, only the symbol and the dot show. Rest the pointer on them to see the name.

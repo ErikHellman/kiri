@@ -14,6 +14,8 @@ related: [logs, remote-open]
 
 Open the log on the server and use {followFile}. Kiri shows new lines as they arrive. Select it again to edit the file.
 
+![The end of a log. The status bar shows Following](images/remote-logs.webp)
+
 A file of 50 MB or more follows by itself. Kiri shows the last 10 MB of it. To get all of it, click **Load Whole File** in the status bar.
 
 To see only some lines, press {find} and turn on **Only matching lines**.

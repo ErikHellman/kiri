@@ -14,6 +14,8 @@ related: [open-file, finder]
 
 Open Settings ▸ Default app and press Use Kiri beside a group of files. A double-click in Finder then opens these files in Kiri.
 
+![Settings, Default app: three groups of files, two with a Use Kiri button](images/default-app.webp)
+
 - The groups are text and Markdown, data files, and source code.
 - **Choose…** shows each type of file with its own button.
 - macOS can ask you about each type. Select the button to use Kiri.

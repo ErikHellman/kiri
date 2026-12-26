@@ -13,6 +13,8 @@ related: [hex, archives]
 
 Open the file. Kiri lists its functions and data, and shows the type and the processor at the top, for example arm64 or x86-64.
 
+![A list of functions](images/programs.webp)
+
 This works for programs and libraries of macOS, iOS, Linux, Android and Windows, and for static libraries.
 
 - **Filter:** type a name, or show only exported, imported or internal symbols.

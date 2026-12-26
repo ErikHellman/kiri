@@ -14,6 +14,8 @@ related: [feedback, blocked-images, updates]
 
 Open Settings ▸ Privacy. Crash reports and usage analytics each have a switch.
 
+![Privacy settings with two switches](images/privacy.webp)
+
 - **Crash reports** say where in Kiri a crash was.
 - **Usage analytics** count which features are used. They also contain what you type in the search of this help, so that we can write better articles.
 

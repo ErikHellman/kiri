@@ -1060,6 +1060,9 @@ enum SelfTest {
             exit(2)
         }
         watchRelaunch()
+        #if DEBUG
+        HelpShots.start()
+        #endif
     }
 
     /// A test launch never becomes the front app: the person is working

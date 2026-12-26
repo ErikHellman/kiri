@@ -15,6 +15,8 @@ related: [text-size, motion, language]
 
 Open Settings ▸ Appearance. Select one of the six themes, and light, dark, or the same as macOS.
 
+![One file in the six themes: Honey, Matcha, Sakura, Tide, Lavender and Graphite](images/theme.webp)
+
 - Point at a theme to see it in all windows. Click to keep it.
 - The themes are Honey (amber), Matcha (green), Sakura (pink), Tide (blue), Lavender (purple) and Graphite (gray).
 - The Dock icon follows the theme.
