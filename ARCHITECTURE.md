@@ -109,7 +109,7 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `Indentation` (what a file indents with, and why), `EditorConfig` (the indentation in `.editorconfig` files) |
+| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `Indentation` (what a file indents with, and why), `EditorConfig` (the indentation in `.editorconfig` files) |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
@@ -352,6 +352,9 @@ flowchart LR
 
 - **The text storage is the source of truth.** `EditorController` copies the text to the document after each edit.
 - `LineIndex` maps offsets to lines. It changes only the lines that an edit touches. It reads the text in blocks, because the text of an editor is an `NSString`: in a release build, a walk through its `utf16` view, or a conversion to UTF-8, is much slower.
+- **Long texts:** two defaults of AppKit make TextKit 2 lay out all lines of a long text, which takes seconds. Kiri changes both:
+  - The text container is 10,000,000 points high by default, about 530,000 lines. Kiri gives it no limit. With the default, each step to the end of a taller text and each key there lays out the whole text.
+  - With Wrap Lines off, AppKit lays out every line to find the widest one. From 5,000 lines on, Kiri calculates the width with `LineWidth` from the number of letters in each line.
 - `EditorModel` is the observable state that SwiftUI reads. It also owns the find, palette and Go to Line controllers of the tab.
 
 ### Overlays
@@ -832,6 +835,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Limit | Value | Where |
 |---|---|---|
 | A file opens in the large-file viewer | 50 MB | `KiriDocument` |
+| Lines from which Kiri calculates the width of a text that does not wrap | 5,000 | `EditorController` |
 | Tree-sitter limit, then the fallback lexer | 10 MB | `SyntaxHighlighter` |
 | Time limit for one parse | 2 s | `SyntaxEngine` |
 | Colors out of sight: largest text / one piece | 1,048,576 / 16,384 UTF-16 units | `SyntaxHighlighter` |

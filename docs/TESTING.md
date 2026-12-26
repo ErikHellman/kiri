@@ -18,7 +18,7 @@ cd KiriKit && swift test
 | Subject | Test file |
 |---|---|
 | Color tokens, contrast, themes, the Save button's shape | `HoneyTests` |
-| Encodings, line endings, line index, languages, fallback lexer | `DocumentModelTests` |
+| Encodings, line endings, line index, line widths, languages, fallback lexer | `DocumentModelTests` |
 | Find and replace | `TextSearchTests` |
 | Find in a PDF | `PageSearchTests` |
 | Marks on a PDF: colors, corners, limits, signatures, the check of a saved file | `PageMarksTests` |
@@ -112,6 +112,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
+| [`-KiriLongTextTest`](#-kirilongtexttest) | The end of a text with 600,000 lines, and lines that do not wrap |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
@@ -315,6 +316,13 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 - The button for the preview beside the text: when the top bar has it, what it does, and the position in the file.
 - Sync Scrolling: the preview follows the text, and the text follows the preview, also at both ends. The side that follows does not move the other side. With Sync Scrolling off, each side stays. The text keeps its top line when the split makes it narrower. After a split, the preview alone keeps its line when its width changes.
 - The group in the Keyboard Shortcuts window.
+
+### `-KiriLongTextTest`
+
+The test writes its own files to the temporary folder. `-KiriLongTextStage <name>` runs one stage alone: `end` or `width`.
+
+- **`end`, a text of 600,000 lines, with Wrap Lines on and off:** ⌘↓, three keys at the end, a line up and undo each take less than one second. The caret shows at the end of the text.
+- **`width`, 5,000 lines that do not wrap:** the widest line (tabs, Chinese characters) is on one row and fits in the width of the text. A line that grows makes the text wider, and the editor scrolls to the caret. A text with short lines is as wide as the editor, also after the window changes its width.
 
 ### `-KiriScrollTest`
 

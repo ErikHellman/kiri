@@ -165,9 +165,11 @@ final class KiriTextView: NSTextView {
     /// How many letters wide a tab stop is, with the font as it is.
     var tabColumns: Int {
         let letter = ("0" as NSString).size(withAttributes: [.font: font ?? .monospacedSystemFont(ofSize: 13, weight: .regular)]).width
-        let stop = (defaultParagraphStyle ?? .default).tabStops.first?.location ?? 28
-        return letter > 0 ? max(1, Int((stop / letter).rounded())) : 4
+        return letter > 0 ? max(1, Int((tabStop / letter).rounded())) : 4
     }
+
+    /// The distance between two tab stops.
+    var tabStop: CGFloat { (defaultParagraphStyle ?? .default).tabStops.first?.location ?? 28 }
 
     // MARK: Drops
 
@@ -537,7 +539,8 @@ extension KiriTextView {
 
         // Start at the fragment at the top of the visible area.
         let topPoint = CGPoint(x: 0, y: max(0, visible.minY - textContainerOrigin.y))
-        let start = tlm.textLayoutFragment(for: topPoint)?.rangeInElement.location ?? tlm.documentRange.location
+        // (None there: the view is past the end of the text, for a moment.)
+        guard let start = tlm.textLayoutFragment(for: topPoint)?.rangeInElement.location else { return }
         let bottom = visible.maxY - textContainerOrigin.y
         tlm.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
             let frame = fragment.layoutFragmentFrame
@@ -602,6 +605,10 @@ final class EditorContainerView: NSView {
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
         textView.textContainer?.widthTracksTextView = true
+        // A container is 10,000,000 points high unless told otherwise, some
+        // 530,000 lines. TextKit 2 lays out all of a text taller than that,
+        // for seconds, each time it needs its end (⌘↓, a key there).
+        textView.textContainer?.size.height = .greatestFiniteMagnitude
         textView.textContainerInset = NSSize(width: 6, height: 14)
         textView.drawsBackground = false
         textView.isRichText = false
@@ -712,6 +719,23 @@ final class EditorContainerView: NSView {
         onPointer?(NSPoint(x: point.x, y: isFlipped ? bounds.height - point.y : point.y), bounds.size)
     }
 
+    /// How wide the text view is when its lines don't wrap, if Kiri says so
+    /// (`EditorController.updateUnwrappedWidth`): this, or the editor's
+    /// width if that is more.
+    var unwrappedWidth: CGFloat? {
+        didSet {
+            guard unwrappedWidth != oldValue else { return }
+            textView.autoresizingMask = unwrappedWidth == nil ? [.width] : []
+            fitUnwrappedWidth()
+        }
+    }
+
+    private func fitUnwrappedWidth() {
+        guard let unwrappedWidth else { return }
+        let width = max(unwrappedWidth, scrollView.contentSize.width)
+        if textView.frame.width != width { textView.setFrameSize(NSSize(width: width, height: textView.frame.height)) }
+    }
+
     /// Called around a layout that may give the text another width: before,
     /// it answers what puts the text back where it was, for after.
     var keepingPlace: (() -> (() -> Void)?)?
@@ -726,6 +750,10 @@ final class EditorContainerView: NSView {
         if let putBack, scrollView.frame.width != width {
             scrollView.layoutSubtreeIfNeeded()
             putBack()
+        }
+        if unwrappedWidth != nil {
+            scrollView.layoutSubtreeIfNeeded()
+            fitUnwrappedWidth()
         }
         guard onSized != nil, window != nil, bounds.height > 0 else { return }
         // (After this pass: the scroll view and the text in it take their

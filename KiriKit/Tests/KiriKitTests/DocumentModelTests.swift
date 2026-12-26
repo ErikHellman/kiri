@@ -95,6 +95,36 @@ import Testing
     }
 }
 
+@Suite struct LineWidthTests {
+    private func widest(_ text: String) -> Double {
+        LineWidth.widest(in: NSString(string: text), range: 0..<text.utf16.count, letter: 8, tabStop: 28)
+    }
+
+    @Test func addsUpTheLettersOfTheWidestLine() {
+        #expect(widest("") == 0)
+        #expect(widest("abc\nabcdef\nab") == 48)
+        #expect(widest("ab\nabcdefg") == 56)
+        #expect(widest("åäö │") == 40)
+    }
+
+    @Test func aTabGoesToTheNextStop() {
+        #expect(widest("\t") == 28)
+        #expect(widest("a\tb") == 36)
+        #expect(widest("abcd\tb") == 64)
+    }
+
+    @Test func aWideLetterCountsAsSeveral() {
+        #expect(widest("漢字") == 32)
+        #expect(widest("😀") == 24)
+    }
+
+    @Test func countsOverTheEdgeOfABlock() {
+        #expect(widest(String(repeating: "a", count: 70_000) + "\nb") == 560_000)
+        let text = NSString(string: "abcdef\nab\nabcd")
+        #expect(LineWidth.widest(in: text, range: 7..<14, letter: 8, tabStop: 28) == 32)
+    }
+}
+
 @Suite struct LineIndexTests {
     @Test func longestLine() {
         #expect(LineIndex().longestLine == 0)

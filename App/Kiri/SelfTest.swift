@@ -403,6 +403,7 @@ enum SelfTest {
         if tableFlags(textView) { return }
         // Fast scrolling (`ScrollSelfTest.swift`).
         if scrollFlags(textView) { return }
+        if longTextFlags() { return }
         // Side by side (`SplitSelfTest.swift`).
         if splitFlags(textView) { return }
         // The command palette's flags (`PaletteSelfTest.swift`).
