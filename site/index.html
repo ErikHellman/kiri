@@ -61,7 +61,7 @@
       <figure class="hero-shot">
         <picture>
           <source srcset="assets/shots/hero-dark.webp" media="(prefers-color-scheme: dark)">
-          <img src="assets/shots/hero-light.webp" alt="Kiri editing a Swift file: honey colored tabs and Save button in glass over a warm cream editor" width="1600" height="1025">
+          <img src="assets/shots/hero-light.webp" alt="Kiri with a Swift file: honey colored tabs, a folder sidebar with git colors, and the git branch in the top bar" width="1600" height="1025">
         </picture>
       </figure>
     </section>
@@ -72,11 +72,21 @@
           <h2>Open before you reach for the mouse</h2>
           <p class="stat"><strong>Half a second</strong> or so, from launch to the first window</p>
           <p>Kiri is a native app, and it does as little as it can when it starts. The video player, for example, loads when you open a video, not before.</p>
-          <p>Big files don't slow it down. A log of 50 MB or many GB opens at once in a read-only viewer, because Kiri reads only the lines on the screen. Search uses every processor core, and a log that grows is followed as it is written. To change a big file, choose Edit: up to 250 MB, or up to 1 GB on a Mac with enough memory.</p>
+          <p>Big files don't slow it down. A log of many GB opens at once in a read-only viewer, because Kiri reads only the lines on the screen. Search uses every processor core, and a log that grows is followed as it is written.</p>
           <p class="fine">Measured with Kiri 1.0.0 on a MacBook Pro with M1 Max. The first launch after an install takes longer.</p>
         </div>
         <figure class="clip">
           <video src="assets/video/log.mp4" data-clip="log" poster="assets/video/log.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="A 629 MB log opens in Kiri, and a search for ERROR finds 523,578 matches"></video>
+        </figure>
+      </div>
+      <div class="row reverse">
+        <div class="row-text">
+          <h2>Big files, not only to read</h2>
+          <p>For a file of 50 MB or more, Kiri asks what you want: open it read-only, or edit it. Edit gives you the usual editor. The colors are simpler, and previews and git marks are off.</p>
+          <p>It edits files of up to 250 MB, up to 500 MB on a Mac with 16 GB of memory, and up to 1 GB with 32 GB.</p>
+        </div>
+        <figure class="clip">
+          <video src="assets/video/bigedit.mp4" data-clip="bigedit" poster="assets/video/bigedit.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="Kiri asks how to open a file of about 200 MB. It opens in the editor, and a line is typed at its end and saved"></video>
         </figure>
       </div>
     </section>
@@ -190,7 +200,7 @@
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 5v14"/></svg></div>
           <h3>Side by side</h3>
-          <p>⌘\ puts two tabs next to each other, and ⌥⌃⌘P a Markdown or SVG file's text beside its preview. ⌥-click a file to open it on the other side.</p>
+          <p>⌘\ puts two tabs next to each other. ⌥⌃⌘P shows a text beside its preview: Markdown, CSV, SVG, calendars, mails and RTF. ⌥-click a file to open it on the other side.</p>
         </article>
         <article class="card">
           <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 8v11h18V8M3 8l2-4h6l2 4"/></svg></div>
@@ -232,6 +242,26 @@
           <h3>Stays up to date</h3>
           <p>Signed and notarized by Apple, with a built-in updater that installs new versions when you say so, and a short note on what's new after each one.</p>
         </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10.5v5M9.5 13l2.5-2.5 2.5 2.5"/></svg></div>
+          <h3>Open in Kiri, from Finder</h3>
+          <p>Right-click a folder in Finder and select Open in Kiri, or drop it on the Dock icon. It opens in its own window, with the sidebar.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h9l5 5v11H5zM9 14l2.2 2.2L15.5 12"/></svg></div>
+          <h3>Your default app, if you like</h3>
+          <p>Settings ▸ Default app gives Kiri your text, data or source code files, for each type that you select. Undo gives them back. Kiri never takes a type by itself.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5M8.5 11h5M11 8.5v5"/></svg></div>
+          <h3>Zoom into everything</h3>
+          <p>Pinch, or scroll with ⌘. Text grows up to 300%, and pictures, PDFs and diagrams zoom around the pointer. ⌘0 goes back.</p>
+        </article>
+        <article class="card">
+          <div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5"/></svg></div>
+          <h3>What is missing?</h3>
+          <p>Tell us with Help ▸ Send Feedback, or <a href="https://github.com/ErikHellman/kiri/discussions/77">discuss it on GitHub</a>. Preview width, synchronized scrolling and the default app came from users.</p>
+        </article>
       </div>
     </section>
 
@@ -256,6 +286,16 @@
       </div>
       <div class="row">
         <div class="row-text">
+          <h2>Tab does what the file does</h2>
+          <p>Tab indents every selected line, and ⇧Tab takes them back out. With several carets, it works at each of them.</p>
+          <p>Kiri uses the indentation of the file, not its own: from <code>.editorconfig</code>, or from the text. The status bar shows it, and a click there changes it.</p>
+        </div>
+        <figure class="clip">
+          <video src="assets/video/indent.mp4" data-clip="indent" poster="assets/video/indent.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="Tab and Shift-Tab move the selected lines in and out, also at several carets, and a menu shows the indentation of the file"></video>
+        </figure>
+      </div>
+      <div class="row reverse">
+        <div class="row-text">
           <h2>Who changed this line, and why</h2>
           <p>Press ⌃⌘B, or the button in the top bar, and every line of a file in a git repository shows who last changed it. Rest the pointer on a name, or press ⌥⌃⌘B for the line you are on, and a card opens with the commit's date, hash and whole message.</p>
           <p>Kiri blames the text you are editing, not the file on disk, so the names stay on the right lines as you type.</p>
@@ -264,7 +304,7 @@
           <video src="assets/video/blame.mp4" data-clip="blame" poster="assets/video/blame.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="Git blame beside the lines of a Swift file, and cards with each commit's author, date and message"></video>
         </figure>
       </div>
-      <div class="row reverse">
+      <div class="row">
         <div class="row-text">
           <h2>Your changes, beside the line numbers</h2>
           <p>Lines you added, changed or deleted since the last commit get a mark in the gutter as you type: green for new, honey for changed, a small red arrow where lines went.</p>
@@ -272,6 +312,16 @@
         </div>
         <figure class="clip">
           <video src="assets/video/changes.mp4" data-clip="changes" poster="assets/video/changes.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="Marks for edited, added and deleted lines, and a card that shows the committed line and reverts it"></video>
+        </figure>
+      </div>
+      <div class="row reverse">
+        <div class="row-text">
+          <h2>Always know which branch you are on</h2>
+          <p>The top bar shows the git branch of the file, with a dot while something is not committed. Switch branches in the terminal, and Kiri follows.</p>
+          <p>The sidebar marks each file that differs from the last commit: M for changed, A for added, U for a file that git does not know. A folder shows that something in it changed.</p>
+        </div>
+        <figure class="clip">
+          <video src="assets/video/branch.mp4" data-clip="branch" poster="assets/video/branch.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="The git branch in the top bar, a changed and a new file with their letters in the sidebar, and a switch to the branch winter-prep"></video>
         </figure>
       </div>
       <div class="row">
@@ -282,6 +332,26 @@
         </div>
         <figure class="clip">
           <video src="assets/video/markdown.mp4" data-clip="markdown" poster="assets/video/markdown.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="A README in Kiri with its Markdown text on the left and the preview on the right, which changes with the typing"></video>
+        </figure>
+      </div>
+      <div class="row reverse">
+        <div class="row-text">
+          <h2>Scroll one side, the other follows</h2>
+          <p>The text and the preview of a Markdown file scroll together, so you always see the part that you write. To scroll them separately, turn off View ▸ Sync Scrolling.</p>
+          <p>When you look at the preview only, one button in the top bar brings the text back beside it. Settings ▸ Editor ▸ Preview width makes the page Standard, Wide or Full.</p>
+        </div>
+        <figure class="clip">
+          <video src="assets/video/sync.mp4" data-clip="sync" poster="assets/video/sync.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="A button shows the text beside the preview of a Markdown file, and the two sides scroll together"></video>
+        </figure>
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <h2>Help that knows what you want to do</h2>
+          <p>Open Help ▸ Kiri Help and type it in your own words, such as “save as root” or “multiple cursors”. You get a short article with the answer, and often a button that does it for you.</p>
+          <p>The articles show the keys that you use, also after you change them. All 63 are in the app, so they work without the internet. In the command palette, type <code>?</code> and your question.</p>
+        </div>
+        <figure class="clip">
+          <video src="assets/video/help.mp4" data-clip="help" poster="assets/video/help.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="A search for “save as root” and one for “multiple cursors” in the help of Kiri, each with its article"></video>
         </figure>
       </div>
     </section>
@@ -330,7 +400,7 @@
 
     <section id="privacy" class="section privacy">
       <h2>Anonymous, and yours to switch off</h2>
-      <p class="section-lead">Kiri never sends your files, their names or what you type. It sends anonymous crash reports and usage counts so it can get better, and both have a switch in Settings ▸ Privacy. Feedback goes only when you send it, with a screenshot or your email address only if you add them.</p>
+      <p class="section-lead">Kiri never sends your files, their names or anything you type in them. It sends anonymous crash reports and usage counts (with what you search for in the help) so it can get better, and both have a switch in Settings ▸ Privacy. Feedback goes only when you send it, with a screenshot or your email address only if you add them.</p>
       <p class="center-link"><a href="privacy.html">What Kiri collects, and how to turn it off</a></p>
     </section>
 
@@ -352,7 +422,7 @@
   <footer class="footer">
     <p>Made with honey in Sweden by <a href="https://hellsoft.se">Hellman Software AB</a>.</p>
     <p>Free and open source under the <a href="https://github.com/ErikHellman/kiri/blob/main/LICENSE-MIT">MIT</a> or <a href="https://github.com/ErikHellman/kiri/blob/main/LICENSE-APACHE">Apache 2.0</a> license.</p>
-    <p><a href="https://github.com/ErikHellman/kiri">Source on GitHub</a> · <a href="https://github.com/ErikHellman/kiri/issues">Report an issue</a> · <a href="press.html">Press</a> · <a href="privacy.html">Privacy</a> · Set in <a href="fonts/OFL.txt">Nunito</a></p>
+    <p><a href="https://github.com/ErikHellman/kiri">Source on GitHub</a> · <a href="https://github.com/ErikHellman/kiri/issues">Report an issue</a> · <a href="https://github.com/ErikHellman/kiri/discussions/77">Suggest a feature</a> · <a href="press.html">Press</a> · <a href="privacy.html">Privacy</a> · Set in <a href="fonts/OFL.txt">Nunito</a></p>
   </footer>
 </body>
 </html>

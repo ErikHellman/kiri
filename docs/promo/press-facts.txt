@@ -17,21 +17,23 @@ palette, git blame and git changes, and a Markdown preview. It opens and saves
 files on other computers over SSH, with the hosts and keys that ssh already
 uses. Kiri also shows the files that an editor usually refuses: PDFs that you
 can mark up, Word, Excel and PowerPoint documents, CSV files as tables,
-pictures, videos, archives, programs, and logs of many gigabytes. It has six
-color themes, in light and dark. Kiri is free and open source, and Hellman
-Software AB in Sweden makes it. It does not replace an IDE.
+pictures, videos, archives, programs, and logs of many gigabytes. It edits text
+files of up to 1 GB on a Mac with enough memory. It has six color themes, in
+light and dark. Kiri is free and open source, and Hellman Software AB in Sweden
+makes it. It does not replace an IDE.
 
 Facts
 Name            Kiri
 Kind of app     Text editor and file viewer
-Version         1.0, released on 23 December 2026
+Version         1.2, released on 26 December 2026
+                (1.0 came on 23 December 2026)
 Price           Free
 License         MIT or Apache 2.0, source on GitHub
 Requires        macOS 26 Tahoe or later, Apple silicon or Intel
 Made with       SwiftUI, AppKit and TextKit 2. Not Electron
 Made by         Erik Hellman, Hellman Software AB, Sweden
 Data            Anonymous crash reports and usage counts, each with a switch.
-                Kiri never sends files, file names or typed text
+                Kiri never sends files, file names or the text in them
 
 Links
 Website         https://kiri.hellsoft.se
