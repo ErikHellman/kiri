@@ -157,6 +157,7 @@ extension SelfTest {
     }
 
     private static func longTextSaves(_ folder: URL) async {
+        await undoneTextSaves(folder)
         let lines = (0..<longTextLines).map { String(format: "%08d\n", $0) }.joined()
         guard let tab = await openLongText(lines, "saved.txt", in: folder), let doc = tab.document as KiriDocument?, let url = doc.fileURL,
               let fileType = doc.fileType else { return report(false, "a long text opens to be saved") }
@@ -263,6 +264,44 @@ extension SelfTest {
         doc.close()
         for _ in 0..<200 where !onDisk(other).hasPrefix("xy12rs漢z") { await settle(20) }
         report(onDisk(other) == "xy12rs漢z" + lines, "a save goes on when the tab closes")
+    }
+
+    /// Undo and Redo, then Save, with the actions of the menus: the file is
+    /// what the editor shows.
+    private static func undoneTextSaves(_ folder: URL) async {
+        guard let tab = await openLongText("one\ntwo\n", "undone.txt", in: folder), let url = tab.document.fileURL else {
+            return report(false, "a short text opens to be saved")
+        }
+        let doc = tab.document, text = tab.container.textView
+        _ = tab.window?.makeFirstResponder(text)
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        for _ in 0..<3 {
+            pressKey("k", in: tab.window)
+            await settle(20)
+        }
+        func saved(after action: Selector?) async -> String {
+            if let action { NSApp.sendAction(action, to: tab.window, from: nil) }
+            await settle(50)
+            NSApp.sendAction(#selector(NSDocument.save(_:)), to: doc, from: nil)
+            for _ in 0..<100 where doc.isDocumentEdited { await settle(20) }
+            return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        }
+        let typed = await saved(after: nil)
+        let undone = await saved(after: Selector(("undo:"))), shown = text.string
+        report(typed == "kkkone\ntwo\n" && undone == "one\ntwo\n" && shown == undone, "a save after Undo has the text without what was undone (\(undone.prefix(6)))")
+        let redone = await saved(after: Selector(("redo:")))
+        report(redone == typed && text.string == redone, "and a save after Redo has it again (\(redone.prefix(6)))")
+        doc.close()
+    }
+
+    /// One key press, to this window only.
+    private static func pressKey(_ key: String, in window: NSWindow?) {
+        guard let window else { return }
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+                                        isARepeat: false, keyCode: 0) { NSApp.postEvent(e, atStart: false) }
+        }
     }
 
     /// Find Next with the bar closed and Replace All, off the main thread.
