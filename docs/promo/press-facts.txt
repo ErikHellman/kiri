@@ -33,7 +33,7 @@ Requires        macOS 26 Tahoe or later, Apple silicon or Intel
 Made with       SwiftUI, AppKit and TextKit 2. Not Electron
 Made by         Erik Hellman, Hellman Software AB, Sweden
 Data            Anonymous crash reports and usage counts, each with a switch.
-                Kiri never sends files, file names or typed text
+                Kiri never sends files, file names or the text in them
 
 Links
 Website         https://kiri.hellsoft.se

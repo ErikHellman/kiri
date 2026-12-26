@@ -25,4 +25,5 @@ The website of Kiri, https://kiri.hellsoft.se. It is static HTML and CSS with tw
 - A clip loads when it is near the screen and plays while it is on the screen. It has a pause button. With Reduce Motion it does not start by itself. All videos loop, also the tour. Say in the text beside a clip what the clip shows.
 - To check clips, serve the folder (`python3 -m http.server`) and use Safari or the WebKit of Playwright, and also Chrome. Jump to a section from the navigation and reload a few times: the clip must play each time. Fonts do not load from `file://`.
 - The startup time on the page is a measurement of a release (`-KiriLaunchTiming YES`). Measure again before you change it, and correct the root `README.md` and `docs/FEATURES.md` too.
+- A feature that is on `main` but not in a release has the label "In the next version" (`class="soon"`). Remove the label when the release is out.
 - When a feature changes, compare `index.html` and `press.html` with the root `README.md` and `docs/FEATURES.md`. If the change affects how the site is built or published, update `ARCHITECTURE.md` (section 19) and the root `README.md` in the same pull request.
