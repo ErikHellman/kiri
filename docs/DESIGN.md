@@ -478,6 +478,14 @@ An empty untitled document shows `StartHint` in the center of its paper, above t
 - The text and the email address are paper wells with the `control` radius and a 2 pt `focus` ring. The email address is one line, and it is optional.
 - The caption with the lock says what Kiri sends. It says "Sent anonymously" only while the email field is empty.
 
+### About Kiri
+
+`AboutWindow` is 320 pt wide on the canvas, with a hidden title bar. Everything in it is centered.
+
+- The icon is 112 pt, in the current color theme. Below it are "Kiri" at 26 pt 800 and the version in `fg-muted`. The version is selectable.
+- Three `chrome` glass buttons have the full width, `Honey.gap` apart: Kiri Website, Issues on GitHub, Send Feedback…. None is `prominent`, because no action is more important than the others.
+- Send Feedback… closes the window and opens the form in its place. Escape closes the window.
+
 ### Bars over the editor: find, the command palette and the language picker
 
 These bars are `chrome` glass with the `control` radius, 12 pt below the top of the editor panel. Only one is open at a time.

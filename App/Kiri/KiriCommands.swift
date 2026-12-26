@@ -80,9 +80,13 @@ struct KiriCommands: Commands {
     private var editsText: Bool { editor != nil && showsLines && editor?.largeStatus == nil && tab?.showsTextPreview != true }
 
     var body: some Commands {
-        // Below About Kiri, where Mac apps keep it. Off in a build that
-        // can't update itself (no feed or key: see `Updater`).
-        CommandGroup(after: .appInfo) {
+        // SwiftUI adds no About item of its own here: Settings, the first
+        // scene, has its commands removed (`KiriApp`).
+        CommandGroup(replacing: .appInfo) {
+            Button("About Kiri") { AboutWindow.show() }
+                .keyboardShortcut(Keys.about)
+            // Below About Kiri, where Mac apps keep it. Off in a build that
+            // can't update itself (no feed or key: see `Updater`).
             Button("Check for Updates…") { Updater.shared.checkForUpdates() }
                 .keyboardShortcut(Keys.checkForUpdates)
                 .disabled(!Updater.shared.canCheck)

@@ -410,6 +410,8 @@ enum SelfTest {
         if paletteFlags(textView) { return }
         // The feedback window's flags (`FeedbackSelfTest.swift`).
         if feedbackFlags(textView) { return }
+        // The About window's flags (`AboutSelfTest.swift`).
+        if aboutFlags(textView) { return }
         if let phase = UserDefaults.standard.string(forKey: "KiriRelaunchTest") {
             guard !started else { return }
             started = true

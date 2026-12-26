@@ -6,7 +6,7 @@ import SwiftUI
 /// of Kiri's own menus (`KiriCommands`), with a key or without one. The
 /// raw value is what the preferences keep, so it never changes.
 enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
-    case settings, installCommandLineTool, checkForUpdates
+    case about, settings, installCommandLineTool, checkForUpdates
     case new, newTab, open, openFolder, openRemote, goToFile, close, closeWindow, closeAll, save, saveAs, revertToSaved
     case find, findAndReplace, findNext, findPrevious, useSelectionForFind, jumpToSelection
     case makeUpperCase, makeLowerCase, capitalize, goToLine
@@ -48,6 +48,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
 
     var info: Info {
         switch self {
+        case .about: Info(title: "About Kiri", menu: .app, keywords: "version support website issues")
         case .settings: Info(title: "Settings…", menu: .app, keywords: "preferences")
         case .installCommandLineTool: Info(title: "Install Command Line Tool…", menu: .app, keywords: "kiri terminal")
         case .checkForUpdates: Info(title: "Check for Updates…", menu: .app)

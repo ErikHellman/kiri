@@ -85,7 +85,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 
 **Look and settings**
 
-- **Honey and Liquid Glass design** with six color themes, in light, dark and high contrast.
+- **Six color themes.** Each theme has a light mode and a dark mode, and both have a high-contrast version.
 - **Zoom** with a pinch, or with ⌘ and a scroll, for text, pictures, PDFs and diagrams.
 - **Custom keyboard shortcuts** for all menu commands.
 - **Default app** for the files that you select in Settings. Kiri never takes a file type by itself, and you can undo it.
