@@ -101,9 +101,11 @@ extension UTType {
         #if DEBUG || KIRI_SELFTEST
         if let limit = largeFileThresholdForTests { return limit }
         #endif
-        // (Measured on a release build: the editor shows a 10 MB file as
-        // quickly as a 1 MB one, a 50 MB one in 1.3 s, 100 MB in 2.2 s
-        // with 550 MB of memory, 500 MB in 9.4 s with 2.3 GB.)
+        // (Measured on a release build: the editor shows a 50 MB file almost
+        // as quickly as a small one, in 0.47 s. But ⌘↓ stops the app for
+        // seconds in a text taller than 10,000,000 points, some 530,000 lines:
+        // TextKit 2 lays out all of it then. A higher limit needs an answer
+        // to that, and to saving on the main thread.)
         return 50 << 20
     }
     #if DEBUG || KIRI_SELFTEST

@@ -46,27 +46,30 @@ public struct LineIndex: Equatable, Sendable {
     /// Applies an edit: the UTF-16 `range` of the old text was replaced by `text`.
     public mutating func replace(range: Range<Int>, with text: String) {
         precondition(range.lowerBound >= 0 && range.upperBound <= length, "edit outside the text")
+        #if canImport(Darwin)
+        let units = text as NSString
+        #else
+        let units = NSString(string: text)
+        #endif
+        let inserted = units.length
+        let delta = inserted - range.count
         // Lines that start inside the replaced range (after its first character) go away.
         let first = line(at: range.lowerBound) + 1
         var last = first
         while last < starts.count, starts[last] <= range.upperBound { last += 1 }
         var newStarts: [Int] = []
-        var offset = range.lowerBound
-        // All of the UTF-8 at once: the text of an editor is an NSString, and
-        // reading that one unit at a time takes ten times as long.
-        var text = text
-        text.withUTF8 { bytes in
-            for byte in bytes {
-                // The UTF-16 units of a character count at its first byte.
-                if byte < 0x80 {
-                    offset += 1
-                    if byte == 0x0A { newStarts.append(offset) }
-                } else if byte >= 0xC0 {
-                    offset += byte >= 0xF0 ? 2 : 1
-                }
+        // In pieces: the text of an editor is an NSString, and a walk through
+        // its utf16 view, or a copy as UTF-8, takes ten times as long.
+        var at = 0
+        withUnsafeTemporaryAllocation(of: unichar.self, capacity: min(max(inserted, 1), 1 << 16)) { piece in
+            guard let characters = piece.baseAddress else { return }
+            while at < inserted {
+                let count = min(piece.count, inserted - at)
+                units.getCharacters(characters, range: NSRange(location: at, length: count))
+                for i in 0..<count where characters[i] == 0x0A { newStarts.append(range.lowerBound + at + i + 1) }
+                at += count
             }
         }
-        let delta = offset - range.lowerBound - range.count
         starts.replaceSubrange(first..<last, with: newStarts)
         if delta != 0 {
             for i in (first + newStarts.count)..<starts.count { starts[i] += delta }

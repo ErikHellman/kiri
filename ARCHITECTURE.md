@@ -351,7 +351,7 @@ flowchart LR
 ```
 
 - **The text storage is the source of truth.** `EditorController` copies the text to the document after each edit.
-- `LineIndex` maps offsets to lines. It changes only the lines that an edit touches.
+- `LineIndex` maps offsets to lines. It changes only the lines that an edit touches. It reads the text in blocks, because the text of an editor is an `NSString`: a walk through its `utf16` view, or a conversion to UTF-8, is about ten times slower.
 - `EditorModel` is the observable state that SwiftUI reads. It also owns the find, palette and Go to Line controllers of the tab.
 
 ### Overlays
@@ -407,7 +407,7 @@ sequenceDiagram
 - `SyntaxRun` (KiriKit) makes runs without overlap from the spans. Kiri changes only the attributes that differ. Text that already has its colors keeps its layout.
 - After an edit, the colors out of sight move with the text. Only the parts that Tree-sitter reports as changed (`SyntaxSnapshot.changes`) get their colors again.
 - Colors are not an edit. They do not go through undo and do not mark the document as edited.
-- `FallbackHighlighter` (KiriKit) handles formats without a grammar, such as TOML, INI, XML, SQL and Dockerfile. It also handles files that are too large for Tree-sitter.
+- `FallbackHighlighter` (KiriKit) handles formats without a grammar, such as TOML, INI, XML, SQL and Dockerfile. It also handles files that are too large for Tree-sitter. For a range, it reads only the lines of that range (`TextLines`). Thus the time does not depend on the size of the file.
 - Offsets in the app are UTF-16 code units. Tree-sitter uses bytes of UTF-16 text, so a byte offset is two times the UTF-16 offset.
 - To add a language, follow the steps in [KiriKit/AGENTS.md](KiriKit/AGENTS.md).
 
