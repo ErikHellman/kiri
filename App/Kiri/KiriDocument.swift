@@ -121,7 +121,8 @@ extension UTType {
     }
 
     /// The largest file that the editor opens. It holds the whole text in
-    /// memory: about four times the size of the file while it opens.
+    /// memory: about four times the size of the file, and for a moment about
+    /// fifteen times in Replace All.
     static var editLimit: Int {
         #if DEBUG || KIRI_SELFTEST
         if let limit = editLimitForTests { return limit }
@@ -129,8 +130,11 @@ extension UTType {
         return editLimit(memory: ProcessInfo.processInfo.physicalMemory)
     }
 
-    /// 250 MB, or 1 GB on a Mac with 16 GB of memory or more.
-    static func editLimit(memory: UInt64) -> Int { memory >= 16 << 30 ? 1 << 30 : 250 << 20 }
+    /// 250 MB, 500 MB with 16 GB of memory, or 1 GB with 32 GB: Replace All
+    /// then fits in half of the memory.
+    static func editLimit(memory: UInt64) -> Int {
+        memory >= 32 << 30 ? 1 << 30 : memory >= 16 << 30 ? 500 << 20 : 250 << 20
+    }
 
     #if DEBUG || KIRI_SELFTEST
     /// A smaller limit for a self-test.
@@ -381,7 +385,7 @@ extension UTType {
                 + "grows. To edit, Kiri reads the whole file into memory."
             alert.addButton(withTitle: "Edit")
         } else {
-            alert.informativeText = "Files over \(Self.editLimit >= 1 << 30 ? "1 GB" : "250 MB") open read-only on this Mac, for reading and searching. "
+            alert.informativeText = "Files over \(Self.editLimit >= 1 << 30 ? "1 GB" : "\(Self.editLimit >> 20) MB") open read-only on this Mac, for reading and searching. "
                 + "Lines show as they are needed, and search runs on the whole file."
         }
         alert.addButton(withTitle: "Open Read-Only")
@@ -686,7 +690,9 @@ extension UTType {
         // What is typed so far is part of what is saved, and its undo step ends.
         if saveOperation != .autosaveElsewhereOperation { pdf?.commitTyping() }
         endTyping()
+        writes += 1
         super.save(to: url, ofType: typeName, for: saveOperation) { error in
+            MainActor.assumeIsolated { self.writes -= 1 }
             if error == nil, saveOperation != .autosaveElsewhereOperation {
                 MainActor.assumeIsolated {
                     PreviewTabs.keep(self)
@@ -698,6 +704,9 @@ extension UTType {
             completionHandler(error)
         }
     }
+
+    /// How many saves and recovery copies are being written.
+    @ObservationIgnored private var writes = 0
 
     /// What is typed from here on is an undo step of its own. In the step of
     /// what was typed before a save (or a recovery copy, or a reload) it
@@ -739,12 +748,16 @@ extension UTType {
             save(to: copy, ofType: UTType.plainText.identifier, for: .autosaveElsewhereOperation, completionHandler: completionHandler)
             return
         }
-        // A long text is not written whole every few seconds of typing.
-        if autosavingIsImplicitlyCancellable, holdsLongText, let lastRecoveryCopy,
-           case let wait = Self.longRecoveryDelay - Date().timeIntervalSince(lastRecoveryCopy), wait > 0 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.scheduleAutosaving() }
-            completionHandler(CocoaError(.userCancelled))
-            return
+        // A copy that can wait does, for a save that is still being written:
+        // AppKit would hold the main thread until that is done. And a long
+        // text is not written whole every few seconds of typing.
+        if autosavingIsImplicitlyCancellable {
+            let rest = holdsLongText ? Self.longRecoveryDelay - Date().timeIntervalSince(lastRecoveryCopy) : 0
+            if writes > 0 || rest > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + max(rest, 1)) { [weak self] in self?.scheduleAutosaving() }
+                completionHandler(CocoaError(.userCancelled))
+                return
+            }
         }
         lastRecoveryCopy = Date()
         guard let fileURL, hasUnautosavedChanges else {
@@ -758,7 +771,7 @@ extension UTType {
 
     /// When the last recovery copy was begun, and how long the next one of a
     /// long text waits after it.
-    @ObservationIgnored private var lastRecoveryCopy: Date?
+    @ObservationIgnored private var lastRecoveryCopy = Date.distantPast
     static let longRecoveryDelay: TimeInterval = 30
 
     /// Save, for a file on a host: the text is sent there (`RemoteFile`).

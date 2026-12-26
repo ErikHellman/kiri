@@ -243,15 +243,23 @@ flowchart TD
     Stream -- no --> Kind{"MediaKind.detect<br/>first bytes"}
     Kind -- "picture, video, PDF, document,<br/>archive, program, font, …" --> MV["MediaViewer<br/>read-only, but a PDF<br/>can be annotated"]
     Kind -- other --> Size{"50 MB or more?"}
-    Size -- yes --> Ask{"Open it read-only?"}
-    Ask -- yes --> LFV2["LargeFileViewer"]
-    Ask -- no --> Stop["Nothing opens"]
+    Size -- yes --> Ask{"Edit, or open it read-only?<br/>Above the limit for editing:<br/>only read-only"}
+    Ask -- "read-only" --> LFV2["LargeFileViewer"]
+    Ask -- cancel --> Stop["Nothing opens"]
+    Ask -- edit --> TF
     Size -- no --> TF["TextFile: detect encoding,<br/>BOM and line ending"]
     TF -- text --> Ed["Editor"]
     TF -- "binary file" --> Hex["HexViewer"]
 ```
 
-- `KiriDocument` reads and writes files of this Mac on the main thread. The size limit of 50 MB keeps this fast enough.
+- `KiriDocument` reads files of this Mac on the main thread. A text of 250 MB takes about 2 seconds.
+- `KiriDocument.openLargeFile` decides how a file of 50 MB or more opens. It asks, with these exceptions:
+  - A recovery copy always opens in the editor, so that unsaved text is never out of reach.
+  - A file that the user edits already stays in the editor when Kiri reads it again.
+  - A file that the user only looks at (the preview tab of the sidebar) opens read-only.
+- `KiriDocument.editLimit` is the largest file that the editor opens. It depends on the memory of the Mac, because the editor holds all of the text. See [the limits](#18-limits-and-timings).
+- `editLargeFile` changes a file from the viewer to the editor (the Edit button in the status bar).
+- For a text of 50 MB or more (`holdsLongText`), previews, git blame and git changes are off. Each of them reads or copies all of the text.
 - `TextFile` (KiriKit) detects the encoding in this order: BOM, UTF-16 without BOM, UTF-8, Windows Latin 1. It also finds the line ending. The editor always uses `\n`. A save writes the original encoding, line ending and BOM again.
 - The file content selects the viewer. The file name does not. A PDF can have other bytes before its header, so `MediaKind` also accepts a header later in the first 512 bytes, but only with a second sign that the file is not text. A Word, Excel, PowerPoint or iWork document is a zip or an OLE file inside, as many other files are. For these two containers, the extension names the document. Without such an extension, a zip stays an archive.
 - Fonts, programs, archives and MIDI files are found by their first bytes. A certificate has no clear sign at its start, so its extension also counts.
@@ -262,8 +270,10 @@ flowchart TD
 
 - `autosavesInPlace` and `preservesVersions` are `false`. **Only a Save command changes the file.**
 - Five seconds after an edit, Kiri writes a recovery copy (`RecoveryCopies`) in `~/Library/Autosave Information`. A save, a revert or a close deletes the copy. After a crash, the next launch opens the document again with its unsaved changes.
+- **A text of 4,194,304 UTF-16 units or more is saved off the main thread** (`canAsynchronouslyWrite`). `writeOffMain` takes a copy of the text and the attributes of the file on the main thread. Then it calls `unblockUserInteraction`, encodes the text and writes it. What the user types during the save stays an unsaved change.
+- A recovery copy that AppKit starts by itself waits while a save is being written. Without this, AppKit holds the main thread until that save is done. For a text of 50 MB or more, Kiri writes such a copy at most once in 30 seconds.
 - Each save, recovery copy and reload ends the undo step of the typing (`KiriDocument.endTyping`). Without this, AppKit does not count the next typed characters as a change.
-- When another program changes the file, `presentedItemDidChange` reloads it if there are no unsaved changes. If there are unsaved changes, the next Save asks before it overwrites the file.
+- When another program changes the file, `presentedItemDidChange` reloads it if there are no unsaved changes. If there are unsaved changes, the next Save asks before it overwrites the file. After it reloads a text of 50 MB or more, Kiri waits nine times as long as that took before it reloads again.
 - `KiriDocument` has two properties for this. `holdsText` is true for text in the editor. `isReadOnly` is true if nothing can save the document. A PDF that can be annotated holds no text, but it is not read-only.
 - A PDF is saved in a different way. See [section 7](#7-viewers-and-large-files).
 - `CloseQuestion` asks about unsaved changes when a tab, a window or the app closes.
@@ -416,7 +426,7 @@ sequenceDiagram
 
 ### Find
 
-`FindController` uses `TextSearch` in KiriKit. It searches a short text immediately on the main thread. It searches a longer text on a background queue after a short pause. A new query cancels the old search. The query is the system's shared find text.
+`FindController` uses `TextSearch` in KiriKit. It searches a short text immediately on the main thread. It searches a longer text on a background queue after a short pause. A new query cancels the old search. In a text of more than 4,194,304 UTF-16 units, no search runs on the main thread: Find Next waits for the matches, and Replace All works on a copy of the text. If the text changes before Replace All is ready, nothing is replaced. The query is the system's shared find text.
 
 In a PDF it uses `PageSearch`, one page at a time on the background queue, from the current page. A match is a page and an offset in the text of that page.
 
@@ -752,10 +762,11 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 
 | Work | Where it runs | How the result returns |
 |---|---|---|
-| Typing, layout, drawing, reading and writing documents | Main thread | – |
+| Typing, layout, drawing, reading documents and writing short ones | Main thread | – |
+| Writing a long text: a save or a recovery copy | A thread of AppKit (`canAsynchronouslyWrite`) | The completion of `NSDocument` |
 | Tree-sitter parsing | Queue `se.hellsoft.kiri.syntax`, one for each editor | A snapshot with a version. An old version is not used |
 | The colors of the text out of sight | Queue `se.hellsoft.kiri.syntax.fill`, one for each editor | Runs for one piece of the text. A version and a number stop an old answer |
-| Find in long texts | Queue `se.hellsoft.kiri.find` | Matches. A cancel token stops an old search |
+| Find and Replace All in long texts | Queue `se.hellsoft.kiri.find` | Matches, or the new text. A cancel token stops an old search |
 | Line count and search in large files | Queue `se.hellsoft.kiri.large-file` and all cores | Progress and results in steps |
 | Markdown, a calendar or a mail to HTML | Detached task | HTML for the web view |
 | The symbols of a program | Queue `se.hellsoft.kiri.program` | A list, or the reason that there is none. A cancel token stops an old reading |
@@ -834,14 +845,18 @@ These values are in the code. Search for the name before you change one, and cor
 
 | Limit | Value | Where |
 |---|---|---|
-| A file opens in the large-file viewer | 50 MB | `KiriDocument` |
+| Kiri asks whether to edit a file or to open it in the large-file viewer | 50 MB | `KiriDocument` |
+| Largest file that the editor opens | 250 MB, 500 MB with 16 GB of memory, 1 GB with 32 GB | `KiriDocument.editLimit` |
+| Memory for a text in the editor: normal / for a moment in Replace All | about 4 / 15 times the size of the file | measured |
+| Text that is saved off the main thread | 4,194,304 UTF-16 units | `KiriDocument` |
+| Time between two recovery copies of a text of 50 MB or more | 30 s | `KiriDocument` |
 | Lines from which Kiri calculates the width of a text that does not wrap | 5,000 | `EditorController` |
 | Tree-sitter limit, then the fallback lexer | 10 MB | `SyntaxHighlighter` |
 | Time limit for one parse | 2 s | `SyntaxEngine` |
 | Colors out of sight: largest text / one piece | 1,048,576 / 16,384 UTF-16 units | `SyntaxHighlighter` |
 | Colors out of sight after typing and scrolling stop | 0.25 s | `SyntaxHighlighter` |
 | Paragraphs that TextKit 2 keeps laid out. Above it, a fast scroll up can go too far | about 2,000 | macOS, measured |
-| Find on the main thread | 300,000 UTF-16 units | `FindController` |
+| Find on the main thread: while the user types a query / for Find Next and Replace All | 300,000 / 4,194,304 UTF-16 units | `FindController` |
 | Marked matches in the visible area | 3,000 | `EditorMarks` |
 | Text that Kiri reads to find the indentation | 65,536 UTF-16 units or 200 indented lines | `IndentStyle` |
 | Indentation again after typing stops | 0.3 s | `EditorController` |

@@ -57,7 +57,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 
 - **All text files.** Kiri detects the encoding and the line endings, and a save keeps them.
 - **Explicit save.** Only a save changes your file. Unsaved text survives a crash.
-- **Large files and live logs.** A log of many GB opens immediately, read-only. Kiri can search it and follow it while it grows.
+- **Large files and live logs.** A log of many GB opens immediately, read-only. Kiri can search it and follow it while it grows. You can edit files of up to 250 MB, or up to 1 GB on a Mac with enough memory.
 - **Pictures, videos, sounds, MIDI and archives** (zip, tar, 7z, pkg), read-only.
 - **Hex view** for all files. You can also change the bytes.
 - **Symbols of programs and libraries** of macOS, Linux, Android and Windows.

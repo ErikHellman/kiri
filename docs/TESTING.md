@@ -112,7 +112,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
-| [`-KiriLongTextTest`](#-kirilongtexttest) | The end of a text with 600,000 lines, and lines that do not wrap |
+| [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, and the limits for editing |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
@@ -319,10 +319,13 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 
 ### `-KiriLongTextTest`
 
-The test writes its own files to the temporary folder. `-KiriLongTextStage <name>` runs one stage alone: `end` or `width`.
+The test writes its own files to the temporary folder. `-KiriLongTextStage <name>` runs one stage alone: `end`, `width`, `save`, `find` or `limit`.
 
 - **`end`, a text of 600,000 lines, with Wrap Lines on and off:** ⌘↓, three keys at the end, a line up and undo each take less than one second. The caret shows at the end of the text.
 - **`width`, 5,000 lines that do not wrap:** the widest line (tabs, Chinese characters) is on one row and fits in the width of the text. A line that grows makes the text wider, and the editor scrolls to the caret. A text with short lines is as wide as the editor, also after the window changes its width.
+- **`save`:** a long text is saved off the main thread. The file has the text of the moment of the save, and what is typed during the save stays an unsaved change. The test also saves twice in a row, with an encoding that cannot hold the text, to a folder without write permission and under a new name, and it closes the tab during a save. A recovery copy waits for a save.
+- **`find`:** Find Next with the bar closed and Replace All run off the main thread. Replace All is one undo step. If the user types before it is ready, it changes nothing.
+- **`limit`, with small limits for the test:** Edit and Open Read-Only, the Edit button in the status bar, a file above the limit, a change on disk, and a recovery copy above the limit.
 
 ### `-KiriScrollTest`
 

@@ -226,6 +226,15 @@ extension SelfTest {
         await settle(50)
         report(doc.isDocumentEdited && doc.hasUnautosavedChanges && onDisk() == "xy12" + lines, "the file stays, and what came after the copy is still to be copied (\(doc.isDocumentEdited), \(doc.hasUnautosavedChanges))")
 
+        // The copy that AppKit makes by itself waits for a save.
+        var isSaved = false, answer: Error?
+        doc.save(to: folder.appendingPathComponent("elsewhere.txt"), ofType: fileType, for: .saveToOperation) { _ in isSaved = true }
+        let start = ContinuousClock.now
+        doc.autosave(withImplicitCancellability: true) { answer = $0 }
+        let held = (ContinuousClock.now - start) / .seconds(1)
+        report(!isSaved && (answer as? CocoaError)?.code == .userCancelled && held < 0.05, "a recovery copy waits for a save, and holds nothing up (\(Int(held * 1000)) ms)")
+        for _ in 0..<200 where !isSaved { await settle(20) }
+
         // Text that doesn't fit its encoding: the save says so, a copy doesn't.
         doc.setEncoding(.windowsLatin1)
         await type("漢")
@@ -308,8 +317,9 @@ extension SelfTest {
     /// Which files open in the editor: a large one when asked to, up to a
     /// limit. (Over limits of 4,096 and 100,000 bytes.)
     private static func longTextLimits(_ folder: URL) async {
-        report(KiriDocument.editLimit(memory: 8 << 30) == 250 << 20 && KiriDocument.editLimit(memory: 16 << 30) == 1 << 30,
-               "the editor opens 250 MB, or 1 GB with 16 GB of memory")
+        report(KiriDocument.editLimit(memory: 8 << 30) == 250 << 20 && KiriDocument.editLimit(memory: 16 << 30) == 500 << 20
+               && KiriDocument.editLimit(memory: 24 << 30) == 500 << 20 && KiriDocument.editLimit(memory: 32 << 30) == 1 << 30,
+               "the editor opens 250 MB, 500 MB with 16 GB of memory, or 1 GB with 32 GB")
         KiriDocument.largeFileThresholdForTests = 4096
         KiriDocument.editLimitForTests = 100_000
         defer {
