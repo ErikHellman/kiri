@@ -200,6 +200,8 @@ extension SelfTest {
                "the file keeps its permissions and attributes (\(mode.map { String($0, radix: 8) } ?? "none"))")
         text.undoManager?.undo()
         report(text.string.hasPrefix("x0"), "it is an undo step of its own")
+        await settle(20)
+        report(!doc.isDocumentEdited, "without it the document is as it was saved")
         text.undoManager?.redo()
         saved = await save()
         report(saved.error == nil && onDisk() == "xy" + lines && !doc.isDocumentEdited, "the next save has it, and the document has no changes")
@@ -211,6 +213,25 @@ extension SelfTest {
         typed("2")
         let second = await save()
         report(isFirstDone && second.error == nil && onDisk() == "xy12" + lines && !doc.isDocumentEdited, "a save during a save has all of the text")
+
+        // Key presses, as typing sends them: all through a save, and after it.
+        let length = text.string.utf16.count
+        await type("k")
+        isFirstDone = false
+        doc.save(to: doc.fileURL ?? url, ofType: fileType, for: .saveOperation) { _ in isFirstDone = true }
+        var after = 0
+        for _ in 0..<500 where after < 5 {
+            if isFirstDone { after += 1 }
+            pressKey("k", in: tab.window)
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        await settle(50)
+        let pressed = text.string.utf16.count - length
+        report(pressed > 6 && onDisk() == "xy12k" + lines && doc.isDocumentEdited && doc.hasUnautosavedChanges,
+               "keys that are pressed during a save and after it are changes that aren't saved (\(pressed - 1) keys)")
+        while text.string.utf16.count > length, text.undoManager?.canUndo == true { text.undoManager?.undo() }
+        saved = await save()
+        report(saved.error == nil && onDisk() == "xy12" + lines && !doc.isDocumentEdited, "undo takes them away again, and the next save has no changes left")
 
         // A recovery copy.
         await type("r")
@@ -259,6 +280,11 @@ extension SelfTest {
         report(saved.error == nil && doc.fileURL?.lastPathComponent == "other.txt" && doc.location == doc.fileURL && !doc.isDocumentEdited
                && onDisk(other) == "xy12rs漢" + lines, "Save As moves the document to the new file")
         report(copy.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false, "the recovery copy is gone after the save")
+        let third = folder.appendingPathComponent("third.txt")
+        saved = await save(to: third, .saveAsOperation) { typed("w") }
+        report(saved.error == nil && onDisk(third) == "xy12rs漢" + lines && doc.isDocumentEdited, "what is typed during Save As is a change too")
+        text.undoManager?.undo()
+        saved = await save(to: other, .saveAsOperation)
         await type("z")
         doc.save(to: other, ofType: fileType, for: .saveOperation) { _ in }
         doc.close()

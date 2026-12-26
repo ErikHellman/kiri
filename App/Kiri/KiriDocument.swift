@@ -54,8 +54,18 @@ extension UTType {
     override nonisolated class func canConcurrentlyReadDocuments(ofType typeName: String) -> Bool { false }
     override func canAsynchronouslyWrite(to url: URL, ofType typeName: String,
                                          for saveOperation: NSDocument.SaveOperationType) -> Bool {
-        holdsText && remote == nil && textLength >= Self.backgroundSaveLength
+        let isLong = holdsText && remote == nil && textLength >= Self.backgroundSaveLength
+        // AppKit asks this on the main thread as it starts to write.
+        if isLong { endTyping() }
+        changesInSave = isLong ? (super.changeCountToken(for: saveOperation), saveOperation) : nil
+        return isLong
     }
+
+    /// The changes that are in the save (or the recovery copy) that is being
+    /// written off the main thread. AppKit keeps count of them only for a
+    /// class that autosaves in place. For this one it clears all changes as
+    /// the save ends, also what was typed meanwhile (`updateChangeCount`).
+    @ObservationIgnored private var changesInSave: (token: Any, operation: NSDocument.SaveOperationType)?
 
     /// A text of at least this many UTF-16 units saves off the main thread.
     /// (A shorter one takes under 20 ms.)
@@ -652,7 +662,7 @@ extension UTType {
     /// A long text (`canAsynchronouslyWrite`): AppKit calls this on a thread
     /// of its own and holds the main thread until it hears that it can go
     /// on. That is as soon as the text is at hand as it is now: what is
-    /// typed from then on is not part of this save, and AppKit knows it.
+    /// typed from then on is not part of this save (`changesInSave`).
     private nonisolated func writeOffMain(to url: URL, isRecoveryCopy: Bool) throws {
         var file = withMainHeld { contents() }
         unblockUserInteraction()
@@ -675,8 +685,9 @@ extension UTType {
         }
     }
 
-    /// AppKit asks this on the main thread as it starts to write, after any
-    /// save before this one: what was typed while it waited is in this one,
+    /// Asked on the main thread as a save starts to write (by AppKit only
+    /// for a class that autosaves in place), after any save before this
+    /// one: what was typed while it waited is in this one,
     /// and what comes now is an undo step, and a change, of its own.
     override func changeCountToken(for saveOperation: NSDocument.SaveOperationType) -> Any {
         endTyping()
@@ -699,7 +710,10 @@ extension UTType {
         endTyping()
         writes += 1
         super.save(to: url, ofType: typeName, for: saveOperation) { error in
-            MainActor.assumeIsolated { self.writes -= 1 }
+            MainActor.assumeIsolated {
+                self.writes -= 1
+                if self.writes == 0 { self.changesInSave = nil }
+            }
             if error == nil, saveOperation != .autosaveElsewhereOperation {
                 MainActor.assumeIsolated {
                     PreviewTabs.keep(self)
@@ -907,6 +921,11 @@ extension UTType {
     /// changes before it has been read.)
     override func updateChangeCount(_ change: NSDocument.ChangeType) {
         if isReadOnly, pdf == nil || change != .changeReadOtherContents { return }
+        if change == .changeCleared || change == .changeAutosaved, let saved = changesInSave {
+            changesInSave = nil
+            updateChangeCount(withToken: saved.token, for: saved.operation)
+            return
+        }
         if [.changeDone, .changeUndone, .changeRedone].contains(change) {
             remote?.edited()
             FeedbackAsk.shared.edited(DocumentWindow.tab(of: self)?.model)
