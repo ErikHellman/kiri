@@ -6,10 +6,11 @@ A Swift package (tools 6.2, macOS 26) with the logic of the app. It is separate 
 |---|---|---|
 | `KiriKit` | The Honey design system, the text model, find, fuzzy matching, layout arithmetic, large files, archives, git blame and changes, multi-line edits, CSV tables | macOS and Linux |
 | `KiriSyntax` | Tree-sitter highlighting. The grammars are linked only on macOS | macOS |
-| `KiriMarkdown` | The HTML of the Markdown preview (with swift-markdown), front matter, and the files of the page in `Web/`: `preview.css`, `preview.js`, and copies of `mermaid.min.js` and `purify.min.js` | macOS and Linux |
+| `KiriMarkdown` | The HTML of the Markdown preview (with swift-markdown), front matter, the page's own `preview.css` and `preview.js` in `Page/` (compiled into the program), and copies of `mermaid.min.js` and `purify.min.js` in `Web/` | macOS and Linux |
 
 - Put logic here, with tests, if it can be tested without a window. Do not put it in `App/`.
 - `KiriKit` and `KiriMarkdown` use only Foundation. Put SwiftUI and AppKit code in `#if canImport(SwiftUI)`. Put calls that exist only in Darwin in `#if canImport(Darwin)`, with a branch for Glibc.
+- To read a resource after the launch, use `ResourceBundle.find`, not `Bundle.module`. `Bundle.module` stops the app if the user moved or deleted it while it runs.
 
 ## Documentation
 

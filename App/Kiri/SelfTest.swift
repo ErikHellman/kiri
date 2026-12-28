@@ -419,6 +419,8 @@ enum SelfTest {
         // Fast scrolling (`ScrollSelfTest.swift`).
         if scrollFlags(textView) { return }
         if longTextFlags() { return }
+        // The app moved away while it runs (`AppMovedSelfTest.swift`).
+        if appMovedFlags() { return }
         // Side by side (`SplitSelfTest.swift`).
         if splitFlags(textView) { return }
         // The command palette's flags (`PaletteSelfTest.swift`).

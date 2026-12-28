@@ -80,7 +80,13 @@ let package = Package(
         .target(
             name: "KiriMarkdown",
             dependencies: ["KiriKit", .product(name: "Markdown", package: "swift-markdown")],
-            resources: [.copy("Web")],
+            resources: [
+                // Mermaid and DOMPurify, read only for a diagram.
+                .copy("Web"),
+                // The page's own stylesheet and script, in the program: a
+                // preview needs them, also when the app's files are gone.
+                .embedInCode("Page"),
+            ],
             swiftSettings: swiftSettings
         ),
         .testTarget(name: "KiriKitTests", dependencies: ["KiriKit"], swiftSettings: swiftSettings),

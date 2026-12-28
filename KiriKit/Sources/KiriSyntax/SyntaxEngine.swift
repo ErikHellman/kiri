@@ -41,8 +41,9 @@ public final class SyntaxGrammar: @unchecked Sendable {
     init(id: String, language: OpaquePointer, inline: SyntaxGrammar? = nil) throws {
         self.id = id
         self.language = SwiftTreeSitter.Language(language)
-        guard let url = Bundle.module.url(forResource: "highlights", withExtension: "scm",
-                                          subdirectory: "Queries/\(id)") else {
+        // (Without the query, `forLanguage` has no grammar, and the lexer colors the text.)
+        guard let url = ResourceBundle.find("KiriSyntax", or: .module)?.url(forResource: "highlights", withExtension: "scm",
+                                                                            subdirectory: "Queries/\(id)") else {
             throw CocoaError(.fileNoSuchFile)
         }
         highlights = try Query(language: self.language, data: Data(contentsOf: url))
