@@ -42,6 +42,13 @@ import Testing
         #expect(applied(edit, to: text) == "a:\n  b: 1\n  c: 2\nd:   3\n")
     }
 
+    @Test func onlySpacesSelectedInALineOfYAMLIsThatLine() async throws {
+        let text = "a:    1\n\nb:    2\n"
+        #expect(applied(try await run(text, selecting: "  ", as: "yaml"), to: text) == "a: 1\n\nb:    2\n")
+        // Over a line break it is no line's.
+        await #expect(throws: FormatError.self) { try await run(text, selecting: "\n\n", as: "yaml") }
+    }
+
     @Test func anErrorInASelectionIsInThePlaceOfTheText() async throws {
         let text = "{\"é\": 1, \"b\": [1 2]}"
         do {

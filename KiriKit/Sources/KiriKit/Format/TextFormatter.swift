@@ -219,6 +219,11 @@ public struct FormatRequest: Sendable {
     static func widened(_ selection: Range<Int>, to scope: FormatScope, in text: NSString) -> Range<Int> {
         func isBlank(_ i: Int) -> Bool { [0x20, 0x09, 0x0A, 0x0D].contains(text.character(at: i)) }
         var lower = selection.lowerBound, upper = min(selection.upperBound, text.length)
+        // Only spaces inside a line: it is about that line.
+        if scope == .lines, lower < upper, (lower..<upper).allSatisfy({ isBlank($0) && text.character(at: $0) != 0x0A }) {
+            let line = text.lineRange(for: NSRange(location: lower, length: upper - lower))
+            (lower, upper) = (line.location, NSMaxRange(line))
+        }
         while lower < upper, isBlank(lower) { lower += 1 }
         while upper > lower, isBlank(upper - 1) { upper -= 1 }
         guard scope == .lines, lower < upper else { return lower..<upper }
