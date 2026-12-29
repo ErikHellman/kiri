@@ -78,13 +78,7 @@ enum Telemetry {
         Vaka.start(Vaka.Options(
             key: ingestKey,
             endpoint: endpoint,
-            environment: {
-                #if DEBUG
-                "debug"
-                #else
-                "production"
-                #endif
-            }(),
+            environment: environment(version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String),
             crashReporting: crashes,
             sessionTracking: analytics,
             appHangDetection: crashes,
@@ -92,6 +86,17 @@ enum Telemetry {
         ))
         if crashes { askAfterCrash() }
         if analytics { launched() }
+    }
+
+    /// "production" is a release only, so that Vaka can tell its reports from
+    /// those of a build made on a developer's Mac. Such a build has the
+    /// version of `App/project.yml`; release.yml sets the real one.
+    static func environment(version: String?) -> String {
+        #if DEBUG
+        return "debug"
+        #else
+        return version == nil || version == "0.1.0" ? "development" : "production"
+        #endif
     }
 
     /// A switch in Settings changed. On: sending starts now (the SDK's own

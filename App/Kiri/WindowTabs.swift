@@ -435,10 +435,28 @@ import SwiftUI
         on(.NSUndoManagerDidRedoChange)
         on(FolderSessions.didChange)
         on(PreviewTabs.didChange)
-        // Not what keeps the strip current (the self-test runs without
-        // it): a net under whatever changes a document's state by a path
-        // none of the above sees.
-        safetyNet = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+        // The net below rests while Kiri is not the active app.
+        runSafetyNet(NSApp.isActive)
+        for (name, active) in [(NSApplication.didBecomeActiveNotification, true), (NSApplication.didResignActiveNotification, false)] {
+            tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.runSafetyNet(active)
+                    if active { self?.setNeedsRefresh() }
+                }
+            })
+        }
+    }
+
+    /// Not what keeps the strip current (the self-test runs without it): a
+    /// net under whatever changes a document's state by a path that nothing
+    /// in `attach` sees. A Kiri in the background has none, so that it
+    /// doesn't wake the Mac, or read memory that macOS has put away, every
+    /// two seconds for nothing.
+    private func runSafetyNet(_ runs: Bool) {
+        safetyNet?.invalidate()
+        safetyNet = nil
+        guard runs else { return }
+        let timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 #if DEBUG || KIRI_SELFTEST
                 guard Self.safetyNetEnabled else { return }
@@ -446,6 +464,8 @@ import SwiftUI
                 self?.refresh()
             }
         }
+        timer.tolerance = 0.5
+        safetyNet = timer
     }
 
     // MARK: The list

@@ -2336,6 +2336,19 @@ enum SelfTest {
         let resolved = URL(fileURLWithPath: other).resolvingSymlinksInPath().path
         report(states == [.missing, .installed, .other(resolved), .missing, .other(resolved)],
                "the kiri command is installed when its link is this copy's, another copy's when it leads elsewhere, missing when it leads nowhere (\(states))")
+        // The password prompt of its installation can stay for minutes:
+        // Kiri goes on meanwhile, and hears how it ended.
+        final class Ends { var all: [Bool] = [] }
+        let ends = Ends()
+        let asked = clock.now
+        CLIInstaller.run("/bin/sh", ["-c", "sleep 1"]) { ends.all.append($0) }
+        let returned = clock.now - asked
+        let heard = await wait(5) { !ends.all.isEmpty }
+        CLIInstaller.run("/bin/sh", ["-c", "exit 1"]) { ends.all.append($0) }
+        CLIInstaller.run("/nowhere/kiri-none", []) { ends.all.append($0) }
+        _ = await wait(5) { ends.all.count == 3 }
+        report(returned < .milliseconds(500) && heard && ends.all.count == 3 && ends.all.first == true && !ends.all.dropFirst().contains(true),
+               "Kiri doesn't wait for the program that installs the kiri command, and hears whether it worked (back after \(Int(returned / .milliseconds(1))) ms, \(ends.all))")
 
         report(!controller.model.showsStartHint && !ktv.string.isEmpty, "a file with text in it has no first-run hint")
 

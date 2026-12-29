@@ -110,7 +110,7 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `Indentation` (what a file indents with, and why), `EditorConfig` (the indentation in `.editorconfig` files) |
+| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (the indentation in `.editorconfig` files) |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
@@ -369,6 +369,7 @@ flowchart LR
 
 - **The text storage is the source of truth.** `EditorController` copies the text to the document after each edit.
 - `LineIndex` maps offsets to lines. It changes only the lines that an edit touches. It reads the text in blocks, because the text of an editor is an `NSString`: in a release build, a walk through its `utf16` view, or a conversion to UTF-8, is much slower.
+- `CharacterCount` counts the characters before the caret for the status bar, at each move of the caret. It also reads the text in blocks, for the same reason. While a text loads, `EditorController` does not count.
 - **Long texts:** two defaults of AppKit make TextKit 2 lay out all lines of a long text, which takes seconds. Kiri changes both:
   - The text container is 10,000,000 points high by default, about 530,000 lines. Kiri gives it no limit. With the default, each step to the end of a taller text and each key there lays out the whole text.
   - With Wrap Lines off, AppKit lays out every line to find the widest one. From 5,000 lines on, Kiri calculates the width with `LineWidth` from the number of letters in each line.
@@ -786,7 +787,7 @@ sequenceDiagram
 
 | Type | Service | Notes |
 |---|---|---|
-| `Telemetry` | Vaka (`https://vaka.hellman.cloud`) | Crash reports and usage counts, each with its own switch in Settings. A launch with a `-Kiri…` argument sends nothing |
+| `Telemetry` | Vaka (`https://vaka.hellman.cloud`) | Crash reports and usage counts, each with its own switch in Settings. A launch with a `-Kiri…` argument sends nothing. The environment is `production` only for a release. A Release build with the version of `App/project.yml` is `development`, and a Debug build is `debug` |
 | `FeedbackWindow` | Vaka | The user's note, plus an email address and a screenshot if the user adds them. The address is only in the feedback, never in an event or in the preferences |
 | `AboutWindow` | None | Kiri ▸ About Kiri. Shows the version and opens the website, the issues on GitHub or `FeedbackWindow` |
 | `FeedbackAsk` | None | Asks "What is missing in Kiri?" one time, over the editor. The answer goes through `FeedbackWindow`, with the tag `prompt = missing` |
@@ -814,6 +815,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Fonts, certificates, MIDI files and RTF | A global queue | The content. A number stops an old answer |
 | CSV text to a table, sort, filter, value lists, and the width of a column | Detached task. The filter also uses all cores | A new `TableContent`. A cancel token stops an old one |
 | Git | Subprocess, off the main thread | Parsed result for the tab or the repository |
+| Installing the `kiri` command with an administrator password | `osascript` in a subprocess, because the system can wait for the password for a long time | `OnMain.run` |
 | Files on a host | ssh subprocesses. `SSHConnection` is an actor, `SFTPClient` has a lock. Detached tasks | `OnMain.run`, which also works while the app quits. An attempt number stops an old answer |
 | Copy of a followed log | The reading thread of the channel writes the file | The size check of `LargeFileViewer` |
 | Keychain | Queue `se.hellsoft.kiri.keychain` | `OnMain.run` |
@@ -933,6 +935,7 @@ These values are in the code. Search for the name before you change one, and cor
 | The list of recent files is read again after Kiri becomes active / not if a file was noted in the last | 2 s / 10 s | `RecentDocuments` |
 | Open subfolders are saved after the last change | 1 s | `FolderExpansion` |
 | Saved subfolders of a host that Kiri reads at a time | 8 | `FolderExpansion` |
+| A window reads the state of its tabs again, only while Kiri is the active app. Notifications keep the tabs current; this is a second check | 2 s | `WindowTabs` |
 | Recovery copy after an edit | 5 s | `KiriAppDelegate` |
 | Days of use before the question for feedback / pause after a file opens | 3 / 20 s | `FeedbackAskPlan` |
 | Git time limit | 20 s | `GitRunner` |

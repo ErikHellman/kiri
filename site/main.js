@@ -105,7 +105,8 @@ function update(video) {
   // source stops the clip, so set the source first.
   near.add(video);
   load(video);
-  video.play().catch(() => {});
+  // (Some browsers return no promise.)
+  video.play()?.catch(() => {});
 }
 
 const loader = new IntersectionObserver((entries) => {
