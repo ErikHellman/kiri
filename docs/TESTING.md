@@ -316,11 +316,14 @@ The test writes its own JSON and YAML files to the temporary folder.
 - As plain text, nothing is folded and the commands are off.
 - ↑, ↓, ← and → pass over the hidden lines. ⇧↓ selects them and they stay folded.
 - An edit above a folded part, and its undo. An edit into the part opens it. Go to Line and a match of find also open it.
-- A part that goes to the end of the text, with and without a last line ending.
+- Each `move…` command with and without selection, from both sides of the hidden lines. No caret stops in them.
+- A part that goes to the end of the text, with and without a last line ending. The caret at the end opens it.
+- Drags of the scroller in a short text, with half of it folded and with each record folded.
+- Folds, scrolls and keys at random. The screen is never empty and shows the correct lines. `-KiriFoldSteps <number>` runs only this part, with that number of steps. `-KiriFoldSeed <number>` changes the sequence.
 
 ### `-KiriFoldPerfTest`
 
-`-KiriFoldPerfMB <size>` gives the size of the JSON text that the test makes. It prints a `FOLDPERF` line with the median and the longest time on the main thread for typing, scrolling, going to the end, folding and unfolding. It does so without folding, with nothing folded, with half of the text folded and with each record folded. Use a Release build with `KIRI_SELFTEST`. The limit in [ARCHITECTURE.md](../ARCHITECTURE.md#18-limits-and-timings) comes from these numbers.
+`-KiriFoldPerfMB <size>` gives the size of the JSON text that the test makes. It prints a `FOLDPERF` line with the median and the longest time on the main thread for typing, scrolling, going to the end, jumps and drags of the scroller, folding and unfolding. It does so without folding, with nothing folded, with half of the text folded and with each record folded. Use a Release build with `KIRI_SELFTEST`. The limit in [ARCHITECTURE.md](../ARCHITECTURE.md#18-limits-and-timings) comes from these numbers.
 
 ### `-KiriMultiCaretTest`
 

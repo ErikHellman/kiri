@@ -392,6 +392,19 @@ The effects are Core Animation layers above or below the text. They never change
 | `CaretLayers` | The extra carets and selections of multi-line editing |
 | `FoldBadges` | "⋯" at the end of a folded line, only in the visible area |
 
+### Folding
+
+`EditorFolding` folds the data files of a tab: JSON, YAML and the other formats with a `FoldStyle`.
+
+- `FoldRegion` (KiriKit) finds the lines that can fold, off the main thread. `FoldedText` (KiriKit) keeps what is folded and moves it with each edit.
+- **Folding never changes the text.** `FoldingContentStorage` gives the text to TextKit 2 and jumps over the hidden paragraphs. Offsets, the selection, copy, find and undo use all of the text. With no folds, the cost is one check for each call.
+- After a fold, `KiriTextView.foldsChanged` invalidates the layout of the changed lines with `invalidateLayout(for:)`. Do not use an attribute edit for this. After an attribute edit of all the text, TextKit 2 can need seconds to find a place again.
+- The hidden lines make the height estimates of TextKit 2 wrong. This has two effects:
+  - The drag of the scroller uses the same protection as a long text (`KiriTextView.scrolledByHand`), also in a short text.
+  - In rare cases a scroll shows an empty screen. `fillBlankScreen` looks for this after each layout, and lays out the text again. If that does not help, it unfolds all.
+- Do not use `relocateViewport(to:)` with folds. It can take seconds. Use `scrollRangeToVisible` and correct the position, as `applyPendingPosition` does.
+- A caret that goes into hidden lines opens them. The arrow keys pass over them (`EditorFolding.passing`). A caret at the end of the text also opens a fold that goes to the end, because no visible line can show it.
+
 ### Multi-line editing
 
 `EditorCarets` keeps the extra carets. The first caret is the normal selection of the text view. `MultiCaret` and `TextEdits` in KiriKit calculate where the carets go and which edits one key makes. One group of edits is one undo step.
