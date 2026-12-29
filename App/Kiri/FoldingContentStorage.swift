@@ -140,6 +140,8 @@ extension KiriTextView {
         let visible = visibleRect.offsetBy(dx: 0, dy: -textContainerOrigin.y)
         guard visible.height > 0 else { return true }
         guard let viewport = tlm.textViewportLayoutController.viewportRange else { return window?.occlusionState.contains(.visible) != true }
+        // (After a key it can be only the caret's place, with all in place.)
+        guard !viewport.isEmpty else { return true }
         var top: CGFloat?, bottom: CGFloat = 0, reachesEnd = false
         tlm.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
             let frame = fragment.layoutFragmentFrame

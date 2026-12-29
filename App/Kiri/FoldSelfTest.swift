@@ -67,12 +67,15 @@ extension SelfTest {
         let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kiri-fold-test-\(getpid())")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        await foldCommands(folder)
-        await foldCaret(folder)
-        await foldMoves(folder)
-        await foldYAML(folder)
-        await foldDrag(folder)
+        // (With a number of random steps, only those.)
         let steps = UserDefaults.standard.integer(forKey: "KiriFoldSteps")
+        if steps == 0 {
+            await foldCommands(folder)
+            await foldCaret(folder)
+            await foldMoves(folder)
+            await foldYAML(folder)
+            await foldDrag(folder)
+        }
         await foldAnywhere(folder, steps: steps > 0 ? steps : 300)
         window.makeKeyAndOrderFront(nil)
         FrontEditor.shared.selfTestMain(window)
@@ -103,19 +106,21 @@ extension SelfTest {
         }
         report(folding.regions.map(\.line) == [0, 2, 3, 9] && gutter.showsFolds, "a JSON file has its objects and arrays to fold (\(folding.regions))")
         report(shownLines(tab) == all, "at first all of its lines show (\(shownLines(tab)))")
-        let height = text.frame.height
+        // (Of the text: the view is as high as the window at least.)
+        func textHeight() -> CGFloat { text.textLayoutManager?.usageBoundsForTextContainer.height ?? 0 }
+        let height = textHeight()
 
         text.setSelectedRange((text.string as NSString).range(of: "Willi"))
         await choose(KiriCommands.foldTitle)
         report(shownLines(tab) == [1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15], "Fold takes the array around the caret away (\(shownLines(tab)))")
         report(tab.model.line == 4, "and puts the caret on the line that stays (\(tab.model.line))")
-        report(text.frame.height < height, "the text is shorter (\(text.frame.height) of \(height))")
+        report(textHeight() < height, "the text is shorter (\(textHeight()) of \(height))")
         await choose(KiriCommands.foldTitle)
         report(shownLines(tab) == [1, 2, 3, 9, 10, 11, 12, 13, 14, 15], "again, the object around that (\(shownLines(tab)))")
         await choose(KiriCommands.unfoldTitle)
         report(shownLines(tab) == [1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15], "Unfold opens it, and the array in it stays folded (\(shownLines(tab)))")
         await choose(KiriCommands.unfoldAllTitle)
-        report(shownLines(tab) == all && abs(text.frame.height - height) < 1, "Unfold All brings all lines back (\(text.frame.height) of \(height))")
+        report(shownLines(tab) == all && abs(textHeight() - height) < 1, "Unfold All brings all lines back (\(textHeight()) of \(height))")
         await choose(KiriCommands.foldAllTitle)
         report(shownLines(tab) == [1, 2, 3, 9, 10, 12, 13, 14, 15], "Fold All leaves the outermost object open (\(shownLines(tab)))")
         report(text.string == foldJSON && !tab.document.isDocumentEdited && tab.document.undoManager?.canUndo == false,
@@ -302,6 +307,24 @@ extension SelfTest {
         await closeFoldTab(tab)
     }
 
+    /// Whether the picture of the visible area has text all the way down,
+    /// or to the end of the text: something in each band of two lines.
+    private static func drawsText(_ text: KiriTextView) -> Bool {
+        let visible = text.visibleRect
+        var bottom: CGFloat = 0
+        text.forEachVisibleLine(lineIndex: (text.delegate as? EditorController)?.currentLineIndex ?? LineIndex()) { _, top, height, _ in bottom = top + height }
+        guard let picture = text.bitmapImageRepForCachingDisplay(in: visible), picture.bitsPerPixel == 32 else { return false }
+        text.cacheDisplay(in: visible, to: picture)
+        guard let data = picture.bitmapData else { return false }
+        let scale = CGFloat(picture.pixelsHigh) / visible.height, alpha = picture.bitmapFormat.contains(.alphaFirst) ? 0 : 3
+        let band = Int(40 * scale), end = Int(min(bottom - 20, visible.height) * scale)
+        return stride(from: 0, to: end - band, by: band).allSatisfy { top in
+            (top..<top + band).contains { y in
+                stride(from: 0, to: picture.pixelsWide, by: 1).contains { data[y * picture.bytesPerRow + $0 * 4 + alpha] > 128 }
+            }
+        }
+    }
+
     /// Folds, scrolls and keys at random (`-KiriFoldSteps`, `-KiriFoldSeed`):
     /// the screen is never blank, and has the lines that it should.
     private static func foldAnywhere(_ folder: URL, steps: Int) async {
@@ -328,7 +351,7 @@ extension SelfTest {
             switch next(10) {
             case 0...3:
                 let near = shownLines(tab).first ?? 1
-                folding.toggle(line: next(2) == 0 ? next(tab.controller.lineCount) : max(0, near + next(60) - 10))
+                folding.toggle(line: next(2) == 0 ? next(tab.controller.lineCount) : min(max(0, near + next(60) - 10), tab.controller.lineCount - 1))
             case 4: if folding.folded.isEmpty { folding.foldAll() } else if next(3) == 0 { folding.unfoldAll() }
             case 5...7: scroll(to: clip.bounds.minY + CGFloat(next(3000) - 1500))
             case 8: scroll(to: text.frame.height * CGFloat(next(1000)) / 1000)
@@ -340,7 +363,7 @@ extension SelfTest {
             tab.container.layoutSubtreeIfNeeded()
             await settle(1)
             tab.container.layoutSubtreeIfNeeded()
-            if !text.screenIsFull { blank.append(step) }
+            if !drawsText(text) { blank.append(step) }
             let lines = shownLines(tab), index = tab.controller.currentLineIndex
             if let first = lines.first, let last = lines.last,
                lines != (first...last).filter({ folding.folded.hiddenPart(at: index.starts[$0 - 1]) == nil || index.starts[$0 - 1] == index.length }) {
