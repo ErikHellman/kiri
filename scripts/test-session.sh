@@ -125,7 +125,8 @@ clean() {
     name=${name%.app}
     "$register" -u "$copy" 2>/dev/null
     defaults delete "$prefix.$name" 2>/dev/null
-    rm -rf "$HOME/Library/Caches/$prefix.${name:?}" "$HOME/Library/HTTPStorages/$prefix.${name:?}"
+    rm -rf "$HOME/Library/Caches/$prefix.${name:?}" "$HOME/Library/HTTPStorages/$prefix.${name:?}" \
+      "$HOME/Library/Preferences/$prefix.${name:?}.plist"
   done
   [ -n "${KEEP:-}" ] && echo "Logs: $work" || rm -rf "${work:?}"
 }
