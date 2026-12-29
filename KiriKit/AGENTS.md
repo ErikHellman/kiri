@@ -31,13 +31,13 @@ Update `ARCHITECTURE.md` and the root `README.md` in the same pull request as th
 ## Generated and copied files
 
 - `scripts/themes/make-themes.py` generates `Sources/KiriKit/HoneyThemes.swift` and `scripts/themes/themes.json`. Change the script and run it again. Do not edit the output.
-- `Sources/KiriSyntax/Queries/<id>/*.scm` are copies from the pinned grammars. Their licenses are in `Queries/LICENSES.txt`. SwiftLint ignores them.
+- `Sources/KiriSyntax/Queries/<id>/*.scm` are copies from the pinned grammars. `LICENSES.txt` names the ones that Kiri changed. Their licenses are in `Queries/LICENSES.txt`. SwiftLint ignores them.
 
 ## Adding a Tree-sitter language
 
 1. **`Package.swift`:** add the grammar to `grammars`, pinned to an exact release. Then run `scripts/packages.sh update` on a Mac and commit both `Package.resolved` files.
 2. **`Sources/KiriKit/Language.swift`:** add the `Language` (id, name, extensions, comment) and its place in `Language.all`. Add its icon in `FileIcon.swift`.
-3. **`Sources/KiriSyntax/SyntaxEngine.swift`:** add the id to `supportedIDs` and the grammar to the switch. Copy `Queries/<id>/highlights.scm` from the grammar, and add its license to `LICENSES.txt`.
+3. **`Sources/KiriSyntax/SyntaxEngine.swift`:** add the id to `supportedIDs` and the grammar to the switch. Copy `Queries/<id>/highlights.scm` from the grammar, and add its license to `LICENSES.txt`. Languages can share a grammar and a query (`queries:`, as Terraform, OpenTofu and HCL do).
 4. **Tests:** add a sample with its expected spans to `KiriSyntaxTests/SyntaxTests.swift`, and the detection of the file name to `KiriKitTests/DocumentModelTests.swift`.
 5. **Documentation:** add the language to the lists in `README.md` and `docs/FEATURES.md`.
 

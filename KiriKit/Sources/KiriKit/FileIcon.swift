@@ -29,6 +29,7 @@ public struct FileIcon: Hashable, Sendable {
     private static let table = "tablecells"
     private static let prose = "doc.richtext"
     private static let database = "cylinder"
+    private static let infrastructure = "square.stack.3d.up"
 
     /// By language id. Markup shares the code shape (it is tags) in the
     /// tag color; folders are amber, so no file is (`heading`, the amber
@@ -63,6 +64,9 @@ public struct FileIcon: Hashable, Sendable {
         Language.shell.id: FileIcon(symbol: script, tint: .string),
         Language.makefile.id: FileIcon(symbol: script, tint: .property),
         Language.dockerfile.id: FileIcon(symbol: script, tint: .function),
+        Language.terraform.id: FileIcon(symbol: infrastructure, tint: .keyword),
+        Language.openTofu.id: FileIcon(symbol: infrastructure, tint: .attribute),
+        Language.hcl.id: FileIcon(symbol: infrastructure, tint: .property),
         Language.batch.id: FileIcon(symbol: script, tint: .attribute),
         Language.powershell.id: FileIcon(symbol: script, tint: .function),
         Language.diff.id: FileIcon(symbol: "plus.forwardslash.minus", tint: .string),

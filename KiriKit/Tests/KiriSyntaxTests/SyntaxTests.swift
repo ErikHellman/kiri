@@ -52,6 +52,29 @@ let samples: [(id: String, text: String, expect: [(String, SyntaxKind)])] = [
     ("zig",
      "const std = @import(\"std\");\n// c\npub fn main() void {\n    const x: u32 = 42;\n    _ = x;\n}\n",
      [("const", .keyword), ("fn", .keyword), ("// c", .comment), ("42", .number), ("\"std\"", .string), ("main", .function), ("u32", .type)]),
+    ("terraform", terraformSample, terraformExpect),
+    ("opentofu", terraformSample, terraformExpect),
+    ("hcl", terraformSample, terraformExpect),
+]
+
+/// Terraform, OpenTofu and HCL have one grammar and one query.
+private let terraformSample = """
+# c
+variable "sizes" { type = map(string) }
+resource "aws_instance" "web" {
+  count = var.enabled ? 2 : 0
+  name  = "web-${upper(local.zone)}"
+  ingress { from_port = 80 }
+  user_data = <<-EOT
+    hello ${each.key}
+  EOT
+}
+
+"""
+private let terraformExpect: [(String, SyntaxKind)] = [
+    ("# c", .comment), ("resource", .keyword), ("\"aws_instance\"", .string), ("string", .type), ("map", .type),
+    ("var", .keyword), ("enabled", .property), ("count", .property), ("80", .number), ("upper", .function),
+    ("${", .escape), ("ingress", .type), ("EOT", .keyword), ("each", .keyword),
 ]
 
 func text(of span: SyntaxSpan, in s: String) -> String {

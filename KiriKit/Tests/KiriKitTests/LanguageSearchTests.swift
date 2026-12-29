@@ -35,6 +35,9 @@ struct LanguageSearchTests {
         #expect(first("py") == .python)
         #expect(first("h") == .c)
         #expect(first("hpp") == .cpp)
+        #expect(first("tf") == .terraform)
+        #expect(first("opentofu") == .openTofu)
+        #expect(first("hcl") == .hcl)
         #expect(first("Gemfile") == .ruby)
         #expect(first("Dockerfile") == .dockerfile)
     }

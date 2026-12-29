@@ -216,7 +216,8 @@ A level has at most 8 spaces. A new selection does not change the text that is t
 
 ## Syntax highlighting
 
-- Tree-sitter colors Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++ and Zig.
+- Tree-sitter colors Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++, Zig, Terraform, OpenTofu and HCL.
+- Terraform is `.tf`, `.tfvars`, `.tfbackend`, `.tftest.hcl` and its other `.tf….hcl` files, `.terraformrc` and `.terraform.lock.hcl`. OpenTofu is `.tofu`, `.tofutest.hcl` and `.tofurc`. All other `.hcl` files (Terragrunt, Packer) and `.nomad` are HCL. State files (`.tfstate`) are JSON.
 - A small built-in lexer colors other formats, for example TOML, INI, XML, CSV, SQL, Ruby, Objective-C, Makefile, Dockerfile, patches and diffs, PowerShell, batch files, calendars and mails. It also colors files larger than 10 MB.
 - Kiri colors the visible text first, and the rest when you pause. In a text of more than about one million characters it colors only the visible part, so large files stay fast. In a file of more than 10 MB, the colors are simpler: strings, numbers, line comments and common keywords.
 
@@ -596,7 +597,7 @@ Kiri never becomes the default app by itself. In Settings ▸ Default app, you s
 |---|---|
 | Text and Markdown | Plain text, Markdown, logs |
 | Data files | CSV, JSON, YAML, XML, TOML, TSV, INI |
-| Source code | C, C++, C#, CSS, diffs, Go, Java, JavaScript, JSX, Kotlin, Objective-C, Python, Ruby, Rust, shell scripts, SQL, Swift, TSX, Zig |
+| Source code | C, C++, C#, CSS, diffs, Go, HCL, Java, JavaScript, JSX, Kotlin, Objective-C, OpenTofu, Python, Ruby, Rust, shell scripts, SQL, Swift, Terraform, Terraform variables, TSX, Zig |
 
 - Each group shows the apps that open its files now.
 - **Use Kiri** changes all files of the group. macOS can ask you about each type of file. If you select Keep, that type does not change, and Kiri tells you.

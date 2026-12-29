@@ -258,6 +258,24 @@ import Testing
         #expect(Language.detect(fileName: "Dockerfile.dev") == .dockerfile)
     }
 
+    @Test func terraformAndOpenTofu() {
+        for name in ["main.tf", "prod.auto.tfvars", "s3.tfbackend", "main.tftest.hcl", "aws.tfmock.hcl", "app.tfcomponent.hcl",
+                     "app.tfdeploy.hcl", "all.tfquery.hcl", ".terraform.lock.hcl", ".terraformrc", "terraform.rc", "MAIN.TF"] {
+            #expect(Language.detect(fileName: name) == .terraform, "\(name)")
+        }
+        for name in ["main.tofu", "main.tofutest.hcl", ".tofurc", "tofu.rc"] {
+            #expect(Language.detect(fileName: name) == .openTofu, "\(name)")
+        }
+        for name in ["terragrunt.hcl", "image.pkr.hcl", "job.nomad", ".tflint.hcl", "tftest.hcl"] {
+            #expect(Language.detect(fileName: name) == .hcl, "\(name)")
+        }
+        for name in ["main.tf.json", "main.tofu.json", "terraform.tfstate", "terraform.tfstate.backup"] {
+            #expect(Language.detect(fileName: name) == .json, "\(name)")
+        }
+        #expect(Language.detect(fileName: "notes.backup") == .plainText)
+        #expect(Language.terraform.indent == .spaces(2))
+    }
+
     @Test func byShebang() {
         #expect(Language.detect(fileName: "run", firstLine: "#!/usr/bin/env python3") == .python)
         #expect(Language.detect(fileName: "run", firstLine: "#!/bin/zsh") == .shell)

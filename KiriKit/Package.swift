@@ -43,6 +43,8 @@ let grammars: [(url: String, version: Version, package: String, product: String)
     ("https://github.com/tree-sitter/tree-sitter-c", "0.24.2", "tree-sitter-c", "TreeSitterC"),
     ("https://github.com/tree-sitter/tree-sitter-cpp", "0.23.4", "tree-sitter-cpp", "TreeSitterCPP"),
     ("https://github.com/tree-sitter-grammars/tree-sitter-zig", "1.1.2", "tree-sitter-zig", "TreeSitterZig"),
+    // Also Terraform and OpenTofu. (1.2.0 wants a swift-tree-sitter 0.25, a tag that upstream deleted.)
+    ("https://github.com/tree-sitter-grammars/tree-sitter-hcl", "1.1.1", "tree-sitter-hcl", "TreeSitterHCL"),
 ]
 
 let package = Package(
