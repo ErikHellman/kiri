@@ -231,6 +231,7 @@ Important points:
 - **A window has one or two slots.** The slots have fixed identities. A split shows a second tab, or the preview of the selected tab, in the second slot. `SplitLayout` in KiriKit holds the arithmetic.
 - **A slot shows one view.** It takes the first one that the tab has: hex view, large-file viewer, media viewer, preview, editor.
 - **Undo belongs to the document**, not to the window.
+- **A closed document leaves the memory**, with its text. Thus nothing that a document keeps may hold the document strongly, for example an `onChange` of `withObservationTracking`. `-KiriClosedFilesTest` checks this.
 - **The preview tab** (`PreviewTab.swift`) shows files that the user looks through in the sidebar. An edit, a save, a double-click or Return keeps the tab.
 - **Restoration:** `TabRestoration` stores each tab as a bookmark, a path and a recovery copy, plus the split and the folder. `FrameKeeper` stores the window frame.
 
