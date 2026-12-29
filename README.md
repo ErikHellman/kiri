@@ -254,6 +254,7 @@ cd App && xcodegen && ../scripts/packages.sh lock && open Kiri.xcodeproj
 - **Signing:** set `DEVELOPMENT_TEAM` in `App/project.yml` for Xcode, or `SIGN_IDENTITY` for `scripts/build.sh`.
 - **Locked packages:** `App/Package.resolved` and `KiriKit/Package.resolved` lock each Swift package to a commit. A build fails if it needs a different commit. Thus a moved version tag cannot change the build. After you change a version in `App/project.yml` or `KiriKit/Package.swift`, run `scripts/packages.sh update`, review the result and commit both files.
 - **Disk image:** `scripts/dmg.sh` needs Python 3.10 or later. It installs a pinned [dmgbuild](https://github.com/dmgbuild/dmgbuild) into `build/dmg-venv`. `--open` mounts the result.
+- **Old builds in Open With:** macOS adds each build to Open With in Finder, as version 0.1.0. `scripts/clean-open-with.sh` lists these copies, asks, removes their entries and moves them to the Trash. It does not change `/Applications/Kiri.app`. `--dry-run` only lists them.
 - **Release:** a version tag starts the release workflow on GitHub. See [docs/RELEASING.md](docs/RELEASING.md).
 
 To run the unit tests, on macOS or Linux:
