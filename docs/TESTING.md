@@ -66,6 +66,9 @@ cd KiriKit && swift test
 | Status bar texts | `StatusTextTests` |
 | Indentation: reading it from a text, and the order of its sources | `IndentationTests` |
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
+| The formatters: the layout, comments, errors and their place, deep nesting, time limits | `JSONFormatterTests`, `YAMLFormatterTests`, `TOMLXMLFormatterTests` (TOML and XML) |
+| Format Document: the selection, the smallest edit, the caret, the text of a problem | `FormatRequestTests` |
+| Format Document: the rules of `.editorconfig` and Prettier, and their order | `FormatRulesTests` |
 | Text zoom | `TextZoomScaleTests` |
 | Release notes | `ReleaseNotesTests` |
 | The resources of an app that is gone from its place | `ResourceBundleTests` |
@@ -79,7 +82,7 @@ cd KiriKit && swift test
 | Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
 | Mails: parts, encodings, attachments, safety | `MailPageTests` |
 | Safety of the preview: links, pictures, raw HTML | `PreviewSafetyTests` |
-| The help: the rules for its articles, the search with 126 questions, what is sent | `HelpTests`, `HelpQuestions` |
+| The help: the rules for its articles, the search with 128 questions, what is sent | `HelpTests`, `HelpQuestions` |
 | Tree-sitter highlighting | `SyntaxTests`, `SyntaxRunTests` (spans as runs, colors that move with an edit) |
 
 The scripts have tests in `scripts/tests`. The `linux` job in CI runs them.
@@ -115,6 +118,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriBranchTest`](#-kiribranchtest) | Git branch |
 | [`-KiriTitleBarTest`](#-kirititlebartest) | A double-click on the top bar |
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
+| [`-KiriFormatTest`](#-kiriformattest) | Format Document |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
@@ -303,6 +307,15 @@ The window must not be covered. The test is also part of `-KiriBehaviorTest`. It
 - Tab, ⇧Tab and ⌥Tab through the event loop: with one caret, a selection over two lines, one whole line, and two carets. Each is one undo.
 - The indentation of a file without indented lines, and after a line with a tab is added.
 - An indentation that is selected for the tab, an `.editorconfig` that changes while the file is open, and the setting.
+
+### `-KiriFormatTest`
+
+- The menu item: on for YAML, off for Swift.
+- A YAML file: the layout, the caret, one undo, redo, a second run without an edit, and a selection.
+- An edit while the formatter works ends the run.
+- Wrong JSON stays as it is. The notice has the line and the column, and goes with the next edit.
+- JSON in a plain text file gets its language. Other plain text gets a notice.
+- An `.editorconfig` with an indentation and line endings, and a Prettier configuration that goes before it.
 
 ### `-KiriMultiCaretTest`
 

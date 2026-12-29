@@ -19,6 +19,9 @@ import SwiftUI
     /// What the file indents with, and why (`EditorController.indent`):
     /// what Tab, Shift Right and Shift Left use.
     var indentation = Indentation()
+    /// Why Format Document left the text as it is, until the next edit
+    /// (`EditorFormat.swift`).
+    var formatProblem: FormatProblem?
     /// The first-run hint shows: the document is untitled, was empty when
     /// it opened and has had nothing put in it since.
     var showsStartHint = false
@@ -370,6 +373,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// loaded, or put in place of all there was.
     private var indentAfresh = true
     private var configLookup: Task<Void, Never>?
+    /// Format Document at work (`EditorFormat.swift`).
+    var formatting: Task<Void, Never>?
     /// `load` is putting the document's text in.
     private var loading = false
     /// For the first-run hint: nothing has been put in a document that
@@ -458,6 +463,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard let textView, let storage = textView.textStorage else { return }
         // Carets are of the text that goes.
         textView.carets.leave()
+        endFormatting()
         // An indentation picked, or given by a folder, was the other file's.
         if self.document !== document { model.indentation = Indentation(setting: Prefs.indent) }
         if let old = self.document, old !== document, old.editor === self { old.editor = nil }
@@ -624,6 +630,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// The document's text changed in `range` (of the new text), by typing,
     /// pasting, a drop, undo or a command.
     private func documentEdited(_ range: NSRange) {
+        endFormatting()
         // An edit keeps a preview tab: it is the person's file now.
         PreviewTabs.keep(tab)
         document?.remote?.edited()
@@ -680,6 +687,12 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         if indentAfresh { indentation.detected = detected } else { indentation.textEdited(shows: detected) }
         indentAfresh = false
         if indentation != model.indentation { model.indentation = indentation }
+    }
+
+    /// All of the text may be another now: what was known of it is old.
+    func readIndentAfresh() {
+        indentAfresh = true
+        detectIndent()
     }
 
     /// Kiri just indented or outdented with `style`: the text is still
