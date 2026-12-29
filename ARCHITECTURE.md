@@ -406,7 +406,7 @@ The effects are Core Animation layers above or below the text. They never change
 
 - **No other key pays for it.** Nothing is kept between two keys, and nothing runs while the user types text.
 - It reads the start of the line of the caret, and of the lines above it that are in the same list (at most 500).
-- `isCode` reads the text from the start of the file to the caret, to find an open code fence. This is the only part that takes longer in a longer text. It runs only if the line has a marker, and only up to `codeLimit`. After that limit, a line counts as not in code. Carets down the text share one read.
+- `isCode` reads the text from the start of the file to the caret, to find an open code fence. It looks only at the start of each line, which `LineIndex` gives. This is the only part that takes longer in a longer text. It runs only if the line has a marker, and only up to `codeLimit`. After that limit, a line counts as not in code. Carets down the text share one read.
 - It does not use the result of Tree-sitter. That result can be older than the text, and a large file has none.
 
 ### Syntax highlighting

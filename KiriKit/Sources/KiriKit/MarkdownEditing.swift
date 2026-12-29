@@ -140,33 +140,28 @@ public final class MarkdownEditing {
     // MARK: Code
 
     /// `line` is in a fenced code block, where "- " is no list. The text over
-    /// it is read in blocks, and of each line only the start is looked at.
+    /// it is read in blocks, and only the start of each line is looked at:
+    /// the line index says where the next one is.
     func isCode(line: Int) -> Bool {
-        let end = lines.starts[line]
+        let starts = lines.starts, end = starts[line]
         guard end <= Self.codeLimit else { return false }
         if end < scanned { (fence, scanned) = (nil, 0) }
+        var above = lines.line(at: scanned)
         withUnsafeTemporaryAllocation(of: unichar.self, capacity: min(max(1, end - scanned), 1 << 14)) { units in
             guard let base = units.baseAddress else { return }
-            var atStart = true
             while scanned < end {
-                let count = min(units.count, end - scanned)
-                text.getCharacters(base, range: NSRange(location: scanned, length: count))
-                var i = 0
-                while i < count {
-                    if atStart {
-                        // What a fence can be after: spaces, quotes and list markers.
-                        while i < count, Self.canPrecedeFence(units[i]) { i += 1 }
-                        if i == count { break }
-                        atStart = false
-                        if units[i] == 0x60 || units[i] == 0x7E { fence(at: scanned + i) }
-                    }
-                    while i < count, units[i] != 0x0A { i += 1 }
-                    if i < count {
-                        atStart = true
-                        i += 1
-                    }
+                let block = scanned..<min(scanned + units.count, end)
+                text.getCharacters(base, range: NSRange(block))
+                while scanned < block.upperBound {
+                    // What a fence can be after: spaces, quotes and list
+                    // markers. They can go on in the next block.
+                    while scanned < block.upperBound, Self.canPrecedeFence(units[scanned - block.lowerBound]) { scanned += 1 }
+                    if scanned == block.upperBound { break }
+                    let unit = units[scanned - block.lowerBound]
+                    if unit == 0x60 || unit == 0x7E { fence(at: scanned, line: above) }
+                    above += 1
+                    scanned = starts[above]
                 }
-                scanned += count
             }
         }
         return fence != nil
@@ -179,27 +174,25 @@ public final class MarkdownEditing {
         }
     }
 
-    /// A line's text starts at `start` with "`" or "~": it may open a code
-    /// block or close the one that is open.
-    private func fence(at start: Int) {
-        let line = lines.line(at: start), end = lines.range(ofLine: line).upperBound
-        let mark = text.character(at: start)
+    /// The text of `line` starts at `start` with "`" or "~": it may open a
+    /// code block or close the one that is open. A long text has thousands of
+    /// these lines, so this makes no strings.
+    private func fence(at start: Int, line: Int) {
+        let range = lines.range(ofLine: line), mark = text.character(at: start)
         var at = start
-        while at < end, text.character(at: at) == mark { at += 1 }
+        while at < range.upperBound, text.character(at: at) == mark { at += 1 }
         let count = at - start
         guard count >= 3 else { return }
-        let before = text.substring(with: NSRange(lines.starts[line]..<start))
-        let after = text.substring(with: NSRange(location: at, length: min(end - at, Self.longestMarkup)))
+        let rest = at..<min(range.upperBound, at + Self.longestMarkup)
+        // (Nothing but quotes and spaces: not "-```" and "2026```", which are text.)
+        let isAlone = (range.lowerBound..<start).allSatisfy { Self.isBlank(text.character(at: $0)) || text.character(at: $0) == 0x3E }
         if let open = fence {
-            // (Nothing but quotes and spaces before one that closes.)
-            if mark == open.mark, count >= open.count, after.allSatisfy(\.isWhitespace),
-               before.allSatisfy({ $0.isWhitespace || $0 == ">" }) { fence = nil }
-        } else if mark == 0x7E || !after.contains("`") {
-            // ("-```" and "2026```" are text.)
+            if isAlone, mark == open.mark, count >= open.count,
+               rest.allSatisfy({ Unicode.Scalar(text.character(at: $0))?.properties.isWhitespace == true }) { fence = nil }
+        } else if mark == 0x7E || !rest.contains(where: { text.character(at: $0) == 0x60 }) {
+            if isAlone { fence = (mark, count); return }
             let markup = markup(ofLine: line)
-            if before.allSatisfy({ $0.isWhitespace || $0 == ">" }) || markup.isItem && markup.textStart <= start - lines.starts[line] {
-                fence = (mark, count)
-            }
+            if markup.isItem, markup.textStart <= start - range.lowerBound { fence = (mark, count) }
         }
     }
 

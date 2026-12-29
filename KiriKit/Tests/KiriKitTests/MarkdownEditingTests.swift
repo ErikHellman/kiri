@@ -157,6 +157,18 @@ import Testing
         }
     }
 
+    @Test func aFenceAfterALineLongerThanABlock() {
+        for length in [(1 << 14) - 1, 1 << 14, 3 << 14, (3 << 14) + 5] {
+            let long = String(repeating: "x", count: length) + "\n"
+            #expect(newline(long + "```\n- a|") == nil, "\(length)")
+            #expect(newline("```\n" + long + "```\n- a|") != nil, "\(length)")
+            // Blanks go on into the next block, up to a fence or to none.
+            let blanks = String(repeating: " ", count: length)
+            #expect(newline(blanks + "```\n- a|") == nil, "\(length)")
+            #expect(newline(blanks + "\n- a|") != nil, "\(length)")
+        }
+    }
+
     @Test func farIntoATextNoCodeIsLookedFor() {
         let place = Place("```\n" + String(repeating: "word\n", count: MarkdownEditing.codeLimit / 5 + 1) + "- a|")
         #expect(place.editing.newline(replacing: place.selection)?.text == "\n- ")
