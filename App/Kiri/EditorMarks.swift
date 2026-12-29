@@ -93,14 +93,15 @@ final class EditorMarks {
         var shown = 0
         if !matches.isEmpty || current != nil, let visible = textView.visibleCharacters() {
             // The first match that ends inside the viewport.
-            var lo = 0, hi = matches.count
-            while lo < hi {
-                let mid = (lo + hi) / 2
-                if matches[mid].upperBound <= visible.range.lowerBound { lo = mid + 1 } else { hi = mid }
-            }
-            var i = lo
+            var i = firstMatch(after: visible.range.lowerBound)
+            let folded = (textView.delegate as? EditorController)?.folding?.folded
             while i < matches.count, matches[i].lowerBound < visible.range.upperBound, rects.count < Self.limit {
                 let match = matches[i]
+                // (Folded lines can have any number of them.)
+                if let part = folded?.hiddenPart(at: match.lowerBound) {
+                    i = max(i + 1, firstMatch(after: part.upperBound))
+                    continue
+                }
                 i += 1
                 guard match != current else { continue }
                 let r = textView.rects(for: match.clamped(to: visible.range), near: visible)
@@ -143,6 +144,16 @@ final class EditorMarks {
             lineBand.isHidden = true
         }
         CATransaction.commit()
+    }
+
+    /// The first match that ends after `offset`.
+    private func firstMatch(after offset: Int) -> Int {
+        var lo = 0, hi = matches.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if matches[mid].upperBound <= offset { lo = mid + 1 } else { hi = mid }
+        }
+        return lo
     }
 
     /// Makes `layers` one per rect, reusing what is there.
@@ -259,6 +270,7 @@ extension EditorController {
     func reveal(_ range: NSRange) {
         guard let textView, let scroll = textView.enclosingScrollView else { return }
         pendingPosition = nil
+        folding?.reveal(range)
         let clip = scroll.contentView
         let insets = scroll.contentInsets
         let target = range.location..<(range.location + range.length)

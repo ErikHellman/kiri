@@ -543,6 +543,12 @@ They never move the text down. The editor scrolls so that the target is in the f
 - **Motion:** the card opens as a box of the header's height. It grows sideways from the avatar, and then down. With reduced motion it fades. With Motion: Off it appears immediately.
 - **VoiceOver** reads the commit of the caret's line as the value of the column.
 
+### Folding
+
+- **The arrows** are in a 14 pt column between the line numbers and the marks of the Git changes. They are 1.5 pt lines with round ends. An open part has an arrow that points down, in `gutter`, only while the pointer is in the gutter. A folded part has an arrow that points right, in `accent-ink`, at all times. The arrow under the pointer is also `accent-ink`.
+- **The badge** at the end of a folded line is a capsule of 22 x 12 pt, `accent-soft`, with three dots in `accent-ink`.
+- When lines fold or open, the text fades to its new state in `quick`. With reduced motion or without animations, it changes immediately.
+
 ### Git changes
 
 The marks are 3 pt wide, at the right edge of the line-number gutter. The shape and the color differ, so color is not the only sign:

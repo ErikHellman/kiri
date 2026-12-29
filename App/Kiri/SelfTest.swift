@@ -149,6 +149,25 @@ enum SelfTest {
             }
             return
         }
+        // -KiriFoldTest YES: code folding's checks alone (part of
+        // -KiriBehaviorTest too), and -KiriFoldPerfTest YES: its times in a
+        // long text (`FoldSelfTest.swift`).
+        let measuresFolding = UserDefaults.standard.bool(forKey: "KiriFoldPerfTest")
+        if measuresFolding || UserDefaults.standard.bool(forKey: "KiriFoldTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the folding checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    if measuresFolding { await foldPerfStage() } else { await foldStage(window) }
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE folding")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriBranchTest YES: the checks of the branch in the top bar alone
         // (`BranchSelfTest.swift`; part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriBranchTest"), !started {
@@ -2546,6 +2565,7 @@ enum SelfTest {
                         await branchStage(window)
                         await titleBarStage(window)
                         await indentStage(window)
+                        await foldStage(window)
                         await multiCaretStage(window)
                         await manyFiles(window)
                         await crowdedStrip(window)

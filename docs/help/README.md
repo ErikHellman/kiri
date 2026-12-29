@@ -46,6 +46,7 @@ The articles of the help in Kiri (Help ▸ Kiri Help). This list gives the secti
 - [Change upper and lower case](case.md)
 - [Set the language for the colors](language.md)
 - [Wrap long lines](wrap.md)
+- [Fold parts of a data file](fold.md)
 
 ## Git
 

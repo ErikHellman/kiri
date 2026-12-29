@@ -14,6 +14,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview
     case hex, enableHexEditing
     case followFile
+    case fold, unfold, foldAll, unfoldAll
     case gitBlame, blameLine
     case annotationBar, highlightText, underlineText, strikethroughText, drawOnPage, addNote, addTextBox
     case gitChanges, nextChange, previousChange, showChange, revertChange
@@ -90,6 +91,10 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .hex: Info(title: KiriCommands.hexTitle, menu: .view, keywords: "binary bytes hexadecimal dump")
         case .enableHexEditing: Info(title: KiriCommands.enableHexEditingTitle, menu: .view, keywords: "binary bytes write change")
         case .followFile: Info(title: KiriCommands.followFileTitle, menu: .view, keywords: "tail log remote ssh host")
+        case .fold: Info(title: KiriCommands.foldTitle, menu: .view, keywords: "code folding collapse json yaml")
+        case .unfold: Info(title: KiriCommands.unfoldTitle, menu: .view, keywords: "code folding expand json yaml")
+        case .foldAll: Info(title: KiriCommands.foldAllTitle, menu: .view, keywords: "code folding collapse json yaml")
+        case .unfoldAll: Info(title: KiriCommands.unfoldAllTitle, menu: .view, keywords: "code folding expand json yaml")
         case .gitBlame: Info(title: KiriCommands.gitBlameTitle, menu: .view, keywords: "git annotate author commit history")
         case .blameLine: Info(title: KiriCommands.blameLineTitle, menu: .view, keywords: "git annotate author commit history")
         case .gitChanges: Info(title: KiriCommands.gitChangesTitle, menu: .view, keywords: "git diff gutter modified added deleted")
@@ -170,6 +175,11 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         .markdownPreview: KeyCombo("p", [.control, .command]),
         // X for hex, with the Control of the same keys.
         .hex: KeyCombo("x", [.control, .command]),
+        // The keys of Visual Studio Code, and all with Shift.
+        .fold: KeyCombo("[", [.option, .command]),
+        .unfold: KeyCombo("]", [.option, .command]),
+        .foldAll: KeyCombo("[", [.option, .shift, .command]),
+        .unfoldAll: KeyCombo("]", [.option, .shift, .command]),
         // B for blame, with the Control of the other "how this document
         // shows" keys; the caret's line's commit with Option too.
         .gitBlame: KeyCombo("b", [.control, .command]),

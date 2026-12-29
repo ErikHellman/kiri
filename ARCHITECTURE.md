@@ -110,7 +110,7 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (the indentation in `.editorconfig` files) |
+| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (the indentation in `.editorconfig` files), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
@@ -386,6 +386,7 @@ The effects are Core Animation layers above or below the text. They never change
 | `EditorEffects` | The gliding caret, the current line, the matching bracket |
 | `EditorMarks` | Find matches, only in the visible area |
 | `CaretLayers` | The extra carets and selections of multi-line editing |
+| `FoldBadges` | "⋯" at the end of a folded line, only in the visible area |
 
 ### Multi-line editing
 
@@ -904,6 +905,9 @@ These values are in the code. Search for the name before you change one, and cor
 | Marked matches in the visible area | 3,000 | `EditorMarks` |
 | Text that Kiri reads to find the indentation | 65,536 UTF-16 units or 200 indented lines | `IndentStyle` |
 | Indentation again after typing stops | 0.3 s | `EditorController` |
+| Largest text that folds | @@LIMIT@@ | `EditorFolding` |
+| Parts that can fold, found again after typing stops / at once for a command, up to | 0.3 s / 300,000 UTF-16 units | `EditorFolding` |
+| Deepest part that can fold | 100,000 levels | `FoldScanner` |
 | Largest `.editorconfig` / longest pattern in it | 128 KB / 1,024 characters | `EditorConfig` |
 | Matches kept for a large file | 1,000,000 | `LargeFileSearch` |
 | Bytes shown of one line in a large file | 10,000 | `LargeFile` |
@@ -993,6 +997,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change tabs or the split | `WindowTabs.swift`, `EditorPanels.swift`, `TabLayout.swift`, `SplitLayout.swift` |
 | Change the folder sidebar | `FolderSidebar.swift`, `SidebarRows.swift`, `FolderGit.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
+| Change the folding, or add a format to it | `FoldRegion.swift`, `FoldedText.swift`, `EditorFolding.swift` |
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Page/` |
 | Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |

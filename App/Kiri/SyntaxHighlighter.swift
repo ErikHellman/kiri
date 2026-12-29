@@ -196,12 +196,21 @@ final class SyntaxHighlighter {
         return max(0, lower - Self.margin)..<min(len, upper + Self.margin)
     }
 
+    /// The parts of a range that show: folded lines don't, and there can be
+    /// very many of them between two lines on the screen.
+    var visibleParts: (Range<Int>) -> [Range<Int>] = { [$0] }
+
     private func highlightVisible() {
         defer { setNeedsFill() }
         guard language != .plainText, !loadingGrammar, let range = visibleRange() else { return }
-        let needed = IndexSet(integersIn: range).subtracting(colored)
-        guard let first = needed.first, let last = needed.last else { return }
-        let target = first..<(last + 1)
+        for part in visibleParts(range) {
+            let needed = IndexSet(integersIn: part).subtracting(colored)
+            guard let first = needed.first, let last = needed.last else { continue }
+            highlight(first..<(last + 1))
+        }
+    }
+
+    private func highlight(_ target: Range<Int>) {
         let spans: [SyntaxSpan]
         if parser != nil {
             // Only color from a parse that matches the text exactly.

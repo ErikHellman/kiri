@@ -47,6 +47,10 @@ enum Keys {
     static var hex: KeyboardShortcut? { ShortcutStore.shared.shortcut(.hex) }
     static var enableHexEditing: KeyboardShortcut? { ShortcutStore.shared.shortcut(.enableHexEditing) }
     static var followFile: KeyboardShortcut? { ShortcutStore.shared.shortcut(.followFile) }
+    static var fold: KeyboardShortcut? { ShortcutStore.shared.shortcut(.fold) }
+    static var unfold: KeyboardShortcut? { ShortcutStore.shared.shortcut(.unfold) }
+    static var foldAll: KeyboardShortcut? { ShortcutStore.shared.shortcut(.foldAll) }
+    static var unfoldAll: KeyboardShortcut? { ShortcutStore.shared.shortcut(.unfoldAll) }
     static var gitBlame: KeyboardShortcut? { ShortcutStore.shared.shortcut(.gitBlame) }
     static var blameLine: KeyboardShortcut? { ShortcutStore.shared.shortcut(.blameLine) }
     static var annotationBar: KeyboardShortcut? { ShortcutStore.shared.shortcut(.annotationBar) }
@@ -318,6 +322,8 @@ struct ShortcutGroup: Identifiable {
             Item("Preview / text (Markdown, SVG, CSV, mails…)", Keys.markdownPreview),
             Item("The file’s bytes in hex / back", Keys.hex),
             Item("In hex: the bytes / the same bytes as text", "⇥"),
+            Item("Fold / unfold, in JSON, YAML and other data files", "\(g(Keys.fold))  \(g(Keys.unfold))"),
+            Item("Fold / unfold all", "\(g(Keys.foldAll))  \(g(Keys.unfoldAll))"),
             Item("Git blame, in a file in a git repository", Keys.gitBlame),
             Item("The caret's line's commit", Keys.blameLine),
             Item("Next / previous change since the last commit", "\(g(Keys.nextChange))  \(g(Keys.previousChange))"),

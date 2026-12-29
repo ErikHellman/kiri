@@ -11,6 +11,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - [Folder sidebar](#folder-sidebar)
 - [Files on a host (SSH)](#files-on-a-host-ssh)
 - [Editing](#editing)
+- [Folding](#folding)
 - [Syntax highlighting](#syntax-highlighting)
 - [Find and replace](#find-and-replace)
 - [Command palette, language picker and Go to Line](#command-palette-language-picker-and-go-to-line)
@@ -213,6 +214,26 @@ A level has at most 8 spaces. A new selection does not change the text that is t
 - If the text on the clipboard has as many lines as there are carets, each caret gets one line.
 - ⌃⌘M (Edit ▸ Multi-Line Editing) turns the mode on. In this mode ⇧↑ and ⇧↓ also add carets.
 - To go back to one caret, press Esc or ⌃⌘M, or click "Multi-line · 4 lines" in the status bar.
+
+## Folding
+
+In a data file, Kiri can hide the lines of an object, a list, a key, a section or an element. The first line stays, with "⋯" at its end. If the last line only closes the part, for example `}` or `</dict>`, it stays too.
+
+| Format | What folds |
+|---|---|
+| JSON | Objects and arrays |
+| YAML | A key or a list item with deeper lines below it, block texts |
+| TOML, INI | A section up to the next one. In TOML also arrays of more than one line |
+| XML, property lists | Elements and comments of more than one line |
+| Terraform, OpenTofu, HCL | Blocks, objects and lists |
+
+- Move the pointer over the line numbers to see the arrows. A folded line always shows its arrow. Click the arrow or "⋯" to fold or to open.
+- Fold (⌥⌘[) folds the smallest part around the caret. Press it again to fold the part around that. Unfold (⌥⌘]) opens the line of the caret.
+- Fold All (⌥⇧⌘[) folds all parts, but not one that contains all the others: the outer `{ }` of a JSON file stays open. Unfold All (⌥⇧⌘]) opens all. The four commands are in the View menu.
+- Folding does not change the text, and there is nothing to save or to undo. Copy and Select All include the hidden lines.
+- The arrow keys pass over hidden lines. Find, Go to Line, undo and an edit open the part that they go to.
+- Kiri does not keep the folded parts when a file closes or loads again.
+- The commands are off for other formats, and for texts above the size limit in [ARCHITECTURE.md](../ARCHITECTURE.md#18-limits-and-timings). In a larger text, folding would make the editor slow.
 
 ## Syntax highlighting
 

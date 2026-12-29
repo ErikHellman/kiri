@@ -28,6 +28,7 @@ cd KiriKit && swift test
 | The column of the caret: characters, not UTF-16 units | `CharacterCountTests` |
 | Toggle Comment | `CommentToggleTests` |
 | Multi-line editing | `MultiCaretTests` |
+| Folding | `FoldRegionTests`, `FoldedTextTests` |
 | CSV: records, cells, quotes, the separator, copied text; and speed | `CSVTableTests` |
 | CSV: numbers, and the sort | `TableOrderTests` |
 | CSV: conditions, value lists, and the rows that pass the filters | `TableFilterTests` |
@@ -115,6 +116,8 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriBranchTest`](#-kiribranchtest) | Git branch |
 | [`-KiriTitleBarTest`](#-kirititlebartest) | A double-click on the top bar |
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
+| [`-KiriFoldTest`](#-kirifoldtest) | Folding in data files |
+| [`-KiriFoldPerfTest`](#-kirifoldperftest) | Cost of folding in a large file |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
@@ -302,6 +305,22 @@ The window must not be covered. The test is also part of `-KiriBehaviorTest`. It
 - Tab, ⇧Tab and ⌥Tab through the event loop: with one caret, a selection over two lines, one whole line, and two carets. Each is one undo.
 - The indentation of a file without indented lines, and after a line with a tab is added.
 - An indentation that is selected for the tab, an `.editorconfig` that changes while the file is open, and the setting.
+
+### `-KiriFoldTest`
+
+The test writes its own JSON and YAML files to the temporary folder.
+
+- Fold, Unfold, Fold All and Unfold All in the View menu: which lines show after each, the height of the text, and the line of the caret.
+- Folding does not change the text, the unsaved state or undo. Select All includes the hidden lines.
+- A click on "⋯" and on the arrow in the gutter.
+- As plain text, nothing is folded and the commands are off.
+- ↑, ↓, ← and → pass over the hidden lines. ⇧↓ selects them and they stay folded.
+- An edit above a folded part, and its undo. An edit into the part opens it. Go to Line and a match of find also open it.
+- A part that goes to the end of the text, with and without a last line ending.
+
+### `-KiriFoldPerfTest`
+
+`-KiriFoldPerfMB <size>` gives the size of the JSON text that the test makes. It prints a `FOLDPERF` line with the median and the longest time on the main thread for typing, scrolling, going to the end, folding and unfolding. It does so without folding, with nothing folded, with half of the text folded and with each record folded. Use a Release build with `KIRI_SELFTEST`. The limit in [ARCHITECTURE.md](../ARCHITECTURE.md#18-limits-and-timings) comes from these numbers.
 
 ### `-KiriMultiCaretTest`
 
