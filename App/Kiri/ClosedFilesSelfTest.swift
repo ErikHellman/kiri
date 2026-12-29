@@ -141,6 +141,14 @@ extension SelfTest {
     }
 
     private static func closedWindow(_ folder: URL) async {
+        let files = await openAndCloseWindow(folder)
+        await reportGone(files, "a closed window", in: folder)
+    }
+
+    /// Two files in a window of their own, which closes. (A function of its
+    /// own: a closed window still has its last tab, and in a Debug build a
+    /// local holds the window until its function ends.)
+    private static func openAndCloseWindow(_ folder: URL) async -> [OpenFile] {
         var files: [OpenFile] = []
         let window = DocumentWindow.makeWindow()
         for name in ["left.txt", "right.txt"] {
@@ -149,7 +157,7 @@ extension SelfTest {
         }
         report(window.tabs.list.count == 2, "a window of its own has two files")
         window.performClose(nil)
-        await reportGone(files, "a closed window", in: folder)
+        return files
     }
 }
 #endif
