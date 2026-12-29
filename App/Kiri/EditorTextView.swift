@@ -33,6 +33,8 @@ final class KiriTextView: NSTextView {
         return badges
     }
     private var folding: EditorFolding? { (delegate as? EditorController)?.folding }
+    /// The text for the layout. (Nothing else keeps it.)
+    var foldingStorage: FoldingContentStorage?
     /// The carets besides the selection, in multi-line editing.
     private(set) lazy var carets = EditorCarets(textView: self)
     /// How the editor animates now (`setAnimation`).
@@ -640,7 +642,7 @@ final class EditorContainerView: NSView {
     deinit { themeObserver.map(NotificationCenter.default.removeObserver) }
 
     override init(frame: NSRect) {
-        textView = KiriTextView(usingTextLayoutManager: true)
+        textView = KiriTextView.folding()
         super.init(frame: frame)
         assert(textView.textLayoutManager != nil, "the editor must run on TextKit 2")
 

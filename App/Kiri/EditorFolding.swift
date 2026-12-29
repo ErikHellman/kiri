@@ -29,6 +29,8 @@ final class EditorFolding {
 
     /// What is folded.
     private(set) var folded = FoldedText()
+    /// For the layout: what it leaves out, if anything.
+    var hiding: FoldedText? { folded.isEmpty ? nil : folded }
 
     /// Longer texts (UTF-16 units) don't fold.
     static let limit = 50_000_000
