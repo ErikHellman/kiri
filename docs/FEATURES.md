@@ -201,7 +201,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 - Tab on an item without text nests it in the item above. ⇧Tab moves it out again. If there is no item above to nest in, Tab does nothing. In an item with text, both keys work as in other files.
 - Backspace directly after a marker removes the marker.
 - If you paste a web address on selected text, the text becomes a link. If the selected text is itself an address, the new address replaces it.
-- ⌥Return always types only a line break.
+- ⌥Return always types only a line break. ⇧Return does the same as Return.
 - In a fenced code block, these keys work as in other files. In a very long file, Kiri looks for code blocks only for lines in the first 262,144 characters.
 - With several carets, each caret uses its own list.
 - Kiri does not change the numbers of the items below. The preview shows the correct numbers.
