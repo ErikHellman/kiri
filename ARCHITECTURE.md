@@ -445,7 +445,7 @@ The effects are Core Animation layers above or below the text. They never change
   - The drag of the scroller uses the same protection as a long text (`KiriTextView.scrolledByHand`), also in a short text.
   - In rare cases a scroll shows an empty screen, also after all is unfolded again. In a text where something was folded, `fillBlankScreen` looks for this after each layout, and lays out all of the text once. If that does not help, it unfolds all.
   - A layout can also scroll the text down, with an empty band above the first line. `stayBelowTop` corrects this.
-- The limit for the size is low because of the typing. TextKit 2 remembers each paragraph that it has seen. With lines from both sides of a fold on the screen, each key makes it go through the hidden paragraphs that it remembers.
+- The limit for the size (`EditorFolding.limit`) is low because of the typing. A text that grows above it opens all of its folds. TextKit 2 remembers each paragraph that it has seen. With lines from both sides of a fold on the screen, each key makes it go through the hidden paragraphs that it remembers.
 - Do not give the layout manager a new content storage (`replace(_:)`) to clear this memory. Typing is then fast, but TextKit 2 can stay in an endless loop in `ensureLayout(for:)`.
 - Do not use `relocateViewport(to:)` with folds. It can take seconds. Use `scrollRangeToVisible` and correct the position, as `applyPendingPosition` does.
 - A caret that goes into hidden lines opens them. The arrow keys pass over them (`EditorFolding.passing`). A caret at the end of the text also opens a fold that goes to the end, because no visible line can show it.
@@ -1004,7 +1004,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Marked matches in the visible area | 3,000 | `EditorMarks` |
 | Text that Kiri reads to find the indentation | 65,536 UTF-16 units or 200 indented lines | `IndentStyle` |
 | Indentation again after typing stops | 0.3 s | `EditorController` |
-| Largest text that folds | @@LIMIT@@ | `EditorFolding` |
+| Largest text that folds | 50,000 UTF-16 units | `EditorFolding` |
 | Parts that can fold, found again after typing stops / at once for a command, up to | 0.3 s / 300,000 UTF-16 units | `EditorFolding` |
 | Deepest part that can fold | 100,000 levels | `FoldScanner` |
 | Largest `.editorconfig` or Prettier configuration / longest pattern in it | 128 KB / 1,024 characters | `EditorConfig` |

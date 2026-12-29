@@ -32,8 +32,15 @@ final class EditorFolding {
     /// For the layout: what it leaves out, if anything.
     var hiding: FoldedText? { folded.isEmpty ? nil : folded }
 
-    /// Longer texts (UTF-16 units) don't fold.
-    static let limit = 50_000_000
+    /// Longer texts (UTF-16 units) don't fold: with folds, TextKit's work for
+    /// each key grows with the lines that it has seen. Measured with
+    /// -KiriFoldPerfTest: up to here a key takes at most about 30 ms (median),
+    /// also in YAML with short lines, all folded, after jumps through the text.
+    #if DEBUG || KIRI_SELFTEST
+    static var limit = 50_000
+    #else
+    static let limit = 50_000
+    #endif
     /// A command searches a text up to this long at once, instead of when
     /// typing pauses.
     static let searchAtOnce = 300_000
@@ -106,6 +113,13 @@ final class EditorFolding {
         }
         if style != nil {
             availabilityChanged()
+            // Too long now: nothing would be left to open the lines with.
+            if !folded.isEmpty, !isAvailable {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, !self.isAvailable else { return }
+                    self.unfoldAll()
+                }
+            }
             searchSoon(after: Self.typingPause)
         }
     }
