@@ -21,8 +21,9 @@ extension EditorController {
             show(FormatProblem(FormatError("Kiri formats JSON, YAML, TOML and XML, and this is Plain Text. Choose its language first"), in: text))
             return
         }
-        let name = document.fileURL?.lastPathComponent ?? document.place?.lastPathComponent
-            ?? "untitled." + (language.extensions.first ?? "txt")
+        // (The formats have their id as an extension. The first of the set is
+        // another one in each launch, such as "jsonl", which has other rules.)
+        let name = document.fileURL?.lastPathComponent ?? document.place?.lastPathComponent ?? "untitled." + language.id
         // (A file on a host: Kiri doesn't look for rules there.)
         let folder = tab?.window?.tabs.folder
         let place = document.remote != nil ? nil

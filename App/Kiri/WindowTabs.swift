@@ -54,6 +54,8 @@ import SwiftUI
     @ObservationIgnored var installed = false
     /// The file the language was last read for.
     @ObservationIgnored private var languageFor: URL?
+    /// The language chosen for a file on a host, until its text is here.
+    @ObservationIgnored var languageToKeep: Language?
     /// Its place in the list it was restored from (`TabRestoration`).
     @ObservationIgnored var restoreIndex: Int?
     /// The read-only viewer that shows a large file in the editor's place
@@ -179,6 +181,22 @@ import SwiftUI
         guard let view = responder as? NSView else { return false }
         let mine: [NSView?] = [container, textPreview?.view, largeViewer?.view, mediaViewer?.view, hexViewer?.view]
         return mine.contains { $0.map(view.isDescendant(of:)) ?? false }
+    }
+
+    /// The language that the person picked, if it isn't what the file's
+    /// name or first line says.
+    var chosenLanguage: Language? {
+        if let languageToKeep { return languageToKeep }
+        guard document.holdsText, model.language != document.detectedLanguage else { return nil }
+        return model.language
+    }
+
+    /// The language as it was picked before the relaunch.
+    func choose(_ language: Language) {
+        guard document.holdsText else { return }
+        if document.remote?.isReady == false { languageToKeep = language }
+        if model.language != language { model.language = language }
+        controller.setLanguage(language)
     }
 
     /// The language follows the file's name: Save As, a rename, a move in
@@ -477,7 +495,12 @@ import SwiftUI
     /// Puts `tab` among this window's tabs: after `after` (by default the
     /// tab that shows), or at `index`.
     func insert(_ tab: DocumentTab, after: DocumentTab? = nil, at index: Int? = nil, select: Bool = true) {
-        guard !list.contains(where: { $0 === tab }) else {
+        if let from = list.firstIndex(where: { $0 === tab }) {
+            if let index, index != from {
+                list.remove(at: from)
+                list.insert(tab, at: min(max(index, 0), list.count))
+                refresh()
+            }
             if select { self.select(tab) }
             return
         }

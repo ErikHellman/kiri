@@ -98,16 +98,16 @@ extension SelfTest {
         report(alone != nil && alone?.tabs.selectedTab?.document.fileURL == nil, "a folder kept alone reopens as its folder window")
         await close(alone)
 
-        // Off in Settings, or nothing kept: the empty document instead.
+        // Nothing in Settings, or nothing kept: the empty document instead.
         var otherwise = 0
         setArgument(LastOpened.key, plist: nil)
         LastOpened.reopen { otherwise += 1 }
         setArgument(LastOpened.key, plist: item.plist)
-        setArgument(Prefs.reopenAtLaunchKey, plist: false)
+        setArgument(Prefs.reopenKey, ReopenAtLaunch.nothing.rawValue)
         LastOpened.reopen { otherwise += 1 }
-        setArgument(Prefs.reopenAtLaunchKey, plist: nil)
+        setArgument(Prefs.reopenKey, nil)
         report(otherwise == 2 && LastOpened.saved == item,
-               "with nothing kept, or Reopen at launch off, a plain launch opens the empty document (\(otherwise) of 2)")
+               "with nothing kept, or Nothing in Reopen at launch, a plain launch opens the empty document (\(otherwise) of 2)")
         setArgument(LastOpened.key, plist: nil)
 
         // Recent folders: Open Recent lists five, a folder with its

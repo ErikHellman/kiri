@@ -565,7 +565,7 @@ extension SelfTest {
         Task { @MainActor in
             await settle(500)
             let document = tab.document
-            if phase == "pdf-crash" {
+            if phase == "pdf-crash" || phase == "pdf-quit" {
                 select("apple", page: 0, pdf)
                 tab.model.annotate.press(.highlight)
                 let page = page(0, pdf), size = TurnedPage(page).size
@@ -574,6 +574,14 @@ extension SelfTest {
                 tab.model.annotate.press(.note)
                 await click(spot(size.width / 2, size.height - 150, 0, pdf), pdf)
                 pdf.card?.text.insertText("Half a thou", replacementRange: NSRange(location: 0, length: 0))
+                if phase == "pdf-quit" {
+                    // The quit writes the copy, also of the note.
+                    report(document.autosavedContentsFileURL == nil && document.isDocumentEdited, "a marked PDF with a drawing and an open note has no copy yet; now Kiri quits")
+                    print("SELFTEST DONE pdf-quit")
+                    fflush(stdout)
+                    SessionQuit.quit()
+                    return
+                }
                 await waitFor(12_000) { document.autosavedContentsFileURL != nil }
                 report(document.autosavedContentsFileURL != nil && document.isDocumentEdited && notes(0, pdf).map(\.contents) == ["Half a thou"] && pdf.card != nil,
                        "a marked PDF with a drawing and an open note has a recovery copy, written by itself; now the app is killed")

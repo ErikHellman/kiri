@@ -56,7 +56,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 **Files**
 
 - **All text files.** Kiri detects the encoding and the line endings, and a save keeps them.
-- **Explicit save.** Only a save changes your file. Unsaved text survives a crash.
+- **Explicit save.** Only a save changes your file. Unsaved text survives a crash and a quit.
 - **Large files and live logs.** A log of many GB opens immediately, read-only. Kiri can search it and follow it while it grows. You can edit files of up to 250 MB, or up to 1 GB on a Mac with enough memory.
 - **Pictures, videos, sounds, MIDI and archives** (zip, tar, 7z, pkg), read-only.
 - **Hex view** for all files. You can also change the bytes.
@@ -279,7 +279,7 @@ cd KiriKit && swift test
 | `App/` | The macOS app (`Kiri/`), the video player framework (`KiriVideo/`), the `kiri` and `kiri-askpass` scripts (`CLI/`) and the XcodeGen spec |
 | `KiriKit/` | A Swift package with the logic and the design system: `KiriKit`, `KiriSyntax` and `KiriMarkdown` |
 | `docs/` | Documentation, screenshots, promotional graphics and the release notes |
-| `scripts/` | Build, release, icon, theme, help picture and test-data scripts |
+| `scripts/` | Build, release, icon, theme, help picture, test and test-data scripts |
 | `site/` | The website, [kiri.hellsoft.se](https://kiri.hellsoft.se). A push to `main` publishes it |
 | `.github/` | CI, the nightly build, the release and the website workflows |
 

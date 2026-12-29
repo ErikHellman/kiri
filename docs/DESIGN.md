@@ -408,7 +408,7 @@ Settings (⌘,) is one window. Its size follows its content, up to the height of
 | Group | Rows |
 |---|---|
 | Appearance | Theme (the swatches), Light or dark (System, Light, Dark) |
-| Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Preview width (Standard, Wide, Full); Indentation (Tabs, 2, 4 or 8 spaces); Reopen at launch; Reopen subfolders |
+| Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Preview width (Standard, Wide, Full); Indentation (Tabs, 2, 4 or 8 spaces); Reopen at launch (All tabs, Last file or folder, Nothing); Reopen subfolders |
 | Motion | Motion (System, Full, Reduced, Off); Typing animations |
 | Default app | One row for each group of files (`DefaultAppsRows`): what opens them now, Use Kiri or Undo, and Choose… |
 | Updates | Check automatically, with Check Now and the version; What's new |
@@ -485,6 +485,14 @@ An empty untitled document shows `StartHint` in the center of its paper, above t
 - The icon is 112 pt, in the current color theme. Below it are "Kiri" at 26 pt 800 and the version in `fg-muted`. The version is selectable.
 - Three `chrome` glass buttons have the full width, `Honey.gap` apart: Kiri Website, Issues on GitHub, Send Feedback…. None is `prominent`, because no action is more important than the others.
 - Send Feedback… closes the window and opens the form in its place. Escape closes the window.
+
+### Keeping unsaved text at quit
+
+`KeepingPanel` shows when a quit writes recovery copies for more than half a second. It is 340 pt wide on the canvas, with a hidden title bar, in the middle of the front window.
+
+- The title is "Keeping your unsaved text…" in the headline font. Below it are a linear progress bar in `accent`, and the count in `fg-muted` ("3 of 6").
+- The one button is Cancel, in `chrome` glass. Escape does the same. Kiri then stays open with all text.
+- The bar moves over `Honey.quick`. With reduced motion it does not animate.
 
 ### Bars over the editor: find, the command palette and the language picker
 

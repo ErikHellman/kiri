@@ -43,9 +43,22 @@ extension SelfTest {
         report(headings == ["Appearance", "Editor", "Motion", "Default app", "Updates", "Privacy", "Command line tool"] && shown,
                "Settings is in seven groups, Appearance, Editor, Motion, Default app, Updates, Privacy and Command line tool, and shows the text size as \(percent) (\(headings), \(shown))")
 
+        // Reopen at launch: its three choices, each of which is taken over
+        // and told to macOS (here among the launch's arguments).
+        let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        var chose: [String] = []
+        for choice in [ReopenAtLaunch.last, .nothing, .allTabs] {
+            accessibilityElements(of: settings).first { $0.name == choice.label }?.press()
+            await settle(100)
+            chose.append("\(ReopenAtLaunch.choice.label), windows \(UserDefaults.standard.bool(forKey: ReopenAtLaunch.windowsKey))")
+        }
+        report(chose == ["Last file or folder, windows false", "Nothing, windows false", "All tabs, windows true"],
+               "Reopen at launch has All tabs, Last file or folder and Nothing, and macOS keeps the windows with All tabs only (\(chose))")
+        for key in [Prefs.reopenKey, ReopenAtLaunch.windowsKey] { setArgument(key, plist: arguments[key]) }
+
         // Reopen subfolders, under Reopen at launch: the switch turns it off
         // and on (here among the launch's arguments).
-        let switches = elements.map(\.name).filter { $0.hasPrefix("Reopen the ") }
+        let switches = elements.map(\.name).filter { $0.hasPrefix("Reopen ") }
         if let toggle = elements.first(where: { $0.name == "Reopen the subfolders that were open in the sidebar" }) {
             let givenBefore = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Prefs.reopenSubfoldersKey]
             let on = FolderExpansion.enabled
@@ -54,7 +67,7 @@ extension SelfTest {
             let off = !FolderExpansion.enabled
             accessibilityElements(of: settings).first { $0.name == toggle.name }?.press()
             await settle(100)
-            report(on && off && FolderExpansion.enabled && switches.first == "Reopen the last file or folder at launch" && switches.contains(toggle.name),
+            report(on && off && FolderExpansion.enabled && switches.first == "Reopen at launch" && switches.contains(toggle.name),
                    "the switch Reopen subfolders, below Reopen at launch, is on, and turns it off and on (\(on), \(off), \(FolderExpansion.enabled), \(switches))")
             setArgument(Prefs.reopenSubfoldersKey, plist: givenBefore)
         } else {

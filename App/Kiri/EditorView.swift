@@ -256,6 +256,7 @@ final class TabEditorSlot: NSView {
         guard !tab.installed, window != nil else { return }
         tab.installed = true
         LaunchTimer.editorShown()
+        TabRestoration.windowShown()
         LanguageMenu.shared.windowShown()
         #if DEBUG || KIRI_SELFTEST
         SelfTest.run(textView: editor.textView)
@@ -277,6 +278,7 @@ final class TabEditorSlot: NSView {
         if !tab.installed, window != nil {
             tab.installed = true
             LaunchTimer.editorShown()
+            TabRestoration.windowShown()
             LanguageMenu.shared.windowShown()
             #if DEBUG || KIRI_SELFTEST
             if tab.hexViewer != nil { SelfTest.hexShown(tab) } else { SelfTest.largeFileShown(tab) }
@@ -298,6 +300,7 @@ final class TabEditorSlot: NSView {
         if !tab.installed, window != nil {
             tab.installed = true
             LaunchTimer.editorShown()
+            TabRestoration.windowShown()
             LanguageMenu.shared.windowShown()
             #if DEBUG || KIRI_SELFTEST
             SelfTest.mediaShown(tab)
