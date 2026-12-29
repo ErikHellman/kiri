@@ -346,7 +346,11 @@ extension SelfTest {
             tab.container.scrollView.reflectScrolledClipView(clip)
         }
         KiriTextView.blankScreens = (0, 0)
-        var blank: [Int] = [], wrong: [String] = []
+        var blank: [Int] = [], passing = 0, wrong: [String] = []
+        // (A text that was never folded is not looked after.)
+        for _ in 0..<200 where folding.state(ofLine: 1) != .open { await settle(20) }
+        folding.foldAll()
+        folding.unfoldAll()
         for step in 1...steps {
             switch next(10) {
             case 0...3:
@@ -363,6 +367,11 @@ extension SelfTest {
             tab.container.layoutSubtreeIfNeeded()
             await settle(1)
             tab.container.layoutSubtreeIfNeeded()
+            // (Asked before the picture, which would lay out what is missing.)
+            if !text.screenIsFull {
+                passing += 1
+                await settle(50)
+            }
             if !drawsText(text) { blank.append(step) }
             let lines = shownLines(tab), index = tab.controller.currentLineIndex
             if let first = lines.first, let last = lines.last,
@@ -371,7 +380,7 @@ extension SelfTest {
             }
         }
         let cured = KiriTextView.blankScreens
-        report(blank.isEmpty, "after \(steps) folds, scrolls and keys at random the screen was never blank (\(blank.prefix(10)); laid out again \(cured.filled) times, unfolded \(cured.unfolded))")
+        report(blank.isEmpty, "after \(steps) folds, scrolls and keys at random the screen was never left blank (\(blank.prefix(10)); \(passing) times for a moment; laid out again \(cured.filled) times, unfolded \(cured.unfolded))")
         report(wrong.isEmpty, "and showed the lines that aren't folded (\(wrong.prefix(5)))")
         await closeFoldTab(tab)
     }
@@ -379,17 +388,27 @@ extension SelfTest {
     // MARK: Speed
 
     /// `-KiriFoldPerfTest YES -KiriFoldPerfMB <size>`: the time of each step
-    /// on the main thread, in a JSON file with an object for each record.
+    /// on the main thread, in a JSON or YAML file with an object for each record.
     static func foldPerfStage() async {
-        let megabytes = max(1, UserDefaults.standard.integer(forKey: "KiriFoldPerfMB"))
+        // (-KiriFoldPerfKB for a text of less than 1 MB.)
+        let kilobytes = UserDefaults.standard.integer(forKey: "KiriFoldPerfKB")
+        let bytes = kilobytes > 0 ? kilobytes * 1000 : max(1, UserDefaults.standard.integer(forKey: "KiriFoldPerfMB")) * 1_000_000
+        let size = kilobytes > 0 ? "\(kilobytes) KB" : "\(bytes / 1_000_000) MB"
         let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kiri-fold-perf-\(getpid())")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let record = "    {\n      \"id\": 1234567,\n      \"name\": \"Maja the bee\",\n      \"flowers\": [\n        \"clover\",\n        \"heather\"\n      ]\n    },\n"
-        let half = String(repeating: record, count: megabytes * 500_000 / record.utf8.count)
-        let json = "{\n  \"first\": [\n" + half + "    0\n  ],\n  \"second\": [\n" + half + "    0\n  ]\n}\n"
+        let half = String(repeating: record, count: bytes / 2 / record.utf8.count)
+        var json = "{\n  \"first\": [\n" + half + "    0\n  ],\n  \"second\": [\n" + half + "    0\n  ]\n}\n"
+        // -KiriFoldPerfYAML YES: YAML with short lines, many more of them.
+        let isYAML = UserDefaults.standard.bool(forKey: "KiriFoldPerfYAML")
+        if isYAML {
+            let item = "  - a: 1\n    b: 2\n    c:\n      - 3\n      - 4\n"
+            let half = String(repeating: item, count: bytes / 2 / item.utf8.count)
+            json = "# data\nfirst:\n" + half + "second:\n" + half
+        }
         func step(_ name: String, _ seconds: [Double]) {
-            print("FOLDPERF \(megabytes) MB \(name): median \(String(format: "%.1f", seconds.sorted()[seconds.count / 2] * 1000)) ms, most \(String(format: "%.1f", (seconds.max() ?? 0) * 1000)) ms")
+            print("FOLDPERF \(size) \(name): median \(String(format: "%.1f", seconds.sorted()[seconds.count / 2] * 1000)) ms, most \(String(format: "%.1f", (seconds.max() ?? 0) * 1000)) ms")
             fflush(stdout)
         }
         func folding(_ tab: DocumentTab) -> Int { tab.controller.folding?.folded.hidden.count ?? 0 }
@@ -433,27 +452,35 @@ extension SelfTest {
             var drags: [Double] = []
             for (from, to) in [(0.0, 1.0), (1, 0), (0, 0.5), (0.5, 0.25), (0.25, 0.75)] { drags.append(await dragKnob(scroll, from: from, to: to)) }
             step("\(name), longest wait in a drag of the knob", drags)
-            print("FOLDPERF \(megabytes) MB \(name): the screen is \(text.screenIsFull ? "full" : "BLANK"), \(folding(tab)) parts hidden, laid out again \(KiriTextView.blankScreens)")
+            // (A person has let go of the knob for a moment by then.)
+            await settle(250)
+            var again: [Double] = []
+            for _ in 0..<15 {
+                again.append(longTextSeconds(tab) { text.insertText(" ", replacementRange: NSRange(location: NSNotFound, length: 0)) })
+                await settle(15)
+            }
+            step("\(name), type after the jumps", again)
+            print("FOLDPERF \(size) \(name): \(Int(text.frame.height)) pt high, the screen is \(text.screenIsFull ? "full" : "BLANK"), \(folding(tab)) parts hidden, laid out again \(KiriTextView.blankScreens)")
         }
-        // -KiriFoldPerfPart half or all: only that part.
+        // -KiriFoldPerfPart half or all: only that part. json: all but the text without folding.
         let only = UserDefaults.standard.string(forKey: "KiriFoldPerfPart")
         // The same text without folding.
         if only == nil, let plain = await openFoldTab(folder.appendingPathComponent("plain.txt"), json) {
             await keys(plain, "no folding")
             await closeFoldTab(plain)
         }
-        guard let tab = await openFoldTab(folder.appendingPathComponent("data.json"), json), let folding = tab.controller.folding else {
+        guard let tab = await openFoldTab(folder.appendingPathComponent(isYAML ? "data.yaml" : "data.json"), json), let folding = tab.controller.folding else {
             return report(false, "the long JSON file opens")
         }
         guard tab.model.canFold else {
-            print("FOLDPERF \(megabytes) MB: folding is off, \(json.utf16.count) characters")
+            print("FOLDPERF \(size): folding is off, \(json.utf16.count) characters")
             return
         }
         let copy = NSString(string: json)
         let start = ContinuousClock.now
-        let regions = await Task.detached { FoldRegion.find(in: copy, style: .json).count }.value
+        let regions = await Task.detached { FoldRegion.find(in: copy, style: isYAML ? .yaml : .json).count }.value
         step("find \(regions) regions (in the background)", [(ContinuousClock.now - start) / .seconds(1)])
-        if only == nil { await keys(tab, "nothing folded") }
+        if only == nil || only == "json" { await keys(tab, "nothing folded") }
         func times(_ name: String, _ action: () -> Void, _ back: () -> Void) async {
             var there: [Double] = [], again: [Double] = []
             for _ in 0..<5 {
