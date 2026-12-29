@@ -435,8 +435,10 @@ extension SelfTest {
             step("\(name), longest wait in a drag of the knob", drags)
             print("FOLDPERF \(megabytes) MB \(name): the screen is \(text.screenIsFull ? "full" : "BLANK"), \(folding(tab)) parts hidden, laid out again \(KiriTextView.blankScreens)")
         }
+        // -KiriFoldPerfPart half or all: only that part.
+        let only = UserDefaults.standard.string(forKey: "KiriFoldPerfPart")
         // The same text without folding.
-        if let plain = await openFoldTab(folder.appendingPathComponent("plain.txt"), json) {
+        if only == nil, let plain = await openFoldTab(folder.appendingPathComponent("plain.txt"), json) {
             await keys(plain, "no folding")
             await closeFoldTab(plain)
         }
@@ -451,7 +453,7 @@ extension SelfTest {
         let start = ContinuousClock.now
         let regions = await Task.detached { FoldRegion.find(in: copy, style: .json).count }.value
         step("find \(regions) regions (in the background)", [(ContinuousClock.now - start) / .seconds(1)])
-        await keys(tab, "nothing folded")
+        if only == nil { await keys(tab, "nothing folded") }
         func times(_ name: String, _ action: () -> Void, _ back: () -> Void) async {
             var there: [Double] = [], again: [Double] = []
             for _ in 0..<5 {
@@ -464,12 +466,15 @@ extension SelfTest {
             step("unfold \(name)", again)
         }
         for _ in 0..<500 where folding.state(ofLine: 1) != .open { await settle(20) }
-        await times("half of the file", { folding.toggle(line: 1) }, { folding.toggle(line: 1) })
-        folding.toggle(line: 1)
-        await settle(100)
-        await keys(tab, "half folded")
-        folding.toggle(line: 1)
-        for _ in 0..<500 where folding.state(ofLine: 1) != .open { await settle(20) }
+        if only != "all" {
+            await times("half of the file", { folding.toggle(line: 1) }, { folding.toggle(line: 1) })
+            folding.toggle(line: 1)
+            await settle(100)
+            await keys(tab, "half folded")
+            folding.toggle(line: 1)
+            for _ in 0..<500 where folding.state(ofLine: 1) != .open { await settle(20) }
+        }
+        guard only != "half" else { return await closeFoldTab(tab) }
         await settle(500)
         await times("all", { folding.foldAll() }, { folding.unfoldAll() })
         // (All records, but not the lists that they are in.)
