@@ -77,6 +77,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 
 - **Syntax highlighting** with Tree-sitter for Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++, Zig, Terraform, OpenTofu and HCL. A small lexer colors TOML, INI, XML, SQL and more.
 - **Multi-line editing** with many carets.
+- **Smart Markdown:** Return continues a list or a quote, Tab nests an item, and a web address pasted on text makes a link.
 - **Find and replace** with regular expressions.
 - **Command palette** for files, tabs, commands, lines and help.
 - **Built-in help:** short articles that you find by what you want to do.
@@ -126,6 +127,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | Keys | Action |
 |---|---|
 | ⇥ / ⇧⇥ | Indent / outdent, with the indentation of the file. ⌥⇥ types a tab character |
+| ↩ / ⌥↩ | In a Markdown list or quote: the next item / only a line break |
 | ⌘] / ⌘[ | Shift lines right / left |
 | ⌘/ | Comment or uncomment the selected lines |
 | ⌃⇧↑ / ⌃⇧↓ | Add a caret on the line above / below. The opposite key removes the last one |

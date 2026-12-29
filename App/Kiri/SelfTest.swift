@@ -200,6 +200,24 @@ enum SelfTest {
             }
             return
         }
+        // -KiriMarkdownEditingTest YES: the checks of lists and quotes in
+        // Markdown alone (`MarkdownEditingSelfTest.swift`; part of
+        // -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriMarkdownEditingTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the Markdown editing checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await markdownEditingStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE markdown editing")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriMultiCaretTest YES: multi-line editing's checks alone
         // (`MultiCaretSelfTest.swift`; part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriMultiCaretTest"), !started {
@@ -2546,6 +2564,7 @@ enum SelfTest {
                         await branchStage(window)
                         await titleBarStage(window)
                         await indentStage(window)
+                        await markdownEditingStage(window)
                         await multiCaretStage(window)
                         await manyFiles(window)
                         await crowdedStrip(window)

@@ -66,6 +66,7 @@ cd KiriKit && swift test
 | Status bar texts | `StatusTextTests` |
 | Indentation: reading it from a text, and the order of its sources | `IndentationTests` |
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
+| Lists, quotes and links in Markdown: Return, Tab, Backspace, Paste, and their speed | `MarkdownEditingTests` |
 | Text zoom | `TextZoomScaleTests` |
 | Release notes | `ReleaseNotesTests` |
 | The resources of an app that is gone from its place | `ResourceBundleTests` |
@@ -115,6 +116,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriBranchTest`](#-kiribranchtest) | Git branch |
 | [`-KiriTitleBarTest`](#-kirititlebartest) | A double-click on the top bar |
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
+| [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
@@ -302,6 +304,15 @@ The window must not be covered. The test is also part of `-KiriBehaviorTest`. It
 - Tab, ⇧Tab and ⌥Tab through the event loop: with one caret, a selection over two lines, one whole line, and two carets. Each is one undo.
 - The indentation of a file without indented lines, and after a line with a tab is added.
 - An indentation that is selected for the tab, an `.editorconfig` that changes while the file is open, and the setting.
+
+### `-KiriMarkdownEditingTest`
+
+- Return in each kind of list, in a quote, in the middle of an item, on an item without text and in a code block. Each is one undo. ⌥Return is a line break.
+- Tab and ⇧Tab on an item without text and in text. Backspace after a marker.
+- A web address that is pasted on selected text, on a separate pasteboard.
+- The same keys at several carets.
+- Text that an input method composes, a file that is not Markdown, and the setting off.
+- The cost of Return in a long text, with the setting on and off.
 
 ### `-KiriMultiCaretTest`
 
