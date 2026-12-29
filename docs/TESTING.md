@@ -323,7 +323,7 @@ The test writes its own JSON and YAML files to the temporary folder.
 
 ### `-KiriFoldPerfTest`
 
-`-KiriFoldPerfMB <size>` gives the size of the JSON text that the test makes. It prints a `FOLDPERF` line with the median and the longest time on the main thread for typing, scrolling, going to the end, jumps and drags of the scroller, folding and unfolding. It does so without folding, with nothing folded, with half of the text folded and with each record folded. `-KiriFoldPerfPart half` or `all` runs only that part. Use a Release build with `KIRI_SELFTEST`. The limit in [ARCHITECTURE.md](../ARCHITECTURE.md#18-limits-and-timings) comes from these numbers.
+`-KiriFoldPerfMB <size>` or `-KiriFoldPerfKB <size>` gives the size of the text that the test makes: JSON, or YAML with short lines with `-KiriFoldPerfYAML YES`. It prints a `FOLDPERF` line with the median and the longest time on the main thread for typing, scrolling, going to the end, jumps and drags of the scroller, folding and unfolding. It does so without folding, with nothing folded, with half of the text folded and with each record folded. `-KiriFoldPerfPart half` or `all` runs only that part. `json` leaves out only the part without folding. Use a Release build with `KIRI_SELFTEST`. The limit in [ARCHITECTURE.md](../ARCHITECTURE.md#18-limits-and-timings) comes from these numbers.
 
 ### `-KiriMultiCaretTest`
 
