@@ -184,9 +184,13 @@ import SwiftUI
     /// The language follows the file's name: Save As, a rename, a move in
     /// Finder. (One picked in the status bar stays until then.)
     private func trackLocation() {
-        let document = document
-        withObservationTracking { _ = document.place } onChange: { [weak self] in
-            Task { @MainActor in self?.locationChanged(of: document) }
+        // (Weak: the document itself keeps what waits here for its change. A
+        // strong one would keep the document, with its text, after it closed.)
+        withObservationTracking { _ = document.place } onChange: { [weak self, weak document] in
+            Task { @MainActor in
+                guard let document else { return }
+                self?.locationChanged(of: document)
+            }
         }
     }
 

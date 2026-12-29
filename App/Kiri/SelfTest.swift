@@ -437,6 +437,8 @@ enum SelfTest {
         // Fast scrolling (`ScrollSelfTest.swift`).
         if scrollFlags(textView) { return }
         if longTextFlags() { return }
+        // The memory of files that closed (`ClosedFilesSelfTest.swift`).
+        if closedFilesFlags() { return }
         // The app moved away while it runs (`AppMovedSelfTest.swift`).
         if appMovedFlags() { return }
         // Side by side (`SplitSelfTest.swift`).

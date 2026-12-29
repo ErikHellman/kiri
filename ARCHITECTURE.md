@@ -231,6 +231,7 @@ Important points:
 - **A window has one or two slots.** The slots have fixed identities. A split shows a second tab, or the preview of the selected tab, in the second slot. `SplitLayout` in KiriKit holds the arithmetic.
 - **A slot shows one view.** It takes the first one that the tab has: hex view, large-file viewer, media viewer, preview, editor.
 - **Undo belongs to the document**, not to the window.
+- **A closed document leaves the memory**, with its text. Thus nothing that a document keeps may hold the document strongly, for example an `onChange` of `withObservationTracking`. `-KiriClosedFilesTest` checks this.
 - **The preview tab** (`PreviewTab.swift`) shows files that the user looks through in the sidebar. An edit, a save, a double-click or Return keeps the tab.
 - **Restoration:** `TabRestoration` stores each tab as a bookmark, a path and a recovery copy, plus the split and the folder. `FrameKeeper` stores the window frame.
 
@@ -346,7 +347,7 @@ flowchart TD
 
 ## 6. The editor
 
-`EditorView.swift` connects SwiftUI and AppKit. `EditorTextView.swift` holds `KiriTextView`, an `NSTextView` on TextKit 2.
+`EditorView.swift` connects SwiftUI and AppKit. `EditorTextView.swift` holds `KiriTextView`, an `NSTextView` on TextKit 2, and `EditorLayoutManager`, its `NSTextLayoutManager`.
 
 **Rule: never read `layoutManager` on the text view.** AppKit then changes the view to TextKit 1 for the rest of its life. Use `textLayoutManager`.
 
@@ -373,6 +374,10 @@ flowchart LR
 - **Long texts:** two defaults of AppKit make TextKit 2 lay out all lines of a long text, which takes seconds. Kiri changes both:
   - The text container is 10,000,000 points high by default, about 530,000 lines. Kiri gives it no limit. With the default, each step to the end of a taller text and each key there lays out the whole text.
   - With Wrap Lines off, AppKit lays out every line to find the widest one. From 5,000 lines on, Kiri calculates the width with `LineWidth` from the number of letters in each line.
+- **The scroller in a long text:** a drag of the knob is many jumps to text that is far away. TextKit 2 keeps the layout of each piece that was on the screen. To find its way between the pieces, it can walk through all paragraphs, which takes seconds. Thus, in a text above 1,048,576 UTF-16 units, Kiri does two things while the scroller moves the text:
+  - `KiriTextView.scrolledByHand` drops all layout at a jump of more than two screens.
+  - `EditorLayoutManager` stops the search for the top of the screen after 500 paragraphs. `NSTextView` then uses the estimated heights.
+  - Both are only for the scroller. With a mouse wheel, new estimates can move the text against the wheel. A command such as Go to Line needs the layout of the place that it goes to.
 - `EditorModel` is the observable state that SwiftUI reads. It also owns the find, palette and Go to Line controllers of the tab.
 
 ### Overlays
@@ -910,6 +915,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Colors out of sight: largest text / one piece | 1,048,576 / 16,384 UTF-16 units | `SyntaxHighlighter` |
 | Colors out of sight after typing and scrolling stop | 0.25 s | `SyntaxHighlighter` |
 | Paragraphs that TextKit 2 keeps laid out. Above it, a fast scroll up can go too far | about 2,000 | macOS, measured |
+| Long text, for the scroller: length / a far jump / paragraphs in one search | 1,048,576 UTF-16 units / 2 screens / 500 | `KiriTextView`, `EditorLayoutManager` |
 | Find on the main thread: while the user types a query / for Find Next and Replace All | 300,000 / 4,194,304 UTF-16 units | `FindController` |
 | Marked matches in the visible area | 3,000 | `EditorMarks` |
 | Text that Kiri reads to find the indentation | 65,536 UTF-16 units or 200 indented lines | `IndentStyle` |

@@ -7,8 +7,9 @@ public enum CharacterCount {
     /// The characters of `text` in the UTF-16 `range`.
     ///
     /// The text of an editor is an `NSString`, and to walk its characters
-    /// one by one takes seconds on a line of some megabytes (a minified
-    /// file, a JSON file on one line). So the units are read in pieces.
+    /// one by one takes long on a line of some megabytes (a minified file,
+    /// a JSON file on one line): about 0.4 s for 5,000,000 units on an M4 Pro,
+    /// at every move of the caret. So the units are read in pieces.
     /// ASCII needs no more than that; from the first other unit on, a copy
     /// as a native string is counted.
     public static func characters(of text: NSString, in range: Range<Int>) -> Int {
