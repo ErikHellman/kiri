@@ -401,7 +401,10 @@ The effects are Core Animation layers above or below the text. They never change
 - After a fold, `KiriTextView.foldsChanged` invalidates the layout of the changed lines with `invalidateLayout(for:)`. Do not use an attribute edit for this. After an attribute edit of all the text, TextKit 2 can need seconds to find a place again.
 - The hidden lines make the height estimates of TextKit 2 wrong. This has two effects:
   - The drag of the scroller uses the same protection as a long text (`KiriTextView.scrolledByHand`), also in a short text.
-  - In rare cases a scroll shows an empty screen. `fillBlankScreen` looks for this after each layout, and lays out the text again. If that does not help, it unfolds all.
+  - In rare cases a scroll shows an empty screen, also after all is unfolded again. In a text where something was folded, `fillBlankScreen` looks for this after each layout, and lays out all of the text once. If that does not help, it unfolds all.
+  - A layout can also scroll the text down, with an empty band above the first line. `stayBelowTop` corrects this.
+- The limit for the size is low because of the typing. TextKit 2 remembers each paragraph that it has seen. With lines from both sides of a fold on the screen, each key makes it go through the hidden paragraphs that it remembers.
+- Do not give the layout manager a new content storage (`replace(_:)`) to clear this memory. Typing is then fast, but TextKit 2 can stay in an endless loop in `ensureLayout(for:)`.
 - Do not use `relocateViewport(to:)` with folds. It can take seconds. Use `scrollRangeToVisible` and correct the position, as `applyPendingPosition` does.
 - A caret that goes into hidden lines opens them. The arrow keys pass over them (`EditorFolding.passing`). A caret at the end of the text also opens a fold that goes to the end, because no visible line can show it.
 

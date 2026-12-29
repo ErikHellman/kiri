@@ -316,8 +316,12 @@ final class KiriTextView: NSTextView {
     }
 
     override func layout() {
+        let top = visibleRect.minY
         super.layout()
-        if folding?.hiding != nil { fillBlankScreen() }
+        if hasFolded {
+            if top >= 0 { stayBelowTop() }
+            fillBlankScreen()
+        }
         laidOutTop = visibleRect.minY
         (textLayoutManager as? EditorLayoutManager)?.followsScroller = false
         caretsMayHaveMoved()
@@ -329,6 +333,10 @@ final class KiriTextView: NSTextView {
     /// Holds the text: a view made with a text container doesn't keep the
     /// storage behind it.
     var ownContent: NSTextContentStorage?
+
+    /// Something was folded in this text: `fillBlankScreen` looks after it,
+    /// also when all is unfolded again.
+    var hasFolded = false
 
     /// Where the text was scrolled to when it was last laid out.
     private var laidOutTop: CGFloat = 0

@@ -91,22 +91,35 @@ extension KiriTextView {
                 tlm.invalidateLayout(for: range)
             }
         }
+        hasFolded = true
         needsLayout = true
     }
 
     /// With more parts, all of the text is cheaper.
     private static let partsLaidOutAlone = 100
 
+    /// A layout that finds the text less high than it was estimated can scroll
+    /// it down, with an empty band above the first line. (The person can too,
+    /// for a moment: that starts before the layout.)
+    func stayBelowTop() {
+        guard visibleRect.minY < 0, let scroll = enclosingScrollView, scroll.contentView.bounds.minY < -scroll.contentInsets.top else { return }
+        scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: -scroll.contentInsets.top))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        textLayoutManager?.textViewportLayoutController.layoutViewport()
+    }
+
     /// With folded lines, TextKit's estimate of where a place is can be so
     /// far off that a scroll shows an empty screen, or one with a gap: about
-    /// one in a thousand scrolls to random places. All of the layout goes
-    /// then, and is made again at the same line. Called after each layout.
+    /// one in a thousand scrolls to random places. All of the text is laid
+    /// out then, once: it is short (`EditorFolding.limit`), and nothing is
+    /// left to estimate. Called after each layout.
     func fillBlankScreen() {
         guard !isFillingScreen, let tlm = textLayoutManager, !screenIsFull else { return }
         isFillingScreen = true
         defer { isFillingScreen = false }
         let top = tlm.textViewportLayoutController.viewportRange.map { tlm.offset(from: tlm.documentRange.location, to: $0.location) }
         tlm.invalidateLayout(for: tlm.documentRange)
+        tlm.ensureLayout(for: tlm.documentRange)
         tlm.textViewportLayoutController.layoutViewport()
         #if DEBUG || KIRI_SELFTEST
         Self.blankScreens.filled += 1
@@ -114,12 +127,12 @@ extension KiriTextView {
         guard !screenIsFull else { return }
         // (Not inside of this layout: it scrolls.)
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.folding?.hiding != nil, !self.screenIsFull else { return }
+            guard let self, !self.screenIsFull else { return }
             self.isFillingScreen = true
             defer { self.isFillingScreen = false }
             if let top { self.scrollToTop(top) }
             // The last way out: without folds this doesn't happen.
-            guard !self.screenIsFull else { return }
+            guard !self.screenIsFull, self.folding?.hiding != nil else { return }
             #if DEBUG || KIRI_SELFTEST
             Self.blankScreens.unfolded += 1
             #endif
