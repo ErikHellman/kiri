@@ -118,7 +118,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriBlameTest`](#-kiriblametest) | Git blame |
 | [`-KiriChangesTest`](#-kirichangestest) | Git changes |
 | [`-KiriBranchTest`](#-kiribranchtest) | Git branch |
-| [`-KiriTitleBarTest`](#-kirititlebartest) | A double-click on the top bar |
+| [`-KiriTitleBarTest`](#-kirititlebartest) | The toolbar in full screen, and a double-click on the top bar |
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
 | [`-KiriFoldTest`](#-kirifoldtest) | Folding in data files |
 | [`-KiriFoldPerfTest`](#-kirifoldperftest) | Cost of folding in a large file |
@@ -323,8 +323,9 @@ The test makes its own repository in the temporary folder. It is also part of `-
 
 ### `-KiriTitleBarTest`
 
-The window must not be covered. The test is also part of `-KiriBehaviorTest`. It does not change the setting of macOS.
+The window must not be covered, or the test skips the checks of the double-click. The test is also part of `-KiriBehaviorTest`. It does not change the setting of macOS.
 
+- In full screen, the empty toolbar hides with the menu bar. The test asks the delegate of the window for its options. It does not enter full screen, because that brings the app to the front. To check the real change by hand, open a file and press ⌃⌘F: the tabs and Save stay visible during and after the animation, and you can click them. Leave full screen: the traffic lights are level with the tabs.
 - A double-click on the empty part of the top bar zooms the window, and another one brings the size back. With Fill, another one leaves the window filled, as macOS does.
 - With Do Nothing, the window stays as it is. With Minimize, it goes to the Dock.
 - One click changes nothing.

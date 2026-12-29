@@ -185,8 +185,8 @@ enum SelfTest {
             }
             return
         }
-        // -KiriTitleBarTest YES: the checks of a double-click on the top bar
-        // alone (`TitleBarSelfTest.swift`; part of -KiriBehaviorTest too).
+        // -KiriTitleBarTest YES: the checks of the top bar alone
+        // (`TitleBarSelfTest.swift`; part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriTitleBarTest"), !started {
             started = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {

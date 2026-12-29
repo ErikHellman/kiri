@@ -233,6 +233,7 @@ classDiagram
 Important points:
 
 - **One window controller for each window.** The controller moves to the document that shows. Because of this, AppKit's title, edited dot, Save command and sheets always use the selected tab.
+- **The top bar belongs to SwiftUI.** An empty unified toolbar only makes the title bar 52 pt tall, so that macOS centers the traffic lights in it. In full screen, AppKit draws a toolbar in a separate window over the content. `FullScreenDelegate` hides it with the menu bar (`.autoHideToolbar`), so that it does not cover the tabs.
 - **A window has one or two slots.** The slots have fixed identities. A split shows a second tab, or the preview of the selected tab, in the second slot. `SplitLayout` in KiriKit holds the arithmetic.
 - **A slot shows one view.** It takes the first one that the tab has: hex view, large-file viewer, media viewer, preview, editor.
 - **Undo belongs to the document**, not to the window.
