@@ -280,7 +280,7 @@ In a data file, Kiri can hide the lines of an object, a list, a key, a section o
 - Folding does not change the text, and there is nothing to save or to undo. Copy and Select All include the hidden lines.
 - The arrow keys pass over hidden lines. Find, Go to Line, undo and an edit open the part that they go to.
 - Kiri does not keep the folded parts when a file closes or loads again.
-- The commands are off for other formats, and for texts of more than 50,000 characters. In a larger text, folding would make typing slow. A text that grows above the limit opens all folded parts.
+- The commands are off for other formats, and for texts of more than 10,000 lines or 1,000,000 characters. In a larger text, folding would make typing slow. A text that grows above the limit opens all folded parts.
 
 ## Syntax highlighting
 

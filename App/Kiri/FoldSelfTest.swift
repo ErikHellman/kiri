@@ -321,29 +321,52 @@ extension SelfTest {
     /// A text above the limit doesn't fold, and one that grows above it opens.
     private static func foldLimit(_ folder: URL) async {
         guard let tab = await openFoldTab(folder.appendingPathComponent("limit.json"), foldRecords(320)), let folding = tab.controller.folding else {
-            return report(false, "the folding test's file near the limit opens")
+            return report(false, "the folding test's file for the limits opens")
         }
         let text = tab.container.textView
         folding.foldAll()
         await settle(200)
         let hidden = folding.folded.hidden.count
+        let line = String(repeating: "bee ", count: 249) + "\n"
+        for (name, more) in [("lines", String(repeating: "\n", count: EditorFolding.lineLimit)),
+                             ("characters", String(repeating: line, count: EditorFolding.limit / line.utf16.count))] {
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            text.insertText(more, replacementRange: NSRange(location: NSNotFound, length: 0))
+            await settle(500)
+            report(hidden > 0 && folding.folded.isEmpty && !tab.model.canFold && text.screenIsFull,
+                   "a text that grows above the limit of \(name) opens all of its \(hidden) folds, and doesn't fold any more")
+            tab.document.undoManager?.undo()
+            await settle(500)
+            folding.foldAll()
+            await settle(200)
+            report(tab.model.canFold && folding.folded.hidden.count == hidden, "when it is shorter again, it folds (\(folding.folded.hidden.count) parts)")
+        }
+        // At the limit, with a line break and Backspace in turn.
+        let room = EditorFolding.lineLimit - tab.controller.lineCount
         text.setSelectedRange(NSRange(location: 0, length: 0))
-        text.insertText(String(repeating: "\n", count: EditorFolding.limit), replacementRange: NSRange(location: NSNotFound, length: 0))
-        await settle(500)
-        report(hidden > 0 && folding.folded.isEmpty && !tab.model.canFold && text.screenIsFull,
-               "a text that grows above the limit opens all of its \(hidden) folds, and doesn't fold any more")
-        tab.document.undoManager?.undo()
-        await settle(500)
-        folding.foldAll()
-        await settle(200)
-        report(tab.model.canFold && folding.folded.hidden.count == hidden, "when it is shorter again, it folds (\(folding.folded.hidden.count) parts)")
+        text.insertText(String(repeating: "\n", count: room), replacementRange: NSRange(location: NSNotFound, length: 0))
+        await settle(100)
+        var states = [tab.model.canFold]
+        for _ in 0..<3 {
+            text.insertText("\n", replacementRange: NSRange(location: NSNotFound, length: 0))
+            states.append(tab.model.canFold)
+            text.deleteBackward(nil)
+            states.append(tab.model.canFold)
+        }
+        report(states == [true] + Array(repeating: false, count: 6), "typing at the limit turns folding off once (\(states))")
         await closeFoldTab(tab)
+    }
+
+    /// How far down the text is scrolled, from 0 to 1.
+    private static func knobPlace(_ scroll: NSScrollView) -> Double {
+        guard let text = scroll.documentView else { return 0 }
+        return scroll.contentView.bounds.minY / max(1, text.frame.height - scroll.contentView.bounds.height)
     }
 
     /// The knob of the scroller, dragged through a text that is short for
     /// `KiriTextView.longText`, with half of it folded and with all records folded.
     private static func foldDrag(_ folder: URL) async {
-        guard let tab = await openFoldTab(folder.appendingPathComponent("drag.json"), foldRecords(320)), let folding = tab.controller.folding,
+        guard let tab = await openFoldTab(folder.appendingPathComponent("drag.json"), foldRecords(1_090)), let folding = tab.controller.folding,
               let window = tab.window else { return report(false, "the folding test's file to scroll opens") }
         let text = tab.container.textView, scroll = tab.container.scrollView
         guard window.occlusionState.contains(.visible) else {
@@ -360,9 +383,10 @@ extension SelfTest {
             let hidden = folding.folded.hidden.count
             for (from, to) in [(0.0, 1.0), (1, 0), (0, 0.6), (0.6, 0.3)] {
                 let longest = await dragKnob(scroll, from: from, to: to)
+                let end = knobPlace(scroll)
                 await settle(100)
-                report(longest < 0.4 && text.screenIsFull && folding.folded.hidden.count == hidden && hidden > 0,
-                       "with \(name) folded, a drag of the knob from \(from) to \(to) never waits long and shows text (at most \(Int(longest * 1000)) ms, \(hidden) parts)")
+                report(longest < 0.4 && abs(end - to) < 0.1 && text.screenIsFull && folding.folded.hidden.count == hidden && hidden > 0,
+                       "with \(name) folded, a drag of the knob from \(from) to \(to) never waits long and shows text (at most \(Int(longest * 1000)) ms, to \(Int(end * 100)) %, \(hidden) parts)")
             }
         }
         await closeFoldTab(tab)
@@ -389,7 +413,9 @@ extension SelfTest {
     /// Folds, scrolls and keys at random (`-KiriFoldSteps`, `-KiriFoldSeed`):
     /// the screen is never blank, and has the lines that it should.
     private static func foldAnywhere(_ folder: URL, steps: Int) async {
-        guard let tab = await openFoldTab(folder.appendingPathComponent("random.json"), foldRecords(300)), let folding = tab.controller.folding,
+        // -KiriFoldLines <number>: in a text of about that many lines.
+        let lines = UserDefaults.standard.integer(forKey: "KiriFoldLines")
+        guard let tab = await openFoldTab(folder.appendingPathComponent("random.json"), foldRecords(lines > 0 ? lines / 9 : 300)), let folding = tab.controller.folding,
               tab.window?.occlusionState.contains(.visible) == true else {
             print("SELFTEST SKIP folds at random (no visible window)")
             return
@@ -451,22 +477,29 @@ extension SelfTest {
     /// `-KiriFoldPerfTest YES -KiriFoldPerfMB <size>`: the time of each step
     /// on the main thread, in a JSON or YAML file with an object for each record.
     static func foldPerfStage() async {
-        // (-KiriFoldPerfKB for a text of less than 1 MB.)
-        let kilobytes = UserDefaults.standard.integer(forKey: "KiriFoldPerfKB")
+        // (-KiriFoldPerfKB for a text of less than 1 MB, -KiriFoldPerfLines
+        // for one of that many lines.)
+        let kilobytes = UserDefaults.standard.integer(forKey: "KiriFoldPerfKB"), lines = UserDefaults.standard.integer(forKey: "KiriFoldPerfLines")
         let bytes = kilobytes > 0 ? kilobytes * 1000 : max(1, UserDefaults.standard.integer(forKey: "KiriFoldPerfMB")) * 1_000_000
-        let size = kilobytes > 0 ? "\(kilobytes) KB" : "\(bytes / 1_000_000) MB"
+        let size = lines > 0 ? "\(lines) lines" : kilobytes > 0 ? "\(kilobytes) KB" : "\(bytes / 1_000_000) MB"
+        /// Half of the text: `record` as often as it fits.
+        func half(of record: String) -> String {
+            String(repeating: record, count: lines > 0 ? (lines - 10) / 2 / record.count { $0 == "\n" } : bytes / 2 / record.utf8.count)
+        }
         let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kiri-fold-perf-\(getpid())")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let record = "    {\n      \"id\": 1234567,\n      \"name\": \"Maja the bee\",\n      \"flowers\": [\n        \"clover\",\n        \"heather\"\n      ]\n    },\n"
-        let half = String(repeating: record, count: bytes / 2 / record.utf8.count)
-        var json = "{\n  \"first\": [\n" + half + "    0\n  ],\n  \"second\": [\n" + half + "    0\n  ]\n}\n"
+        var record = "    {\n      \"id\": 1234567,\n      \"name\": \"Maja the bee\",\n      \"flowers\": [\n        \"clover\",\n        \"heather\"\n      ]\n    },\n"
+        // -KiriFoldPerfWide YES: each line is about 100 characters long, and wraps.
+        if UserDefaults.standard.bool(forKey: "KiriFoldPerfWide") {
+            record = record.split(separator: "\n").map { $0 + String(repeating: " ", count: 40) + String(repeating: " bee", count: 15).prefix(58 - $0.count) + "\n" }.joined()
+        }
+        var json = "{\n  \"first\": [\n" + half(of: record) + "    0\n  ],\n  \"second\": [\n" + half(of: record) + "    0\n  ]\n}\n"
         // -KiriFoldPerfYAML YES: YAML with short lines, many more of them.
         let isYAML = UserDefaults.standard.bool(forKey: "KiriFoldPerfYAML")
         if isYAML {
             let item = "  - a: 1\n    b: 2\n    c:\n      - 3\n      - 4\n"
-            let half = String(repeating: item, count: bytes / 2 / item.utf8.count)
-            json = "# data\nfirst:\n" + half + "second:\n" + half
+            json = "# data\nfirst:\n" + half(of: item) + "second:\n" + half(of: item)
         }
         func step(_ name: String, _ seconds: [Double]) {
             print("FOLDPERF \(size) \(name): median \(String(format: "%.1f", seconds.sorted()[seconds.count / 2] * 1000)) ms, most \(String(format: "%.1f", (seconds.max() ?? 0) * 1000)) ms")
@@ -510,9 +543,13 @@ extension SelfTest {
             scroll.scrollerStyle = .legacy
             scroll.autohidesScrollers = false
             await settle(100)
-            var drags: [Double] = []
-            for (from, to) in [(0.0, 1.0), (1, 0), (0, 0.5), (0.5, 0.25), (0.25, 0.75)] { drags.append(await dragKnob(scroll, from: from, to: to)) }
+            var drags: [Double] = [], places: [String] = []
+            for (from, to) in [(0.0, 1.0), (1, 0), (0, 0.5), (0.5, 0.25), (0.25, 0.75)] {
+                drags.append(await dragKnob(scroll, from: from, to: to))
+                places.append("\(Int(to * 100)): \(Int(knobPlace(scroll) * 100))")
+            }
             step("\(name), longest wait in a drag of the knob", drags)
+            print("FOLDPERF \(size) \(name): the drags to % went to % (\(places.joined(separator: ", ")))")
             // (A person has let go of the knob for a moment by then.)
             await settle(250)
             var again: [Double] = []
@@ -523,8 +560,8 @@ extension SelfTest {
             step("\(name), type after the jumps", again)
             print("FOLDPERF \(size) \(name): \(Int(text.frame.height)) pt high, the screen is \(text.screenIsFull ? "full" : "BLANK"), \(folding(tab)) parts hidden, laid out again \(KiriTextView.blankScreens)")
         }
-        // The limit comes from these numbers, so they go beyond it.
-        EditorFolding.limit = .max
+        // The limits come from these numbers, so they go beyond them.
+        EditorFolding.ignoresLimits = true
         // -KiriFoldPerfPart half or all: only that part. json: all but the text without folding.
         let only = UserDefaults.standard.string(forKey: "KiriFoldPerfPart")
         // The same text without folding.
@@ -535,10 +572,7 @@ extension SelfTest {
         guard let tab = await openFoldTab(folder.appendingPathComponent(isYAML ? "data.yaml" : "data.json"), json), let folding = tab.controller.folding else {
             return report(false, "the long JSON file opens")
         }
-        guard tab.model.canFold else {
-            print("FOLDPERF \(size): folding is off, \(json.utf16.count) characters")
-            return
-        }
+        print("FOLDPERF \(size): \(tab.controller.lineCount) lines, \(json.utf16.count) characters")
         let copy = NSString(string: json)
         let start = ContinuousClock.now
         let regions = await Task.detached { FoldRegion.find(in: copy, style: isYAML ? .yaml : .json).count }.value
@@ -563,6 +597,18 @@ extension SelfTest {
             await keys(tab, "half folded")
             folding.toggle(line: 1)
             for _ in 0..<500 where folding.state(ofLine: 1) != .open { await settle(20) }
+        }
+        // What a blank screen costs (`fillBlankScreen`).
+        if let tlm = tab.container.textView.textLayoutManager {
+            var whole: [Double] = []
+            for _ in 0..<5 {
+                whole.append(longTextSeconds(tab) {
+                    tlm.invalidateLayout(for: tlm.documentRange)
+                    tlm.ensureLayout(for: tlm.documentRange)
+                })
+                await settle(50)
+            }
+            step("lay out all of the text", whole)
         }
         guard only != "half" else { return await closeFoldTab(tab) }
         await settle(500)

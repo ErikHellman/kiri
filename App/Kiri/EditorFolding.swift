@@ -6,7 +6,7 @@ import QuartzCore
 // an array, a key or an element go out of sight and leave the line above
 // them, with an arrow in the gutter and a badge at its end. The text itself
 // doesn't change: the lines are only left out of the layout
-// (`FoldingContentStorage`), so saving, find, copy and undo work with all of it.
+// (`FoldedLines`), so saving, find, copy and undo work with all of it.
 //
 // Whatever moves the caret or an edit into folded lines (find, Go to Line,
 // undo) opens them.
@@ -28,19 +28,29 @@ final class EditorFolding {
     var movesByKey = false
 
     /// What is folded.
-    private(set) var folded = FoldedText()
+    private(set) var folded = FoldedText() {
+        didSet {
+            let delegate = folded.isEmpty ? nil : foldedLines
+            guard let content = textView?.ownContent, content.delegate !== delegate else { return }
+            content.delegate = delegate
+        }
+    }
+    private let foldedLines = FoldedLines()
     /// For the layout: what it leaves out, if anything.
     var hiding: FoldedText? { folded.isEmpty ? nil : folded }
 
-    /// Longer texts (UTF-16 units) don't fold: with folds, TextKit's work for
-    /// each key grows with the lines that it has seen. Measured with
-    /// -KiriFoldPerfTest: up to here a key takes at most about 30 ms (median),
-    /// also in YAML with short lines, all folded, after jumps through the text.
+    /// Texts of more lines don't fold: with folds, TextKit's work for each key
+    /// grows with the lines that it has seen (measured with -KiriFoldPerfTest).
+    static let lineLimit = 10_000
+    /// The same in UTF-16 units, for texts of very long lines.
+    static let limit = 1_000_000
     #if DEBUG || KIRI_SELFTEST
-    static var limit = 50_000
-    #else
-    static let limit = 50_000
+    /// For the speed test, which measures beyond the limits.
+    static var ignoresLimits = false
     #endif
+    /// The text is above a limit, or was and is still near it.
+    private var isTooLong = false
+
     /// A command searches a text up to this long at once, instead of when
     /// typing pauses.
     static let searchAtOnce = 300_000
@@ -49,6 +59,7 @@ final class EditorFolding {
     init(model: EditorModel, controller: EditorController) {
         self.model = model
         self.controller = controller
+        foldedLines.folding = self
     }
 
     deinit { search?.cancel() }
@@ -57,7 +68,17 @@ final class EditorFolding {
     private var lines: LineIndex { controller?.currentLineIndex ?? LineIndex() }
 
     /// Whether the text can fold: its format does, and it isn't too long.
-    var isAvailable: Bool { style != nil && lines.length <= Self.limit }
+    var isAvailable: Bool { style != nil && !isTooLong }
+
+    /// A text that went above a limit has to go well below it before it folds
+    /// again: typing at the limit doesn't turn folding on and off.
+    private func checkLength() {
+        #if DEBUG || KIRI_SELFTEST
+        if Self.ignoresLimits { return isTooLong = false }
+        #endif
+        let part = isTooLong ? 0.95 : 1
+        isTooLong = Double(lines.lineCount) > Double(Self.lineLimit) * part || Double(lines.length) > Double(Self.limit) * part
+    }
 
     // MARK: The text
 
@@ -71,6 +92,8 @@ final class EditorFolding {
     }
 
     func textReplaced() {
+        isTooLong = false
+        checkLength()
         availabilityChanged()
         searchSoon(after: 0)
     }
@@ -98,6 +121,7 @@ final class EditorFolding {
     /// layout hears of it).
     func edited(old: Range<Int>, newLength: Int, addsLine: Bool) {
         version += 1
+        checkLength()
         if !folded.isEmpty {
             let before = folded.hidden
             if folded.textEdited(old: old, newLength: newLength, addsLine: addsLine) {

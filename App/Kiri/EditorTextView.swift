@@ -738,7 +738,7 @@ final class EditorContainerView: NSView {
 
     override init(frame: NSRect) {
         // (As `usingTextLayoutManager: true` does, but with Kiri's own.)
-        let content = FoldingContentStorage(), layout = EditorLayoutManager(), textContainer = NSTextContainer(size: .zero)
+        let content = NSTextContentStorage(), layout = EditorLayoutManager(), textContainer = NSTextContainer(size: .zero)
         layout.textContainer = textContainer
         content.addTextLayoutManager(layout)
         textView = KiriTextView(frame: .zero, textContainer: textContainer)

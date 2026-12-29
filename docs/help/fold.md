@@ -21,4 +21,4 @@ Move the pointer over the line numbers. An arrow shows beside each object, list 
 
 Folding only hides lines. Your file does not change, and Find opens a folded part that has a match.
 
-You can fold JSON, YAML, TOML, INI, XML and Terraform. In a file with more than 50,000 characters, folding is off, so that typing stays fast.
+You can fold JSON, YAML, TOML, INI, XML and Terraform. In a file of more than 10,000 lines, folding is off, so that typing stays fast.

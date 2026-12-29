@@ -1,75 +1,23 @@
 import AppKit
 import KiriKit
 
-/// The content of the editor's text for TextKit 2, without the folded lines:
-/// the layout asks it for the paragraphs, and it jumps over those that don't
-/// show. The text, its offsets and the selection keep all of them.
+/// Tells TextKit 2 which paragraphs not to lay out: the folded lines. The
+/// text, its offsets and the selection keep all of them.
 ///
-/// (A delegate can leave paragraphs out too, but it is asked about each
-/// hidden one: a fold of 100,000 lines then takes some 300 ms, not 4.)
-nonisolated final class FoldingContentStorage: NSTextContentStorage {
-    /// Whose folded lines to leave out. (Set once, and read on the main
-    /// thread, where TextKit lays out.)
+/// It is there only while something is folded. TextKit asks about each hidden
+/// paragraph, some 3 ms for 1,000 of them: one reason for the limits
+/// (`EditorFolding.lineLimit`). (A content storage that jumps over them is
+/// faster. But with `enumerateTextElements` overridden, even if it only calls
+/// super, TextKit can lose the height of a long text that isn't folded.)
+nonisolated final class FoldedLines: NSObject, NSTextContentStorageDelegate {
+    /// (Set once, and read on the main thread, where TextKit lays out.)
     nonisolated(unsafe) weak var folding: EditorFolding?
 
-    override func enumerateTextElements(from location: (any NSTextLocation)?, options: NSTextContentManager.EnumerationOptions = [],
-                                        using block: (NSTextElement) -> Bool) -> (any NSTextLocation)? {
-        guard let folding, let folded = MainActor.assumeIsolated({ folding.hiding }) else { return super.enumerateTextElements(from: location, options: options, using: block) }
-        return options.contains(.reverse) ? enumerateUp(from: location, options, folded, block)
-            : enumerateDown(from: location, options, folded, block)
-    }
-
-    private var start: any NSTextLocation { documentRange.location }
-    private func place(of location: any NSTextLocation) -> Int { offset(from: start, to: location) }
-
-    /// Each turn goes on from the end of a hidden part, so it always ends.
-    private func enumerateDown(from location: (any NSTextLocation)?, _ options: NSTextContentManager.EnumerationOptions,
-                               _ folded: FoldedText, _ block: (NSTextElement) -> Bool) -> (any NSTextLocation)? {
-        var from = location.map(place(of:)) ?? 0
-        let end = documentRange.endLocation, length = place(of: end)
-        while true {
-            let part = folded.nextHiddenPart(from: from)
-            if let part, part.contains(from) {
-                from = part.upperBound
-                if from >= length { return end }
-                continue
-            }
-            var reachesPart = false
-            let edge = super.enumerateTextElements(from: self.location(start, offsetBy: from), options: options) { element in
-                if let part, let range = element.elementRange, self.place(of: range.location) >= part.lowerBound {
-                    reachesPart = true
-                    return false
-                }
-                return block(element)
-            }
-            guard reachesPart, let part else { return edge }
-            from = part.upperBound
-            if from >= length { return end }
-        }
-    }
-
-    /// Up, TextKit starts with the paragraph before the one that has the
-    /// location. Each turn goes on from the start of a hidden part.
-    private func enumerateUp(from location: (any NSTextLocation)?, _ options: NSTextContentManager.EnumerationOptions,
-                             _ folded: FoldedText, _ block: (NSTextElement) -> Bool) -> (any NSTextLocation)? {
-        var from = place(of: location ?? documentRange.endLocation)
-        while true {
-            let part = folded.previousHiddenPart(from: from)
-            if let part, from <= part.upperBound {
-                from = part.lowerBound
-                continue
-            }
-            var reachesPart = false
-            let edge = super.enumerateTextElements(from: self.location(start, offsetBy: from), options: options) { element in
-                if let part, let range = element.elementRange, self.place(of: range.location) < part.upperBound {
-                    reachesPart = true
-                    return false
-                }
-                return block(element)
-            }
-            guard reachesPart, let part else { return edge }
-            from = part.lowerBound
-        }
+    func textContentManager(_ manager: NSTextContentManager, shouldEnumerate element: NSTextElement,
+                            options: NSTextContentManager.EnumerationOptions) -> Bool {
+        guard let folding, let range = element.elementRange else { return true }
+        let start = manager.offset(from: manager.documentRange.location, to: range.location)
+        return MainActor.assumeIsolated { folding.folded.hiddenPart(at: start) == nil }
     }
 }
 

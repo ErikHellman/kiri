@@ -439,7 +439,6 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         gitChanges = EditorChanges(model: model, gutter: view.gutter, controller: self)
         folding = EditorFolding(model: model, controller: self)
         view.gutter.folding = folding
-        (view.textView.ownContent as? FoldingContentStorage)?.folding = folding
         highlighter?.visibleParts = { [weak self] range in self?.folding?.folded.visibleParts(of: range) ?? [range] }
         view.onScroll = { [weak self, weak view] in
             self?.highlighter?.visibleRangeChanged()
