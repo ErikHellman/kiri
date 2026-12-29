@@ -95,8 +95,10 @@ extension SelfTest {
         let result = await format(tab)
         report(result == "a: 1\nb:\n  - c: 2\n    d: [1, 2]\n" && tab.document.text == result, "a YAML file is laid out again (\(shown(result)))")
         report(tv.selectedRange() == (result as NSString).range(of: "d:").prefix(0), "the caret stays at its letter (\(tv.selectedRange()))")
-        report(tab.document.isDocumentEdited && tv.undoManager?.undoActionName == EditorController.formatTitle,
-               "it is an edit called Format Document (\(tv.undoManager?.undoActionName ?? ""))")
+        // (No event from here: the document has to know by itself.)
+        let isEdited = await formatWait(2) { tab.document.isDocumentEdited }
+        report(isEdited && tv.undoManager?.undoActionName == EditorController.formatTitle,
+               "it is an edit called Format Document (edited \(isEdited), \(tv.undoManager?.undoActionName ?? ""))")
         report(tab.controller.currentLineIndex == LineIndex(tv.string), "the line index agrees with the text")
         await settle(60)
         tv.undoManager?.undo()
