@@ -45,6 +45,9 @@ jobs:
       # What a release's tag must be (.github/workflows/release.yml).
       - name: test the release tag check
         run: scripts/tests/check-release-tag-test.sh
+      # It must never touch the installed app.
+      - name: test the clean-up of Open With
+        run: scripts/tests/clean-open-with-test.sh
 
   macos:
     name: macos

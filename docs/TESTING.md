@@ -218,7 +218,7 @@ Each of these flags runs one part alone.
 - A launch for the service, a file or a `kiri://` request does not open the last file. A plain launch does.
 - A test launch does not provide the service, so it never takes a folder that you send to your own Kiri.
 
-The test does not use the Finder menu or the Dock. Test these by hand: right-click a folder with Kiri closed and with Kiri open, and drop a folder on the Dock icon. A build that you start registers its own Open in Kiri with macOS. To remove it, run `lsregister -u <path of Kiri.app>` and then `/System/Library/CoreServices/pbs -update`. `lsregister` is in `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/`.
+The test does not use the Finder menu or the Dock. Test these by hand: right-click a folder with Kiri closed and with Kiri open, and drop a folder on the Dock icon. A build that you start registers its own Open in Kiri with macOS. It also adds a Kiri 0.1.0 to Open With. To remove both, run `scripts/clean-open-with.sh`. It moves all builds except `/Applications/Kiri.app` to the Trash.
 
 ### `-KiriShortcutsTest`
 
