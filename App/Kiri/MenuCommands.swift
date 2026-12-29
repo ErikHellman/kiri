@@ -36,6 +36,9 @@ enum MenuCommands {
         "startDictation:", "orderFrontCharacterPalette:", "toggleTabBar:", "toggleTabOverview:",
     ]
 
+    /// Quit is Kiri's own item (`SessionQuit`), and left out as the others are.
+    static var quitTitle: String { "Quit \(appName)" }
+
     /// Menus whose items are not commands: recent files and tabs are in
     /// the palette as what they are.
     static let skippedMenus: Set<String> = ["Open Recent", "Go to Tab"]
@@ -92,7 +95,7 @@ enum MenuCommands {
                 if !skippedMenus.contains(title) { walk(submenu, path: path + [title], into: &found) }
                 continue
             }
-            guard item.isEnabled, !title.isEmpty, !ownTitles.contains(title) else { continue }
+            guard item.isEnabled, !title.isEmpty, !ownTitles.contains(title), title != quitTitle else { continue }
             if let action = item.action {
                 let name = NSStringFromSelector(action)
                 // (An underscore: AppKit's private items, such as AutoFill's.)

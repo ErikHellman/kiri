@@ -455,8 +455,11 @@ final class NewFiles {
     }
 
     func check(all: Bool = false) {
-        let openURLs = Set(NSDocumentController.shared.documents.compactMap { $0.fileURL?.standardizedFileURL })
-        for (url, date) in created where all || !openURLs.contains(url) {
+        let documents = NSDocumentController.shared.documents
+        let openURLs = Set(documents.compactMap { $0.fileURL?.standardizedFileURL })
+        // (A quit that keeps unsaved text keeps the file it is for.)
+        let kept = SessionQuit.keeping ? Set(documents.filter(\.isDocumentEdited).compactMap { $0.fileURL?.standardizedFileURL }) : []
+        for (url, date) in created where !kept.contains(url) && (all || !openURLs.contains(url)) {
             created[url] = nil
             guard !openURLs.contains(url) || all else { continue }
             let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)

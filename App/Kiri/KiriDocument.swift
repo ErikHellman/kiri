@@ -714,6 +714,7 @@ extension UTType {
                 self.writes -= 1
                 if self.writes == 0 { self.changesInSave = nil }
             }
+            if error == nil, saveOperation == .autosaveElsewhereOperation { MainActor.assumeIsolated { self.stampRecoveryCopy(url) } }
             if error == nil, saveOperation != .autosaveElsewhereOperation {
                 MainActor.assumeIsolated {
                     PreviewTabs.keep(self)
@@ -728,6 +729,7 @@ extension UTType {
 
     /// How many saves and recovery copies are being written.
     @ObservationIgnored private var writes = 0
+    var isWriting: Bool { writes > 0 }
 
     /// What is typed from here on is an undo step of its own. In the step of
     /// what was typed before a save (or a recovery copy, or a reload) it
@@ -748,15 +750,13 @@ extension UTType {
     /// bookmarks, so it finds them wherever they are.
     override func autosave(withImplicitCancellability autosavingIsImplicitlyCancellable: Bool,
                            completionHandler: @escaping (Error?) -> Void) {
-        if let size = pdf?.size ?? hex?.size {
-            // A large one has none: it would be written whole, every few
-            // seconds of annotating (or of typing, in hex).
-            guard size <= Self.largestRecoveredFile else {
-                pdf?.typing?.isWritten = true
-                super.updateChangeCount(.changeAutosaved)
-                completionHandler(nil)
-                return
-            }
+        // A large one has none: it would be written whole, every few
+        // seconds of annotating (or of typing, in hex).
+        if isTooLargeToRecover {
+            pdf?.typing?.isWritten = true
+            super.updateChangeCount(.changeAutosaved)
+            completionHandler(nil)
+            return
         }
         if let remote, hasUnautosavedChanges {
             // Text that took sudo to read stays off this Mac's disk.
@@ -788,6 +788,23 @@ extension UTType {
         let copy = autosavedContentsFileURL ?? RecoveryCopies.newURL(for: fileURL)
         save(to: copy, ofType: autosavingFileType ?? fileType ?? UTType.plainText.identifier,
              for: .autosaveElsewhereOperation, completionHandler: completionHandler)
+    }
+
+    /// A PDF, or a file in hex, that no recovery copy is kept of.
+    var isTooLargeToRecover: Bool { (pdf?.size ?? hex?.size).map { $0 > Self.largestRecoveredFile } ?? false }
+
+    /// Kiri quits: writes the recovery copy now, also of a text that was
+    /// never edited (`kiri -`), or whose copy has gone.
+    func keepRecoveryCopy(then done: @escaping (Error?) -> Void) {
+        endTyping()
+        if hasUnautosavedChanges {
+            autosave(withImplicitCancellability: false, completionHandler: done)
+            return
+        }
+        let name = remote?.location.name ?? "Untitled." + (pdf == nil ? "txt" : "pdf")
+        let copy = autosavedContentsFileURL ?? RecoveryCopies.newURL(for: fileURL ?? URL(fileURLWithPath: "/" + name))
+        save(to: copy, ofType: autosavingFileType ?? fileType ?? UTType.plainText.identifier,
+             for: .autosaveElsewhereOperation, completionHandler: done)
     }
 
     /// When the last recovery copy was begun, and how long the next one of a
@@ -955,6 +972,12 @@ extension UTType {
 
     // MARK: Tabs and panels
 
+    /// The person opened the file by name since Kiri started: a tab that
+    /// comes back with its window doesn't move it (`TabRestoration`).
+    @ObservationIgnored var wasAskedFor = false
+    /// AppKit or `TabRestoration` brought it back from the last session.
+    @ObservationIgnored var isBack = false
+
     /// (AppKit names a document after its file, and one on a host has none.)
     override var displayName: String! {
         get { remote?.location.name ?? super.displayName }
@@ -1017,7 +1040,13 @@ extension UTType {
 
     /// Its tab goes first (the window with its last tab), then the
     /// document. `kiri -w` and the files `kiri` made are told.
+    /// While Kiri quits and keeps its session, closing is AppKit's way out:
+    /// the recovery copy and the tab stay as they are for the next launch.
     override func close() {
+        if SessionQuit.keeping {
+            if let fileURL { (NSDocumentController.shared as? KiriDocumentController)?.endStream(fileURL) }
+            return
+        }
         largeViewer?.stop()
         mediaViewer?.stop()
         closePDF()

@@ -2,8 +2,8 @@ import AppKit
 
 /// What Kiri opens when it is simply launched and nothing else opens (no
 /// file or folder named, no window AppKit brings back): the last folder
-/// or file it showed, instead of an empty editor. Settings ▸ Editor ▸
-/// Reopen at launch turns it off (`Prefs.reopenAtLaunchKey`).
+/// or file it showed, instead of an empty editor. Not with Nothing in
+/// Settings ▸ Editor ▸ Reopen at launch (`ReopenAtLaunch`).
 ///
 /// The last thing shown is the front document window's folder, with the
 /// file its tab showed, or that file alone in a window without a folder.
@@ -55,7 +55,7 @@ enum LastOpened {
         }
     }
 
-    static var enabled: Bool { UserDefaults.standard.object(forKey: Prefs.reopenAtLaunchKey) as? Bool ?? true }
+    static var enabled: Bool { ReopenAtLaunch.choice != .nothing }
 
     /// The last thing shown in this launch, not yet written.
     private(set) static var current: Item?
@@ -95,14 +95,7 @@ enum LastOpened {
 
     /// A document with a file of the person's own: not piped input, not a
     /// file `kiri -w` is waiting on.
-    private static func reopenable(_ document: KiriDocument) -> Bool {
-        if document.remote != nil { return !Waits.shared.isWaiting(on: document) }
-        guard let url = document.fileURL else { return false }
-        let controller = NSDocumentController.shared as? KiriDocumentController
-        if controller?.isStream(url) == true || Waits.shared.isWaiting(on: document) { return false }
-        let requests = KiriCLI.requestDirectory.standardizedFileURL.path + "/"
-        return !url.standardizedFileURL.path.hasPrefix(requests)
-    }
+    private static func reopenable(_ document: KiriDocument) -> Bool { document.place != nil && !document.isPassing }
 
     /// What the last launch kept. A test launch reads only what it was
     /// given (`-KiriLastOpened '{ file = "/path"; }'`), never the person's.

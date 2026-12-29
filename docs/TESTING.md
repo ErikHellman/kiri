@@ -238,7 +238,7 @@ Each of these flags runs one part alone.
 **`-KiriReopenTest`**
 
 - Kiri notes a folder window as its folder and the file in front. An untitled tab does not change this.
-- Items that are gone are ignored. Reopen at launch can be off.
+- Items that are gone are ignored. With Reopen at launch at Nothing, no item opens.
 - Open Recent lists five items with their symbols. A folder opens in a folder window. The palette does the same.
 
 **`-KiriFinderServiceTest`**
@@ -663,6 +663,7 @@ scripts/test-remote.sh <path of Kiri.app> folder   # one stage
 ### `-KiriAboutTest`
 
 - Kiri ▸ About Kiri is the first item of its menu. It opens one window, also when you select it again.
+- The own items of Kiri in this menu are in their order and have their keys. Quit Kiri is last.
 - The window shows the version and is as tall as its content.
 - The two links open the website and the issues on GitHub. The test reads the addresses and does not start the browser.
 - Send Feedback… opens the feedback form and closes the window. Escape closes the window.
@@ -756,18 +757,40 @@ These tests need two launches, one for each phase.
 | Phases | Check |
 |---|---|
 | `crash`, then `recover` | Unsaved documents return after `kill -9` |
-| `pdf-crash` (with a PDF that contains "apple"), then `pdf-recover` | Unsaved marks and drawings on a PDF, and the text of an open note, return after `kill -9` |
+| `pdf-crash` or `pdf-quit` (with a PDF that contains "apple"), then `pdf-recover` | Unsaved marks and drawings on a PDF, and the text of an open note, return after `kill -9`, and after a quit |
 | `frame-set`, then `frame-check` | The window keeps its frame |
-| `restore-quit`, then `restore-check` ¹ | A window that was open returns one time |
+| `restore-quit`, then `restore-check` | A window that was open returns one time |
 | `tabs-quit` (three files), then `tabs-check` | The window returns with its three tabs in order, and the same tab in front |
-| `split-quit` (three files), then `split-check` ¹ | A split window returns with the same sides, keyboard and edge |
-| `position-quit` (three files of 400 lines or more), then `position-check` ¹ | The tabs return at their scroll positions, also a tab that did not show |
-| `folder-quit`, then `folder-check` ¹ | A folder window returns with its open subfolders. The test uses its own folder in the temporary folder |
+| `split-quit` (three files), then `split-check` | A split window returns with the same sides, keyboard and edge |
+| `position-quit` (three files of 400 lines or more), then `position-check` | The tabs return at their scroll positions, also a tab that did not show |
+| `folder-quit`, then `folder-check` | A folder window returns with its open subfolders. The test uses its own folder in the temporary folder |
 | `empty-check` | With nothing to restore, Kiri starts with one empty document |
 
-¹ Both launches need `-NSQuitAlwaysKeepsWindows YES`.
+The phases that start with `session-` check a quit with All tabs, and the launch after it. They use the files in `-KiriSessionFolder <folder>`:
+
+| Phases | Check |
+|---|---|
+| `session-keep-quit`, then `session-keep-check` | Two windows with unsaved files, untitled text and piped text return without a question: the text, the order, the front tab, the language and the caret |
+| `session-event-quit`, then `session-event-check` | The same, with the Apple event that macOS sends |
+| `session-direct-quit`, then `session-direct-check` | A direct `terminate` loses no text |
+| `session-lost-quit`, then `session-lost-check` | macOS has no record of the windows. The safety list returns the text, and does not open a file of another app |
+| `session-unreadable-quit`, then `session-unreadable-check` two times (the second time with `-KiriSessionReadable YES`), then `session-unreadable-end` | A recovery copy that Kiri cannot read stays on the list, without an alert or a tab. When it is readable again, its text returns one time. Also after `session-unreadable-crash`, with `kill -9` |
+| `session-files-quit`, then `session-changed-check` | The files changed between the launches. The text returns, and Save asks |
+| `session-files-quit`, then `session-deleted-check` | The files are gone. The text returns, and Save makes the files again |
+| `session-files-quit`, then `session-open-check` | Kiri starts with a file. The session returns, and the file is in front |
+| `session-ask-quit`, then `session-ask-check` | What still asks, and Cancel |
+| `session-slow-quit`, then `session-slow-check` | The panel, its Cancel, and that Kiri does not write a current copy again |
+| `session-long-quit`, then `session-long-check` | A text that Kiri writes off the main thread |
+| `session-format-quit`, then `session-format-check` | Text and line endings that Format Document changed return unsaved, also with a quit immediately after it. A format that was undone leaves the file saved |
+| `session-last-quit`, `session-last-check`, and the same for `nothing` | The other two choices ask, and do not return the text |
+| `session-settings` | The choice, the change from the old switch, and what macOS gets |
+| `session-host-quit`, then `session-host-check` (with `-KiriRemoteFolder`) | Files on the test host return without a connection. A file opened with sudo asks |
+
+`scripts/test-session.sh <path of Kiri.app> [case …]` runs all pairs of this section, up to four at a time. Each case has its own copy of the app with a different bundle identifier and name. The script deletes the copies and their data at the end. `KEEP=1` keeps the logs. The host case uses `scripts/test-sshd.sh`.
 
 These tests need the restoration of AppKit, so run them **without** `-ApplePersistenceIgnoreState YES`. For this reason they run only in a copy of the app with a different bundle identifier and name. The saved state of that copy is separate from your Kiri.
+
+Not covered: a logout, a restart and a shutdown of the Mac. They send the same Apple event as `session-event-quit`.
 
 ### More flags
 
