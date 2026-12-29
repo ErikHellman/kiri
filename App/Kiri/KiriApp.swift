@@ -269,14 +269,18 @@ final class KiriDocumentController: NSDocumentController {
         let url = contentsURL.standardizedFileURL
         let added = reopening.insert(url).inserted
         super.reopenDocument(for: urlOrNil, withContentsOf: contentsURL, display: displayDocument) { document, alreadyOpen, error in
+            var spare: URL?
             MainActor.assumeIsolated {
+                if document == nil { spare = KeptCopies.hold(contentsURL, file: urlOrNil) }
                 if added { self.reopening.remove(url) }
                 if !alreadyOpen, let document = document as? KiriDocument {
                     document.isBack = true
                     if urlOrNil != contentsURL { document.cameBack(from: contentsURL) }
                 }
             }
+            // (AppKit deletes a recovery copy in here that it can't open.)
             completionHandler(document, alreadyOpen, error)
+            if let spare { MainActor.assumeIsolated { KeptCopies.putBack(spare, at: contentsURL) } }
         }
     }
 

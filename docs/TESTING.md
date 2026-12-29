@@ -717,6 +717,7 @@ The phases that start with `session-` check a quit with All tabs, and the launch
 | `session-event-quit`, then `session-event-check` | The same, with the Apple event that macOS sends |
 | `session-direct-quit`, then `session-direct-check` | A direct `terminate` loses no text |
 | `session-lost-quit`, then `session-lost-check` | macOS has no record of the windows. The safety list returns the text, and does not open a file of another app |
+| `session-unreadable-quit`, then `session-unreadable-check` two times (the second time with `-KiriSessionReadable YES`), then `session-unreadable-end` | A recovery copy that Kiri cannot read stays on the list, without an alert or a tab. When it is readable again, its text returns one time. Also after `session-unreadable-crash`, with `kill -9` |
 | `session-files-quit`, then `session-changed-check` | The files changed between the launches. The text returns, and Save asks |
 | `session-files-quit`, then `session-deleted-check` | The files are gone. The text returns, and Save makes the files again |
 | `session-files-quit`, then `session-open-check` | Kiri starts with a file. The session returns, and the file is in front |

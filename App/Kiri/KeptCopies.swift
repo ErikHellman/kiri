@@ -130,7 +130,7 @@ enum KeptCopies {
             document.autosavedContentsFileURL.map { Entry(copy: $0, file: document.fileURL) }
         }
         for entry in TabRestoration.waitingCopies + entries where !list.contains(where: { $0.copy.path == entry.copy.path }) {
-            if isOurs(entry.copy) { list.append(entry) }
+            if mayBeOurs(entry.copy) { list.append(entry) }
         }
         entries = list
     }
@@ -140,13 +140,43 @@ enum KeptCopies {
         RecoveryCopies.holds(copy) && Stamp(on: copy)?.app == Bundle.main.bundleIdentifier
     }
 
-    /// The windows are back: opens what they are missing.
+    /// The same for a copy on the list that can't be read now, and so
+    /// can't say whose it is. It stays on the list, and is not opened.
+    private static func mayBeOurs(_ copy: URL) -> Bool {
+        if isOurs(copy) { return true }
+        let files = FileManager.default
+        return RecoveryCopies.holds(copy) && files.fileExists(atPath: copy.path) && !files.isReadableFile(atPath: copy.path)
+    }
+
+    /// The windows are back: opens what they are missing, one try each. A
+    /// copy that can't be opened stays on the list, for the next launch.
     static func reopen() {
         let list = entries
         guard !list.isEmpty else { return }
         for entry in list where isOurs(entry.copy) && !isOpen(entry.copy) { open(entry) }
-        entries = []
+        entries = list.filter { mayBeOurs($0.copy) && !isOpen($0.copy) }
     }
+
+    // MARK: Copies that can't be opened
+
+    /// `copy` could not be opened, and AppKit is about to delete it: the
+    /// text would be gone for good, when it may be readable the next time.
+    /// It goes on the list, and has another name until `putBack`. (macOS
+    /// permits no second link to a file in this folder.)
+    static func hold(_ copy: URL, file: URL?) -> URL? {
+        guard mayBeOurs(copy) else { return nil }
+        if !entries.contains(where: { $0.copy.path == copy.path }) { entries.append(Entry(copy: copy, file: file == copy ? nil : file)) }
+        let spare = RecoveryCopies.newURL(for: copy)
+        do { try FileManager.default.moveItem(at: copy, to: spare) } catch { return nil }
+        return spare
+    }
+
+    /// AppKit is done: the copy has its own name again.
+    static func putBack(_ spare: URL, at copy: URL) {
+        try? FileManager.default.moveItem(at: spare, to: copy)
+    }
+
+    // MARK: Opening
 
     private static func isOpen(_ copy: URL) -> Bool {
         let path = copy.standardizedFileURL.resolvingSymlinksInPath().path

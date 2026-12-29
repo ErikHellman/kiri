@@ -12,7 +12,7 @@ set -uo pipefail
 app=${1:?Usage: scripts/test-session.sh <path of Kiri.app> [case …]}
 shift
 here=$(cd "$(dirname "$0")" && pwd)
-all=(keep event direct lost changed deleted open ask slow long last nothing settings pdf host crash restore tabs split untitled position folder frame empty)
+all=(keep event direct lost unreadable unreadable-lost unreadable-crash changed deleted open ask slow long last nothing settings pdf host crash restore tabs split untitled position folder frame empty)
 work=$(mktemp -d /tmp/kiri-session-XXXX)
 prefix=se.hellsoft.kiri.sessiontest
 
@@ -70,6 +70,16 @@ run() {
       launch "$name" session-lost-check
       [ "$(cat "$other" 2>/dev/null)" = "another app" ] || echo "$name: FAIL the file of another app is gone"
       rm -f "$other"
+      ;;
+    unreadable | unreadable-lost | unreadable-crash)
+      # With the windows that macOS recorded, without, and after a crash.
+      local windows=() first=quit
+      [ "$name" != unreadable-lost ] || windows=(-NSQuitAlwaysKeepsWindows NO)
+      [ "$name" != unreadable-crash ] || first=crash
+      launch "$name" session-unreadable-$first ${windows[@]+"${windows[@]}"}
+      launch "$name" session-unreadable-check ${windows[@]+"${windows[@]}"}
+      launch "$name" session-unreadable-check ${windows[@]+"${windows[@]}"} -KiriSessionReadable YES
+      launch "$name" session-unreadable-end
       ;;
     changed)
       launch "$name" session-files-quit

@@ -319,7 +319,7 @@ sequenceDiagram
 - **`SessionQuit.keeping`** is true while Kiri leaves. AppKit closes all documents at that time, and `close()` deletes the recovery copy. Thus `KiriDocument.close` does nothing while `keeping` is true.
 - **What still asks** (`KiriDocument.asksAtQuit`): a file opened with sudo, a PDF or the bytes of a file above 50 MB, a file that `kiri -w` waits for, and a document whose copy failed. Kiri never writes the text of a file opened with sudo to the disk of this Mac.
 - **What the session leaves out** (`KiriDocument.isPassing`): input that follows `kiri -`, and files that `kiri -w` waits for.
-- **`KeptCopies` is the safety list.** It holds the path of each copy that the last quit kept. After the restoration, Kiri opens each copy that exists and that no document has. Each copy has a stamp with the bundle identifier of the app (`KeptCopies.Stamp`), because all apps use the same folder. Kiri does not open a copy without its own stamp.
+- **`KeptCopies` is the safety list.** It holds the path of each copy that the last quit kept. After the restoration, Kiri opens each copy that exists and that no document has. Each copy has a stamp with the bundle identifier of the app (`KeptCopies.Stamp`), because all apps use the same folder. Kiri does not open a copy without its own stamp. A copy that Kiri cannot open stays on the list, and each launch tries it one time. The other entries go. AppKit deletes a recovery copy that it cannot open, also after a crash. `KeptCopies.hold` gives such a copy another name during that time, and `putBack` restores its name.
 - **A file that changed after the quit:** the stamp also has the date and the size of the file. If they are different at the next launch, `cameBack` gives the document the old date. AppKit then asks before the next Save overwrites the file.
 - **A file that is gone:** its unsaved text comes back, and Save makes the file again. If the file was the tab that showed, AppKit restores no window. `TabRestoration.standIn` then makes the window.
 - **`NSQuitAlwaysKeepsWindows`:** Kiri writes this key in its own preferences, so the setting of macOS does not decide.
@@ -888,7 +888,7 @@ Rules:
 | Last file or folder | `UserDefaults`, key `KiriLastOpened` |
 | Reopen at launch | `UserDefaults`, key `reopenChoice`. Kiri also sets `NSQuitAlwaysKeepsWindows` in its own preferences |
 | Recovery copies | `~/Library/Autosave Information` |
-| The copies that the last quit kept | `UserDefaults`, key `KiriKeptCopies`: the path of each copy, and the path and a bookmark of its file. The next launch deletes the list |
+| The copies that the last quit kept | `UserDefaults`, key `KiriKeptCopies`: the path of each copy, and the path and a bookmark of its file. The next launch removes each copy that is open, that is gone or that is not from Kiri. A copy that it cannot open stays on the list |
 | The app, and the date and size of the file, of a recovery copy | The extended attribute `se.hellsoft.kiri.copy` of the copy |
 | Restored windows | The saved state of AppKit |
 | Crash reports, reports about freezes and feedback that wait | `~/Library/Application Support/<bundle id>/Vaka` |

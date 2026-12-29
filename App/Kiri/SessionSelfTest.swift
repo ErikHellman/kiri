@@ -14,6 +14,9 @@ import KiriKit
 ///   `lost-quit` the script deletes the saved windows of macOS.
 /// - `changed-check`, `deleted-check` (after `files-quit`): the script
 ///   changed, or deleted, the files in between.
+/// - `unreadable-quit` / `unreadable-check` (twice, the second time with
+///   `-KiriSessionReadable YES`) / `unreadable-end`: a copy that can't be
+///   read is tried again at each launch, and is back once it can be.
 /// - `ask-quit` / `ask-check`: what still asks, and Cancel.
 /// - `slow-quit` / `slow-check`: slow copies, the panel, and its Cancel.
 /// - `long-quit` / `long-check`: a text that is written off the main thread.
@@ -50,6 +53,32 @@ extension SelfTest {
             for doc in docs.prefix(2) { await type("typed ", in: doc) }
             show(docs.first)
             leave(phase) { pressQuit() }
+        case "unreadable-quit":
+            let docs = await openFiles(["one.txt", "two.txt"])
+            for doc in docs { await type("typed ", in: doc) }
+            show(docs.first)
+            whenLeaving { setCopies(readable: false) }
+            leave(phase) { pressQuit() }
+        case "unreadable-crash":
+            // The list is empty: only AppKit knows the copies.
+            let docs = await openFiles(["one.txt", "two.txt"])
+            for doc in docs { await type("typed ", in: doc) }
+            _ = await until(15) { docs.allSatisfy { $0.autosavedContentsFileURL != nil && !$0.hasUnautosavedChanges } }
+            await settle(500)
+            let copy = docs.first?.autosavedContentsFileURL
+            if let copy { try? FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: copy.path) }
+            report(copy != nil && KeptCopies.entries.isEmpty, "two texts have a recovery copy, one of them is made unreadable, and now the app is killed")
+            print("SELFTEST DONE relaunch \(phase)")
+            fflush(stdout)
+            kill(getpid(), SIGKILL)
+        case "unreadable-check": await unreadableCheck(phase)
+        case "unreadable-end":
+            _ = await until { document(starting: "typed one") != nil && document(starting: "typed two") != nil }
+            await settle(1000)
+            let texts = allDocuments.map(\.text).filter { $0.hasPrefix("typed") }.sorted()
+            report(texts == ["typed one\n", "typed two\n"] && KeptCopies.entries.isEmpty && document(starting: "typed one")?.place?.lastPathComponent == "one.txt",
+                   "readable again, the text is back at its file, once, and the list is empty (\(allDocuments.map(\.text)), \(KeptCopies.entries.count) on the list)")
+            return false
         case "changed-check": await changedCheck(); return false
         case "deleted-check": await deletedCheck(); return false
         case "open-check": await openCheck(); return false
@@ -251,6 +280,42 @@ extension SelfTest {
         one?.save(nil)
         let saved = await until { onDisk("one.txt") == "typed one\n" && one?.isDocumentEdited == false }
         report(saved && question == nil, "Save writes the file, without a question")
+    }
+
+    // MARK: A copy that can't be read
+
+    /// Runs `action` as Kiri ends, once the list is written.
+    private static func whenLeaving(_ action: @escaping @MainActor () -> Void) {
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated {
+                action()
+                fflush(stdout)
+            }
+        }
+    }
+
+    /// The copy of one.txt on the list.
+    private static var listed: [URL] { KeptCopies.entries.filter { $0.file?.lastPathComponent == "one.txt" }.map(\.copy) }
+
+    private static func setCopies(readable: Bool) {
+        let copies = listed
+        for copy in copies { try? FileManager.default.setAttributes([.posixPermissions: readable ? 0o600 : 0], ofItemAtPath: copy.path) }
+        report(copies.count == 1 && FileManager.default.isReadableFile(atPath: copies[0].path) == readable,
+               "after the quit the copy is on the list, once, and is made \(readable ? "readable" : "unreadable") (\(copies.count))")
+    }
+
+    private static func unreadableCheck(_ phase: String) async {
+        _ = await until { document(starting: "typed two") != nil }
+        await settle(1500)
+        let texts = allDocuments.map(\.text)
+        report(question == nil && texts.filter { $0 == "typed two\n" }.count == 1 && !texts.contains("typed one\n") && allDocuments.count <= 2,
+               "a copy that can't be read brings no alert and no tab of its own, and the other text is back (\(texts), \(question.map { "\(SelfTest.texts(in: $0.contentView))" } ?? "no question"))")
+        report(listed.count == 1 && KeptCopies.entries.count == 1, "only that copy is still on the list (\(KeptCopies.entries.map(\.copy.lastPathComponent)))")
+        let readable = UserDefaults.standard.bool(forKey: "KiriSessionReadable")
+        whenLeaving {
+            if readable { setCopies(readable: true) } else { report(listed.count == 1, "and the next quit leaves it there (\(listed.count))") }
+        }
+        leave(phase) { pressQuit() }
     }
 
     // MARK: Files that changed
