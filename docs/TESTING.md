@@ -153,6 +153,28 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 
 ### `-KiriBehaviorTest`
 
+The checks look for words and lines in `<file>`. Use a Swift file with this text:
+
+```swift
+import Foundation
+
+/// A greeter that keeps count and greets warmly.
+struct Greeter {
+    let name: String
+    var count = 0
+
+    mutating func greet() -> String {
+        count += 1
+        return "Hello, \(name)"
+    }
+    func total() -> Int { count }
+}
+
+var greeter = Greeter(name: "Kiri")
+print(greeter.greet())
+print(greeter.total())
+```
+
 - **Focus** at launch.
 - **Find bar:** the Edit ▸ Find keys, the count, next and previous, highlights, Replace and Replace All with undo, and Return, Tab and Escape in the field.
 - **Status bar:** the names of its items, the position button, a width that stays the same when the caret moves, and the fade while you type and scroll.
