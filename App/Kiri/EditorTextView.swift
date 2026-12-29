@@ -300,10 +300,43 @@ final class KiriTextView: NSTextView {
 
     override func layout() {
         super.layout()
+        laidOutTop = visibleRect.minY
+        (textLayoutManager as? EditorLayoutManager)?.followsScroller = false
         caretsMayHaveMoved()
         currentLineMayHaveMoved()
         marksIfLoaded?.setNeedsUpdate()
     }
+
+    /// Holds the text: a view made with a text container doesn't keep the
+    /// storage behind it.
+    var ownContent: NSTextContentStorage?
+
+    /// Where the text was scrolled to when it was last laid out.
+    private var laidOutTop: CGFloat = 0
+
+    /// Call when the person scrolls, before the text is laid out there.
+    /// In a long text, a jump with the scroller to what is far off the
+    /// screen (a drag of its knob is many of them) drops all layout:
+    /// TextKit 2 keeps each piece that was on the screen, and finds its way
+    /// between many pieces far apart only by walking through the text, for
+    /// seconds. Nothing on the screen stays there in such a jump, so nothing
+    /// is seen to move.
+    ///
+    /// Only with the scroller. A wheel or a gesture goes through the text
+    /// and leaves no such pieces, and new estimates of the heights could
+    /// take it back a little. A command that goes to a place laid it out to
+    /// know where it is.
+    func scrolledByHand() {
+        guard let tlm = textLayoutManager as? EditorLayoutManager, (textStorage?.length ?? 0) > Self.longText,
+              let event = NSApp.currentEvent?.type, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event) else { return }
+        tlm.followsScroller = true
+        if abs(visibleRect.minY - laidOutTop) > Self.farScroll * visibleRect.height { tlm.invalidateLayout(for: tlm.documentRange) }
+    }
+
+    /// A text up to this length (UTF-16 units) is laid out as TextKit does it.
+    static let longText = 1024 * 1024
+    /// A scroll of more than this many times the visible height is far.
+    private static let farScroll: CGFloat = 2
 
     /// Whether the caret is in the text laid out for the viewport. Asked
     /// before the caret or its line is measured while the text scrolls: to
@@ -408,6 +441,42 @@ final class KiriTextView: NSTextView {
         marksIfLoaded?.updateColors()
         if let tlm = textLayoutManager { tlm.invalidateLayout(for: tlm.documentRange) }
         needsDisplay = true
+    }
+}
+
+/// The layout of the editor's text. In a long text that follows the
+/// scroller, it stops a search that would hold up the main thread for seconds.
+///
+/// To know what to lay out, NSTextView asks for the layout of the one point
+/// at the top of the screen. TextKit 2 may then lay out every paragraph from
+/// the last one it knows above that point, even from the start of the text.
+/// Stopped early, NSTextView goes by the estimated heights instead, as it
+/// does for most far jumps.
+nonisolated final class EditorLayoutManager: NSTextLayoutManager {
+    /// From a scroll with the scroller in a long text to the end of its layout.
+    var followsScroller = false
+
+    /// How many more paragraphs the search may lay out. Nil: no limit.
+    private var paragraphsLeft: Int?
+    /// About 10 ms of work.
+    private static let mostParagraphs = 500
+
+    override func ensureLayout(for bounds: CGRect) {
+        if followsScroller, bounds.width <= 1, bounds.height <= 1 { paragraphsLeft = Self.mostParagraphs }
+        super.ensureLayout(for: bounds)
+        paragraphsLeft = nil
+    }
+
+    override func enumerateTextLayoutFragments(from location: (any NSTextLocation)?, options: NSTextLayoutFragment.EnumerationOptions = [],
+                                               using block: (NSTextLayoutFragment) -> Bool) -> (any NSTextLocation)? {
+        guard paragraphsLeft != nil else { return super.enumerateTextLayoutFragments(from: location, options: options, using: block) }
+        return super.enumerateTextLayoutFragments(from: location, options: options) { fragment in
+            if let left = paragraphsLeft {
+                guard left > 0 else { return false }
+                paragraphsLeft = left - 1
+            }
+            return block(fragment)
+        }
     }
 }
 
@@ -585,7 +654,12 @@ final class EditorContainerView: NSView {
     deinit { themeObserver.map(NotificationCenter.default.removeObserver) }
 
     override init(frame: NSRect) {
-        textView = KiriTextView(usingTextLayoutManager: true)
+        // (As `usingTextLayoutManager: true` does, but with Kiri's own.)
+        let content = NSTextContentStorage(), layout = EditorLayoutManager(), textContainer = NSTextContainer(size: .zero)
+        layout.textContainer = textContainer
+        content.addTextLayoutManager(layout)
+        textView = KiriTextView(frame: .zero, textContainer: textContainer)
+        textView.ownContent = content
         super.init(frame: frame)
         assert(textView.textLayoutManager != nil, "the editor must run on TextKit 2")
 
@@ -693,7 +767,10 @@ final class EditorContainerView: NSView {
     var onPointer: ((NSPoint, NSSize) -> Void)?
     private var pointerArea: NSTrackingArea?
 
-    @objc private func liveScrolled() { onLiveScroll?() }
+    @objc private func liveScrolled() {
+        textView.scrolledByHand()
+        onLiveScroll?()
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

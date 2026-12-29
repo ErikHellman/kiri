@@ -122,7 +122,8 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
-| [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, and the limits for editing |
+| [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, the limits for editing, and drags of the scroller |
+| [`-KiriClosedFilesTest`](#-kiriclosedfilestest) | The memory of files that closed |
 | [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
@@ -350,13 +351,14 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 
 ### `-KiriLongTextTest`
 
-The test writes its own files to the temporary folder. `-KiriLongTextStage <name>` runs one stage alone: `end`, `width`, `save`, `find` or `limit`.
+The test writes its own files to the temporary folder. `-KiriLongTextStage <name>` runs one stage alone: `end`, `width`, `save`, `find`, `limit` or `drag`.
 
 - **`end`, a text of 600,000 lines, with Wrap Lines on and off:** ⌘↓, three keys at the end, a line up and undo each take less than one second. The caret shows at the end of the text.
 - **`width`, 5,000 lines that do not wrap:** the widest line (tabs, Chinese characters) is on one row and fits in the width of the text. A line that grows makes the text wider, and the editor scrolls to the caret. A text with short lines is as wide as the editor, also after the window changes its width.
 - **`save`:** a long text is saved off the main thread. The file has the text of the moment of the save, and what is typed during the save stays an unsaved change, also with key events that come all through the save and after it. The test also saves twice in a row, with an encoding that cannot hold the text, to a folder without write permission and under a new name, and it closes the tab during a save. A recovery copy waits for a save. In a short text, a save after Undo and after Redo writes what the editor shows.
 - **`find`:** Find Next with the bar closed and Replace All run off the main thread. Replace All is one undo step. If the user types before it is ready, it changes nothing.
 - **`limit`, with small limits for the test:** Edit and Open Read-Only, the Edit button in the status bar, a file above the limit, a change on disk, and a recovery copy above the limit.
+- **`drag`, a Markdown text of 12 MB with paragraphs of all lengths:** five drags of the knob of the scroller, up, down and a part of the way. No step holds the main thread for a second. Go to Line then shows its line, and the text stays there. If the screen is locked, the test skips this stage.
 
 ### `-KiriScrollTest`
 
@@ -369,6 +371,15 @@ The test writes its own Markdown files to the temporary folder. It posts the eve
 - A caret far away is not drawn. When it scrolls back, the caret and its line are immediately at the correct place. Typing scrolls to a caret that is out of sight.
 - After an edit, all of the text has its colors again. A code block that opens at the top changes the colors at the end. New colors that change the height of the text do not count as a scroll, so they do not delay the next ones.
 - The window is above all others, almost transparent, and ignores the pointer. If the screen is locked, the test skips its checks.
+
+### `-KiriClosedFilesTest`
+
+The test writes its own files to the temporary folder. It keeps only weak references to the documents and their texts.
+
+- **Closed tabs:** a text, a text that was edited and saved, a Markdown preview, a CSV table, a picture and a file in hex open in tabs, and close with the close button of the tab. Each document and each text leaves the memory.
+- **The preview tab:** files that the sidebar shows one after another leave the memory when the next file takes the tab.
+- **A closed window:** the documents of its tabs leave the memory.
+- macOS keeps a view for some time after it closes. Thus the test opens and closes one more tab, and waits up to 20 seconds.
 
 ### `-KiriAppMovedTest`
 
