@@ -20,6 +20,8 @@ import KiriKit
 /// - `ask-quit` / `ask-check`: what still asks, and Cancel.
 /// - `slow-quit` / `slow-check`: slow copies, the panel, and its Cancel.
 /// - `long-quit` / `long-check`: a text that is written off the main thread.
+/// - `format-quit` / `format-check`: what Format Document changed, with a
+///   quit in the same moment.
 /// - `open-check` (after `files-quit`): Kiri starts with a file.
 /// - `last-quit` / `last-check`, `nothing-quit` / `nothing-check`: the other
 ///   two choices ask as before.
@@ -103,6 +105,8 @@ extension SelfTest {
             report(text.hasPrefix("end of typing 0123456789abcde\n") && text.hasSuffix("one\n") && text.utf16.count == 4_800_018,
                    "a long text that is written off the main thread is back whole (\(text.utf16.count) characters)")
             return false
+        case "format-quit": await formatQuit(phase)
+        case "format-check": await formatCheck(); return false
         case "last-quit", "nothing-quit":
             ReopenAtLaunch.choice = name == "last-quit" ? .last : .nothing
             let docs = await openFiles(["one.txt"])
@@ -280,6 +284,66 @@ extension SelfTest {
         one?.save(nil)
         let saved = await until { onDisk("one.txt") == "typed one\n" && one?.isDocumentEdited == false }
         report(saved && question == nil, "Save writes the file, without a question")
+    }
+
+    // MARK: Format Document
+
+    private static let oneLine = #"{"name":"one","list":[1,{"a":2}]}"# + "\n"
+    private static let laidOut = "{\n    \"name\": \"one\",\n    \"list\": [\n        1,\n        {\n            \"a\": 2\n        }\n    ]\n}\n"
+
+    private static func format(_ document: KiriDocument?) async {
+        guard let document, let controller = documentTab(of: document)?.controller else { report(false, "a document to format"); return }
+        controller.formatText()
+        await controller.formatting?.value
+    }
+
+    private static func formatQuit(_ phase: String) async {
+        let files = ["undone.json": oneLine, "ends.json": laidOut, "data.json": oneLine]
+        for (name, text) in files { try? Data(text.utf8).write(to: file(name)) }
+        try? Data("root = true\n[*.json]\nindent_style = space\nindent_size = 4\nend_of_line = crlf\n".utf8).write(to: file(".editorconfig"))
+        _ = await openFiles(["undone.json", "ends.json", "data.json"])
+        let new = await untitled(oneLine)
+        for document in [document("undone.json"), document("ends.json"), new] {
+            show(document)
+            await settle()
+            await format(document)
+            await settle()
+        }
+        let undone = document("undone.json")
+        report(undone?.isDocumentEdited == true, "Format Document makes the file unsaved")
+        show(undone)
+        undone?.undoManager?.undo()
+        await settle()
+        report(undone?.text == oneLine && undone?.isDocumentEdited == false, "and one undo makes it saved again (\(undone?.text ?? "-"))")
+        report(document("ends.json")?.isDocumentEdited == true && document("ends.json")?.lineEnding == .crlf, "new line endings alone are unsaved too")
+        let data = document("data.json")
+        show(data)
+        await settle()
+        await format(data)
+        // At once: before the event that tells the document it is edited.
+        report(data?.text != oneLine, "a file is laid out in the moment of the quit (edited: \(data?.isDocumentEdited == true))")
+        leave(phase) { pressQuit() }
+    }
+
+    private static func formatCheck() async {
+        _ = await until { document("data.json")?.isDocumentEdited == true && allDocuments.count == 4 }
+        await settle(500)
+        report(allDocuments.count == 4, "the four tabs are back (\(allDocuments.map { $0.place?.lastPathComponent ?? "untitled" }))")
+        for name in ["data.json", "ends.json"] {
+            let document = document(name), before = name == "data.json" ? oneLine : laidOut
+            report(document?.text == laidOut && document?.lineEnding == .crlf && document?.isDocumentEdited == true && onDisk(name) == before,
+                   "\(name) is back laid out and unsaved, with its line endings, and the file is as it was (\(document?.lineEnding as Any), edited \(document?.isDocumentEdited == true), \(document?.text ?? "-"))")
+        }
+        let undone = document("undone.json")
+        report(undone?.text == oneLine && undone?.isDocumentEdited == false, "the file whose format was undone is back as saved")
+        let new = allDocuments.first { $0.place == nil }
+        report(new.map { $0.text != oneLine && $0.text.contains("\n") && $0.text.hasPrefix("{\n") } == true && new?.isDocumentEdited == true,
+               "the untitled document is back laid out and unsaved (\(new?.text ?? "-"))")
+        guard let data = document("data.json") else { return }
+        show(data)
+        data.save(nil)
+        _ = await until { !data.isDocumentEdited }
+        report(onDisk("data.json") == laidOut.replacingOccurrences(of: "\n", with: "\r\n"), "Save writes it, with its line endings")
     }
 
     // MARK: A copy that can't be read

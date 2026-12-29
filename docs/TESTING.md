@@ -66,6 +66,9 @@ cd KiriKit && swift test
 | Status bar texts | `StatusTextTests` |
 | Indentation: reading it from a text, and the order of its sources | `IndentationTests` |
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
+| The formatters: the layout, comments, errors and their place, deep nesting, time limits | `JSONFormatterTests`, `YAMLFormatterTests`, `TOMLXMLFormatterTests` (TOML and XML) |
+| Format Document: the selection, the smallest edit, the caret, the text of a problem | `FormatRequestTests` |
+| Format Document: the rules of `.editorconfig` and Prettier, and their order | `FormatRulesTests` |
 | Text zoom | `TextZoomScaleTests` |
 | Release notes | `ReleaseNotesTests` |
 | The resources of an app that is gone from its place | `ResourceBundleTests` |
@@ -79,7 +82,7 @@ cd KiriKit && swift test
 | Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
 | Mails: parts, encodings, attachments, safety | `MailPageTests` |
 | Safety of the preview: links, pictures, raw HTML | `PreviewSafetyTests` |
-| The help: the rules for its articles, the search with 126 questions, what is sent | `HelpTests`, `HelpQuestions` |
+| The help: the rules for its articles, the search with 128 questions, what is sent | `HelpTests`, `HelpQuestions` |
 | Tree-sitter highlighting | `SyntaxTests`, `SyntaxRunTests` (spans as runs, colors that move with an edit) |
 
 The scripts have tests in `scripts/tests`. The `linux` job in CI runs them.
@@ -115,10 +118,12 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriBranchTest`](#-kiribranchtest) | Git branch |
 | [`-KiriTitleBarTest`](#-kirititlebartest) | A double-click on the top bar |
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
+| [`-KiriFormatTest`](#-kiriformattest) | Format Document |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
 | [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, the limits for editing, and drags of the scroller |
+| [`-KiriClosedFilesTest`](#-kiriclosedfilestest) | The memory of files that closed |
 | [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
@@ -303,6 +308,15 @@ The window must not be covered. The test is also part of `-KiriBehaviorTest`. It
 - The indentation of a file without indented lines, and after a line with a tab is added.
 - An indentation that is selected for the tab, an `.editorconfig` that changes while the file is open, and the setting.
 
+### `-KiriFormatTest`
+
+- The menu item: on for YAML, off for Swift.
+- A YAML file: the layout, the caret, one undo, redo, a second run without an edit, and a selection.
+- An edit while the formatter works ends the run.
+- Wrong JSON stays as it is. The notice has the line and the column, and goes with the next edit.
+- JSON in a plain text file gets its language. Other plain text gets a notice.
+- An `.editorconfig` with an indentation and line endings, and a Prettier configuration that goes before it.
+
 ### `-KiriMultiCaretTest`
 
 - The Edit menu items (⌃⌘M, ⌃⇧↑, ⌃⇧↓), the count in the status bar and the marked line numbers.
@@ -357,6 +371,15 @@ The test writes its own Markdown files to the temporary folder. It posts the eve
 - A caret far away is not drawn. When it scrolls back, the caret and its line are immediately at the correct place. Typing scrolls to a caret that is out of sight.
 - After an edit, all of the text has its colors again. A code block that opens at the top changes the colors at the end. New colors that change the height of the text do not count as a scroll, so they do not delay the next ones.
 - The window is above all others, almost transparent, and ignores the pointer. If the screen is locked, the test skips its checks.
+
+### `-KiriClosedFilesTest`
+
+The test writes its own files to the temporary folder. It keeps only weak references to the documents and their texts.
+
+- **Closed tabs:** a text, a text that was edited and saved, a Markdown preview, a CSV table, a picture and a file in hex open in tabs, and close with the close button of the tab. Each document and each text leaves the memory.
+- **The preview tab:** files that the sidebar shows one after another leave the memory when the next file takes the tab.
+- **A closed window:** the documents of its tabs leave the memory.
+- macOS keeps a view for some time after it closes. Thus the test opens and closes one more tab, and waits up to 20 seconds.
 
 ### `-KiriAppMovedTest`
 
@@ -724,6 +747,7 @@ The phases that start with `session-` check a quit with All tabs, and the launch
 | `session-ask-quit`, then `session-ask-check` | What still asks, and Cancel |
 | `session-slow-quit`, then `session-slow-check` | The panel, its Cancel, and that Kiri does not write a current copy again |
 | `session-long-quit`, then `session-long-check` | A text that Kiri writes off the main thread |
+| `session-format-quit`, then `session-format-check` | Text and line endings that Format Document changed return unsaved, also with a quit immediately after it. A format that was undone leaves the file saved |
 | `session-last-quit`, `session-last-check`, and the same for `nothing` | The other two choices ask, and do not return the text |
 | `session-settings` | The choice, the change from the old switch, and what macOS gets |
 | `session-host-quit`, then `session-host-check` (with `-KiriRemoteFolder`) | Files on the test host return without a connection. A file opened with sudo asks |

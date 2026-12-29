@@ -12,7 +12,7 @@ set -uo pipefail
 app=${1:?Usage: scripts/test-session.sh <path of Kiri.app> [case …]}
 shift
 here=$(cd "$(dirname "$0")" && pwd)
-all=(keep event direct lost unreadable unreadable-lost unreadable-crash changed deleted open ask slow long last nothing settings pdf host crash restore tabs split untitled position folder frame empty)
+all=(keep event direct lost unreadable unreadable-lost unreadable-crash changed deleted open ask slow long format last nothing settings pdf host crash restore tabs split untitled position folder frame empty)
 work=$(mktemp -d /tmp/kiri-session-XXXX)
 prefix=se.hellsoft.kiri.sessiontest
 
@@ -56,7 +56,7 @@ run() {
   printf 'one\n' > crash.swift; printf 'two\n' > second.txt; printf 'three\n' > third.md
   local three=("$files/crash.swift" "$files/second.txt" "$files/third.md")
   case $name in
-    keep | event | ask | slow | long | nothing) launch "$name" "session-$name-quit"; launch "$name" "session-$name-check" ;;
+    keep | event | ask | slow | long | format | nothing) launch "$name" "session-$name-quit"; launch "$name" "session-$name-check" ;;
     # (A test launch has no last file but the one that it is given.)
     last) launch "$name" session-last-quit; launch "$name" session-last-check -KiriLastOpened "{ file = \"$files/one.txt\"; }" ;;
     direct) launch "$name" session-direct-quit; launch "$name" session-direct-check ;;

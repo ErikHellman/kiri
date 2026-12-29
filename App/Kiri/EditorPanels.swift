@@ -120,6 +120,9 @@ private struct TabPanel: View {
     /// What a document in its viewer doesn't show (`DocumentGaps`).
     private var gaps: String? { panel.preview ? nil : model.mediaStatus?.notice }
 
+    /// Why Format Document didn't (`EditorFormat.swift`).
+    private var formatProblem: FormatProblem? { showsPreview ? nil : model.formatProblem }
+
     /// `content` under the notice, when there is one: the preview starts
     /// below it, nothing of the page is covered.
     private func underNotice(_ content: some View) -> some View {
@@ -134,8 +137,12 @@ private struct TabPanel: View {
                 DocumentGapsNotice(text: gaps, url: document.fileURL)
                     .transition(.opacity)
             }
+            if let formatProblem {
+                FormatProblemNotice(problem: formatProblem, controller: model.controller).transition(.opacity)
+            }
             content
         }
+        .animation(motion.quick, value: formatProblem)
         .animation(motion.quick, value: notice)
         .animation(motion.quick, value: tableNotice)
         .animation(motion.quick, value: gaps)
@@ -268,6 +275,28 @@ private struct DocumentGapsNotice: View {
     var body: some View {
         PanelNotice(symbol: "exclamationmark.triangle.fill", text: text, label: "Not all of the document shows") {
             if let url { OpenElsewhereButton(url: url) }
+        }
+    }
+}
+
+/// Format Document left the text as it is, at the same place: what is wrong
+/// with it, and where. It goes with the next edit.
+private struct FormatProblemNotice: View {
+    let problem: FormatProblem
+    let controller: EditorController?
+
+    var body: some View {
+        PanelNotice(symbol: "exclamationmark.triangle.fill", text: problem.text, label: "The text was not formatted") {
+            Button("Close") {
+                controller?.endFormatting()
+                controller?.focus()
+            }
+            .buttonStyle(.honeyGlass)
+            if let line = problem.line {
+                Button("Go There") { controller?.goTo(line: line, column: problem.column ?? 1) }
+                    .buttonStyle(.honeyProminent)
+                    .help("Put the caret where the problem is")
+            }
         }
     }
 }

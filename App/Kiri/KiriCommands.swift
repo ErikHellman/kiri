@@ -393,6 +393,12 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.toggleComment)
                 .disabled(editor?.language.comment == nil || !showsLines)
             Divider()
+            // The selection, or all of the text. Off in a language that has
+            // no formatter; plain text may be JSON that was just pasted.
+            Button(EditorController.formatTitle) { editor?.controller?.formatText() }
+                .keyboardShortcut(Keys.formatDocument)
+                .disabled(!editsText || !(editor.map { TextFormatters.canFormat($0.language) || $0.language == .plainText } ?? false))
+            Divider()
             // Marks on a PDF's text: what is selected, or, with nothing
             // selected, what is dragged over next.
             Button(MarkKind.highlight.name, systemImage: AnnotationTool.highlight.symbol) { editor?.annotate.press(.highlight) }

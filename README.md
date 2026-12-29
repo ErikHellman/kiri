@@ -78,6 +78,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 - **Syntax highlighting** with Tree-sitter for Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++, Zig, Terraform, OpenTofu and HCL. A small lexer colors TOML, INI, XML, SQL and more.
 - **Multi-line editing** with many carets.
 - **Find and replace** with regular expressions.
+- **Format Document** for JSON, YAML, TOML and XML, with the `.editorconfig` and Prettier rules of the folder.
 - **Command palette** for files, tabs, commands, lines and help.
 - **Built-in help:** short articles that you find by what you want to do.
 - **Git blame**, **git changes** in the gutter with Revert and in the sidebar, and the **git branch** in the top bar.
@@ -128,6 +129,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⇥ / ⇧⇥ | Indent / outdent, with the indentation of the file. ⌥⇥ types a tab character |
 | ⌘] / ⌘[ | Shift lines right / left |
 | ⌘/ | Comment or uncomment the selected lines |
+| ⌥⌘J | Format the selection, or the whole JSON, YAML, TOML or XML file |
 | ⌃⇧↑ / ⌃⇧↓ | Add a caret on the line above / below. The opposite key removes the last one |
 | ⌃⇧-click | Add or remove a caret at any position |
 | ⌃⌘M | Multi-line editing on / off. When it is on, ⇧↑ and ⇧↓ also add carets. Esc goes back to one caret |
