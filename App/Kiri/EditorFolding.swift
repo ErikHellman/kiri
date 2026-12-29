@@ -268,12 +268,19 @@ final class EditorFolding {
         Array(Set(a).symmetricDifference(b)).sorted { $0.lowerBound < $1.lowerBound }
     }
 
+    /// The text ends with folded lines.
+    private var hidesEnd: Bool { !folded.isEmpty && folded.hidden.last?.upperBound == textView?.textStorage?.length }
+
     /// The caret, or a selection that ends in folded lines, goes to the end
     /// of the line that stays.
     private func takeCaretOut() {
         guard let textView else { return }
         if textView.carets.several != nil { textView.carets.collapse() }
         let selection = textView.selectedRange()
+        if selection.length == 0, hidesEnd, let last = folded.hidden.last, selection.location == last.upperBound {
+            textView.setSelectedRange(NSRange(location: last.lowerBound - 1, length: 0))
+            return
+        }
         for place in Set([selection.location, NSMaxRange(selection)]) {
             guard let part = folded.hiddenPart(at: place), selection.length == 0 || place > part.lowerBound || place == selection.location
             else { continue }
@@ -307,6 +314,12 @@ final class EditorFolding {
     func selectionChanged() {
         guard !folded.isEmpty, let selection = textView?.selectedRange() else { return }
         let end = NSMaxRange(selection)
+        // At the end of the text, after folded lines: no line is there that
+        // could show the caret.
+        if selection.length == 0, end > 0, hidesEnd, end == folded.hidden.last?.upperBound {
+            reveal(NSRange(location: end - 1, length: 1))
+            return
+        }
         if folded.hiddenPart(at: selection.location) != nil { reveal(NSRange(location: selection.location, length: 0)) }
         // (A line selected as a whole ends where the folded lines start.)
         if selection.length > 0, let part = folded.hiddenPart(at: end), part.lowerBound < end { reveal(NSRange(location: end, length: 0)) }

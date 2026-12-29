@@ -69,7 +69,11 @@ extension SelfTest {
         defer { try? FileManager.default.removeItem(at: folder) }
         await foldCommands(folder)
         await foldCaret(folder)
+        await foldMoves(folder)
         await foldYAML(folder)
+        await foldDrag(folder)
+        let steps = UserDefaults.standard.integer(forKey: "KiriFoldSteps")
+        await foldAnywhere(folder, steps: steps > 0 ? steps : 300)
         window.makeKeyAndOrderFront(nil)
         FrontEditor.shared.selfTestMain(window)
     }
@@ -202,17 +206,151 @@ extension SelfTest {
         let text = tab.container.textView
         folding.foldAll()
         await settle(100)
-        report(shownLines(tab) == [1, 4, 7], "in a YAML file the lists and the maps fold, to the end of the text (\(shownLines(tab)))")
+        report(shownLines(tab) == [1, 4], "in a YAML file the lists and the maps fold, to the end of the text (\(shownLines(tab)))")
         text.moveToEndOfDocument(nil)
+        await settle(60)
+        report(shownLines(tab) == [1, 4, 5, 6, 7] && tab.model.line == 7, "the caret at the end of the text opens what goes to there (\(shownLines(tab)))")
         text.insertText("x: 1", replacementRange: NSRange(location: NSNotFound, length: 0))
         await settle(400)
-        report(text.string == yaml + "x: 1" && shownLines(tab) == [1, 4, 7], "what is typed at the end shows, and is after them (\(shownLines(tab)))")
+        report(text.string == yaml + "x: 1" && shownLines(tab) == [1, 4, 5, 6, 7], "and what is typed there shows (\(shownLines(tab)))")
+        tab.document.undoManager?.undo()
+        await settle(400)
+        text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
+        folding.foldAll()
+        await settle(100)
+        report(shownLines(tab) == [1, 4] && tab.model.line == 4, "a caret at the end goes to the line that stays (\(shownLines(tab)), line \(tab.model.line))")
         await closeFoldTab(tab)
         guard let open = await openFoldTab(folder.appendingPathComponent("open.yaml"), "a:\n  b: 1") else { return }
         open.controller.folding?.foldAll()
         await settle(100)
         report(shownLines(open) == [1], "also when the last line has no end (\(shownLines(open)))")
         await closeFoldTab(open)
+    }
+
+    /// Every arrow key, with each of its modifiers, from both sides of the
+    /// folded lines: neither the caret nor an end of the selection stops in them.
+    private static func foldMoves(_ folder: URL) async {
+        guard let tab = await openFoldTab(folder.appendingPathComponent("moves.json"), foldJSON), let folding = tab.controller.folding else {
+            return report(false, "the folding test's third file opens")
+        }
+        let text = tab.container.textView, folded = [1, 2, 3, 9, 10, 11, 12, 13, 14, 15]
+        folding.toggle(line: 2)
+        await settle(60)
+        let above = tab.controller.currentLineIndex.range(ofLine: 2), below = tab.controller.currentLineIndex.range(ofLine: 8)
+        let ways = ["Right", "Left", "Forward", "Backward", "Up", "Down", "WordRight", "WordLeft", "WordForward", "WordBackward",
+                    "ToEndOfLine", "ToBeginningOfLine", "ToRightEndOfLine", "ToLeftEndOfLine", "ToEndOfParagraph", "ToBeginningOfParagraph",
+                    "ToBeginningOfDocument", "ToEndOfDocument"]
+        let selecting = ways + ["ParagraphForward", "ParagraphBackward"]
+        var wrong: [String] = [], count = 0
+        for name in ways.map({ "move\($0):" }) + selecting.map({ "move\($0)AndModifySelection:" }) {
+            for place in [above.lowerBound, above.upperBound, below.lowerBound, below.upperBound] {
+                text.setSelectedRange(NSRange(location: place, length: 0))
+                text.doCommand(by: Selector((name)))
+                count += 1
+                let selection = text.selectedRange(), hidden = folding.folded.hidden[0]
+                // (Selected as a whole, the line above ends where they start.)
+                let ends = selection.length == 0 ? [selection.location] : [selection.location, NSMaxRange(selection)].filter { $0 != hidden.lowerBound }
+                if shownLines(tab) != folded || ends.contains(where: hidden.contains) { wrong.append("\(name) from \(place): \(selection)") }
+                if shownLines(tab) != folded { folding.toggle(line: 2) }
+            }
+        }
+        report(wrong.isEmpty, "\(count) moves pass the folded lines and leave them folded (\(wrong))")
+        let end = above.upperBound
+        for (name, result) in [("moveRight:", NSRange(location: below.lowerBound, length: 0)),
+                               ("moveRightAndModifySelection:", NSRange(location: end, length: below.lowerBound - end))] {
+            text.setSelectedRange(NSRange(location: end, length: 0))
+            text.doCommand(by: Selector((name)))
+            report(text.selectedRange() == result, "\(name) at the end of the line above goes to the line below (\(text.selectedRange()), not \(result))")
+        }
+        await closeFoldTab(tab)
+    }
+
+    /// A list of records of 10 lines each, in two halves.
+    private static func foldRecords(_ count: Int) -> String {
+        let half = (0..<count / 2).map {
+            "    {\n      \"id\": \($0),\n      \"name\": \"Maja\",\n      \"flowers\": [\n        \"clover\",\n        \"heather\"\n      ],\n"
+                + "      \"note\": \"\($0 % 20 == 0 ? String(repeating: "a long line that wraps ", count: 9) : "short")\"\n    },\n"
+        }.joined()
+        return "{\n  \"first\": [\n" + half + "    0\n  ],\n  \"second\": [\n" + half + "    0\n  ]\n}\n"
+    }
+
+    /// The knob of the scroller, dragged through a text that is short for
+    /// `KiriTextView.longText`, with half of it folded and with all records folded.
+    private static func foldDrag(_ folder: URL) async {
+        guard let tab = await openFoldTab(folder.appendingPathComponent("drag.json"), foldRecords(5_000)), let folding = tab.controller.folding,
+              let window = tab.window else { return report(false, "the folding test's file to scroll opens") }
+        let text = tab.container.textView, scroll = tab.container.scrollView
+        guard window.occlusionState.contains(.visible) else {
+            print("SELFTEST SKIP drags with folded lines (the screen is locked or the display asleep: the text isn't laid out)")
+            return await closeFoldTab(tab)
+        }
+        report(text.textStorage.map { $0.length < KiriTextView.longText } ?? false, "the text is a short one (\(text.textStorage?.length ?? 0))")
+        scroll.scrollerStyle = .legacy
+        scroll.autohidesScrollers = false
+        await settle(300)
+        for (name, fold) in [("half of it", { folding.toggle(line: 1) }), ("each record", { folding.unfoldAll(); folding.foldAll(); folding.toggle(line: 1) })] {
+            fold()
+            await settle(300)
+            let hidden = folding.folded.hidden.count
+            for (from, to) in [(0.0, 1.0), (1, 0), (0, 0.6), (0.6, 0.3)] {
+                let longest = await dragKnob(scroll, from: from, to: to)
+                await settle(100)
+                report(longest < 0.4 && text.screenIsFull && folding.folded.hidden.count == hidden && hidden > 0,
+                       "with \(name) folded, a drag of the knob from \(from) to \(to) never waits long and shows text (at most \(Int(longest * 1000)) ms, \(hidden) parts)")
+            }
+        }
+        await closeFoldTab(tab)
+    }
+
+    /// Folds, scrolls and keys at random (`-KiriFoldSteps`, `-KiriFoldSeed`):
+    /// the screen is never blank, and has the lines that it should.
+    private static func foldAnywhere(_ folder: URL, steps: Int) async {
+        guard let tab = await openFoldTab(folder.appendingPathComponent("random.json"), foldRecords(300)), let folding = tab.controller.folding,
+              tab.window?.occlusionState.contains(.visible) == true else {
+            print("SELFTEST SKIP folds at random (no visible window)")
+            return
+        }
+        let text = tab.container.textView, clip = tab.container.scrollView.contentView
+        var state = UInt64(max(1, UserDefaults.standard.integer(forKey: "KiriFoldSeed"))) &* 88_172_645_463_325_252 | 1
+        func next(_ below: Int) -> Int {
+            state ^= state << 13
+            state ^= state >> 7
+            state ^= state << 17
+            return Int(state >> 1) % below
+        }
+        func scroll(to y: CGFloat) {
+            clip.scroll(to: NSPoint(x: 0, y: max(0, min(y, text.frame.height - clip.bounds.height))))
+            tab.container.scrollView.reflectScrolledClipView(clip)
+        }
+        KiriTextView.blankScreens = (0, 0)
+        var blank: [Int] = [], wrong: [String] = []
+        for step in 1...steps {
+            switch next(10) {
+            case 0...3:
+                let near = shownLines(tab).first ?? 1
+                folding.toggle(line: next(2) == 0 ? next(tab.controller.lineCount) : max(0, near + next(60) - 10))
+            case 4: if folding.folded.isEmpty { folding.foldAll() } else if next(3) == 0 { folding.unfoldAll() }
+            case 5...7: scroll(to: clip.bounds.minY + CGFloat(next(3000) - 1500))
+            case 8: scroll(to: text.frame.height * CGFloat(next(1000)) / 1000)
+            default:
+                guard let line = shownLines(tab).randomElement() else { continue }
+                text.setSelectedRange(NSRange(location: tab.controller.currentLineIndex.range(ofLine: line - 1).upperBound, length: 0))
+                text.insertText(" ", replacementRange: NSRange(location: NSNotFound, length: 0))
+            }
+            tab.container.layoutSubtreeIfNeeded()
+            await settle(1)
+            tab.container.layoutSubtreeIfNeeded()
+            if !text.screenIsFull { blank.append(step) }
+            let lines = shownLines(tab), index = tab.controller.currentLineIndex
+            if let first = lines.first, let last = lines.last,
+               lines != (first...last).filter({ folding.folded.hiddenPart(at: index.starts[$0 - 1]) == nil || index.starts[$0 - 1] == index.length }) {
+                wrong.append("step \(step): \(first)...\(last)")
+            }
+        }
+        let cured = KiriTextView.blankScreens
+        report(blank.isEmpty, "after \(steps) folds, scrolls and keys at random the screen was never blank (\(blank.prefix(10)); laid out again \(cured.filled) times, unfolded \(cured.unfolded))")
+        report(wrong.isEmpty, "and showed the lines that aren't folded (\(wrong.prefix(5)))")
+        await closeFoldTab(tab)
     }
 
     // MARK: Speed
@@ -231,6 +369,7 @@ extension SelfTest {
             print("FOLDPERF \(megabytes) MB \(name): median \(String(format: "%.1f", seconds.sorted()[seconds.count / 2] * 1000)) ms, most \(String(format: "%.1f", (seconds.max() ?? 0) * 1000)) ms")
             fflush(stdout)
         }
+        func folding(_ tab: DocumentTab) -> Int { tab.controller.folding?.folded.hidden.count ?? 0 }
         func keys(_ tab: DocumentTab, _ name: String) async {
             let text = tab.container.textView, scroll = tab.container.scrollView
             var typed: [Double] = [], scrolled: [Double] = []
@@ -255,6 +394,23 @@ extension SelfTest {
                 await settle(15)
             }
             step("\(name), go to the end", ends)
+            // Jumps with the scroller, set by code and then as real drags.
+            var jumps: [Double] = []
+            for part in [0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25, 0] {
+                jumps.append(longTextSeconds(tab) {
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: (text.frame.height - scroll.contentView.bounds.height) * part))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                })
+                await settle(15)
+            }
+            step("\(name), jump by code", jumps)
+            scroll.scrollerStyle = .legacy
+            scroll.autohidesScrollers = false
+            await settle(100)
+            var drags: [Double] = []
+            for (from, to) in [(0.0, 1.0), (1, 0), (0, 0.5), (0.5, 0.25), (0.25, 0.75)] { drags.append(await dragKnob(scroll, from: from, to: to)) }
+            step("\(name), longest wait in a drag of the knob", drags)
+            print("FOLDPERF \(megabytes) MB \(name): the screen is \(text.screenIsFull ? "full" : "BLANK"), \(folding(tab)) parts hidden, laid out again \(KiriTextView.blankScreens)")
         }
         // The same text without folding.
         if let plain = await openFoldTab(folder.appendingPathComponent("plain.txt"), json) {
