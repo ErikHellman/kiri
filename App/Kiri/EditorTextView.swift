@@ -24,6 +24,17 @@ final class KiriTextView: NSTextView {
         marksIfLoaded = marks
         return marks
     }
+    /// What is after the lines that have folded lines below them, once some have.
+    private(set) var foldBadgesIfLoaded: FoldBadges?
+    var foldBadges: FoldBadges {
+        if let foldBadgesIfLoaded { return foldBadgesIfLoaded }
+        let badges = FoldBadges(textView: self)
+        foldBadgesIfLoaded = badges
+        return badges
+    }
+    /// A blank screen is being filled (`fillBlankScreen`).
+    var isFillingScreen = false
+    var folding: EditorFolding? { (delegate as? EditorController)?.folding }
     /// The carets besides the selection, in multi-line editing.
     private(set) lazy var carets = EditorCarets(textView: self)
     /// How the editor animates now (`setAnimation`).
@@ -89,7 +100,9 @@ final class KiriTextView: NSTextView {
 
     override func doCommand(by selector: Selector) {
         if carets.perform(selector) { return }
+        folding?.movesByKey = NSStringFromSelector(selector).hasPrefix("move")
         super.doCommand(by: selector)
+        folding?.movesByKey = false
     }
 
     /// Tab goes by the file's indentation. (⌥Tab types a tab character
@@ -163,6 +176,10 @@ final class KiriTextView: NSTextView {
         if isCaretClick(event) {
             window?.makeFirstResponder(self)
             carets.toggle(at: characterIndexForInsertion(at: convert(event.locationInWindow, from: nil)))
+            return
+        }
+        if event.clickCount == 1, let line = foldBadgesIfLoaded?.line(at: convert(event.locationInWindow, from: nil)) {
+            folding?.toggle(line: line)
             return
         }
         // (Also on the first caret itself, which changes no selection.)
@@ -314,23 +331,33 @@ final class KiriTextView: NSTextView {
     }
 
     override func layout() {
+        let top = visibleRect.minY
         super.layout()
+        if hasFolded {
+            if top >= 0 { stayBelowTop() }
+            fillBlankScreen()
+        }
         laidOutTop = visibleRect.minY
         (textLayoutManager as? EditorLayoutManager)?.followsScroller = false
         caretsMayHaveMoved()
         currentLineMayHaveMoved()
         marksIfLoaded?.setNeedsUpdate()
+        foldBadgesIfLoaded?.setNeedsUpdate()
     }
 
     /// Holds the text: a view made with a text container doesn't keep the
     /// storage behind it.
     var ownContent: NSTextContentStorage?
 
+    /// Something was folded in this text: `fillBlankScreen` looks after it,
+    /// also when all is unfolded again.
+    var hasFolded = false
+
     /// Where the text was scrolled to when it was last laid out.
     private var laidOutTop: CGFloat = 0
 
     /// Call when the person scrolls, before the text is laid out there.
-    /// In a long text, a jump with the scroller to what is far off the
+    /// In a long text, or one with folded lines, a jump with the scroller to what is far off the
     /// screen (a drag of its knob is many of them) drops all layout:
     /// TextKit 2 keeps each piece that was on the screen, and finds its way
     /// between many pieces far apart only by walking through the text, for
@@ -342,13 +369,15 @@ final class KiriTextView: NSTextView {
     /// take it back a little. A command that goes to a place laid it out to
     /// know where it is.
     func scrolledByHand() {
-        guard let tlm = textLayoutManager as? EditorLayoutManager, (textStorage?.length ?? 0) > Self.longText,
+        guard let tlm = textLayoutManager as? EditorLayoutManager, (textStorage?.length ?? 0) > Self.longText || folding?.hiding != nil,
               let event = NSApp.currentEvent?.type, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event) else { return }
         tlm.followsScroller = true
         if abs(visibleRect.minY - laidOutTop) > Self.farScroll * visibleRect.height { tlm.invalidateLayout(for: tlm.documentRange) }
     }
 
-    /// A text up to this length (UTF-16 units) is laid out as TextKit does it.
+    /// A text up to this length (UTF-16 units) is laid out as TextKit does
+    /// it, unless some of it is folded: the estimates then are far off, and
+    /// TextKit walks through the text in a short one too.
     static let longText = 1024 * 1024
     /// A scroll of more than this many times the visible height is far.
     private static let farScroll: CGFloat = 2
@@ -445,6 +474,7 @@ final class KiriTextView: NSTextView {
         effects?.updateColors()
         carets.updateColors()
         marksIfLoaded?.updateColors()
+        foldBadgesIfLoaded?.updateColors()
         needsDisplay = true
     }
 
@@ -454,6 +484,7 @@ final class KiriTextView: NSTextView {
         effects?.updateColors()
         carets.updateColors()
         marksIfLoaded?.updateColors()
+        foldBadgesIfLoaded?.updateColors()
         if let tlm = textLayoutManager { tlm.invalidateLayout(for: tlm.documentRange) }
         needsDisplay = true
     }
@@ -531,6 +562,23 @@ final class LineNumberGutter: NSView {
             window?.invalidateCursorRects(for: self)
         }
     }
+    /// The arrows of the lines that can be folded (`EditorFolding`).
+    weak var folding: EditorFolding?
+    /// The text is of a format that folds: there is room for the arrows.
+    var showsFolds = false {
+        didSet { if showsFolds != oldValue { needsDisplay = true } }
+    }
+    private(set) var pointerIsInside = false {
+        didSet { if pointerIsInside != oldValue, showsFolds { needsDisplay = true } }
+    }
+    /// The line whose arrow is under the pointer.
+    private(set) var hoveredFold: Int? {
+        didSet {
+            guard hoveredFold != oldValue else { return }
+            needsDisplay = true
+            window?.invalidateCursorRects(for: self)
+        }
+    }
     /// A change's line was clicked.
     var onChangeClicked: ((GitChange) -> Void)?
     private var trackingArea: NSTrackingArea?
@@ -549,16 +597,31 @@ final class LineNumberGutter: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
-        hoveredChange = change(at: convert(event.locationInWindow, from: nil))
+        let point = convert(event.locationInWindow, from: nil)
+        pointerIsInside = true
+        hoveredFold = foldLine(at: point)
+        hoveredChange = hoveredFold == nil ? change(at: point) : nil
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        pointerIsInside = true
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
+        pointerIsInside = false
+        hoveredFold = nil
         hoveredChange = nil
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard let change = change(at: convert(event.locationInWindow, from: nil)) else {
+        let point = convert(event.locationInWindow, from: nil)
+        if let line = foldLine(at: point) {
+            folding?.toggle(line: line)
+            return
+        }
+        guard let change = change(at: point) else {
             super.mouseDown(with: event)
             return
         }
@@ -566,35 +629,40 @@ final class LineNumberGutter: NSView {
     }
 
     override func resetCursorRects() {
-        if hoveredChange != nil { addCursorRect(visibleRect, cursor: .pointingHand) }
+        if hoveredChange != nil || hoveredFold != nil { addCursorRect(visibleRect, cursor: .pointingHand) }
     }
 
     /// The pointer moved because the text scrolled under it.
     func pointerLeft() {
         hoveredChange = nil
+        hoveredFold = nil
     }
 
     /// Wide enough for the largest line number, with room on both sides.
     var requiredWidth: CGFloat {
         let digits = max(3, String(lineIndex.lineCount).count)
         let w = (String(repeating: "8", count: digits) as NSString).size(withAttributes: [.font: font]).width
-        return ceil(w) + 22
+        return ceil(w) + 22 + foldRoom
     }
+
+    private var foldRoom: CGFloat { showsFolds ? Self.foldWidth : 0 }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let textView else { return }
+        let numbersEnd = bounds.width - 12 - foldRoom
         if changes?.isEmpty == false { drawChanges(visibleRows(), dirtyRect: dirtyRect) }
         let muted: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.gutter)]
         let current: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.fg)]
         let withCaret: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.accentInk)]
-        textView.forEachVisibleLine(lineIndex: lineIndex) { line, top, _, baseline in
+        textView.forEachVisibleLine(lineIndex: lineIndex) { line, top, height, baseline in
+            if showsFolds { drawFolds(line, middle: top + height / 2) }
             let s = String(line + 1) as NSString
             let attrs = caretLines.contains(line) ? withCaret : line == currentLine ? current : muted
             let size = s.size(withAttributes: attrs)
             // Align baselines with the text.
             let y = top + baseline - font.ascender
             guard y + size.height >= dirtyRect.minY, y <= dirtyRect.maxY else { return }
-            s.draw(at: NSPoint(x: bounds.width - size.width - 12, y: y), withAttributes: attrs)
+            s.draw(at: NSPoint(x: numbersEnd - size.width, y: y), withAttributes: attrs)
         }
     }
 }

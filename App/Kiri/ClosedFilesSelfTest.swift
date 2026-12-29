@@ -42,9 +42,10 @@ extension SelfTest {
 
     private static func closedFile(_ name: String, in folder: URL) -> URL {
         let url = folder.appendingPathComponent(name)
-        let lines = 1...2000
+        let lines = 1...(url.pathExtension == "json" ? 500 : 2000)
         let text = switch url.pathExtension {
         case "csv": lines.map { "\($0),name \($0),\($0 * 7)" }.joined(separator: "\n")
+        case "json": "{\n" + lines.map { "  \"bee \($0)\": {\n    \"flowers\": \($0)\n  }" }.joined(separator: ",\n") + "\n}"
         case "md": lines.map { $0 % 20 == 1 ? "# Part \($0)\n" : "Some *words* of line \($0).\n" }.joined(separator: "\n")
         default: lines.map { "line \($0) of \(name)" }.joined(separator: "\n")
         }
@@ -104,6 +105,12 @@ extension SelfTest {
                 report(tab.showsTextPreview && tab.textPreview?.isReady == true, "the preview of \(name) shows")
             })
         }
+        files.append(await openForClosing("folded.json", in: folder) { tab in
+            for _ in 0..<100 where tab.controller.folding?.regions.isEmpty != false { await settle(20) }
+            tab.controller.folding?.foldAll()
+            await settle(200)
+            report(tab.controller.folding?.folded.hidden.count == 500, "a file is folded")
+        })
         files.append(await openForClosing("picture.png", in: folder))
         files.append(await openForClosing("bytes.txt", in: folder) { tab in
             tab.document.setHex(true)

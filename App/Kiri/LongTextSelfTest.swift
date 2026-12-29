@@ -197,7 +197,7 @@ extension SelfTest {
     /// Drags the knob from one part of the way to another, as the mouse
     /// does, in 1.5 s. The longest time between two turns of the main run
     /// loop, in seconds.
-    private static func dragKnob(_ scroll: NSScrollView, from: Double, to: Double) async -> Double {
+    static func dragKnob(_ scroll: NSScrollView, from: Double, to: Double) async -> Double {
         guard let text = scroll.documentView, let knob = scroll.verticalScroller, let window = scroll.window else { return .infinity }
         scroll.contentView.scroll(to: NSPoint(x: 0, y: (text.frame.height - scroll.contentView.bounds.height) * from))
         scroll.reflectScrolledClipView(scroll.contentView)

@@ -42,6 +42,9 @@ import SwiftUI
     /// The text differs from its last commit: the gutter marks the lines
     /// (`EditorChanges`), and View ▸ Next Change and the rest are on.
     var hasGitChanges = false
+    /// The text is of a format that folds (`EditorFolding`): View ▸ Fold and
+    /// the rest are on.
+    var canFold = false
     /// Set by the editor once it exists.
     @ObservationIgnored weak var controller: EditorController?
     /// The read-only viewer, when the tab shows a large file: find and Go
@@ -424,6 +427,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private(set) var blame: EditorBlame?
     /// The marks of the lines changed since the last commit (`attach`).
     private(set) var gitChanges: EditorChanges?
+    /// Code folding (`attach`).
+    private(set) var folding: EditorFolding?
 
     func attach(_ view: EditorContainerView) {
         container = view
@@ -432,9 +437,13 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         highlighter = SyntaxHighlighter(textView: view.textView)
         blame = EditorBlame(model: model, gutter: view.blameGutter, controller: self)
         gitChanges = EditorChanges(model: model, gutter: view.gutter, controller: self)
+        folding = EditorFolding(model: model, controller: self)
+        view.gutter.folding = folding
+        highlighter?.visibleParts = { [weak self] range in self?.folding?.folded.visibleParts(of: range) ?? [range] }
         view.onScroll = { [weak self, weak view] in
             self?.highlighter?.visibleRangeChanged()
             view?.textView.marksIfLoaded?.setNeedsUpdate()
+            view?.textView.foldBadgesIfLoaded?.setNeedsUpdate()
             view?.textView.carets.update()
             // (The card was beside a line that has moved.)
             self?.blame?.hideCard()
@@ -479,6 +488,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         // The storage delegate fills the index in from this edit: replacing
         // everything (old length) with `text`.
         lineIndex = LineIndex(storage.string)
+        folding?.textWillBeReplaced()
         loading = true
         storage.beginEditing()
         storage.setAttributedString(NSAttributedString(string: text, attributes: textAttributes))
@@ -499,6 +509,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         container?.blameGutter.lineIndex = lineIndex
         container?.updateGutterWidth()
         highlighter?.textReplaced()
+        folding?.textReplaced()
         updateCaret()
         tab?.previewTextChanged()
         // (Revert to Saved too: what git says of the file's text.)
@@ -529,6 +540,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func setLanguage(_ language: Language) {
         highlighter?.setLanguage(language)
+        folding?.setLanguage(language)
         if model.indentation.language != language.indent { model.indentation.language = language.indent }
     }
 
@@ -582,6 +594,11 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func undoManager(for view: NSTextView) -> UndoManager? { undoManager }
 
+    func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRanges old: [NSValue], toCharacterRanges new: [NSValue]) -> [NSValue] {
+        guard let folding, old.count == 1, new.count == 1 else { return new }
+        return [NSValue(range: folding.passing(from: old[0].rangeValue, to: new[0].rangeValue))]
+    }
+
     nonisolated func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
                                  range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
@@ -602,6 +619,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             container?.blameGutter.lineIndex = lineIndex
             container?.updateGutterWidth()
             if !loading {
+                folding?.edited(old: old, newLength: editedRange.length, addsLine: inserted.contains("\n"))
                 textIsAhead = true
                 documentEdited(editedRange)
                 blame?.edited(before: before, after: lineIndex, old: old, new: editedRange, lineCount: gitLineCount)
@@ -763,6 +781,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func textViewDidChangeSelection(_ notification: Notification) {
         if !restoringSelection, !loading { pendingPosition = nil }
+        folding?.selectionChanged()
         blame?.caretMoved()
         // (A text that is being loaded moves the selection about: `load`
         // says where the caret is, once, at its end.)

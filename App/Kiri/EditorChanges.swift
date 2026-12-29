@@ -413,10 +413,15 @@ extension LineNumberGutter {
     /// only the mark).
     func change(at point: NSPoint) -> GitChange? {
         guard let changes, changes.lineCount == lineIndex.lineCount else { return nil }
+        return line(at: point).flatMap(changes.change(onLine:))
+    }
+
+    /// The line at `point`, with all of its height when it is wrapped.
+    func line(at point: NSPoint) -> Int? {
         let rows = visibleRows()
         for (i, row) in rows.enumerated() {
             let bottom = i + 1 < rows.count ? rows[i + 1].top : row.top + row.height
-            if point.y >= row.top, point.y < bottom { return changes.change(onLine: row.line) }
+            if point.y >= row.top, point.y < bottom { return row.line }
         }
         return nil
     }

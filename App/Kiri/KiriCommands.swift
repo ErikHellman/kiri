@@ -45,6 +45,11 @@ struct KiriCommands: Commands {
     /// View ▸ Git Blame and Show Blame for Line (`EditorBlame`).
     nonisolated static let gitBlameTitle = "Git Blame"
     nonisolated static let blameLineTitle = "Show Blame for Line"
+    /// View ▸ Fold and the three under it (`EditorFolding`).
+    nonisolated static let foldTitle = "Fold"
+    nonisolated static let unfoldTitle = "Unfold"
+    nonisolated static let foldAllTitle = "Fold All"
+    nonisolated static let unfoldAllTitle = "Unfold All"
     /// View ▸ Hex and Enable Hex Editing (`HexView`).
     nonisolated static let hexTitle = "Hex"
     nonisolated static let enableHexEditingTitle = "Enable Hex Editing…"
@@ -80,6 +85,9 @@ struct KiriCommands: Commands {
     private var showsPDF: Bool { editor?.mediaStatus?.pages != nil }
     /// It shows text that can be edited: no large file, and no preview.
     private var editsText: Bool { editor != nil && showsLines && editor?.largeStatus == nil && tab?.showsTextPreview != true }
+
+    /// It shows text of a format that folds.
+    private var foldsText: Bool { editsText && editor?.canFold == true }
 
     /// The Kiri menu. (On its own: `body` takes ten items at most.)
     @CommandsBuilder private var appMenu: some Commands {
@@ -296,6 +304,19 @@ struct KiriCommands: Commands {
                                                        set: { document?.remote?.setFollowing($0) }))
                 .keyboardShortcut(Keys.followFile)
                 .disabled(!(document?.remote?.canFollow ?? false))
+            // The lines of an object, a list or a key, in data files.
+            Button(Self.foldTitle) { editor?.controller?.folding?.foldAtCaret() }
+                .keyboardShortcut(Keys.fold)
+                .disabled(!foldsText)
+            Button(Self.unfoldTitle) { editor?.controller?.folding?.unfoldAtCaret() }
+                .keyboardShortcut(Keys.unfold)
+                .disabled(!foldsText)
+            Button(Self.foldAllTitle) { editor?.controller?.folding?.foldAll() }
+                .keyboardShortcut(Keys.foldAll)
+                .disabled(!foldsText)
+            Button(Self.unfoldAllTitle) { editor?.controller?.folding?.unfoldAll() }
+                .keyboardShortcut(Keys.unfoldAll)
+                .disabled(!foldsText)
             // Who last changed each line, for a file in a git repository
             // (the top bar's button), and the caret's line's commit.
             Toggle(Self.gitBlameTitle, isOn: Binding(get: { editor?.showsBlame ?? false },

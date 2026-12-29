@@ -110,7 +110,7 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file) |
+| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
 | Format Document (`Format/`) | `TextFormatter` (the protocol, `TextFormatters` with one formatter for each language, `FormatRequest`: one run, `FormatProblem`), `FormatRules` (the rules of the folder), `JSONFormatter`, `YAMLParser`, `YAMLFormatter`, `TOMLFormatter`, `XMLFormatter` |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
@@ -432,6 +432,24 @@ The effects are Core Animation layers above or below the text. They never change
 | `EditorEffects` | The gliding caret, the current line, the matching bracket |
 | `EditorMarks` | Find matches, only in the visible area |
 | `CaretLayers` | The extra carets and selections of multi-line editing |
+| `FoldBadges` | "⋯" at the end of a folded line, only in the visible area |
+
+### Folding
+
+`EditorFolding` folds the data files of a tab: JSON, YAML and the other formats with a `FoldStyle`.
+
+- `FoldRegion` (KiriKit) finds the lines that can fold, off the main thread. `FoldedText` (KiriKit) keeps what is folded and moves it with each edit.
+- **Folding never changes the text.** `FoldedLines`, a delegate of the content storage, tells TextKit 2 which paragraphs to leave out. Offsets, the selection, copy, find and undo use all of the text. The delegate is there only while something is folded, so other texts have no cost.
+- Do not override `enumerateTextElements` of the content storage to jump over the hidden paragraphs. It is faster, but then TextKit 2 can lose the height of a long text without folds, also when the override only calls super.
+- After a fold, `KiriTextView.foldsChanged` invalidates the layout of the changed lines with `invalidateLayout(for:)`. Do not use an attribute edit for this. After an attribute edit of all the text, TextKit 2 can need seconds to find a place again.
+- The hidden lines make the height estimates of TextKit 2 wrong. This has two effects:
+  - The drag of the scroller uses the same protection as a long text (`KiriTextView.scrolledByHand`), also in a short text.
+  - In rare cases a scroll shows an empty screen, also after all is unfolded again. In a text where something was folded, `fillBlankScreen` looks for this after each layout, and lays out all of the text once. If that does not help, it unfolds all.
+  - A layout can also scroll the text down, with an empty band above the first line. `stayBelowTop` corrects this.
+- The limit is a number of lines (`EditorFolding.lineLimit`) because of the typing. A second limit (`limit`) is for texts with very long lines. A text that grows above it opens all of its folds. TextKit 2 remembers each paragraph that it has seen. With lines from both sides of a fold on the screen, each key makes it go through the hidden paragraphs that it remembers.
+- Do not give the layout manager a new content storage (`replace(_:)`) to clear this memory. Typing is then fast, but TextKit 2 can stay in an endless loop in `ensureLayout(for:)`.
+- Do not use `relocateViewport(to:)` with folds. It can take seconds. Use `scrollRangeToVisible` and correct the position, as `applyPendingPosition` does.
+- A caret that goes into hidden lines opens them. The arrow keys pass over them (`EditorFolding.passing`). A caret at the end of the text also opens a fold that goes to the end, because no visible line can show it.
 
 ### Multi-line editing
 
@@ -987,6 +1005,9 @@ These values are in the code. Search for the name before you change one, and cor
 | Marked matches in the visible area | 3,000 | `EditorMarks` |
 | Text that Kiri reads to find the indentation | 65,536 UTF-16 units or 200 indented lines | `IndentStyle` |
 | Indentation again after typing stops | 0.3 s | `EditorController` |
+| Largest text that folds. Above it, a text folds again below 95% of the limits | 10,000 lines and 1,000,000 UTF-16 units | `EditorFolding` |
+| Parts that can fold, found again after typing stops / at once for a command, up to | 0.3 s / 300,000 UTF-16 units | `EditorFolding` |
+| Deepest part that can fold | 100,000 levels | `FoldScanner` |
 | Largest `.editorconfig` or Prettier configuration / longest pattern in it | 128 KB / 1,024 characters | `EditorConfig` |
 | Largest text that Format Document takes | 32 MB | `FormatRequest` |
 | Lists in lists that it takes: JSON and XML / YAML | 200 / 100 | `JSONParser`, `XMLParts`, `YAMLParser` |
@@ -1081,6 +1102,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change tabs or the split | `WindowTabs.swift`, `EditorPanels.swift`, `TabLayout.swift`, `SplitLayout.swift` |
 | Change the folder sidebar | `FolderSidebar.swift`, `SidebarRows.swift`, `FolderGit.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
+| Change the folding, or add a format to it | `FoldRegion.swift`, `FoldedText.swift`, `EditorFolding.swift` |
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change or add a formatter | `KiriKit/Sources/KiriKit/Format/`, `EditorFormat.swift` |

@@ -28,6 +28,7 @@ cd KiriKit && swift test
 | The column of the caret: characters, not UTF-16 units | `CharacterCountTests` |
 | Toggle Comment | `CommentToggleTests` |
 | Multi-line editing | `MultiCaretTests` |
+| Folding | `FoldRegionTests`, `FoldedTextTests` |
 | CSV: records, cells, quotes, the separator, copied text; and speed | `CSVTableTests` |
 | CSV: numbers, and the sort | `TableOrderTests` |
 | CSV: conditions, value lists, and the rows that pass the filters | `TableFilterTests` |
@@ -119,6 +120,8 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriBranchTest`](#-kiribranchtest) | Git branch |
 | [`-KiriTitleBarTest`](#-kirititlebartest) | A double-click on the top bar |
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
+| [`-KiriFoldTest`](#-kirifoldtest) | Folding in data files |
+| [`-KiriFoldPerfTest`](#-kirifoldperftest) | Cost of folding in a large file |
 | [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown |
 | [`-KiriFormatTest`](#-kiriformattest) | Format Document |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
@@ -332,6 +335,27 @@ The window must not be covered. The test is also part of `-KiriBehaviorTest`. It
 - The indentation of a file without indented lines, and after a line with a tab is added.
 - An indentation that is selected for the tab, an `.editorconfig` that changes while the file is open, and the setting.
 
+### `-KiriFoldTest`
+
+The test writes its own JSON and YAML files to the temporary folder.
+
+- Fold, Unfold, Fold All and Unfold All in the View menu: which lines show after each, the height of the text, and the line of the caret.
+- Folding does not change the text, the unsaved state or undo. Select All includes the hidden lines.
+- A click on "⋯" and on the arrow in the gutter.
+- As plain text, nothing is folded and the commands are off.
+- ↑, ↓, ← and → pass over the hidden lines. ⇧↓ selects them and they stay folded.
+- An edit above a folded part, and its undo. An edit into the part opens it. Go to Line and a match of find also open it.
+- Each `move…` command with and without selection, from both sides of the hidden lines. No caret stops in them.
+- A part that goes to the end of the text, with and without a last line ending. The caret at the end opens it.
+- Format Document in a folded text shows the right lines.
+- A text that grows above the limit of lines or characters opens its folds. When it is shorter again, it folds. Typing at the limit turns folding off once.
+- Drags of the scroller in a short text, with half of it folded and with each record folded.
+- Folds, scrolls and keys at random. The screen is never empty and shows the correct lines. `-KiriFoldSteps <number>` runs only this part, with that number of steps. `-KiriFoldSeed <number>` changes the sequence. `-KiriFoldLines <number>` gives the length of the text.
+
+### `-KiriFoldPerfTest`
+
+`-KiriFoldPerfMB <size>` or `-KiriFoldPerfKB <size>` gives the size of the text that the test makes: JSON, or YAML with short lines with `-KiriFoldPerfYAML YES`. `-KiriFoldPerfLines <number>` gives the number of lines instead. With `-KiriFoldPerfWide YES`, each line of the JSON has about 100 characters. It prints a `FOLDPERF` line with the median and the longest time on the main thread for typing, scrolling, going to the end, jumps and drags of the scroller, folding, unfolding and a layout of all the text. It does so without folding, with nothing folded, with half of the text folded and with each record folded. `-KiriFoldPerfPart half` or `all` runs only that part. `json` leaves out only the part without folding. The test ignores the limits. Use a Release build with `KIRI_SELFTEST`. The limit in [ARCHITECTURE.md](../ARCHITECTURE.md#18-limits-and-timings) comes from these numbers.
+
 ### `-KiriMarkdownEditingTest`
 
 - Return in each kind of list, in a quote, in the middle of an item, on an item without text and in a code block. Each is one undo. ⌥Return is a line break.
@@ -409,7 +433,7 @@ The test writes its own Markdown files to the temporary folder. It posts the eve
 
 The test writes its own files to the temporary folder. It keeps only weak references to the documents and their texts.
 
-- **Closed tabs:** a text, a text that was edited and saved, a Markdown preview, a CSV table, a picture and a file in hex open in tabs, and close with the close button of the tab. Each document and each text leaves the memory.
+- **Closed tabs:** a text, a text that was edited and saved, a Markdown preview, a CSV table, a folded JSON file, a picture and a file in hex open in tabs, and close with the close button of the tab. Each document and each text leaves the memory.
 - **The preview tab:** files that the sidebar shows one after another leave the memory when the next file takes the tab.
 - **A closed window:** the documents of its tabs leave the memory.
 - macOS keeps a view for some time after it closes. Thus the test opens and closes one more tab, and waits up to 20 seconds.

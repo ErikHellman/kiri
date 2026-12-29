@@ -77,6 +77,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 
 - **Syntax highlighting** with Tree-sitter for Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++, Zig, Terraform, OpenTofu and HCL. A small lexer colors TOML, INI, XML, SQL and more.
 - **Multi-line editing** with many carets.
+- **Folding** of JSON, YAML, TOML, XML and other data files.
 - **Smart Markdown:** Return continues a list or a quote, Tab nests an item, and a web address pasted on text makes a link.
 - **Find and replace** with regular expressions.
 - **Format Document** for JSON, YAML, TOML and XML, with the `.editorconfig` and Prettier rules of the folder.
@@ -153,6 +154,8 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⌥⌃⌘P | Preview beside the text |
 | ⌃⌘X | Hex view / back |
 | ⌃⌘W | Wrap lines |
+| ⌥⌘[ / ⌥⌘] | Fold / unfold the part around the caret, in data files |
+| ⌥⇧⌘[ / ⌥⇧⌘] | Fold all / unfold all |
 | ⌘+ / ⌘− / ⌘0 | Bigger / smaller / actual size |
 
 **Git**
