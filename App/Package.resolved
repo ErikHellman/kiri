@@ -1,5 +1,5 @@
 {
-  "originHash" : "9f5baef8a235dc68a4d80ca8e860b029ff975a56bf48008a01e8e2b78cc26e41",
+  "originHash" : "7af922d8583720f0f14891972f02cbe88f1471658a484b6fc09feba7f1d16186",
   "pins" : [
     {
       "identity" : "sparkle",
@@ -98,6 +98,15 @@
       "state" : {
         "revision" : "1547678a9da59885853f5f5cc8a99cc203fa2e2c",
         "version" : "0.25.0"
+      }
+    },
+    {
+      "identity" : "tree-sitter-hcl",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tree-sitter-grammars/tree-sitter-hcl",
+      "state" : {
+        "revision" : "009def4ae38ec30e5b40beeae26efe93484ab286",
+        "version" : "1.1.1"
       }
     },
     {

@@ -1,5 +1,5 @@
 {
-  "originHash" : "f873c7be07b9682121061034341d3ecfaa2d7e977c64a6ecbf2c994ee03c8bd6",
+  "originHash" : "0d0995aa12667d73a32d972e4c13055e47127d4f782f99576da5cb2d0be0748c",
   "pins" : [
     {
       "identity" : "swift-cmark",
@@ -89,6 +89,15 @@
       "state" : {
         "revision" : "1547678a9da59885853f5f5cc8a99cc203fa2e2c",
         "version" : "0.25.0"
+      }
+    },
+    {
+      "identity" : "tree-sitter-hcl",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tree-sitter-grammars/tree-sitter-hcl",
+      "state" : {
+        "revision" : "009def4ae38ec30e5b40beeae26efe93484ab286",
+        "version" : "1.1.1"
       }
     },
     {
