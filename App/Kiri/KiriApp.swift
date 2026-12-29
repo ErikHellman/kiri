@@ -89,6 +89,7 @@ final class KiriAppDelegate: NSObject, NSApplicationDelegate {
         // Unsaved text is kept for a crash: a recovery copy this long
         // after an edit (AppKit's default is never).
         NSDocumentController.shared.autosavingDelay = KiriDocumentController.recoveryDelay
+        ReopenAtLaunch.start()
         LaunchDocument.watchRestoration()
         LastOpened.start()
         // Before Sparkle starts (it leaves keys of its own behind).
@@ -107,6 +108,8 @@ final class KiriAppDelegate: NSObject, NSApplicationDelegate {
         // "Open in Kiri" for a folder in Finder, which can come right away.
         FinderService.start()
         LaunchDocument.finishedLaunching(simplyOpened: simplyOpened)
+        // A quit that macOS asks for writes the recovery copies first.
+        SessionQuit.start()
         // Sparkle: a check once a day, the first a moment after launch.
         Updater.start()
         // The articles of the help in the Help menu's search.
@@ -146,12 +149,14 @@ enum LaunchDocument {
     private static var launched = false
     private static var restored = false
     private static var wanted = false
+    private static var over = false
 
     static func watchRestoration() {
         NotificationCenter.default.addObserver(forName: NSApplication.didFinishRestoringWindowsNotification, object: nil,
                                                queue: .main) { _ in
             MainActor.assumeIsolated {
                 restored = true
+                DocumentWindow.joinRestored()
                 openIfNothingElse()
             }
         }
@@ -173,11 +178,16 @@ enum LaunchDocument {
     }
 
     private static func openIfNothingElse() {
-        guard launched, restored, wanted else { return }
-        wanted = false
+        guard launched, restored, !over else { return }
+        over = true
         DispatchQueue.main.async {
-            guard NSDocumentController.shared.documents.isEmpty, !KiriCLI.hasOpenedSomething else { return }
-            LastOpened.reopen { NSDocumentController.shared.newDocument(nil) }
+            // Unsaved text that the last quit kept and no window brought
+            // back, once every tab is there.
+            TabRestoration.whenAllAreBack {
+                KeptCopies.reopen()
+                guard wanted, NSDocumentController.shared.documents.isEmpty, !KiriCLI.hasOpenedSomething else { return }
+                LastOpened.reopen { NSDocumentController.shared.newDocument(nil) }
+            }
         }
     }
 }
@@ -259,8 +269,63 @@ final class KiriDocumentController: NSDocumentController {
         let url = contentsURL.standardizedFileURL
         let added = reopening.insert(url).inserted
         super.reopenDocument(for: urlOrNil, withContentsOf: contentsURL, display: displayDocument) { document, alreadyOpen, error in
-            MainActor.assumeIsolated { if added { self.reopening.remove(url) } }
+            var spare: URL?
+            MainActor.assumeIsolated {
+                if document == nil { spare = KeptCopies.hold(contentsURL, file: urlOrNil) }
+                if added { self.reopening.remove(url) }
+                if !alreadyOpen, let document = document as? KiriDocument {
+                    document.isBack = true
+                    if urlOrNil != contentsURL { document.cameBack(from: contentsURL) }
+                }
+            }
+            // (AppKit deletes a recovery copy in here that it can't open.)
             completionHandler(document, alreadyOpen, error)
+            if let spare { MainActor.assumeIsolated { KeptCopies.putBack(spare, at: contentsURL) } }
+        }
+    }
+
+    /// A window that AppKit brings back. It gives up when the file that
+    /// showed is gone; the window still has its other tabs, and maybe
+    /// unsaved text of that file (`TabRestoration.standIn`).
+    override class func restoreWindow(withIdentifier identifier: NSUserInterfaceItemIdentifier, state: NSCoder,
+                                      completionHandler: @escaping (NSWindow?, (any Error)?) -> Void) {
+        super.restoreWindow(withIdentifier: identifier, state: state) { window, error in
+            MainActor.assumeIsolated {
+                if window == nil, let standIn = TabRestoration.standIn(for: state) {
+                    standIn.identifier = identifier
+                    completionHandler(standIn, nil)
+                } else {
+                    completionHandler(window, error)
+                }
+            }
+        }
+    }
+
+    // MARK: Quitting
+
+    /// Close All is on: the documents close, and Kiri stays.
+    private var closingAll = false
+
+    override func closeAllDocuments(withDelegate delegate: Any?, didCloseAllSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
+        closingAll = true
+        super.closeAllDocuments(withDelegate: delegate, didCloseAllSelector: didCloseAllSelector, contextInfo: contextInfo)
+        closingAll = false
+    }
+
+    /// Kiri quits (or closes all documents), and AppKit is about to ask
+    /// about unsaved changes. A quit that keeps the session asks only what
+    /// `SessionQuit` can't keep.
+    override func reviewUnsavedDocuments(withAlertTitle title: String?, cancellable: Bool, delegate: Any?,
+                                         didReviewAllSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
+        guard !closingAll, SessionQuit.keeping || ReopenAtLaunch.keepsSession else {
+            super.reviewUnsavedDocuments(withAlertTitle: title, cancellable: cancellable, delegate: delegate,
+                                         didReviewAllSelector: didReviewAllSelector, contextInfo: contextInfo)
+            return
+        }
+        SessionQuit.review { [self] reviewed in
+            guard let delegate = delegate as? NSObject, let didReviewAllSelector, delegate.responds(to: didReviewAllSelector) else { return }
+            typealias Answer = @convention(c) (NSObject, Selector, NSDocumentController, Bool, UnsafeMutableRawPointer?) -> Void
+            unsafeBitCast(delegate.method(for: didReviewAllSelector), to: Answer.self)(delegate, didReviewAllSelector, self, reviewed, contextInfo)
         }
     }
 
@@ -323,6 +388,7 @@ final class KiriDocumentController: NSDocumentController {
             // tab, it is no longer only being looked at.)
             if displayDocument, let document {
                 MainActor.assumeIsolated {
+                    (document as? KiriDocument)?.wasAskedFor = true
                     if alreadyOpen { PreviewTabs.keep(document) } else { (NSDocumentController.shared as? KiriDocumentController)?.kept(document.fileURL) }
                 }
             }

@@ -18,6 +18,6 @@ Press {save}, or click the Save button in the top bar. Kiri has no autosave, so 
 
 - A dot on the tab shows that the file has unsaved changes.
 - To save with another name or in another folder, press {saveAs}.
-- When you close a tab or quit, Kiri asks about unsaved changes.
+- When you close a tab, Kiri asks about unsaved changes. When you quit, it keeps them for the next start.
 
-Kiri also keeps a recovery copy of your unsaved text, away from your file. It is for a crash or a power cut.
+Kiri also keeps a recovery copy of your unsaved text, away from your file. It is for a quit, a crash or a power cut.

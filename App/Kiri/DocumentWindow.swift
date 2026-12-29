@@ -90,12 +90,35 @@ enum DocumentWindow {
                 let side = placement?.side ?? host.tabs.keyboardSide?.other ?? .right
                 if !host.tabs.show(tab, on: side, source: source) { host.tabs.select(tab) }
             } else {
-                host.tabs.insert(tab, after: after)
+                // (What AppKit brings back beside the windows of a launch
+                // waits for its place: `TabRestoration.put`.)
+                host.tabs.insert(tab, after: after, select: isRestored || !document.isBack || placement != nil)
             }
         } else {
             let window = makeWindow(folder: placement?.folder)
             window.tabs.insert(DocumentTab(document: document, arriving: false))
+            // (Nobody asked for a window: there was none yet.)
+            if placement == nil, !isRestored { early.append(window) }
         }
+    }
+
+    /// AppKit has restored the windows of the last session, and those that
+    /// a launch made before that.
+    private static var isRestored = false
+    private static var early: [DocumentNSWindow] = []
+
+    /// Kiri was started with a file, and the session is back as well: the
+    /// file is a tab of its front window, as it would have been later, and
+    /// shows.
+    static func joinRestored() {
+        guard !isRestored else { return }
+        isRestored = true
+        defer { early = [] }
+        guard !early.isEmpty, let target = all.first(where: { window in !early.contains { $0 === window } }) else { return }
+        for window in early where !window.closing {
+            for tab in window.tabs.list where !tab.document.isBack { target.tabs.insert(tab) }
+        }
+        target.makeKeyAndOrderFront(nil)
     }
 
     /// The front document window: where a file that opens goes.
@@ -265,7 +288,7 @@ enum DocumentWindow {
 
 /// Asks a document whether it may close (Save, Don't Save, Cancel) and
 /// reports the answer.
-private final class CloseQuestion: NSObject {
+final class CloseQuestion: NSObject {
     private static var asking: [CloseQuestion] = []
     private let answer: (Bool) -> Void
 
@@ -460,121 +483,12 @@ final class DocumentNSWindow: NSWindow, NSDraggingDestination {
 
     override func restoreState(with coder: NSCoder) {
         super.restoreState(with: coder)
-        let records = coder.decodeObject(of: [NSArray.self, NSDictionary.self, NSString.self, NSNumber.self, NSData.self],
-                                         forKey: TabRestoration.key) as? [[String: Any]]
+        let records = TabRestoration.records(in: coder)
         let folder = coder.decodeObject(of: NSURL.self, forKey: TabRestoration.folderKey) as URL?
         let split = coder.decodeObject(of: [NSDictionary.self, NSString.self, NSNumber.self], forKey: TabRestoration.splitKey)
             as? [String: Any]
         if let folder, FolderSessions.session(for: self) == nil { FolderSessions.set(FolderSession(root: folder), for: self) }
         if let records { TabRestoration.restore(records, in: self, split: split) }
-    }
-}
-
-/// What a window keeps of its tabs for the next launch, and how they come
-/// back. Each tab is its file (as a bookmark, which finds it after a move)
-/// and its recovery copy, if it has unsaved changes; an untitled document
-/// with nothing kept for it is not.
-enum TabRestoration {
-    static let key = "KiriTabs"
-    static let folderKey = "KiriFolder"
-    /// A split window's edge and sides: `fraction`, `besideIsLeft`, and
-    /// `preview` for the selected tab's preview beside its text. (The tab
-    /// beside is the record with `beside`.)
-    static let splitKey = "KiriSplit"
-
-    static func split(of tabs: WindowTabs) -> [String: Any]? {
-        guard let beside = tabs.beside else { return nil }
-        return ["fraction": tabs.splitFraction, "besideIsLeft": tabs.besideIsLeft, "preview": beside == .preview]
-    }
-
-    static func records(of tabs: WindowTabs) -> [[String: Any]] {
-        let beside = tabs.besideTab
-        return tabs.list.compactMap { tab in
-            let document = tab.document
-            let selected = tab === tabs.selectedTab
-            var record: [String: Any] = ["selected": selected, "preview": tab.preview]
-            if tab === beside { record["beside"] = true }
-            if let url = document.fileURL {
-                record["file"] = (try? url.bookmarkData()) ?? Data()
-                record["path"] = url.path
-            }
-            if let remote = document.remote { record["remote"] = remote.location.url.absoluteString }
-            if let copy = document.autosavedContentsFileURL {
-                record["copy"] = copy.path
-            } else if document.place == nil, !selected {
-                return nil
-            }
-            return record
-        }
-    }
-
-    private static func remoteLocation(_ record: [String: Any]) -> RemoteLocation? {
-        (record["remote"] as? String).flatMap(URL.init(string:)).flatMap(RemoteLocation.init(url:))
-    }
-
-    /// Opens the tabs `records` lists around the one AppKit restored into
-    /// `window`, in their order; a split window shows its two sides again
-    /// once the tab beside is back (and one side if it never comes).
-    static func restore(_ records: [[String: Any]], in window: DocumentNSWindow, split: [String: Any]? = nil) {
-        guard let shown = records.firstIndex(where: { $0["selected"] as? Bool == true }) else { return }
-        window.tabs.selectedTab?.restoreIndex = shown
-        // A file on a host: AppKit brought back an untitled document for it.
-        if let remote = remoteLocation(records[shown]), let document = window.tabs.selectedTab?.document, document.place == nil,
-           !document.isDocumentEdited {
-            document.becomeRemote(remote)
-        }
-        let fraction = split?["fraction"] as? Double ?? SplitLayout.defaultFraction
-        let besideIsLeft = split?["besideIsLeft"] as? Bool ?? false
-        if split?["preview"] as? Bool == true {
-            // Once the tab knows its language.
-            DispatchQueue.main.async { window.tabs.restorePreviewBeside(besideIsLeft: besideIsLeft, fraction: fraction) }
-        }
-        for (index, record) in records.enumerated() where index != shown {
-            var stale = false
-            let file = (record["file"] as? Data).flatMap { try? URL(resolvingBookmarkData: $0, bookmarkDataIsStale: &stale) }
-                ?? (record["path"] as? String).map { URL(fileURLWithPath: $0) }
-            let copy = (record["copy"] as? String).map { URL(fileURLWithPath: $0) }
-                .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
-            let preview = record["preview"] as? Bool ?? false
-            /// It goes after the tabs that are back from before it in the list.
-            func put(_ document: KiriDocument) {
-                guard !window.closing else { return }
-                let tab = DocumentWindow.tab(of: document) ?? DocumentTab(document: document, arriving: false)
-                tab.restoreIndex = index
-                let position = window.tabs.list.filter { $0 !== tab && ($0.restoreIndex ?? shown) < index }.count
-                window.tabs.insert(tab, at: position, select: false)
-                if preview { PreviewTabs.mark(tab) }
-                if split != nil, record["beside"] as? Bool == true {
-                    window.tabs.restoreBeside(tab, besideIsLeft: besideIsLeft, fraction: fraction)
-                }
-            }
-            if copy == nil, let remote = remoteLocation(record) {
-                // It comes back without a connection (`RemoteFile.connectIfIdle`).
-                if let open = NSDocumentController.shared.document(for: remote.url) as? KiriDocument {
-                    put(open)
-                } else {
-                    let document = KiriDocument(remote: remote)
-                    NSDocumentController.shared.addDocument(document)
-                    put(document)
-                }
-                continue
-            }
-            guard let contents = copy ?? file, FileManager.default.fileExists(atPath: contents.path) else { continue }
-            if let file, let open = NSDocumentController.shared.document(for: file) as? KiriDocument {
-                put(open)
-                continue
-            }
-            if let copy, let open = NSDocumentController.shared.documents.first(where: { $0.autosavedContentsFileURL == copy }) as? KiriDocument {
-                put(open)
-                continue
-            }
-            NSDocumentController.shared.reopenDocument(for: file, withContentsOf: contents, display: false) { document, _, _ in
-                MainActor.assumeIsolated {
-                    guard let document = document as? KiriDocument else { return }
-                    put(document)
-                }
-            }
-        }
     }
 }
 

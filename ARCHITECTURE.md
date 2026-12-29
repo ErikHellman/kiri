@@ -144,7 +144,8 @@ sequenceDiagram
     Del->>Del: FinderService.start
     Del->>LD: finishedLaunching
     Del->>Del: Start Updater, HelpMenuSearch (2 s later) and ZoomGestures
-    LD->>LD: Wait for launch and restoration
+    LD->>LD: Wait for launch and restoration, then for all tabs
+    LD->>LD: KeptCopies.reopen: kept text that no window brought back
     alt A file, a folder or a restored window is open
         LD-->>AK: Nothing to do
     else Nothing is open
@@ -156,6 +157,9 @@ sequenceDiagram
 - `AboutWindow`, `HelpWindow` and `FeedbackWindow` are not scenes. Each makes its `NSWindow` when the user opens it, so they add nothing to the launch.
 - `KiriAppDelegate` creates the AppKit side. Editor windows are not SwiftUI scenes.
 - `LaunchDocument` decides what a launch without a file shows. It acts only after the launch **and** the window restoration are complete.
+- `ReopenAtLaunch` (`SessionRestore.swift`) is the setting Reopen at launch: All tabs, Last file or folder, or Nothing. See [Quitting and the next launch](#quitting-and-the-next-launch).
+- The tab that shows comes back with its window. The other tabs open after the first editor is on screen, one in each turn of the run loop (`TabRestoration.windowShown`).
+- If the user starts Kiri with a file, the last session also comes back. The file is a tab of the front window, and it shows (`DocumentWindow.joinRestored`).
 - `FinderService` provides the macOS service "Open in Kiri" for folders. `NSServices` in `App/project.yml` declares it, and Finder shows it in the context menu of a folder. macOS starts Kiri for the service with the same event as a plain launch, but with a mark (`keyAELaunchedAsServiceItem`). `LaunchDocument.simplyOpened` reads the mark, so such a launch shows only the folder.
 - SwiftUI makes all items of the menu bar at launch. Format ▸ Language is the longest list, so at launch it has only the language of the front document. `LanguageMenu` adds the others 0.1 seconds after the first window shows.
 - `-KiriLaunchTiming YES` prints the launch times (`LaunchTimer`).
@@ -234,7 +238,7 @@ Important points:
 - **Undo belongs to the document**, not to the window.
 - **A closed document leaves the memory**, with its text. Thus nothing that a document keeps may hold the document strongly, for example an `onChange` of `withObservationTracking`. `-KiriClosedFilesTest` checks this.
 - **The preview tab** (`PreviewTab.swift`) shows files that the user looks through in the sidebar. An edit, a save, a double-click or Return keeps the tab.
-- **Restoration:** `TabRestoration` stores each tab as a bookmark, a path and a recovery copy, plus the split and the folder. `FrameKeeper` stores the window frame.
+- **Restoration:** `TabRestoration` stores each tab as a bookmark, a path and a recovery copy, plus the split and the folder. It also stores the language that the user selected, and the position in an untitled document. `FrameKeeper` stores the window frame.
 
 New windows come only from: the first launch, `kiri -n`, a folder, Open in New Window, Move Tab to New Window, and a tab that the user drags out of the strip.
 
@@ -285,7 +289,43 @@ flowchart TD
 - When another program changes the file, `presentedItemDidChange` reloads it if there are no unsaved changes. If there are unsaved changes, the next Save asks before it overwrites the file. After it reloads a text of 50 MB or more, Kiri waits nine times as long as that took before it reloads again.
 - `KiriDocument` has two properties for this. `holdsText` is true for text in the editor. `isReadOnly` is true if nothing can save the document. A PDF that can be annotated holds no text, but it is not read-only.
 - A PDF is saved in a different way. See [section 7](#7-viewers-and-large-files).
-- `CloseQuestion` asks about unsaved changes when a tab, a window or the app closes.
+- `CloseQuestion` asks about unsaved changes when a tab or a window closes. It also asks when Kiri quits, but not if Kiri can keep the text. See the next part.
+
+### Quitting and the next launch
+
+With **All tabs**, Kiri quits without a question. The next launch opens all tabs with their unsaved text. With the other two choices, AppKit asks about each changed document.
+
+```mermaid
+sequenceDiagram
+    participant U as Kiri ▸ Quit, or the quit event of macOS
+    participant SQ as SessionQuit
+    participant D as KiriDocument
+    participant KC as KeptCopies
+    participant AK as AppKit
+    U->>SQ: quit
+    SQ->>SQ: Ask about documents that Kiri cannot keep
+    SQ->>D: keepRecoveryCopy, one document after another
+    Note over SQ: After 0.5 s: a panel with the progress and Cancel
+    SQ->>KC: keep: the list of the copies
+    SQ->>AK: terminate
+    AK->>AK: Record the windows, with their copies
+    AK->>SQ: reviewUnsavedDocuments: nothing to ask
+    Note over AK,KC: The next launch
+    AK->>AK: Restore the windows (TabRestoration)
+    KC->>KC: reopen: open the copies that no tab has
+```
+
+- **The copies come before `terminate`.** AppKit records the windows as the first step of `terminate`. A copy that Kiri writes later is not in the record.
+- **Two ways to quit go through `SessionQuit`.** One is the menu item, which replaces the item of SwiftUI. The other is the Apple event for quit: the Dock, a logout, a restart. For the event, Kiri installs its own handler before the one of AppKit. If the user cancels, the handler answers `userCanceledErr`, and a logout stops.
+- **A direct call of `terminate`** goes to `KiriDocumentController.reviewUnsavedDocuments`. Kiri writes the copies then. AppKit has recorded the windows already, so `KeptCopies` brings the text back.
+- **`SessionQuit.keeping`** is true while Kiri leaves. AppKit closes all documents at that time, and `close()` deletes the recovery copy. Thus `KiriDocument.close` does nothing while `keeping` is true.
+- **What still asks** (`KiriDocument.asksAtQuit`): a file opened with sudo, a PDF or the bytes of a file above 50 MB, a file that `kiri -w` waits for, and a document whose copy failed. Kiri never writes the text of a file opened with sudo to the disk of this Mac.
+- **What the session leaves out** (`KiriDocument.isPassing`): input that follows `kiri -`, and files that `kiri -w` waits for.
+- **`KeptCopies` is the safety list.** It holds the path of each copy that the last quit kept. After the restoration, Kiri opens each copy that exists and that no document has. Each copy has a stamp with the bundle identifier of the app (`KeptCopies.Stamp`), because all apps use the same folder. Kiri does not open a copy without its own stamp. A copy that Kiri cannot open stays on the list, and each launch tries it one time. The other entries go. AppKit deletes a recovery copy that it cannot open, also after a crash. `KeptCopies.hold` gives such a copy another name during that time, and `putBack` restores its name.
+- **A file that changed after the quit:** the stamp also has the date and the size of the file. If they are different at the next launch, `cameBack` gives the document the old date. AppKit then asks before the next Save overwrites the file.
+- **A file that is gone:** its unsaved text comes back, and Save makes the file again. If the file was the tab that showed, AppKit restores no window. `TabRestoration.standIn` then makes the window.
+- **`NSQuitAlwaysKeepsWindows`:** Kiri writes this key in its own preferences, so the setting of macOS does not decide.
+- A launch with `-ApplePersistenceIgnoreState YES` keeps nothing, and a quit asks.
 
 ### Files on a host
 
@@ -897,7 +937,10 @@ Rules:
 | Position in each file, and page and zoom of each PDF | `UserDefaults`, key `KiriFilePositions`. The key of an entry is the SHA-256 hash of the path |
 | Open subfolders of each folder | `UserDefaults`, key `KiriExpandedFolders`. The key of an entry is the SHA-256 hash of the folder's path. The entry contains relative paths in plain text. Kiri deletes the list when the user turns off Reopen subfolders |
 | Last file or folder | `UserDefaults`, key `KiriLastOpened` |
+| Reopen at launch | `UserDefaults`, key `reopenChoice`. Kiri also sets `NSQuitAlwaysKeepsWindows` in its own preferences |
 | Recovery copies | `~/Library/Autosave Information` |
+| The copies that the last quit kept | `UserDefaults`, key `KiriKeptCopies`: the path of each copy, and the path and a bookmark of its file. The next launch removes each copy that is open, that is gone or that is not from Kiri. A copy that it cannot open stays on the list |
+| The app, and the date and size of the file, of a recovery copy | The extended attribute `se.hellsoft.kiri.copy` of the copy |
 | Restored windows | The saved state of AppKit |
 | Crash reports, reports about freezes and feedback that wait | `~/Library/Application Support/<bundle id>/Vaka` |
 | Requests of the `kiri` command | `kiri-cli/` in the per-user temporary folder |
@@ -929,7 +972,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Hosts | ssh of macOS checks the key of the host. Kiri shows the fingerprint of a new host and refuses a changed key. A host name cannot start with `-`, and `--` comes before it. Each path in a script is quoted. Agent, X11 and port forwarding are off. Kiri never writes to `~/.ssh/config` |
 | Text from a host | SFTP messages have a size limit. Kiri ignores text that the shell of the host prints first. Control characters are removed from messages |
 | Passwords for hosts and sudo | In memory until Kiri quits, or in the Keychain with Remember. Kiri keeps a password or a passphrase only when it is sure that ssh or sudo accepted it. ssh asks again for a wrong one, up to `NumberOfPasswordPrompts` (`ssh -G`). If there are jump hosts (`ProxyJump`), the smallest number counts. Thus Kiri does not keep the answer to the last try. It never keeps a one-time code. `kiri-askpass` reaches Kiri only through a socket in a private folder |
-| Files opened with sudo | No recovery copy. The copy of a followed log is in a private folder and Kiri deletes it when the tab closes |
+| Files opened with sudo | No recovery copy, also not when Kiri quits: Kiri asks. The copy of a followed log is in a private folder and Kiri deletes it when the tab closes |
 | `kiri://` URL | Only the id of a request that the script wrote. See section 12 |
 | Archives | Kiri reads only the list. It does not unpack files |
 | Updates | Signed feed, signed disk image, notarized app |
@@ -999,6 +1042,9 @@ These values are in the code. Search for the name before you change one, and cor
 | Saved subfolders of a host that Kiri reads at a time | 8 | `FolderExpansion` |
 | A window reads the state of its tabs again, only while Kiri is the active app. Notifications keep the tabs current; this is a second check | 2 s | `WindowTabs` |
 | Recovery copy after an edit | 5 s | `KiriAppDelegate` |
+| The panel shows while a quit writes the copies, after | 0.5 s | `SessionQuit` |
+| A quit waits for a save that goes to a host. The text also has a recovery copy | 10 s | `SessionQuit` |
+| The other tabs of a restored window wait for the first editor | 1 s at most | `TabRestoration` |
 | Days of use before the question for feedback / pause after a file opens | 3 / 20 s | `FeedbackAskPlan` |
 | Git time limit | 20 s | `GitRunner` |
 | Pause between two runs of `git status` | 1 s, or 5 times the last run | `FolderGit`, `RepositoryState` |

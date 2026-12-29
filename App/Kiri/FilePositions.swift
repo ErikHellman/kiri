@@ -122,8 +122,14 @@ extension EditorController {
     /// selection goes back where it was the last time it was open, now,
     /// and the scroll once the editor has its size (`applyPendingPosition`).
     func restorePosition() {
-        guard document?.holdsText != false, document?.remote?.isReady != false, let url = document?.place, let position = FilePositions.position(for: url),
-              let textView else { return }
+        guard document?.holdsText != false, document?.remote?.isReady != false, let url = document?.place,
+              let position = FilePositions.position(for: url) else { return }
+        restore(position)
+    }
+
+    /// The same for a place that is known (`TabRestoration`).
+    func restore(_ position: FilePosition) {
+        guard let textView else { return }
         let index = currentLineIndex
         let sel = position.selection(in: index)
         restoringSelection = true
