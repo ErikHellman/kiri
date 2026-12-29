@@ -15,6 +15,10 @@ enum Prefs {
     /// (`IndentStyle.stored`: 0 for tabs, else the spaces); absent means tabs.
     static let indentKey = "indent"
     static var indent: IndentStyle { IndentStyle(stored: UserDefaults.standard.integer(forKey: indentKey)) }
+    /// Return, Tab, Backspace and Paste know the lists, quotes and links of
+    /// a Markdown file (`MarkdownEditing`); absent means on.
+    static let smartMarkdownKey = "smartMarkdown"
+    static var smartMarkdown: Bool { UserDefaults.standard.object(forKey: smartMarkdownKey) as? Bool ?? true }
     static let typingAnimationsKey = "typingAnimations"
     /// The gutter marks lines changed since the last commit (View ▸ Git
     /// Changes, `EditorChanges`); absent means on.
@@ -89,6 +93,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.motionKey) private var motion = HoneyMotionLevel.system
     @AppStorage(Prefs.textScaleKey) private var textScale = 1.0
     @AppStorage(Prefs.wrapLinesKey) private var wrapLines = true
+    @AppStorage(Prefs.smartMarkdownKey) private var smartMarkdown = true
     @AppStorage(Prefs.indentKey) private var indent = 0
     @AppStorage(Prefs.typingAnimationsKey) private var typingAnimations = true
     @AppStorage(Prefs.crashReportsKey) private var crashReports = true
@@ -287,6 +292,9 @@ struct SettingsView: View {
             row("Indentation", detail: "For a file with no indented lines, in a language without a usual style. An .editorconfig comes first.") {
                 HoneySegmentedPicker(IndentStyle.choices.map { (value: $0.stored, label: $0.choice) }, selection: $indent)
                     .accessibilityLabel("Indentation")
+            }
+            row("Smart Markdown", detail: "Return continues a list or a quote, Tab nests an item, and a pasted web address makes a link.") {
+                Toggle("Smart Markdown editing", isOn: $smartMarkdown).toggleStyle(.switch).labelsHidden()
             }
             row("Reopen at launch", detail: "With All tabs, unsaved text comes back too, and quitting does not ask about it.") {
                 HoneySegmentedPicker(ReopenAtLaunch.allCases.map { (value: $0, label: $0.label) },

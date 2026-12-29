@@ -8,7 +8,7 @@ questions:
   - Show the YAML at the top as a table
 phrases: mermaid, diagram, flowchart, sequence diagram, chart, table, checkbox, todo, task list, front matter, alert, callout
 command: markdownPreview
-related: [markdown]
+related: [markdown, markdown-lists]
 ---
 
 # Diagrams, tables and task lists in Markdown
