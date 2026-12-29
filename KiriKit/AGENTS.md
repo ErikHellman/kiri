@@ -31,7 +31,7 @@ Update `ARCHITECTURE.md` and the root `README.md` in the same pull request as th
 ## Generated and copied files
 
 - `scripts/themes/make-themes.py` generates `Sources/KiriKit/HoneyThemes.swift` and `scripts/themes/themes.json`. Change the script and run it again. Do not edit the output.
-- `Sources/KiriSyntax/Queries/<id>/*.scm` are copies from the pinned grammars. `LICENSES.txt` names the ones that Kiri changed. Their licenses are in `Queries/LICENSES.txt`. SwiftLint ignores them.
+- `Sources/KiriSyntax/Queries/<id>/*.scm` are copies from the pinned grammars. Their licenses are in `Queries/LICENSES.txt`, which also names the queries that Kiri changed. SwiftLint ignores them.
 
 ## Adding a Tree-sitter language
 
