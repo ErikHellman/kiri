@@ -81,7 +81,8 @@ struct KiriCommands: Commands {
     /// It shows text that can be edited: no large file, and no preview.
     private var editsText: Bool { editor != nil && showsLines && editor?.largeStatus == nil && tab?.showsTextPreview != true }
 
-    var body: some Commands {
+    /// The Kiri menu. (On its own: `body` takes ten items at most.)
+    @CommandsBuilder private var appMenu: some Commands {
         // SwiftUI adds no About item of its own here: Settings, the first
         // scene, has its commands removed (`KiriApp`).
         CommandGroup(replacing: .appInfo) {
@@ -109,6 +110,10 @@ struct KiriCommands: Commands {
             Button("Quit \(MenuCommands.appName)", systemImage: "power") { SessionQuit.quit() }
                 .keyboardShortcut("q")
         }
+    }
+
+    var body: some Commands {
+        appMenu
 
         CommandGroup(before: .sidebar) {
             Button(folder?.sidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") {

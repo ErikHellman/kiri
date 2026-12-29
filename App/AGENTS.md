@@ -36,6 +36,8 @@ Kiri must launch fast. **No change may make the launch slower.**
 
 ## Commands and keys
 
+A `@CommandsBuilder` body, such as that of `KiriCommands`, takes at most 10 items in the Xcode of CI. A newer Xcode permits more.
+
 A new menu command needs:
 
 1. A `ShortcutCommand` case in `ShortcutStore.swift`, with its `Info` (title, menu, search keywords) and its default key in `ShortcutCommand.defaults`. Settings ▸ Shortcuts reads it from there.
