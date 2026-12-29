@@ -37,8 +37,13 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 ## Launch
 
 - Kiri shows its first window after about half a second on a MacBook Pro with M1 Max. `-KiriLaunchTiming YES` measures this.
-- If macOS keeps windows when you quit, a window comes back with all its tabs. The macOS setting is System Settings ▸ Desktop & Dock ▸ "Close windows when quitting an application" (off).
-- If macOS does not keep windows, Kiri opens the last folder or file that it showed. This occurs only when you start Kiri without a file: from the Dock, from Finder, or with `kiri` alone. For a folder, the file that was in front opens too. If the file or folder is gone, Kiri shows an empty editor. To turn this off, use Settings ▸ Editor ▸ Reopen at launch.
+- All tabs come back after you quit, also with unsaved text and in all windows. Settings ▸ Editor ▸ Reopen at launch has three choices:
+  - **All tabs** (the default): quitting does not ask about unsaved changes. The next launch opens each window with its tabs, the unsaved text, the selected language and the position in the text. The setting of macOS for windows has no effect on this.
+  - **Last file or folder:** Kiri opens the last folder or file that it showed. This occurs only when you start Kiri without a file: from the Dock, from Finder, or with `kiri` alone. For a folder, the file that was in front opens too. If the file or folder is gone, Kiri shows an empty editor. Quitting asks about unsaved changes.
+  - **Nothing:** Kiri starts with an empty editor. Quitting asks about unsaved changes.
+- If you start Kiri with a file, the tabs of the last session also come back. The file that you open is in front.
+- If a file changed while Kiri was closed, your unsaved text comes back, and Save asks before it overwrites the file. If the file is gone, your unsaved text also comes back, and Save makes the file again.
+- The undo steps do not come back. Input that goes on (`kiri -` with a command that still runs) and files that `kiri -w` waits for do not come back.
 - A folder comes back with its open subfolders. See [Folder sidebar](#folder-sidebar).
 - An empty untitled document shows a hint with these lines: Open a file, Open a folder, Everything else (the command palette), and Install the kiri command (until it is installed). Below them are the five most recent files and folders. Each line is a button. The hint goes away when you type.
 
@@ -48,8 +53,9 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - It detects the encoding: UTF-8, UTF-16 or UTF-32 (with or without BOM), or Windows Latin 1. It detects the line endings: LF, CRLF or CR. A save keeps both. You can change them in the status bar or in the Format menu.
 - **Only a save changes the file.** Use ⌘S, the Save button, or File ▸ Save As….
 - The Save button is a small glass circle when there is nothing to save. It becomes an amber Save pill when the document has unsaved changes. The tab then shows a dot.
-- When you close a tab or quit, Kiri asks about unsaved changes.
-- Five seconds after an edit, Kiri writes a recovery copy to `~/Library/Autosave Information`. For a text of 50 MB or more, it writes one at most every 30 seconds. It never writes one beside your file. After a crash, the next launch opens the document with its unsaved changes. A save, a revert or a close deletes the copy.
+- When you close a tab or a window, Kiri asks about unsaved changes.
+- When you quit, Kiri keeps the unsaved text for the next launch and does not ask ([Reopen at launch](#launch) is All tabs). If this takes more than half a second, a small panel shows the progress and has a Cancel button. Kiri still asks about text that it cannot keep: a file that you opened with sudo, a PDF or the bytes of a file above 50 MB, a file that `kiri -w` waits for, and a document whose recovery copy failed.
+- Five seconds after an edit, Kiri writes a recovery copy to `~/Library/Autosave Information`. For a text of 50 MB or more, it writes one at most every 30 seconds. It never writes one beside your file. After a crash or a quit, the next launch opens the document with its unsaved changes. A save, a revert or a close deletes the copy.
 - File ▸ Revert to Saved goes back to the content of the file.
 - If another program changes the file (for example git or a formatter), Kiri loads the new content when the document has no unsaved changes. If it has unsaved changes, Save asks before it overwrites the file.
 - File ▸ Open Recent has the last five files and folders. A folder opens in a folder window.
@@ -156,12 +162,12 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 - Text that you type while Kiri sends a save is not part of that save. It stays unsaved until you press ⌘S again.
 - If the file changed on the host since you opened it, Kiri asks before it overwrites the file. When you return to Kiri, it loads a changed file again if you have no unsaved changes.
 - If the connection is lost, your text stays. Save again when the host is available.
-- Unsaved text survives a crash, as for a file on your Mac.
+- Unsaved text survives a crash and a quit, as for a file on your Mac.
 
 **sudo**
 
 - If the host does not let you read or write a file, Kiri offers **Open with sudo** or **Save with sudo**. This applies to that file only. The tab then also shows "sudo".
-- Kiri asks for your sudo password if the host needs it. It writes no recovery copy of a file that you opened with sudo.
+- Kiri asks for your sudo password if the host needs it. It writes no recovery copy of a file that you opened with sudo, so quitting asks about its unsaved changes.
 
 **Folders**
 

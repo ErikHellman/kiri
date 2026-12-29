@@ -765,16 +765,12 @@ extension SelfTest {
 ///   typed text; they are then closed, which deletes the copies.
 /// - `frame-set` / `frame-check`: the document window's frame is kept
 ///   from one launch to the next.
-/// - `restore-quit` (with a file) / `restore-check`, both with
-///   `-NSQuitAlwaysKeepsWindows YES` (the system setting that reopens
-///   windows): the file's window is back, once, with no empty document
-///   beside it.
+/// - `restore-quit` (with a file) / `restore-check`: the file's window is
+///   back, once, with no empty document beside it.
 /// - `tabs-quit` (with three files, which open as three tabs of one
-///   window) / `tabs-check`, both with `-NSQuitAlwaysKeepsWindows YES`:
-///   the window comes back with its three tabs in their order, the one
+///   window) / `tabs-check`: the window comes back with its three tabs in their order, the one
 ///   that showed (the middle one) showing.
-/// - `split-quit` (with three files) / `split-check`, both with
-///   `-NSQuitAlwaysKeepsWindows YES`: a window split side by side (the
+/// - `split-quit` (with three files) / `split-check`: a window split side by side (the
 ///   middle tab on the left, the first on the right with the keyboard, the
 ///   edge at 40 %) comes back the same.
 /// - `empty-check`: a launch with nothing to restore or recover starts in
@@ -785,9 +781,10 @@ extension SelfTest {
 ///   they were (`positionQuit`).
 /// - `pdf-crash` (with a PDF) / `pdf-recover`: the same as `crash` and
 ///   `recover` for marks on a PDF (`pdfRelaunch`).
-/// - `folder-quit` / `folder-check`, both with `-NSQuitAlwaysKeepsWindows YES`: the folder
+/// - `folder-quit` / `folder-check`: the folder
 ///   window comes back with the same folders open in its sidebar
 ///   (`ExpansionSelfTest`).
+/// - `session-…`: a quit that keeps the session (`SessionSelfTest`).
 /// - `idle`: does nothing, for the runner to kill.
 extension SelfTest {
     /// A phase that waits for an editor says so if none ever comes.
@@ -815,6 +812,9 @@ extension SelfTest {
             case "frame-set": frameSet(textView)
             case "frame-check": frameCheck(textView)
             case "restore-check": await restoreCheck()
+            case _ where phase.hasPrefix("session-"):
+                // (A phase that quits by itself has said that it is done.)
+                if await sessionPhase(phase) { return }
             case "tabs-check": await tabsCheck()
             case "split-check":
                 _ = await pause(5) { (DocumentWindow.all.first?.tabs.isSplit ?? false) && documents(in: DocumentWindow.all.first).count == 3 }
@@ -911,8 +911,8 @@ extension SelfTest {
         }
     }
 
-    /// `position-quit` / `position-check` (three files of 400 lines or more,
-    /// `-NSQuitAlwaysKeepsWindows YES`): a quit as the person's, with the
+    /// `position-quit` / `position-check` (three files of 400 lines or more):
+    /// a quit as the person's, with the
     /// middle tab showing scrolled down and the first scrolled elsewhere
     /// before it; after the relaunch both are back where they were, the one
     /// that didn't show once it shows.

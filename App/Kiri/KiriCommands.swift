@@ -104,6 +104,12 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.installCommandLineTool)
         }
 
+        CommandGroup(replacing: .appTermination) {
+            // (Not AppKit's `terminate`: the unsaved text is kept first.)
+            Button("Quit \(MenuCommands.appName)", systemImage: "power") { SessionQuit.quit() }
+                .keyboardShortcut("q")
+        }
+
         CommandGroup(before: .sidebar) {
             Button(folder?.sidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") {
                 guard let folder else { return }

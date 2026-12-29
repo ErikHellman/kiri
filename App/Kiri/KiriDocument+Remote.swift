@@ -196,7 +196,8 @@ extension DocumentTab {
     /// The text of a file on a host is here.
     func remoteTextArrived(first: Bool) {
         guard first else { return }
-        let language = document.detectedLanguage
+        let language = languageToKeep ?? document.detectedLanguage
+        languageToKeep = nil
         if model.language != language { model.language = language }
         controller.setLanguage(language)
         controller.restorePosition()

@@ -44,9 +44,12 @@ enum Prefs {
     /// A Markdown text and the preview beside it scroll together (View ▸
     /// Sync Scrolling, `ScrollSync`); absent means on.
     static let syncScrollingKey = "syncScrolling"
-    /// A plain launch reopens the last file or folder (`LastOpened`);
-    /// absent means on.
-    static let reopenAtLaunchKey = "reopenAtLaunch"
+    /// What a plain launch brings back (`ReopenAtLaunch`); absent means
+    /// all tabs.
+    static let reopenKey = "reopenChoice"
+    /// The switch it was before version 1.3: read once
+    /// (`ReopenAtLaunch.takeOverSwitch`).
+    static let reopenSwitchKey = "reopenAtLaunch"
     /// A folder opens with the subfolders that were open the last time
     /// (`FolderExpansion`); absent means on.
     static let reopenSubfoldersKey = "reopenSubfolders"
@@ -93,7 +96,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.previewExternalKey) private var previewExternal = PreviewExternalContent.ask
     @AppStorage(Prefs.previewWidthKey) private var previewWidth = PreviewWidth.standard
     @AppStorage(Prefs.whatsNewKey) private var whatsNew = true
-    @AppStorage(Prefs.reopenAtLaunchKey) private var reopenAtLaunch = true
+    @AppStorage(Prefs.reopenKey) private var reopen = ReopenAtLaunch.allTabs
     @AppStorage(Prefs.reopenSubfoldersKey) private var reopenSubfolders = true
     @State private var commandLineTool = CommandLineTool.shared
     @State private var editorFont = EditorFont.shared
@@ -285,8 +288,10 @@ struct SettingsView: View {
                 HoneySegmentedPicker(IndentStyle.choices.map { (value: $0.stored, label: $0.choice) }, selection: $indent)
                     .accessibilityLabel("Indentation")
             }
-            row("Reopen at launch", detail: "Started without a file or folder, Kiri opens the last one it showed.") {
-                Toggle("Reopen the last file or folder at launch", isOn: $reopenAtLaunch).toggleStyle(.switch).labelsHidden()
+            row("Reopen at launch", detail: "With All tabs, unsaved text comes back too, and quitting does not ask about it.") {
+                HoneySegmentedPicker(ReopenAtLaunch.allCases.map { (value: $0, label: $0.label) },
+                                     selection: Binding(get: { reopen }, set: { ReopenAtLaunch.choice = $0 }))
+                    .accessibilityLabel("Reopen at launch")
             }
             row("Reopen subfolders", detail: "A folder opens with the subfolders that were open in its sidebar the last time.") {
                 Toggle("Reopen the subfolders that were open in the sidebar",

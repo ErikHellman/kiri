@@ -12,10 +12,14 @@ related: [folder, tabs]
 
 # Choose what opens at launch
 
-Kiri opens the last folder or file again when you start it. To start with an empty window, turn off Settings ▸ Editor ▸ Reopen at launch.
+Kiri opens all your tabs again when you start it, also with unsaved text. To change this, use Settings ▸ Editor ▸ Reopen at launch:
 
-**To get all your tabs back,** open System Settings ▸ Desktop & Dock and turn off "Close windows when quitting an application". macOS then opens the windows again with all their tabs.
+- **All tabs:** each window comes back with its tabs. Quitting does not ask about unsaved changes.
+- **Last file or folder:** only the last one opens.
+- **Nothing:** Kiri starts with an empty window.
 
-If you open a file from Finder or the terminal, Kiri shows that file.
+With the last two, quitting asks about unsaved changes.
+
+If you open a file from Finder or the terminal, Kiri shows that file, with your other tabs beside it.
 
 The open subfolders in the sidebar also come back. To turn this off, use Settings ▸ Editor ▸ Reopen subfolders.
