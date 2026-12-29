@@ -110,7 +110,8 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (the indentation in `.editorconfig` files) |
+| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file) |
+| Format Document (`Format/`) | `TextFormatter` (the protocol, `TextFormatters` with one formatter for each language, `FormatRequest`: one run, `FormatProblem`), `FormatRules` (the rules of the folder), `JSONFormatter`, `YAMLParser`, `YAMLFormatter`, `TOMLFormatter`, `XMLFormatter` |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
@@ -399,6 +400,29 @@ The effects are Core Animation layers above or below the text. They never change
 - An edit that only adds a wider step, such as 8 spaces in a file with 4, does not change the detected style (`Indentation.textEdited`). Thus a second Tab adds one level again. A text that replaces all of the text is read as a new one.
 - `EditorConfig` reads the files off the main thread, so a file opens without a wait for them. Kiri reads them again when the document moves and when the editor gets the keyboard.
 - The files can come from anywhere. The time to match a pattern is limited by its length and the length of the path.
+
+### Format Document
+
+```mermaid
+sequenceDiagram
+    participant EC as EditorController (main)
+    participant T as formatText task (off main)
+    participant F as TextFormatter (own thread)
+    EC->>T: text, language, selection, indentation
+    T->>T: FormatRules: Prettier, .editorconfig
+    T->>F: FormatRequest.run()
+    F-->>T: new text or FormatError
+    T-->>EC: one TextEdit, or a FormatProblem
+    EC->>EC: replaceText (one undo step), caret
+```
+
+- `EditorFormat.swift` starts the run. An edit while it runs cancels it, so the result never goes over newer text.
+- `FormatRequest` makes one edit from the first to the last line that differs. The git marks and the colors of the other lines stay.
+- A formatter reads the text into a tree and prints it again. It never makes a value from a token, so numbers and texts stay letter for letter. A text that it does not understand is an error, and does not change.
+- YAML has many forms. Thus `YAMLFormatter` reads its own result again, and gives an error if that does not say the same (`YAMLMeaning`).
+- The formatters call themselves for lists in lists. They run on a thread with a large stack (`onLargeStack`), and the depth has a limit.
+- **`FormatRules` only reads values.** It never runs a configuration that is a program (`prettier.config.js`), because a folder can come from anywhere.
+- To add a formatter, also for code, write a `TextFormatter` and add it to `TextFormatters`. `format` is async, so it can also start a program. The command, the rules, the selection, undo and the notice stay the same.
 
 ### Syntax highlighting
 
@@ -904,7 +928,9 @@ These values are in the code. Search for the name before you change one, and cor
 | Marked matches in the visible area | 3,000 | `EditorMarks` |
 | Text that Kiri reads to find the indentation | 65,536 UTF-16 units or 200 indented lines | `IndentStyle` |
 | Indentation again after typing stops | 0.3 s | `EditorController` |
-| Largest `.editorconfig` / longest pattern in it | 128 KB / 1,024 characters | `EditorConfig` |
+| Largest `.editorconfig` or Prettier configuration / longest pattern in it | 128 KB / 1,024 characters | `EditorConfig` |
+| Largest text that Format Document takes | 32 MB | `FormatRequest` |
+| Lists in lists that it takes: JSON and XML / YAML | 200 / 100 | `JSONParser`, `XMLParts`, `YAMLParser` |
 | Matches kept for a large file | 1,000,000 | `LargeFileSearch` |
 | Bytes shown of one line in a large file | 10,000 | `LargeFile` |
 | Columns of a CSV table | 16,384 | `CSVTable` |
@@ -994,6 +1020,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the folder sidebar | `FolderSidebar.swift`, `SidebarRows.swift`, `FolderGit.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
+| Change or add a formatter | `KiriKit/Sources/KiriKit/Format/`, `EditorFormat.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Page/` |
 | Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
 | Add a preview of a text | `TextPreview.swift` |

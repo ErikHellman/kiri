@@ -127,7 +127,7 @@ extension Language {
         // (A tab is what separates the cells of a .tsv file.)
         case "go", "make", "csv": .tabs
         case "swift", "python", "rust", "java", "kotlin", "csharp", "zig", "gradle", "objc", "powershell": .spaces(4)
-        case "json", "yaml", "javascript", "typescript", "tsx", "html", "css", "ruby", "xml", "terraform", "opentofu", "hcl":
+        case "json", "yaml", "toml", "javascript", "typescript", "tsx", "html", "css", "ruby", "xml", "terraform", "opentofu", "hcl":
             .spaces(2)
         default: nil
         }

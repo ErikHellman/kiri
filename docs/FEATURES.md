@@ -205,6 +205,33 @@ Kiri uses the first of these that gives an answer:
 
 A level has at most 8 spaces. A new selection does not change the text that is there.
 
+**Format Document**
+
+Format ▸ Format Document (⌥⌘J) lays out JSON (also with comments, and JSON5), YAML, TOML and XML (also SVG and property lists). It formats the selection, or the whole text if nothing is selected.
+
+- Only the layout changes: spaces, line breaks, and a comma after the last item where the format permits it. Keys, their order, numbers, texts and comments stay letter for letter. If the folder uses Prettier, the quotes in YAML also follow it.
+- The change is one undo step, and the caret stays at its letter.
+- If the text has an error, it does not change. A notice says what is wrong, with the line and the column. "Go There" puts the caret there. The notice goes with the next edit.
+- In plain text, Kiri formats a text that starts as JSON or XML, and sets the language.
+
+Kiri reads the rules when you use the command. The first of these that gives an answer counts:
+
+1. For the indentation: what you select in the status bar.
+2. The nearest Prettier configuration in the folder of the file or above it: `tabWidth`, `useTabs`, `printWidth`, `endOfLine`, `bracketSpacing`, `singleQuote`, `trailingComma` and `overrides`. The layout is then the layout of Prettier. A configuration in JavaScript, TypeScript or TOML, or in a package, is not read. Kiri then uses the layout of Prettier with its usual values, and takes the indentation from the next sources.
+3. `.editorconfig`: the indentation, `max_line_length`, `insert_final_newline` and `end_of_line`.
+4. The indentation of the text, then 2 spaces. A line has at most 80 columns.
+
+A new document in a window with a folder uses the rules of that folder. A file on a host has no folder rules.
+
+| Format | Layout |
+|---|---|
+| JSON | One member on each line. A list stays on one line if it fits. With Prettier, a short object can stay on one line. |
+| YAML | A list under a name stays indented, or not indented, as in the file. |
+| TOML | `name = value` without indentation. A list that does not fit gets one item on each line. |
+| XML | One element on each line. An element that contains text does not change, because spaces can be a part of the text. |
+
+Kiri does not format these, and says so: JSON Lines, YAML templates with `{{ }}`, YAML with `?` keys, a file with a `prettier-ignore` comment, and a text of more than 32 MB.
+
 **Multi-line editing**
 
 - ⌃⇧↑ and ⌃⇧↓ (Edit ▸ Add Caret Above, Add Caret Below) add a caret in the same column on the line above or below. The opposite key removes the last caret.

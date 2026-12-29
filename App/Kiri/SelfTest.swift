@@ -200,6 +200,23 @@ enum SelfTest {
             }
             return
         }
+        // -KiriFormatTest YES: Format Document's checks alone
+        // (`FormatSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriFormatTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the format checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await formatStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE format")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriMultiCaretTest YES: multi-line editing's checks alone
         // (`MultiCaretSelfTest.swift`; part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriMultiCaretTest"), !started {
@@ -2546,6 +2563,7 @@ enum SelfTest {
                         await branchStage(window)
                         await titleBarStage(window)
                         await indentStage(window)
+                        await formatStage(window)
                         await multiCaretStage(window)
                         await manyFiles(window)
                         await crowdedStrip(window)
