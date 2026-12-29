@@ -33,7 +33,11 @@ enum CLIInstaller {
 
     static var status: Status { status(link: linkPath, script: script) }
 
+    /// The system asks for the password: no second time meanwhile.
+    private static var asksForPassword = false
+
     static func install() {
+        guard !asksForPassword else { return }
         defer { CommandLineTool.shared.refresh() }
         guard let script else {
             alert("The kiri command isn't in this copy of Kiri.", info: "Rebuild Kiri with scripts/build.sh.", style: .warning)
@@ -49,11 +53,8 @@ enum CLIInstaller {
             if (try? fm.attributesOfItem(atPath: linkPath)) != nil { try fm.removeItem(atPath: linkPath) }
             try fm.createSymbolicLink(atPath: linkPath, withDestinationPath: script)
         } catch {
-            guard installAsAdmin(script) else {
-                alert("Couldn't install the kiri command.",
-                      info: "Link it yourself:\nsudo ln -sf \"\(script)\" \(linkPath)", style: .warning)
-                return
-            }
+            installAsAdmin(script)
+            return
         }
         alert("The kiri command is installed.", info: usage)
     }
@@ -65,19 +66,40 @@ enum CLIInstaller {
     }
 
     /// `osascript … with administrator privileges` shows the system's
-    /// password prompt.
-    private static func installAsAdmin(_ script: String) -> Bool {
+    /// password prompt. That can take as long as the person likes, so Kiri
+    /// doesn't wait for it: the result comes in a message when it ends.
+    private static func installAsAdmin(_ script: String) {
         func quoted(_ s: String) -> String {
             "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
         }
         let command = "mkdir -p /usr/local/bin && ln -sf \" & quoted form of \(quoted(script)) & \" \(linkPath)"
         let source = "do shell script \"\(command)\" with administrator privileges"
+        asksForPassword = true
+        run("/usr/bin/osascript", ["-e", source]) { installed in
+            asksForPassword = false
+            CommandLineTool.shared.refresh()
+            if installed {
+                alert("The kiri command is installed.", info: usage)
+            } else {
+                alert("Couldn't install the kiri command.",
+                      info: "Link it yourself:\nsudo ln -sf \"\(script)\" \(linkPath)", style: .warning)
+            }
+        }
+    }
+
+    /// Runs a program without waiting for it, and says on the main thread
+    /// whether it did its work. (With `OnMain`, not the main queue: `done`
+    /// may show an alert, and a block of the main queue that shows one
+    /// holds up all others until it closes.)
+    static func run(_ program: String, _ arguments: [String], done: @escaping @MainActor @Sendable (Bool) -> Void) {
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        p.arguments = ["-e", source]
-        do { try p.run() } catch { return false }
-        p.waitUntilExit()
-        return p.terminationStatus == 0
+        p.executableURL = URL(fileURLWithPath: program)
+        p.arguments = arguments
+        p.terminationHandler = { p in
+            let worked = p.terminationStatus == 0
+            OnMain.run { done(worked) }
+        }
+        do { try p.run() } catch { done(false) }
     }
 
     private static func alert(_ message: String, info: String, style: NSAlert.Style = .informational) {

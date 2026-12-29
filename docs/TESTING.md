@@ -25,6 +25,7 @@ cd KiriKit && swift test
 | Notes and text boxes on a PDF: the style in the file, formatted text, places on turned and cropped pages | `PageNotesTests` |
 | The lines of the pen: smooth, few points, the edge of the page, how near a click is | `PageInkTests` |
 | The font lengths that macOS leaves out of a PDF | `PDFFontLengthsTests` |
+| The column of the caret: characters, not UTF-16 units | `CharacterCountTests` |
 | Toggle Comment | `CommentToggleTests` |
 | Multi-line editing | `MultiCaretTests` |
 | CSV: records, cells, quotes, the separator, copied text; and speed | `CSVTableTests` |
@@ -161,7 +162,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 - **Drag and drop** of files, folders and text on the text, the tab strip and the sidebar, also in a window that is not in front.
 - **Theme crossfade:** it starts, a second change replaces it, and it ends, also if the window closes. With reduced motion there is none.
 - **Theme preview** (`ThemePreview`): a theme shows but is not saved.
-- **First-run hint:** only in a new untitled document. It goes away with the first key and does not return after undo. Its lines have names and react to clicks.
+- **First-run hint:** only in a new untitled document. It goes away with the first key and does not return after undo. Its lines have names and react to clicks. Kiri does not wait for the program that installs the `kiri` command.
 - **Wrapping** of lines.
 - The parts below, and the tests for blame and changes.
 

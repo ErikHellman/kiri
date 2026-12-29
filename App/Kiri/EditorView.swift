@@ -748,7 +748,9 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     func textViewDidChangeSelection(_ notification: Notification) {
         if !restoringSelection, !loading { pendingPosition = nil }
         blame?.caretMoved()
-        updateCaret()
+        // (A text that is being loaded moves the selection about: `load`
+        // says where the caret is, once, at its end.)
+        if !loading { updateCaret() }
         model.find.selectionChanged()
         positionChanged()
     }
@@ -770,11 +772,9 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         let sel = textView.selectedRange()
         let line = lineIndex.line(at: sel.location)
         let lineStart = lineIndex.starts[line]
-        // Columns count characters, not UTF-16 units.
-        let prefix = (textView.string as NSString).substring(with: NSRange(location: lineStart,
-                                                                          length: sel.location - lineStart))
         model.line = line + 1
-        model.column = prefix.count + 1
+        // Columns count characters, not UTF-16 units.
+        model.column = CharacterCount.characters(of: textView.string as NSString, in: lineStart..<sel.location) + 1
         model.selectedLength = sel.length
         model.lineCount = lineIndex.lineCount
         container?.gutter.currentLine = line
