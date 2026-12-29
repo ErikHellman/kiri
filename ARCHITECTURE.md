@@ -104,6 +104,7 @@ Rules for dependencies:
 - The app target links `KiriKit`, `KiriSyntax` and `KiriMarkdown`. It embeds `KiriVideo.framework`, but **does not link it**. CI fails if a binary that loads at launch links `KiriVideo` or `AVKit`.
 - `App/project.yml` (XcodeGen) defines the app project. `Kiri.xcodeproj` and `Info.plist` are generated and are not in git.
 - `App/Package.resolved` and `KiriKit/Package.resolved` lock each package to a commit. `scripts/packages.sh` manages them.
+- **Rule: a resource that is read after the launch comes from `ResourceBundle`, not from `Bundle.module`.** The user can move or delete the app while it runs, and an update can take it away. `Bundle.module` stops the app when its bundle is gone. `ResourceBundle` gives nil, and the feature works without the file: a diagram shows as text, and the fallback lexer colors the code.
 
 ### Files in KiriKit
 
@@ -120,6 +121,7 @@ Rules for dependencies:
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `ScrollPlace` (a place in a text and in its preview), `LineScroll` (scrolling through wrapped lines in the viewer for large files), `SidebarLayout`, `TextZoomScale`, `StatusText`, `TitleBarAction` (what a double-click on a title bar does) |
 | Folder and position | `FolderChanges`, `FolderChangeSet`, `RecentList`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
 | Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes`, `DefaultAppFiles` (the files that Kiri can become the default app for, and the apps for Undo) |
+| Resources | `ResourceBundle` (the resource bundle of a module, or nil when the app is gone from its place) |
 | Honey design system | `Honey` (tokens), `HoneyThemes` (generated), `HoneyUI`, `HoneyGlass`, `HoneyComponents`, `StyleGallery`, `Fonts/` |
 
 ## 3. Launch
@@ -576,7 +578,7 @@ flowchart LR
     Page -- "diagram in the file" --> Mer["Mermaid and DOMPurify<br/>loaded only then"]
 ```
 
-- `MarkdownPreview.swift` owns the web view. `KiriMarkdown` makes the HTML and holds the page's stylesheet and scripts (`Web/`).
+- `MarkdownPreview.swift` owns the web view. `KiriMarkdown` makes the HTML and holds the page's stylesheet and script (`Page/`) and Mermaid and DOMPurify (`Web/`). The files of `Page/` are compiled into the program, so a preview needs no file of the app.
 - The page loads once. Later changes replace the content through `kiriPreview.show`, so the scroll position and the zoom stay.
 - Each block has a `data-line` attribute. Kiri uses it to keep the position when the user switches between text and preview.
 - A preview beside its text renders again after a short pause in typing.
@@ -989,7 +991,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the folder sidebar | `FolderSidebar.swift`, `SidebarRows.swift`, `FolderGit.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
-| Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Web/` |
+| Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Page/` |
 | Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
 | Add a preview of a text | `TextPreview.swift` |
 | Add a setting | `Settings.swift` (`Prefs` and the pane) |

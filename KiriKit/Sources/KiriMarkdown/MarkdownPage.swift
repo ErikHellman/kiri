@@ -151,19 +151,23 @@ public enum MarkdownPage {
 
     // MARK: The page's files
 
-    /// The stylesheet (`Web/preview.css`).
-    public static let stylesheet: String = resource("preview", "css") ?? ""
-    /// The page script (`Web/preview.js`), run in the app's own world.
-    public static let script: String = resource("preview", "js") ?? ""
+    // The stylesheet and the script are in the program itself
+    // (`.embedInCode` in Package.swift): a preview works, with the script of
+    // its own version, also when the app was moved or updated while it runs.
+
+    /// The stylesheet (`Page/preview.css`).
+    public static let stylesheet = String(decoding: PackageResources.preview_css, as: UTF8.self)
+    /// The page script (`Page/preview.js`), run in the app's own world.
+    public static let script = String(decoding: PackageResources.preview_js, as: UTF8.self)
     /// Mermaid (`Web/mermaid.min.js`, MIT): only read when a file has a
-    /// diagram, and then once.
-    public static var mermaidURL: URL? { Bundle.module.url(forResource: "mermaid.min", withExtension: "js", subdirectory: "Web") }
+    /// diagram, and then once. Nil when the app is gone from its place
+    /// (`ResourceBundle`): a diagram then shows as its text.
+    public static var mermaidURL: URL? { web("mermaid.min") }
     /// DOMPurify (`Web/purify.min.js`, Apache-2.0 or MPL-2.0), loaded with
     /// Mermaid: the page script cleans each drawing with it before it goes in.
-    public static var purifyURL: URL? { Bundle.module.url(forResource: "purify.min", withExtension: "js", subdirectory: "Web") }
+    public static var purifyURL: URL? { web("purify.min") }
 
-    private static func resource(_ name: String, _ ext: String) -> String? {
-        guard let url = Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Web") else { return nil }
-        return try? String(contentsOf: url, encoding: .utf8)
+    private static func web(_ name: String) -> URL? {
+        ResourceBundle.find("KiriMarkdown", or: .module)?.url(forResource: name, withExtension: "js", subdirectory: "Web")
     }
 }

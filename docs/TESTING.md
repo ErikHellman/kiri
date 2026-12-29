@@ -67,6 +67,7 @@ cd KiriKit && swift test
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
 | Text zoom | `TextZoomScaleTests` |
 | Release notes | `ReleaseNotesTests` |
+| The resources of an app that is gone from its place | `ResourceBundleTests` |
 | Recent files: order, folders, limit | `RecentListTests` |
 | Changes on disk in thousands of folders | `FolderChangeSetTests` |
 | The question for feedback: days, time zones, a wrong clock, each reason not to ask. The email address in the form | `FeedbackAskTests` |
@@ -117,6 +118,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
 | [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, and the limits for editing |
+| [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
@@ -353,6 +355,16 @@ The test writes its own Markdown files to the temporary folder. It posts the eve
 - A caret far away is not drawn. When it scrolls back, the caret and its line are immediately at the correct place. Typing scrolls to a caret that is out of sight.
 - After an edit, all of the text has its colors again. A code block that opens at the top changes the colors at the end. New colors that change the height of the text do not count as a scroll, so they do not delay the next ones.
 - The window is above all others, almost transparent, and ignores the pointer. If the screen is locked, the test skips its checks.
+
+### `-KiriAppMovedTest`
+
+The test moves its own app away while it runs, and moves it back at the end. Thus it runs only from a copy of `Kiri.app` in the temporary folder or in `/tmp`. Then it uses resources for the first time:
+
+- **`svg`:** text that is typed into an untitled tab and saved as an SVG shows its picture in the preview.
+- **`code`:** a Python file has its colors.
+- **`diagram`:** a Markdown preview shows the text of a diagram. With the app in its place, it draws the diagram.
+
+`-KiriAppMovedStage <name>` runs one stage alone. `-KiriAppMovedStay YES` leaves the app in its place, to compare.
 
 ### `-KiriMarkdownTest`
 
