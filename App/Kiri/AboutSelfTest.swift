@@ -35,9 +35,10 @@ extension SelfTest {
         return false
     }
 
-    /// Kiri ▸ About Kiri: the first item of the menu, one window however
-    /// often it is chosen, the version, the pages that its buttons open
-    /// (never in a browser here), Send Feedback… and Escape.
+    /// Kiri ▸ About Kiri: the first item of the menu (and the order and the
+    /// keys of the others), one window however often it is chosen, the
+    /// version, the pages that its buttons open (never in a browser here),
+    /// Send Feedback… and Escape.
     static func aboutStage() async {
         func wait(until done: () -> Bool) async -> Bool {
             for _ in 0..<80 {
@@ -55,6 +56,12 @@ extension SelfTest {
         updateMenu(main)
         let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
         report(titles.prefix(2) == ["About Kiri", "Check for Updates…"], "About Kiri is first in the Kiri menu (\(titles))")
+        // (Between them are the items of macOS: Services, Hide.)
+        let own = ["About Kiri", "Check for Updates…", "Settings…", "Install Command Line Tool…", "Quit Kiri"]
+        let items = menu.items.filter { own.contains($0.title) }
+        let keys = items.map { $0.keyEquivalent.isEmpty ? "" : ($0.keyEquivalentModifierMask == .command ? "⌘" : "?") + $0.keyEquivalent }
+        report(items.map(\.title) == own && keys == ["", "", "⌘,", "", "⌘q"] && titles.last == "Quit Kiri",
+               "Kiri's own items are in their order, with their keys, and Quit is last (\(zip(items.map(\.title), keys).map { "\($0) \($1)" }))")
         guard let i = menu.items.firstIndex(where: { $0.title == "About Kiri" }) else { return }
         menu.performActionForItem(at: i)
         guard await wait(until: { about() != nil }), let window = about() else {

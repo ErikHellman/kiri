@@ -663,6 +663,7 @@ scripts/test-remote.sh <path of Kiri.app> folder   # one stage
 ### `-KiriAboutTest`
 
 - Kiri ▸ About Kiri is the first item of its menu. It opens one window, also when you select it again.
+- The own items of Kiri in this menu are in their order and have their keys. Quit Kiri is last.
 - The window shows the version and is as tall as its content.
 - The two links open the website and the issues on GitHub. The test reads the addresses and does not start the browser.
 - Send Feedback… opens the feedback form and closes the window. Escape closes the window.

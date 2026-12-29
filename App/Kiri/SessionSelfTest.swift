@@ -316,6 +316,8 @@ extension SelfTest {
         await settle()
         report(undone?.text == oneLine && undone?.isDocumentEdited == false, "and one undo makes it saved again (\(undone?.text ?? "-"))")
         report(document("ends.json")?.isDocumentEdited == true && document("ends.json")?.lineEnding == .crlf, "new line endings alone are unsaved too")
+        report(new.map { $0.text != oneLine && $0.isDocumentEdited } == true,
+               "an untitled document is laid out, and unsaved (\(new?.text ?? "-"), copy current: \(new?.hasUnautosavedChanges == false))")
         let data = document("data.json")
         show(data)
         await settle()

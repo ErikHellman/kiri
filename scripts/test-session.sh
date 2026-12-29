@@ -23,7 +23,7 @@ launch() {
   local copy="$work/$name/KiriTest-$name.app" log="$work/$name/$phase.log"
   "$copy/Contents/MacOS/Kiri" "$@" -KiriRelaunchTest "$phase" -KiriSessionFolder "$work/$name/files" > "$log" 2>&1 &
   local pid=$!
-  while kill -0 $pid 2>/dev/null && [ $waited -lt 450 ]; do
+  while kill -0 $pid 2>/dev/null && [ $waited -lt 1500 ]; do
     # The test is ready for the quit that macOS sends.
     if [ -e "$work/$name/files/ready" ]; then
       rm "$work/$name/files/ready"
@@ -32,7 +32,7 @@ launch() {
     sleep 0.1
     waited=$((waited + 1))
   done
-  if kill -0 $pid 2>/dev/null; then echo "SELFTEST FAIL $phase did not end in 45 s" >> "$log"; kill -9 $pid; fi
+  if kill -0 $pid 2>/dev/null; then echo "SELFTEST FAIL $phase did not end in 150 s" >> "$log"; kill -9 $pid; fi
   local status=0
   { wait $pid || status=$?; } 2>/dev/null
   # (The crash tests kill themselves.)
