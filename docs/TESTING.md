@@ -347,12 +347,14 @@ The test writes its own JSON and YAML files to the temporary folder.
 - An edit above a folded part, and its undo. An edit into the part opens it. Go to Line and a match of find also open it.
 - Each `move…` command with and without selection, from both sides of the hidden lines. No caret stops in them.
 - A part that goes to the end of the text, with and without a last line ending. The caret at the end opens it.
+- Format Document in a folded text shows the right lines.
+- A text that grows above the size limit opens its folds. When it is shorter again, it folds.
 - Drags of the scroller in a short text, with half of it folded and with each record folded.
 - Folds, scrolls and keys at random. The screen is never empty and shows the correct lines. `-KiriFoldSteps <number>` runs only this part, with that number of steps. `-KiriFoldSeed <number>` changes the sequence.
 
 ### `-KiriFoldPerfTest`
 
-`-KiriFoldPerfMB <size>` or `-KiriFoldPerfKB <size>` gives the size of the text that the test makes: JSON, or YAML with short lines with `-KiriFoldPerfYAML YES`. It prints a `FOLDPERF` line with the median and the longest time on the main thread for typing, scrolling, going to the end, jumps and drags of the scroller, folding and unfolding. It does so without folding, with nothing folded, with half of the text folded and with each record folded. `-KiriFoldPerfPart half` or `all` runs only that part. `json` leaves out only the part without folding. Use a Release build with `KIRI_SELFTEST`. The limit in [ARCHITECTURE.md](../ARCHITECTURE.md#18-limits-and-timings) comes from these numbers.
+`-KiriFoldPerfMB <size>` or `-KiriFoldPerfKB <size>` gives the size of the text that the test makes: JSON, or YAML with short lines with `-KiriFoldPerfYAML YES`. It prints a `FOLDPERF` line with the median and the longest time on the main thread for typing, scrolling, going to the end, jumps and drags of the scroller, folding and unfolding. It does so without folding, with nothing folded, with half of the text folded and with each record folded. `-KiriFoldPerfPart half` or `all` runs only that part. `json` leaves out only the part without folding. The test ignores the size limit. Use a Release build with `KIRI_SELFTEST`. The limit in [ARCHITECTURE.md](../ARCHITECTURE.md#18-limits-and-timings) comes from these numbers.
 
 ### `-KiriMarkdownEditingTest`
 
@@ -431,7 +433,7 @@ The test writes its own Markdown files to the temporary folder. It posts the eve
 
 The test writes its own files to the temporary folder. It keeps only weak references to the documents and their texts.
 
-- **Closed tabs:** a text, a text that was edited and saved, a Markdown preview, a CSV table, a picture and a file in hex open in tabs, and close with the close button of the tab. Each document and each text leaves the memory.
+- **Closed tabs:** a text, a text that was edited and saved, a Markdown preview, a CSV table, a folded JSON file, a picture and a file in hex open in tabs, and close with the close button of the tab. Each document and each text leaves the memory.
 - **The preview tab:** files that the sidebar shows one after another leave the memory when the next file takes the tab.
 - **A closed window:** the documents of its tabs leave the memory.
 - macOS keeps a view for some time after it closes. Thus the test opens and closes one more tab, and waits up to 20 seconds.

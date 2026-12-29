@@ -74,6 +74,8 @@ extension SelfTest {
             await foldCaret(folder)
             await foldMoves(folder)
             await foldYAML(folder)
+            await foldFormat(folder)
+            await foldLimit(folder)
             await foldDrag(folder)
         }
         await foldAnywhere(folder, steps: steps > 0 ? steps : 300)
@@ -195,6 +197,10 @@ extension SelfTest {
         report(tab.model.line == 5 && shownLines(tab) == Array(1...15), "Go to Line opens what the line is in (\(tab.model.line))")
         controller.goTo(line: 1)
         await fold()
+        // (Not the find pasteboard that all apps share.)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        tab.model.find.board = board
         tab.model.find.perform(.show)
         tab.model.find.query = "Willi"
         await settle(400)
@@ -279,10 +285,65 @@ extension SelfTest {
         return "{\n  \"first\": [\n" + half + "    0\n  ],\n  \"second\": [\n" + half + "    0\n  ]\n}\n"
     }
 
+    /// Format Document in a text with something folded: the screen shows the
+    /// lines that the text then has.
+    private static func foldFormat(_ folder: URL) async {
+        let json = "{\"maja\": {\n\"flowers\": [1,\n2]\n},\n\"willi\": {\n\"flowers\": [3,\n4]\n},\n\"flip\": 5}\n"
+        guard let tab = await openFoldTab(folder.appendingPathComponent("format.json"), json), let folding = tab.controller.folding else {
+            return report(false, "the folding test's file to format opens")
+        }
+        let text = tab.container.textView
+        folding.foldAll()
+        await settle(200)
+        let before = shownLines(tab), all = json.split(separator: "\n").count + 1
+        tab.controller.formatText()
+        for _ in 0..<250 where tab.controller.formatting != nil { await settle(20) }
+        await settle(500)
+        let lines = text.string.components(separatedBy: "\n").count
+        var expected = Array(1...lines)
+        let string = text.string as NSString
+        for part in folding.folded.hidden {
+            let first = string.substring(to: part.lowerBound).components(separatedBy: "\n").count
+            let end = string.substring(to: part.upperBound).components(separatedBy: "\n").count
+            expected.removeAll { first <= $0 && $0 < end }
+        }
+        report(before.count < all && text.string != json && shownLines(tab) == expected && drawsText(text),
+               "Format Document in a folded text shows the right lines (\(before) of \(all), then \(shownLines(tab)) of \(lines))")
+        folding.unfoldAll()
+        await settle(200)
+        report(shownLines(tab) == Array(1...lines), "and Unfold All then shows all of them (\(shownLines(tab).count))")
+        tab.document.undoManager?.undo()
+        await settle(300)
+        report(text.string == json && shownLines(tab) == Array(1...all), "and one undo brings the old text back (\(shownLines(tab).count) lines)")
+        await closeFoldTab(tab)
+    }
+
+    /// A text above the limit doesn't fold, and one that grows above it opens.
+    private static func foldLimit(_ folder: URL) async {
+        guard let tab = await openFoldTab(folder.appendingPathComponent("limit.json"), foldRecords(320)), let folding = tab.controller.folding else {
+            return report(false, "the folding test's file near the limit opens")
+        }
+        let text = tab.container.textView
+        folding.foldAll()
+        await settle(200)
+        let hidden = folding.folded.hidden.count
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        text.insertText(String(repeating: "\n", count: EditorFolding.limit), replacementRange: NSRange(location: NSNotFound, length: 0))
+        await settle(500)
+        report(hidden > 0 && folding.folded.isEmpty && !tab.model.canFold && text.screenIsFull,
+               "a text that grows above the limit opens all of its \(hidden) folds, and doesn't fold any more")
+        tab.document.undoManager?.undo()
+        await settle(500)
+        folding.foldAll()
+        await settle(200)
+        report(tab.model.canFold && folding.folded.hidden.count == hidden, "when it is shorter again, it folds (\(folding.folded.hidden.count) parts)")
+        await closeFoldTab(tab)
+    }
+
     /// The knob of the scroller, dragged through a text that is short for
     /// `KiriTextView.longText`, with half of it folded and with all records folded.
     private static func foldDrag(_ folder: URL) async {
-        guard let tab = await openFoldTab(folder.appendingPathComponent("drag.json"), foldRecords(5_000)), let folding = tab.controller.folding,
+        guard let tab = await openFoldTab(folder.appendingPathComponent("drag.json"), foldRecords(320)), let folding = tab.controller.folding,
               let window = tab.window else { return report(false, "the folding test's file to scroll opens") }
         let text = tab.container.textView, scroll = tab.container.scrollView
         guard window.occlusionState.contains(.visible) else {
@@ -462,6 +523,8 @@ extension SelfTest {
             step("\(name), type after the jumps", again)
             print("FOLDPERF \(size) \(name): \(Int(text.frame.height)) pt high, the screen is \(text.screenIsFull ? "full" : "BLANK"), \(folding(tab)) parts hidden, laid out again \(KiriTextView.blankScreens)")
         }
+        // The limit comes from these numbers, so they go beyond it.
+        EditorFolding.limit = .max
         // -KiriFoldPerfPart half or all: only that part. json: all but the text without folding.
         let only = UserDefaults.standard.string(forKey: "KiriFoldPerfPart")
         // The same text without folding.
