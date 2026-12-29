@@ -54,6 +54,7 @@ enum DocumentWindow {
         }
         if let folder { FolderSessions.set(folder, for: window) }
         WindowTabs.useTallTitleBar(window)
+        window.delegate = window.fullScreenDelegate
         // The close button asks about every tab, as Close Window does
         // (AppKit's own action would ask only the document that shows).
         if let close = window.standardWindowButton(.closeButton) {
@@ -307,12 +308,26 @@ final class CloseQuestion: NSObject {
     }
 }
 
+/// In full screen AppKit draws the toolbar in a window of its own, over the
+/// top of this one. Kiri's toolbar is empty (`WindowTabs.useTallTitleBar`),
+/// so there it would cover the tabs and Save with a blank bar, and take
+/// their clicks. This hides it together with the menu bar.
+final class FullScreenDelegate: NSObject, NSWindowDelegate {
+    func window(_ window: NSWindow,
+                willUseFullScreenPresentationOptions proposed: NSApplication.PresentationOptions) -> NSApplication.PresentationOptions {
+        // AppKit takes `.autoHideToolbar` only together with the other two.
+        proposed.union([.fullScreen, .autoHideMenuBar, .autoHideToolbar])
+    }
+}
+
 /// A Kiri window. It holds its tabs, and takes the files and folders
 /// dropped on it where no view of its own does: the top bar, the tab
 /// strip, the sidebar and the canvas. (The text view takes them itself:
 /// `KiriTextView`.)
 final class DocumentNSWindow: NSWindow, NSDraggingDestination {
     let tabs = WindowTabs()
+    // swiftlint:disable:next weak_delegate - NSWindow keeps its delegate weakly, and this one doesn't refer to the window
+    let fullScreenDelegate = FullScreenDelegate()
     /// The editors' slots (`TabEditorSlot`), by identity: one, or two in a
     /// window split side by side.
     private var slots: [Int: WeakSlot] = [:]

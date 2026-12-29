@@ -6,9 +6,26 @@ import KiriKit
 /// double-click on the empty canvas of the top bar zooms, fills or
 /// minimizes the window, or does nothing, as System Settings says. The
 /// setting is given among this launch's arguments, so the person's own
-/// stays as it is.
+/// stays as it is. Also: the empty toolbar hides in full screen.
 extension SelfTest {
+    /// Asks the window what AppKit asks it on the way to full screen. A real
+    /// change to full screen would bring the test app to the front.
+    private static func checkFullScreenToolbar(_ window: NSWindow) {
+        report(window.toolbar?.isVisible == true, "the window has its toolbar outside full screen")
+        // What AppKit proposes with a menu bar that hides, and with one that always shows.
+        let proposals: [(NSApplication.PresentationOptions, String)] = [
+            ([.fullScreen, .autoHideDock, .autoHideMenuBar], "a menu bar that hides"),
+            ([.fullScreen, .autoHideDock], "a menu bar that always shows")
+        ]
+        for (proposed, name) in proposals {
+            let options = window.delegate?.window?(window, willUseFullScreenPresentationOptions: proposed) ?? proposed
+            report(options.isSuperset(of: proposed.union([.fullScreen, .autoHideMenuBar, .autoHideToolbar])),
+                   "in full screen the empty toolbar hides, so it doesn't cover the tabs (\(name))")
+        }
+    }
+
     static func titleBarStage(_ window: NSWindow) async {
+        checkFullScreenToolbar(window)
         guard window.occlusionState.contains(.visible), let screen = window.screen else {
             print("SELFTEST SKIP a double-click on the top bar (the window is covered or the screen locked: SwiftUI isn't updating it)")
             fflush(stdout)
