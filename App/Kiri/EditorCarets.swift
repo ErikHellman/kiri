@@ -128,6 +128,7 @@ final class EditorCarets {
 
     private enum Key {
         case text(String)
+        case newline
         case tab
         case move(MultiCaret.Move, extending: Bool = false)
         case moveWord(forward: Bool, extending: Bool = false)
@@ -137,7 +138,7 @@ final class EditorCarets {
     }
 
     private static let keys: [Selector: Key] = [
-        #selector(NSResponder.insertNewline(_:)): .text("\n"),
+        #selector(NSResponder.insertNewline(_:)): .newline,
         #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): .text("\n"),
         #selector(NSResponder.insertLineBreak(_:)): .text("\n"),
         #selector(NSResponder.insertTab(_:)): .tab,
@@ -188,7 +189,11 @@ final class EditorCarets {
         switch key {
         case .text(let text):
             make(carets.replacing(with: [text]), .typing)
+        case .newline:
+            let markdown = controller?.markdown
+            make(carets.replacing { markdown?.newline(replacing: $0.range) ?? TextEdit($0.range, "\n") }, .typing)
         case .tab:
+            if nestItems(deeper: true) { return }
             guard let indent = controller?.indent else { return }
             if carets.tabIndentsLines(in: document) {
                 make(carets.shifting(right: true, indent: indent, in: document), .other("Shift Right"))
@@ -205,7 +210,10 @@ final class EditorCarets {
             carets.move(extending: extending) { word(from: $0, forward: forward) }
             take(carets)
         case .delete(let forward):
-            make(carets.deleting { forward ? $0.head..<document.after($0.head) : document.before($0.head)..<$0.head }, .deleting)
+            let markdown = forward ? nil : controller?.markdown
+            make(carets.deleting {
+                forward ? $0.head..<document.after($0.head) : markdown?.markup(before: $0.head) ?? document.before($0.head)..<$0.head
+            }, .deleting)
         case .deleteWord(let forward):
             make(carets.deleting {
                 let to = word(from: $0.head, forward: forward)
@@ -217,6 +225,19 @@ final class EditorCarets {
                 return toEnd ? $0.head..<line.upperBound : line.lowerBound..<$0.head
             }, .other("Delete"))
         }
+    }
+
+    /// Tab and ⇧Tab with every caret in an item of a Markdown list that has
+    /// no text: each goes a level in or out. False when they are not, or
+    /// (⇧Tab) none of them is in another item.
+    func nestItems(deeper: Bool) -> Bool {
+        guard let carets = several, let controller, let markdown = controller.markdown,
+              carets.ordered.allSatisfy({ $0.isEmpty && markdown.isEmptyItem(at: $0.head) }) else { return false }
+        let indent = controller.indent
+        let change = carets.replacing { markdown.nesting(at: $0.head, deeper: deeper, indent: indent) ?? TextEdit($0.range, "") }
+        guard change != nil else { return deeper }
+        make(change, .other("Typing"))
+        return true
     }
 
     /// Where ⌥← and ⌥→ go from `offset`: NSTextView's own words.
@@ -439,7 +460,12 @@ final class EditorCarets {
 
     func paste() -> Bool {
         guard let carets = several, let text = board.string(forType: .string) else { return false }
-        make(carets.replacing(with: MultiCaret.spread(text, over: carets.carets.count)), .other("Paste"))
+        let texts = MultiCaret.spread(text, over: carets.carets.count)
+        let markdown = hasSelection ? controller?.markdown : nil
+        make(carets.replacing(range: \.range) { range, n in
+            let text = texts.count == 1 ? texts[0] : texts[n]
+            return markdown?.link(range, to: text) ?? text
+        }, .other("Paste"))
         return true
     }
 

@@ -46,6 +46,7 @@ enum HelpQuestions {
         remote-logs: tail -f on server; monitor production log
         markdown: live preview; render md file
         markdown-more: mermaid; yaml front matter
+        markdown-lists: auto bullet on enter; new list item
         blocked-images: pictures don't show up in readme; external images privacy
         csv: view csv in columns; tsv file
         csv-filter: sort table; only show matching rows in csv

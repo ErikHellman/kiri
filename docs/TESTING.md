@@ -66,6 +66,7 @@ cd KiriKit && swift test
 | Status bar texts | `StatusTextTests` |
 | Indentation: reading it from a text, and the order of its sources | `IndentationTests` |
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
+| Lists, quotes and links in Markdown: Return, Tab, Backspace, Paste, and their speed | `MarkdownEditingTests` |
 | The formatters: the layout, comments, errors and their place, deep nesting, time limits | `JSONFormatterTests`, `YAMLFormatterTests`, `TOMLXMLFormatterTests` (TOML and XML) |
 | Format Document: the selection, the smallest edit, the caret, the text of a problem | `FormatRequestTests` |
 | Format Document: the rules of `.editorconfig` and Prettier, and their order | `FormatRulesTests` |
@@ -82,7 +83,7 @@ cd KiriKit && swift test
 | Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
 | Mails: parts, encodings, attachments, safety | `MailPageTests` |
 | Safety of the preview: links, pictures, raw HTML | `PreviewSafetyTests` |
-| The help: the rules for its articles, the search with 128 questions, what is sent | `HelpTests`, `HelpQuestions` |
+| The help: the rules for its articles, the search with 130 questions, what is sent | `HelpTests`, `HelpQuestions` |
 | Tree-sitter highlighting | `SyntaxTests`, `SyntaxRunTests` (spans as runs, colors that move with an edit) |
 
 The scripts have tests in `scripts/tests`. The `linux` job in CI runs them.
@@ -118,6 +119,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriBranchTest`](#-kiribranchtest) | Git branch |
 | [`-KiriTitleBarTest`](#-kirititlebartest) | A double-click on the top bar |
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
+| [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown |
 | [`-KiriFormatTest`](#-kiriformattest) | Format Document |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
@@ -155,6 +157,28 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 - `kiri -w` waits through Cancel, Save, Don't Save and a cancelled quit.
 
 ### `-KiriBehaviorTest`
+
+The checks look for words and lines in `<file>`. Use a Swift file with this text:
+
+```swift
+import Foundation
+
+/// A greeter that keeps count and greets warmly.
+struct Greeter {
+    let name: String
+    var count = 0
+
+    mutating func greet() -> String {
+        count += 1
+        return "Hello, \(name)"
+    }
+    func total() -> Int { count }
+}
+
+var greeter = Greeter(name: "Kiri")
+print(greeter.greet())
+print(greeter.total())
+```
 
 - **Focus** at launch.
 - **Find bar:** the Edit ▸ Find keys, the count, next and previous, highlights, Replace and Replace All with undo, and Return, Tab and Escape in the field.
@@ -307,6 +331,15 @@ The window must not be covered. The test is also part of `-KiriBehaviorTest`. It
 - Tab, ⇧Tab and ⌥Tab through the event loop: with one caret, a selection over two lines, one whole line, and two carets. Each is one undo.
 - The indentation of a file without indented lines, and after a line with a tab is added.
 - An indentation that is selected for the tab, an `.editorconfig` that changes while the file is open, and the setting.
+
+### `-KiriMarkdownEditingTest`
+
+- Return in each kind of list, in a quote, in the middle of an item, on an item without text and in a code block. Each is one undo. ⌥Return is a line break.
+- Tab and ⇧Tab on an item without text and in text. Backspace after a marker.
+- A web address that is pasted on selected text, on a separate pasteboard.
+- The same keys at several carets.
+- Text that an input method composes, a file that is not Markdown, and the setting off.
+- The cost of Return in a long text, with the setting on and off.
 
 ### `-KiriFormatTest`
 

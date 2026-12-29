@@ -193,6 +193,20 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 - ⌥Tab always types a tab character.
 - Toggle Comment (⌘/) uses the comment style of the language. It is off for formats without comments, such as plain text, JSON and CSV.
 
+**Lists and quotes in Markdown**
+
+- Return at the end of an item starts the next item. This works for bullets (`-`, `*`, `+`), numbers (`1.`, `1)`), tasks and quotes (`>`), and for lists in quotes. A new task is open. A number goes up by one. If all items have the same number, it stays the same.
+- Return in the middle of an item moves the rest of its text to a new item.
+- Return on an item without text ends the list. If the item is nested, it goes one level out. Return on an empty quote line ends the quote.
+- Tab on an item without text nests it in the item above. ⇧Tab moves it out again. If there is no item above to nest in, Tab does nothing. In an item with text, both keys work as in other files.
+- Backspace directly after a marker removes the marker.
+- If you paste a web address on selected text, the text becomes a link. If the selected text is itself an address, the new address replaces it.
+- ⌥Return always types only a line break. ⇧Return does the same as Return.
+- In a fenced code block, these keys work as in other files. In a very long file, Kiri looks for code blocks only for lines in the first 262,144 characters.
+- With several carets, each caret uses its own list.
+- Kiri does not change the numbers of the items below. The preview shows the correct numbers.
+- Settings ▸ Editor ▸ Smart Markdown turns all of this off.
+
 **Indentation**
 
 Kiri uses the first of these that gives an answer:
@@ -599,7 +613,7 @@ Settings (⌘,) has two panes.
 | Group | Settings |
 |---|---|
 | Appearance | Theme, light or dark |
-| Editor | Font, text size, wrap lines, preview width, indentation, reopen at launch, reopen subfolders |
+| Editor | Font, text size, wrap lines, preview width, indentation, smart Markdown, reopen at launch, reopen subfolders |
 | Motion | Motion, typing animations |
 | Default app | Which files Finder opens in Kiri. See [Default app](#default-app) |
 | Updates | Automatic checks, What's new |

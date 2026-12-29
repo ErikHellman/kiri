@@ -940,6 +940,11 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard let textView, textView.isEditable, !textView.hasMarkedText(), let storage = textView.textStorage,
               lineIndex.length == storage.length else { return false }
         let selection = textView.selectedRange()
+        if selection.length == 0, let markdown, markdown.isEmptyItem(at: selection.location) {
+            // (With no item before it there is nothing to go into.)
+            if let edit = markdown.nesting(at: selection.location, deeper: true, indent: indent) { make(edit) }
+            return true
+        }
         let caret = MultiCaret(anchor: selection.location, head: NSMaxRange(selection))
         let text = MultiCaret.Document(text: storage.string as NSString, lines: lineIndex, tabWidth: textView.tabColumns)
         if caret.tabIndentsLines(in: text) {
@@ -951,6 +956,75 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         textView.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
         didIndent(with: style)
         return true
+    }
+
+    // MARK: Lists and quotes in Markdown
+
+    /// What the keys do in a Markdown file's lists and quotes; nil in any
+    /// other file, with the setting off, and while an input method composes.
+    /// Made at a key that asks for it: nothing is kept between two keys.
+    var markdown: MarkdownEditing? {
+        guard model.language.id == Language.markdown.id, Prefs.smartMarkdown, let textView, textView.isEditable,
+              !textView.hasMarkedText(), let storage = textView.textStorage, lineIndex.length == storage.length else { return nil }
+        return MarkdownEditing(text: storage.string as NSString, lines: lineIndex)
+    }
+
+    /// Return, with one caret: goes on with the list or the quote it is in,
+    /// or ends it. False when it is only a line break.
+    func continueMarkup() -> Bool {
+        guard let textView, let edit = markdown?.newline(replacing: selectedBounds(textView))
+        else { return false }
+        if edit.text.hasPrefix("\n") {
+            // Typed, so what is typed after it is one undo with it.
+            textView.breakUndoCoalescing()
+            textView.insertText(edit.text, replacementRange: NSRange(edit.range))
+        } else {
+            make(edit)
+        }
+        return true
+    }
+
+    /// ⇧Tab in an item with no text: it goes out of the one it is in. False
+    /// when it is in none, or is something else.
+    func outdentItem() -> Bool {
+        guard let textView else { return false }
+        if textView.carets.several != nil { return textView.carets.nestItems(deeper: false) }
+        let selection = textView.selectedRange()
+        guard selection.length == 0, let markdown, markdown.isEmptyItem(at: selection.location),
+              let edit = markdown.nesting(at: selection.location, deeper: false, indent: indent) else { return false }
+        make(edit)
+        return true
+    }
+
+    /// Backspace, with one caret right after a list marker or a ">".
+    func deleteMarkup() -> Bool {
+        guard let textView, textView.selectedRange().length == 0,
+              let markup = markdown?.markup(before: textView.selectedRange().location) else { return false }
+        make(TextEdit(markup, ""))
+        return true
+    }
+
+    /// Paste of a web address over selected text: a link.
+    func pasteLink() -> Bool {
+        guard let textView, textView.selectedRange().length > 0, let markdown,
+              let pasted = textView.carets.board.string(forType: .string) else { return false }
+        let selection = selectedBounds(textView)
+        guard let link = markdown.link(selection, to: pasted) else { return false }
+        make(TextEdit(selection, link), "Paste")
+        return true
+    }
+
+    private func selectedBounds(_ textView: NSTextView) -> Range<Int> {
+        let range = textView.selectedRange()
+        return range.location..<NSMaxRange(range)
+    }
+
+    /// Makes `edit` as one step of undo, and leaves the caret after it.
+    private func make(_ edit: TextEdit, _ actionName: String = "Typing") {
+        guard let textView, replaceText(in: NSRange(edit.range), with: edit.text, actionName: actionName) else { return }
+        textView.breakUndoCoalescing()
+        textView.setSelectedRange(NSRange(location: edit.range.lowerBound + edit.text.utf16.count, length: 0))
+        textView.scrollRangeToVisible(textView.selectedRange())
     }
 
     /// ⌘] / ⌘[, Tab with whole lines selected and ⇧Tab: indents or outdents

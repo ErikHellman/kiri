@@ -98,10 +98,22 @@ final class KiriTextView: NSTextView {
         if (delegate as? EditorController)?.insertTab() != true { super.insertTab(sender) }
     }
 
-    /// ⇧Tab: Shift Left, at every caret.
+    /// Return goes on with a Markdown list or quote. (⌥Return is a line
+    /// break whatever it is in: `insertNewlineIgnoringFieldEditor`.)
+    override func insertNewline(_ sender: Any?) {
+        if (delegate as? EditorController)?.continueMarkup() != true { super.insertNewline(sender) }
+    }
+
+    /// Backspace takes a Markdown list marker away in one go.
+    override func deleteBackward(_ sender: Any?) {
+        if (delegate as? EditorController)?.deleteMarkup() != true { super.deleteBackward(sender) }
+    }
+
+    /// ⇧Tab: Shift Left, at every caret. An empty item of a Markdown list
+    /// goes out of the one it is in.
     override func insertBacktab(_ sender: Any?) {
         guard let controller = delegate as? EditorController else { super.insertBacktab(sender); return }
-        controller.shiftLines(right: false)
+        if !controller.outdentItem() { controller.shiftLines(right: false) }
     }
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
@@ -126,7 +138,10 @@ final class KiriTextView: NSTextView {
 
     override func copy(_ sender: Any?) { if !carets.copy() { super.copy(sender) } }
     override func cut(_ sender: Any?) { if !carets.cut() { super.cut(sender) } }
-    override func paste(_ sender: Any?) { if !carets.paste() { super.paste(sender) } }
+    override func paste(_ sender: Any?) {
+        if carets.paste() || (delegate as? EditorController)?.pasteLink() == true { return }
+        super.paste(sender)
+    }
     override func pasteAsPlainText(_ sender: Any?) { if !carets.paste() { super.pasteAsPlainText(sender) } }
     override func delete(_ sender: Any?) { if !carets.deleteSelections() { super.delete(sender) } }
     override func uppercaseWord(_ sender: Any?) { if !carets.transform({ $0.uppercased() }) { super.uppercaseWord(sender) } }
