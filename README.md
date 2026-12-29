@@ -75,7 +75,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 
 **Editing**
 
-- **Syntax highlighting** with Tree-sitter for Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++ and Zig. A small lexer colors TOML, INI, XML, SQL and more.
+- **Syntax highlighting** with Tree-sitter for Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++, Zig, Terraform, OpenTofu and HCL. A small lexer colors TOML, INI, XML, SQL and more.
 - **Multi-line editing** with many carets.
 - **Find and replace** with regular expressions.
 - **Command palette** for files, tabs, commands, lines and help.
@@ -298,4 +298,4 @@ at your option.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in Kiri by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
 
-Nunito is licensed under the SIL Open Font License 1.1 (`KiriKit/Sources/KiriKit/Fonts/OFL.txt`). Tree-sitter grammars and queries are MIT licensed (`KiriKit/Sources/KiriSyntax/Queries/LICENSES.txt`).
+Nunito is licensed under the SIL Open Font License 1.1 (`KiriKit/Sources/KiriKit/Fonts/OFL.txt`). Tree-sitter grammars and queries are MIT licensed, except HCL, which has the Apache License 2.0 (`KiriKit/Sources/KiriSyntax/Queries/LICENSES.txt`).

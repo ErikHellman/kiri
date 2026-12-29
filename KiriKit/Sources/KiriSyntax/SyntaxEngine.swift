@@ -8,6 +8,7 @@ import TreeSitterCPP
 import TreeSitterCSharp
 import TreeSitterCSS
 import TreeSitterGo
+import TreeSitterHCL
 import TreeSitterHTML
 import TreeSitterJava
 import TreeSitterJavaScript
@@ -38,12 +39,13 @@ public final class SyntaxGrammar: @unchecked Sendable {
     let inline: SyntaxGrammar?
     let inlineNodes: Query?
 
-    init(id: String, language: OpaquePointer, inline: SyntaxGrammar? = nil) throws {
+    /// `queries`: the folder of the highlight query, where it isn't the id.
+    init(id: String, language: OpaquePointer, queries: String? = nil, inline: SyntaxGrammar? = nil) throws {
         self.id = id
         self.language = SwiftTreeSitter.Language(language)
         // (Without the query, `forLanguage` has no grammar, and the lexer colors the text.)
         guard let url = ResourceBundle.find("KiriSyntax", or: .module)?.url(forResource: "highlights", withExtension: "scm",
-                                                                            subdirectory: "Queries/\(id)") else {
+                                                                            subdirectory: "Queries/\(queries ?? id)") else {
             throw CocoaError(.fileNoSuchFile)
         }
         highlights = try Query(language: self.language, data: Data(contentsOf: url))
@@ -54,7 +56,7 @@ public final class SyntaxGrammar: @unchecked Sendable {
     /// Language ids (`KiriKit.Language.id`) with a bundled grammar.
     public static let supportedIDs = ["json", "yaml", "markdown", "javascript", "typescript", "tsx", "python",
                                       "bash", "html", "css", "swift", "go", "rust", "java", "kotlin", "csharp", "c",
-                                      "cpp", "zig"]
+                                      "cpp", "zig", "terraform", "opentofu", "hcl"]
 
     nonisolated(unsafe) private static var cache: [String: SyntaxGrammar] = [:]
     private static let lock = NSLock()
@@ -92,6 +94,7 @@ public final class SyntaxGrammar: @unchecked Sendable {
         case "c": try SyntaxGrammar(id: id, language: tree_sitter_c())
         case "cpp": try SyntaxGrammar(id: id, language: tree_sitter_cpp())
         case "zig": try SyntaxGrammar(id: id, language: tree_sitter_zig())
+        case "terraform", "opentofu", "hcl": try SyntaxGrammar(id: id, language: tree_sitter_hcl(), queries: "hcl")
         default: nil
         }
     }

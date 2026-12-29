@@ -101,7 +101,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 |---|---|
 | [`-KiriSelfTest`](#-kiriselftest) | Typing, saving, recovery, revert, `kiri -w` |
 | [`-KiriBehaviorTest`](#-kiribehaviortest) | The main window and its features |
-| [`-KiriPaletteTest`](#parts-of--kiribehaviortest) | Command palette, language picker, Go to Line |
+| [`-KiriPaletteTest`](#parts-of--kiribehaviortest) | Command palette, language picker, Go to Line. The file is a Swift file with the word "name" and text on line 12 |
 | [`-KiriSidebarTest`](#parts-of--kiribehaviortest) | Folder sidebar |
 | [`-KiriSidebarRowsTest`](#-kirisidebarrowstest) | Folder sidebar with thousands of files |
 | [`-KiriSidebarGitTest`](#-kirisidebargittest) | Git marks of the folder sidebar |
