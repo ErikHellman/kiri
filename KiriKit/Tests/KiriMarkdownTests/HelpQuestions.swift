@@ -31,6 +31,7 @@ enum HelpQuestions {
         multi-caret: cmd+d select next occurrence; option click to add cursor
         indent: tabs vs spaces; reindent selection
         comment: toggle comment; block comment shortcut
+        format: json beautifier; reformat document like prettier
         case: lowercase selection; title case
         language: syntax coloring wrong; choose language mode
         wrap: soft wrap; line runs past the window edge
