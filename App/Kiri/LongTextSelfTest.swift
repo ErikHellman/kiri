@@ -6,7 +6,8 @@ import KiriKit
 /// wrapped lines. Its end is there at once, and so is what is typed there:
 /// each step that is measured has a second, where a layout of all the lines
 /// takes many. It saves off the main thread: what is typed meanwhile is not
-/// in the file, and still a change. The test's own files go to the temporary folder.
+/// in the file, and still a change. The knob of the scroller, dragged through
+/// a long text, never waits long. The test's own files go to the temporary folder.
 /// -KiriLongTextStage <name> runs one stage alone.
 extension SelfTest {
     private static var longTextStarted = false
@@ -21,7 +22,7 @@ extension SelfTest {
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let only = UserDefaults.standard.string(forKey: "KiriLongTextStage")
                 let stages: [(String, (URL) async -> Void)] = [("end", longTextEnds), ("width", longTextWidth), ("save", longTextSaves),
-                                                             ("find", longTextFinds), ("limit", longTextLimits)]
+                                                             ("find", longTextFinds), ("limit", longTextLimits), ("drag", longTextDrags)]
                 for (name, stage) in stages where only == nil || only == name { await stage(folder) }
                 try? FileManager.default.removeItem(at: folder)
                 reportStayedInTheBackground()
@@ -154,6 +155,97 @@ extension SelfTest {
         report(abs(text.frame.width - scroll.contentSize.width) < 1 && text.autoresizingMask == [.width], "Wrap Lines gives the text the editor's width again")
         tab.document.close()
         await settle(100)
+    }
+
+    /// The knob of the scroller, dragged through a text of 12 MB with
+    /// paragraphs of all lengths: no step of a drag holds the main thread
+    /// for long, and what goes to a place in the text afterwards gets there.
+    private static func longTextDrags(_ folder: URL) async {
+        guard let tab = await openLongText(mixedText(12_000_000), "mixed.md", in: folder), let window = tab.window else {
+            return report(false, "a long text of all kinds of paragraphs opens")
+        }
+        let text = tab.container.textView, scroll = tab.container.scrollView
+        defer { tab.document.close() }
+        guard window.occlusionState.contains(.visible) else {
+            print("SELFTEST SKIP drags of the scroller's knob (the screen is locked or the display asleep: the text isn't laid out)")
+            return
+        }
+        // (The knob of an overlay scroller is there only while it shows.)
+        scroll.scrollerStyle = .legacy
+        scroll.autohidesScrollers = false
+        await settle(300)
+        text.scrollToEndOfDocument(nil)
+        await settle(300)
+        for (what, from, to) in [("up from the end", 1.0, 0.0), ("down", 0, 1), ("up again", 1, 0), ("up a part of the way", 0.9, 0.7), ("and up once more", 1, 0)] {
+            let longest = await dragKnob(scroll, from: from, to: to)
+            let end = scroll.contentView.bounds.minY / (text.frame.height - scroll.contentView.bounds.height)
+            report(longest < longTextLimit && abs(end - to) < 0.1,
+                   "a drag of the scroller's knob through a long text, \(what), never waits long (at most \(Int(longest * 1000)) ms, to \(Int(end * 100)) %)")
+        }
+        // The layout that the drags dropped is no loss to what comes next.
+        let line = tab.controller.lineCount / 3
+        let went = longTextSeconds(tab) { tab.controller.goTo(line: line) }
+        await settle(100)
+        let caret = text.caretRect(), visible = text.visibleRect
+        report(went < longTextLimit && tab.model.line == line && caret.map { visible.contains(NSPoint(x: $0.midX, y: $0.midY)) } ?? false,
+               "Go to Line after the drags shows its line (\(Int(went * 1000)) ms, line \(tab.model.line), \(caret.map { "\($0)" } ?? "none") in \(visible))")
+        let before = scroll.contentView.bounds.minY
+        await settle(700)
+        report(abs(scroll.contentView.bounds.minY - before) < 1, "and the text stays there")
+    }
+
+    /// Drags the knob from one part of the way to another, as the mouse
+    /// does, in 1.5 s. The longest time between two turns of the main run
+    /// loop, in seconds.
+    private static func dragKnob(_ scroll: NSScrollView, from: Double, to: Double) async -> Double {
+        guard let text = scroll.documentView, let knob = scroll.verticalScroller, let window = scroll.window else { return .infinity }
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: (text.frame.height - scroll.contentView.bounds.height) * from))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        await settle(300)
+        let part = knob.rect(for: .knob), start = knob.convert(NSPoint(x: part.midX, y: part.midY), to: nil)
+        let way = (knob.rect(for: .knobSlot).height - part.height) * (from - to)
+        func event(_ type: NSEvent.EventType, _ done: Double) -> NSEvent? {
+            NSEvent.mouseEvent(with: type, location: NSPoint(x: start.x, y: start.y + way * done), modifierFlags: [],
+                               timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                               eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        guard let down = event(.leftMouseDown, 0) else { return .infinity }
+        nonisolated(unsafe) let moves = (1...90).compactMap { event(.leftMouseDragged, Double($0) / 90) } + [event(.leftMouseUp, 1)].compactMap(\.self)
+        var step = 0, longest = 0.0, last = CACurrentMediaTime()
+        // The scroller has a loop of its own until the mouse is up.
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let now = CACurrentMediaTime()
+                longest = max(longest, now - last)
+                last = now
+                // (The mouse goes up again and again, should one get lost.)
+                NSApp.postEvent(moves[min(step, moves.count - 1)], atStart: false)
+                step += 1
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        knob.mouseDown(with: down)
+        timer.invalidate()
+        return max(longest, CACurrentMediaTime() - last)
+    }
+
+    /// Headings, paragraphs of 20 to 100 words, lists and code, the same in every run.
+    private static func mixedText(_ length: Int) -> String {
+        let words = ["scroll", "editor", "window", "layout", "text", "viewport", "paragraph", "column", "honey", "line", "quick", "native"]
+        var state: UInt32 = 7, text = "", section = 0
+        func next(_ low: Int, _ high: Int) -> Int {
+            state = state &* 1_664_525 &+ 1_013_904_223
+            return low + Int(state >> 16) % (high - low + 1)
+        }
+        func some(_ count: Int) -> String { (0..<count).map { _ in words[next(0, words.count - 1)] }.joined(separator: " ") }
+        while text.utf8.count < length {
+            section += 1
+            text += "## Section \(section)\n\n"
+            for _ in 0..<3 { text += some(next(20, 100)) + " **bold** `code`.\n\n" }
+            for _ in 0..<4 { text += "- " + some(next(4, 14)) + "\n" }
+            text += "\n```swift\n" + (0..<6).map { "let value\($0) = \($0)\n" }.joined() + "```\n\n"
+        }
+        return text
     }
 
     private static func longTextSaves(_ folder: URL) async {
