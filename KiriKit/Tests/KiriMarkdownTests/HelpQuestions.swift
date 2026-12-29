@@ -31,6 +31,7 @@ enum HelpQuestions {
         multi-caret: cmd+d select next occurrence; option click to add cursor
         indent: tabs vs spaces; reindent selection
         comment: toggle comment; block comment shortcut
+        format: json beautifier; reformat document like prettier
         case: lowercase selection; title case
         language: syntax coloring wrong; choose language mode
         wrap: soft wrap; line runs past the window edge
@@ -46,6 +47,7 @@ enum HelpQuestions {
         remote-logs: tail -f on server; monitor production log
         markdown: live preview; render md file
         markdown-more: mermaid; yaml front matter
+        markdown-lists: auto bullet on enter; new list item
         blocked-images: pictures don't show up in readme; external images privacy
         csv: view csv in columns; tsv file
         csv-filter: sort table; only show matching rows in csv
