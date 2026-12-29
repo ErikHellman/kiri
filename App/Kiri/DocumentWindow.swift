@@ -326,7 +326,7 @@ final class FullScreenDelegate: NSObject, NSWindowDelegate {
 /// `KiriTextView`.)
 final class DocumentNSWindow: NSWindow, NSDraggingDestination {
     let tabs = WindowTabs()
-    /// Kept here, because a window does not keep its delegate.
+    // swiftlint:disable:next weak_delegate - NSWindow keeps its delegate weakly, and this one doesn't refer to the window
     let fullScreenDelegate = FullScreenDelegate()
     /// The editors' slots (`TabEditorSlot`), by identity: one, or two in a
     /// window split side by side.
