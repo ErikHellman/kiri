@@ -193,7 +193,7 @@ extension SelfTest {
     }
 
     /// Writes a 40 × 30 picture, one frame of each color (a GIF of several plays).
-    private static func writeImage(to url: URL, type: UTType, frames: [NSColor]) -> Bool {
+    static func writeImage(to url: URL, type: UTType, frames: [NSColor]) -> Bool {
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, frames.count, nil)
         else { return false }
         if frames.count > 1 {

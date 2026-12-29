@@ -8,7 +8,7 @@ questions:
   - Does Kiri read editorconfig?
 phrases: tab size, tab width, spaces, 2 spaces, 4 spaces, tab character, makefile, editorconfig, outdent, unindent, shift left, shift right, move code right, indentation
 command: shiftRight
-related: [comment, status-bar, multi-caret]
+related: [comment, format, status-bar, multi-caret]
 ---
 
 # Indent lines and use tabs or spaces

@@ -43,6 +43,7 @@ The articles of the help in Kiri (Help ▸ Kiri Help). This list gives the secti
 - [Edit many lines at once](multi-caret.md)
 - [Indent lines and use tabs or spaces](indent.md)
 - [Comment lines of code](comment.md)
+- [Format JSON, YAML, TOML and XML](format.md)
 - [Change upper and lower case](case.md)
 - [Set the language for the colors](language.md)
 - [Wrap long lines](wrap.md)
@@ -67,6 +68,7 @@ The articles of the help in Kiri (Help ▸ Kiri Help). This list gives the secti
 
 - [Preview a Markdown file](markdown.md)
 - [Diagrams, tables and task lists in Markdown](markdown-more.md)
+- [Write lists and quotes in Markdown](markdown-lists.md)
 - [Why pictures do not load in a preview](blocked-images.md)
 - [See a CSV file as a table](csv.md)
 - [Sort and filter a table](csv-filter.md)

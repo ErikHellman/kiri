@@ -19,7 +19,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case annotationBar, highlightText, underlineText, strikethroughText, drawOnPage, addNote, addTextBox
     case gitChanges, nextChange, previousChange, showChange, revertChange
     case splitEditor, previewToSide, syncScrolling, swapSides, focusLeftSide, focusRightSide, typingAnimations
-    case chooseLanguage, byteOrderMark, shiftRight, shiftLeft, toggleComment
+    case chooseLanguage, byteOrderMark, shiftRight, shiftLeft, toggleComment, formatDocument
     case nextTab, previousTab, moveTabToNewWindow, moveToOtherSide, mergeAllWindows, bringAllToFront
     case kiriHelp, shortcuts, commandLineHelp, whatsNew, sendFeedback, discussOnGitHub
 
@@ -114,6 +114,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .shiftRight: Info(title: "Shift Right", menu: .format, keywords: "indent")
         case .shiftLeft: Info(title: "Shift Left", menu: .format, keywords: "outdent unindent")
         case .toggleComment: Info(title: "Toggle Comment", menu: .format, keywords: "comment uncomment")
+        case .formatDocument: Info(title: EditorController.formatTitle, menu: .format, keywords: "beautify pretty print selection json yaml toml xml indent")
         case .annotationBar: Info(title: KiriCommands.annotationBarTitle, menu: .view, keywords: "pdf annotate markup")
         case .highlightText: Info(title: MarkKind.highlight.name, menu: .format, keywords: "pdf annotate marker")
         case .underlineText: Info(title: MarkKind.underline.name, menu: .format, keywords: "pdf annotate")
@@ -210,6 +211,8 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         .shiftRight: KeyCombo("]", .command),
         .shiftLeft: KeyCombo("[", .command),
         .toggleComment: KeyCombo("/", .command),
+        // ⌘J is Jump to Selection, and ⇧⌥F (other editors') types a letter.
+        .formatDocument: KeyCombo("j", [.option, .command]),
         // Safari's keys for its tabs.
         .nextTab: KeyCombo("]", [.shift, .command]),
         .previousTab: KeyCombo("[", [.shift, .command]),

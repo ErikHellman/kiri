@@ -1,8 +1,9 @@
 import Foundation
 
-/// The indentation that `.editorconfig` files (https://editorconfig.org)
-/// give a file: the one in its folder and those in the folders over it, up
-/// to one that says `root = true`. Kiri reads nothing else from them.
+/// What `.editorconfig` files (https://editorconfig.org) say about a file:
+/// the one in its folder and those in the folders over it, up to one that
+/// says `root = true`. Kiri takes the indentation from them, and for Format
+/// Document (`FormatRules`) the width and the line breaks.
 ///
 /// The files come with folders from anywhere, so reading one has limits,
 /// and matching a pattern takes time in proportion to it and to the path,
@@ -29,21 +30,29 @@ public enum EditorConfig {
     /// What the files on disk say about `file`. (It reads them: not for the
     /// main thread.)
     public static func indent(for file: URL) -> Indent {
-        indent(for: file.standardizedFileURL.path) { path in
-            // (Only a plain file: reading a pipe would wait forever.)
-            let path = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-                  attributes[.type] as? FileAttributeType == .typeRegular,
-                  let size = attributes[.size] as? Int, size <= largestFile,
-                  let data = FileManager.default.contents(atPath: path) else { return nil }
-            return String(decoding: data, as: UTF8.self)
-        }
+        indent(for: file.standardizedFileURL.path, read: text(at:))
+    }
+
+    /// The text of a configuration file, if it is one: not a large file, and
+    /// not a pipe, where reading would wait forever.
+    static func text(at path: String) -> String? {
+        let path = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              attributes[.type] as? FileAttributeType == .typeRegular,
+              let size = attributes[.size] as? Int, size <= largestFile,
+              let data = FileManager.default.contents(atPath: path) else { return nil }
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// The same with `read` giving the text of the file at a path.
     static func indent(for path: String, read: (String) -> String?) -> Indent {
+        indent(properties(for: path, read: read))
+    }
+
+    /// All that the files say about the file at `path`, of what Kiri reads.
+    static func properties(for path: String, read: (String) -> String?) -> [String: String] {
         let parts = path.split(separator: "/").map(String.init)
-        guard !parts.isEmpty else { return Indent() }
+        guard !parts.isEmpty else { return [:] }
         // From the file's folder up. What is nearer wins.
         var found: [[String: String]] = []
         for depth in stride(from: parts.count - 1, through: 0, by: -1) {
@@ -53,17 +62,20 @@ public enum EditorConfig {
             found.append(properties)
             if isRoot { break }
         }
-        return indent(found.reversed().reduce(into: [:]) { $0.merge($1) { _, nearer in nearer } })
+        return found.reversed().reduce(into: [:]) { $0.merge($1) { _, nearer in nearer } }
     }
 
-    private static func indent(_ properties: [String: String]) -> Indent {
+    static func indent(_ properties: [String: String]) -> Indent {
         let size = properties["indent_size"] == "tab" ? properties["tab_width"] : properties["indent_size"]
         return Indent(style: properties["indent_style"].flatMap { Indent.Style(rawValue: $0) },
                       size: size.flatMap { Int($0) }.flatMap { $0 > 0 ? min($0, IndentStyle.widest) : nil })
     }
 
-    /// The properties about indentation one file has for `path` (from the
-    /// file's folder), and whether it is the last to be asked.
+    /// What Kiri reads.
+    private static let known: Set = ["indent_style", "indent_size", "tab_width", "max_line_length", "insert_final_newline", "end_of_line"]
+
+    /// The properties one file has for `path` (from the file's folder), and
+    /// whether it is the last to be asked.
     static func properties(in text: String, for path: String) -> (properties: [String: String], isRoot: Bool) {
         let path = Array(path)
         var properties: [String: String] = [:]
@@ -84,7 +96,7 @@ public enum EditorConfig {
                 .trimmingCharacters(in: .whitespaces).lowercased()
             if applies == nil {
                 if key == "root" { isRoot = value == "true" }
-            } else if ["indent_style", "indent_size", "tab_width"].contains(key) {
+            } else if known.contains(key) {
                 // (`unset` is no style and no number: as if it weren't there.)
                 properties[key] = value
             }
