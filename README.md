@@ -85,6 +85,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 - **Built-in help:** short articles that you find by what you want to do.
 - **Git blame**, **git changes** in the gutter with Revert and in the sidebar, and the **git branch** in the top bar.
 - **Markdown preview** with tables, task lists, front matter and Mermaid diagrams.
+- **HTML preview** beside the text, with the styles and pictures of the folder. Scripts and the internet are off until you accept them.
 - **CSV files as a table** that you can sort and filter by its columns.
 - **Previews of calendars (`.ics`), mails (`.eml`) and RTF.**
 
@@ -150,7 +151,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⌘\\ | Split the editor / close the split |
 | ⌥-click, ⌥↩ | Open a file (sidebar, palette) or a tab to the side |
 | ⌥⌘← / ⌥⌘→ | Move the keyboard to the left / right side |
-| ⌃⌘P | Preview / text, for Markdown, SVG, CSV, calendars, mails and RTF |
+| ⌃⌘P | Preview / text, for Markdown, HTML, SVG, CSV, calendars, mails and RTF |
 | ⌥⌃⌘P | Preview beside the text |
 | ⌃⌘X | Hex view / back |
 | ⌃⌘W | Wrap lines |
