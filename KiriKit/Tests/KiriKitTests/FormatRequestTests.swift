@@ -15,8 +15,8 @@ import Testing
     }
 
     @Test func theLanguagesThatCanBeFormatted() throws {
-        for id in ["json", "yaml", "toml", "xml"] { #expect(TextFormatters.canFormat(try language(id))) }
-        for id in ["swift", "markdown"] { #expect(!TextFormatters.canFormat(try language(id))) }
+        for id in ["json", "yaml", "toml", "xml", "markdown"] { #expect(TextFormatters.canFormat(try language(id))) }
+        for id in ["swift", "csv"] { #expect(!TextFormatters.canFormat(try language(id))) }
     }
 
     @Test func aTextThatIsInOrderGetsNoEdit() async throws {
@@ -99,6 +99,34 @@ import Testing
         }
         #expect(edit.caret(from: 0, in: text as NSString) == 0)
         #expect(edit.caret(from: (text as NSString).length, in: text as NSString) == out.length)
+    }
+
+    @Test func theCaretStaysAtItsWordInAQuote() async throws {
+        var options = FormatOptions()
+        options.width = 9
+        options.proseWrap = .always
+        let text = "> aa bb cc dd ee\n\n- > ff gg hh\n  > ii\n\nend\nlast words\n"
+        let edit = try #require(try await run(text, as: "markdown", options: options))
+        let out = applied(edit, to: text) as NSString
+        #expect(out == "> aa bb\n> cc dd\n> ee\n\n- > ff gg\n  > hh ii\n\nend last\nwords\n")
+        for word in ["bb", "cc", "ee", "gg", "ii", "last", "words"] {
+            let before = (text as NSString).range(of: word).location
+            #expect(edit.caret(from: before, in: text as NSString, hasQuotes: true) == out.range(of: word).location, "\(word)")
+        }
+    }
+
+    @Test func aSelectionInMarkdownIsItsParagraphs() async throws {
+        var options = FormatOptions()
+        options.width = 5
+        options.proseWrap = .always
+        options.finalNewline = true
+        let text = "é aa bb\n\ncc dd\nee ff\n\n```\ngg hh ii\n```\n\njj kk ll"
+        func formatted(_ part: String) async throws -> String { applied(try await run(text, selecting: part, as: "markdown", options: options), to: text) }
+        #expect(try await formatted("d") == text)
+        #expect(try await formatted("aa") == text.replacingOccurrences(of: "aa bb", with: "aa\nbb"))
+        // Of the code in a selection nothing changes: the lines around it say what it is.
+        #expect(try await formatted("hh") == text)
+        #expect(try await formatted("hh ii\n```\n\njj") == text.replacingOccurrences(of: "kk ll", with: "kk\nll"))
     }
 
     @Test func aFileWithAnIgnoreCommentStays() async {

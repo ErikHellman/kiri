@@ -111,7 +111,7 @@ Rules for dependencies:
 | Area | Files |
 |---|---|
 | Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
-| Format Document (`Format/`) | `TextFormatter` (the protocol, `TextFormatters` with one formatter for each language, `FormatRequest`: one run, `FormatProblem`), `FormatRules` (the rules of the folder), `JSONFormatter`, `YAMLParser`, `YAMLFormatter`, `TOMLFormatter`, `XMLFormatter` |
+| Format Document (`Format/`) | `TextFormatter` (the protocol, `TextFormatters` with one formatter for each language, `FormatRequest`: one run, `FormatProblem`), `FormatRules` (the rules of the folder), `JSONFormatter`, `YAMLParser`, `YAMLFormatter`, `TOMLFormatter`, `XMLFormatter`, `MarkdownBlocks`, `MarkdownFormatter` |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
@@ -493,7 +493,9 @@ sequenceDiagram
 - `FormatRequest` makes one edit from the first to the last line that differs. The git marks and the colors of the other lines stay.
 - A formatter reads the text into a tree and prints it again. It never makes a value from a token, so numbers and texts stay letter for letter. A text that it does not understand is an error, and does not change.
 - YAML has many forms. Thus `YAMLFormatter` reads its own result again, and gives an error if that does not say the same (`YAMLMeaning`).
-- The formatters call themselves for lists in lists. They run on a thread with a large stack (`onLargeStack`), and the depth has a limit.
+- `MarkdownFormatter` changes only line breaks in paragraphs. `MarkdownBlocks` finds the paragraphs with the block rules of CommonMark, and returns only what is certainly one. All other lines are copied. A word that would start a block at the start of a line (`canStartLine`) stays in the line before it, so a second run reads the same paragraphs. `MarkdownFormatterMeaningTests` compares the result with the parser of the preview.
+- For Markdown, a selection does not go alone to the formatter, because only the lines before it say if it is code. The formatter gets the whole text and `FormatSource.selection` (`FormatScope.blocks`).
+- The formatters of data files call themselves for lists in lists. They run on a thread with a large stack (`onLargeStack`), and the depth has a limit.
 - **`FormatRules` only reads values.** It never runs a configuration that is a program (`prettier.config.js`), because a folder can come from anywhere.
 - To add a formatter, also for code, write a `TextFormatter` and add it to `TextFormatters`. `format` is async, so it can also start a program. The command, the rules, the selection, undo and the notice stay the same.
 

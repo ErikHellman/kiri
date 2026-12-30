@@ -18,7 +18,7 @@ extension EditorController {
         // JSON pasted into a new document is plain text until now.
         let isUnknown = model.language == .plainText
         guard let language = isUnknown ? TextFormatters.language(of: text) : model.language else {
-            show(FormatProblem(FormatError("Kiri formats JSON, YAML, TOML and XML, and this is Plain Text. Choose its language first"), in: text))
+            show(FormatProblem(FormatError("Kiri formats JSON, YAML, TOML, XML and Markdown, and this is Plain Text. Choose its language first"), in: text))
             return
         }
         // (The formats have their id as an extension. The first of the set is
@@ -85,8 +85,9 @@ extension EditorController {
         textView.carets.leave()
         let old = textView.string as NSString
         let selection = textView.selectedRange()
-        let start = edit.caret(from: selection.location, in: old)
-        let end = selection.length == 0 ? start : max(start, edit.caret(from: NSMaxRange(selection), in: old))
+        let hasQuotes = model.language == .markdown
+        let start = edit.caret(from: selection.location, in: old, hasQuotes: hasQuotes)
+        let end = selection.length == 0 ? start : max(start, edit.caret(from: NSMaxRange(selection), in: old, hasQuotes: hasQuotes))
         guard replaceText(in: NSRange(edit.range), with: edit.text, actionName: Self.formatTitle) else { return }
         textView.setSelectedRange(NSRange(location: start, length: end - start))
         textView.scrollRangeToVisible(NSRange(location: start, length: 0))

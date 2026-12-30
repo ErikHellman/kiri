@@ -115,6 +115,25 @@ import Testing
         }
     }
 
+    @Test func theLinesOfMarkdown() {
+        func wrap(_ files: [String: String]) -> (ProseWrap?, Int) {
+            let options = options(for: "/p/a.md", files)
+            return (options.proseWrap, options.width)
+        }
+        #expect(wrap([:]) == (nil, 80))
+        #expect(wrap(["/p/.editorconfig": "[*.md]\nmax_line_length = 100\n"]) == (.always, 100))
+        #expect(wrap(["/p/.editorconfig": "[*.json]\nmax_line_length = 100\n"]) == (nil, 80))
+        #expect(wrap(["/p/.editorconfig": "[*]\nmax_line_length = off\n"]).0 == .preserve)
+        // Prettier leaves the lines, unless it is told not to.
+        #expect(wrap(["/p/.prettierrc": "printWidth: 90"]) == (nil, 90))
+        #expect(wrap(["/p/.prettierrc": "{\"printWidth\": 90, \"proseWrap\": \"always\"}"]) == (.always, 90))
+        #expect(wrap(["/p/.prettierrc": "proseWrap: never"]).0 == .never)
+        let editorConfig = "[*]\nmax_line_length = 70\n"
+        #expect(wrap(["/p/.editorconfig": editorConfig, "/p/.prettierrc": "proseWrap: preserve"]).0 == .preserve)
+        #expect(wrap(["/p/.editorconfig": editorConfig, "/p/.prettierrc": "proseWrap: always"]) == (.always, 70))
+        #expect(wrap(["/p/.editorconfig": editorConfig, "/p/.prettierrc": "printWidth: 90"]) == (.always, 70))
+    }
+
     @Test func onDisk() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "KiriFormatRules-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder.appending(path: "sub"), withIntermediateDirectories: true)

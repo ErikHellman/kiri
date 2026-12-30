@@ -8,7 +8,7 @@ questions:
   - Why does Format Document not change my file?
 phrases: formatter, beautifier, prettify, reformat, clean up, layout, minified, one line, prettier, prettierrc, json formatter, validate json, invalid json, xml, yml
 command: formatDocument
-related: [indent, language, encoding]
+related: [format-markdown, indent, language, encoding]
 ---
 
 # Format JSON, YAML, TOML and XML

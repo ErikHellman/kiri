@@ -5,8 +5,8 @@ import KiriKit
 /// `-KiriFormatTest YES` (and part of `-KiriBehaviorTest`): Format Document
 /// in files of the test's own in the temporary folder. The menu item and its
 /// key, one step of undo, the caret, a selection, the rules of the folder,
-/// text that is wrong, JSON pasted into plain text, and an edit while the
-/// formatter works.
+/// text that is wrong, JSON pasted into plain text, an edit while the
+/// formatter works, and the line length of Markdown.
 extension SelfTest {
     static func formatStage(_ window: NSWindow) async {
         let base = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kiri-format-test-\(getpid())")
@@ -14,12 +14,13 @@ extension SelfTest {
         try? FileManager.default.createDirectory(at: prettier, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: base) }
         // (Nothing over the temporary folder has a say.)
-        write("root = true\n[*.json]\nindent_style = space\nindent_size = 4\nend_of_line = crlf\n", to: base.appendingPathComponent(".editorconfig"))
+        write("root = true\n[*.json]\nindent_style = space\nindent_size = 4\nend_of_line = crlf\n[wrap/*.md]\nmax_line_length = 20\n", to: base.appendingPathComponent(".editorconfig"))
         write("useTabs: true\nendOfLine: lf\n", to: prettier.appendingPathComponent(".prettierrc"))
 
         await formatDocumentChecks(base)
         await formatProblemChecks(base)
         await formatRuleChecks(base, prettier)
+        await formatMarkdownChecks(base, prettier)
         window.orderFront(nil)
     }
 
@@ -188,6 +189,43 @@ extension SelfTest {
         let tabs = await format(other)
         report(tabs == "{\n\t\"a\": [{ \"b\": 1 }]\n}\n" && other.document.lineEnding == .lf,
                "a Prettier configuration goes before it (\(shown(tabs)), \(other.document.lineEnding.label))")
+        await closeFormatTab(other)
+    }
+
+    // MARK: Markdown
+
+    private static func formatMarkdownChecks(_ base: URL, _ prettier: URL) async {
+        let folder = base.appendingPathComponent("wrap")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let text = "# A heading that is longer than that\n\n> one two three four five six\n\n- one two three four five\n\n```\none two three four five six\n```\n"
+        guard let tab = await openFormatTab(folder.appendingPathComponent("a.md"), text) else {
+            report(false, "the Markdown file opens")
+            return
+        }
+        let tv = tab.container.textView
+        // The caret in the list, after a quote that gets one more ">".
+        tv.setSelectedRange(NSRange(location: (text as NSString).range(of: "five\n\n```").location, length: 0))
+        let wrapped = "# A heading that is longer than that\n\n> one two three four\n> five six\n\n- one two three four\n  five\n\n```\none two three four five six\n```\n"
+        let result = await format(tab)
+        report(result == wrapped && tab.document.text == wrapped, "Markdown gets lines of max_line_length (\(shown(result)))")
+        report(tv.selectedRange() == (result as NSString).range(of: "five\n\n```").prefix(0), "the caret stays at its word (\(tv.selectedRange()))")
+        await settle(60)
+        tv.undoManager?.undo()
+        await settle(60)
+        report(tv.string == text, "one undo takes it back")
+        tv.setSelectedRange((text as NSString).range(of: "two three four five\n\n```"))
+        let part = await format(tab)
+        report(part == text.replacingOccurrences(of: "- one two three four five", with: "- one two three four\n  five"),
+               "with a selection only its paragraph changes (\(shown(part)))")
+        await closeFormatTab(tab)
+
+        guard let other = await openFormatTab(prettier.appendingPathComponent("a.md"), "one\ntwo\n") else {
+            report(false, "the Markdown file without a line length opens")
+            return
+        }
+        let same = await format(other)
+        report(same == "one\ntwo\n" && other.model.formatProblem?.text.contains("max_line_length") == true,
+               "without a line length it stays, with a notice (\(other.model.formatProblem?.text ?? "none"))")
         await closeFormatTab(other)
     }
 }

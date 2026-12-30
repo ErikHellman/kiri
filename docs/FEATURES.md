@@ -230,7 +230,7 @@ A level has at most 8 spaces. A new selection does not change the text that is t
 
 **Format Document**
 
-Format ▸ Format Document (⌥⌘J) lays out JSON (also with comments, and JSON5), YAML, TOML and XML (also SVG and property lists). It formats the selection, or the whole text if nothing is selected.
+Format ▸ Format Document (⌥⌘J) lays out JSON (also with comments, and JSON5), YAML, TOML, XML (also SVG and property lists) and Markdown. It formats the selection, or the whole text if nothing is selected.
 
 - Only the layout changes: spaces, line breaks, and a comma after the last item where the format permits it. Keys, their order, numbers, texts and comments stay letter for letter. If the folder uses Prettier, the quotes in YAML also follow it.
 - The change is one undo step, and the caret stays at its letter.
@@ -240,7 +240,7 @@ Format ▸ Format Document (⌥⌘J) lays out JSON (also with comments, and JSON
 Kiri reads the rules when you use the command. The first of these that gives an answer counts:
 
 1. For the indentation: what you select in the status bar.
-2. The nearest Prettier configuration in the folder of the file or above it: `tabWidth`, `useTabs`, `printWidth`, `endOfLine`, `bracketSpacing`, `singleQuote`, `trailingComma` and `overrides`. The layout is then the layout of Prettier. A configuration in JavaScript, TypeScript or TOML, or in a package, is not read. Kiri then uses the layout of Prettier with its usual values, and takes the indentation from the next sources.
+2. The nearest Prettier configuration in the folder of the file or above it: `tabWidth`, `useTabs`, `printWidth`, `endOfLine`, `bracketSpacing`, `singleQuote`, `trailingComma`, `proseWrap` and `overrides`. The layout is then the layout of Prettier. A configuration in JavaScript, TypeScript or TOML, or in a package, is not read. Kiri then uses the layout of Prettier with its usual values, and takes the indentation from the next sources.
 3. `.editorconfig`: the indentation, `max_line_length`, `insert_final_newline` and `end_of_line`.
 4. The indentation of the text, then 2 spaces. A line has at most 80 columns.
 
@@ -252,8 +252,20 @@ A new document in a window with a folder uses the rules of that folder. A file o
 | YAML | A list under a name stays indented, or not indented, as in the file. |
 | TOML | `name = value` without indentation. A list that does not fit gets one item on each line. |
 | XML | One element on each line. An element that contains text does not change, because spaces can be a part of the text. |
+| Markdown | Paragraphs, list items and quotes get lines of the maximum length. See below. |
 
-Kiri does not format these, and says so: JSON Lines, YAML templates with `{{ }}`, YAML with `?` keys, a file with a `prettier-ignore` comment, and a text of more than 32 MB.
+In Markdown, only line breaks and spaces between words change:
+
+- Kiri fills the lines of a paragraph up to `max_line_length` of `.editorconfig`. It joins short lines and breaks long lines. The text of a list item stays under its first word, and each line of a quote gets its `>`.
+- `proseWrap` of Prettier goes before that. `always` fills the lines up to `printWidth`, `never` makes one line of each paragraph, and `preserve` keeps the lines.
+- Without `max_line_length` and `proseWrap`, the text stays as it is, and a notice says so. `max_line_length = off` also keeps the lines.
+- These stay as they are: headings, code, tables, HTML, front matter, math, the addresses of reference links, and rows of pictures.
+- A link, a picture, inline code or a tag is never broken. It can thus be longer than the line.
+- A line break that shows stays: two spaces, a `\` or a `<br>` at the end of the line. The line breaks between Chinese, Japanese or Thai letters also stay, because these have no spaces between words.
+- A block after `<!-- prettier-ignore -->` stays, and also all blocks between `<!-- prettier-ignore-start -->` and `<!-- prettier-ignore-end -->`.
+- With a selection, Kiri formats each paragraph that has a part of the selection.
+
+Kiri does not format these, and says so: JSON Lines, YAML templates with `{{ }}`, YAML with `?` keys, a data file with a `prettier-ignore` comment, and a text of more than 32 MB.
 
 **Multi-line editing**
 

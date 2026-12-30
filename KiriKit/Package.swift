@@ -92,7 +92,9 @@ let package = Package(
             swiftSettings: swiftSettings
         ),
         .testTarget(name: "KiriKitTests", dependencies: ["KiriKit"], swiftSettings: swiftSettings),
-        .testTarget(name: "KiriMarkdownTests", dependencies: ["KiriMarkdown"], swiftSettings: swiftSettings),
+        .testTarget(name: "KiriMarkdownTests",
+                    dependencies: ["KiriKit", "KiriMarkdown", .product(name: "Markdown", package: "swift-markdown")],
+                    swiftSettings: swiftSettings),
         .testTarget(name: "KiriSyntaxTests", dependencies: ["KiriSyntax"], swiftSettings: swiftSettings),
     ]
 )
