@@ -35,6 +35,7 @@ enum HelpQuestions {
         case: lowercase selection; title case
         language: syntax coloring wrong; choose language mode
         wrap: soft wrap; line runs past the window edge
+        line-numbers: hide line numbers; numbers in the left margin
         fold: code folding; collapse all; expand json node
         git-changes: gutter markers; show uncommitted edits
         git-revert: discard hunk; undo my edit to this block since commit

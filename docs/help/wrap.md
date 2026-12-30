@@ -7,7 +7,7 @@ questions:
   - Fit the text to the window
 phrases: word wrap, soft wrap, horizontal scroll, scrollbar, long lines, sideways, cut off, line length
 command: wrapLines
-related: [text-size, status-bar]
+related: [line-numbers, text-size, status-bar]
 ---
 
 # Wrap long lines

@@ -124,6 +124,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriTitleBarTest`](#-kirititlebartest) | The toolbar in full screen, and a double-click on the top bar |
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
 | [`-KiriFoldTest`](#-kirifoldtest) | Folding in data files |
+| [`-KiriLineNumbersTest`](#-kirilinenumberstest) | Show Line Numbers |
 | [`-KiriFoldPerfTest`](#-kirifoldperftest) | Cost of folding in a large file |
 | [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown |
 | [`-KiriFormatTest`](#-kiriformattest) | Format Document |
@@ -233,6 +234,7 @@ Each of these flags runs one part alone.
 - The seven groups.
 - Default app: Use Kiri, Keep in the question of macOS, Undo, the sheet of Choose…, a type that Finder changed, an app that is gone. It reads the apps again when Kiri comes to the front, but only while Settings is open. **All test launches use `PretendApps` in place of macOS**, so no test changes the default apps of your Mac.
 - The switch Reopen subfolders.
+- The switch Show line numbers follows the setting.
 - The theme swatches: a theme shows under the pointer or the keyboard, and the chosen theme comes back. A press selects one. The window closes with the pointer on a swatch.
 - The Font menu has only monospaced families. The open window follows a new font. A missing font becomes SF Mono.
 
@@ -357,6 +359,15 @@ The test writes its own JSON and YAML files to the temporary folder.
 - A text that grows above the limit of lines or characters opens its folds. When it is shorter again, it folds. Typing at the limit turns folding off once.
 - Drags of the scroller in a short text, with half of it folded and with each record folded.
 - Folds, scrolls and keys at random. The screen is never empty and shows the correct lines. `-KiriFoldSteps <number>` runs only this part, with that number of steps. `-KiriFoldSeed <number>` changes the sequence. `-KiriFoldLines <number>` gives the length of the text.
+
+### `-KiriLineNumbersTest`
+
+The test writes its own files to the temporary folder. It changes the setting only for the launch.
+
+- View ▸ Show Line Numbers off and on: the state of the menu item, the width of the gutter, and whether it draws numbers.
+- The line at the top of the text stays there.
+- The arrows of folding are still beside the text.
+- A file that opens while the setting is off shows no numbers.
 
 ### `-KiriFoldPerfTest`
 
@@ -664,6 +675,7 @@ These flags prepare a screenshot of a PDF:
 - The viewer follows a file that grows, and starts again when the file becomes shorter.
 - A large file that replaces another one in the preview tab shows there.
 - Wrap Lines reaches the viewer, also when it changes while the file is open. Wrapped lines contain all the text and fit the width. The end, a match and Go to Line deep in a long line come into sight. The arrow keys go by visual line. The top line stays when the width or the setting changes, and a view at the end stays at the end.
+- Show Line Numbers reaches the viewer. Without the numbers, wrapped lines have more room.
 
 | Flag | Effect |
 |---|---|

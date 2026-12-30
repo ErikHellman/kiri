@@ -43,6 +43,7 @@ enum Keys {
     static var smaller: KeyboardShortcut? { ShortcutStore.shared.shortcut(.smaller) }
     static var actualSize: KeyboardShortcut? { ShortcutStore.shared.shortcut(.actualSize) }
     static var wrapLines: KeyboardShortcut? { ShortcutStore.shared.shortcut(.wrapLines) }
+    static var lineNumbers: KeyboardShortcut? { ShortcutStore.shared.shortcut(.lineNumbers) }
     static var markdownPreview: KeyboardShortcut? { ShortcutStore.shared.shortcut(.markdownPreview) }
     static var openInBrowser: KeyboardShortcut? { ShortcutStore.shared.shortcut(.openInBrowser) }
     static var hex: KeyboardShortcut? { ShortcutStore.shared.shortcut(.hex) }
@@ -322,6 +323,7 @@ struct ShortcutGroup: Identifiable {
             Item("Smaller text", Keys.smaller),
             Item("Actual size", Keys.actualSize),
             Item("Wrap lines", Keys.wrapLines),
+            Item("Show / hide the line numbers", "View menu"),
             Item("Preview / text (Markdown, HTML, SVG, CSV, mails…)", Keys.markdownPreview),
             Item("Open an HTML file in the browser", "View menu"),
             Item("The file’s bytes in hex / back", Keys.hex),

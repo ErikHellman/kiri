@@ -195,6 +195,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 ## Editing
 
 - The editor has line numbers, a current-line highlight and optional line wrapping.
+- View ▸ Show Line Numbers, or the switch in Settings ▸ Editor, hides the line numbers in all windows and in the viewer for large files. The marks for git changes and the arrows for folding stay. The offsets of the hex view and the line numbers of a CSV table also stay. The command has no key. You can set one in Settings ▸ Shortcuts.
 - When wrapped text gets another width, the line at the top stays at the top.
 - Tab types one level of indentation: a tab, or the spaces to the next level. If the selection holds a whole line or more than one line, Tab indents these lines.
 - ⇧Tab removes one level from each selected line: one tab, or up to that number of spaces.
@@ -276,7 +277,7 @@ In a data file, Kiri can hide the lines of an object, a list, a key, a section o
 | XML, property lists | Elements and comments of more than one line |
 | Terraform, OpenTofu, HCL | Blocks, objects and lists |
 
-- Move the pointer over the line numbers to see the arrows. A folded line always shows its arrow. Click the arrow or "⋯" to fold or to open.
+- Move the pointer over the line numbers, or over the left edge if they are hidden, to see the arrows. A folded line always shows its arrow. Click the arrow or "⋯" to fold or to open.
 - Fold (⌥⌘[) folds the smallest part around the caret. Press it again to fold the part around that. Unfold (⌥⌘]) opens the line of the caret.
 - Fold All (⌥⇧⌘[) folds all parts, but not one that contains all the others: the outer `{ }` of a JSON file stays open. Unfold All (⌥⇧⌘]) opens all. The four commands are in the View menu.
 - Folding does not change the text, and there is nothing to save or to undo. Copy and Select All include the hidden lines.
@@ -683,7 +684,7 @@ Settings (⌘,) has two panes.
 | Group | Settings |
 |---|---|
 | Appearance | Theme, light or dark |
-| Editor | Font, text size, wrap lines, preview width, indentation, smart Markdown, reopen at launch, reopen subfolders |
+| Editor | Font, text size, wrap lines, show line numbers, preview width, indentation, smart Markdown, reopen at launch, reopen subfolders |
 | Motion | Motion, typing animations |
 | Default app | Which files Finder opens in Kiri. See [Default app](#default-app) |
 | Updates | Automatic checks, What's new |

@@ -408,7 +408,7 @@ Settings (⌘,) is one window. Its size follows its content, up to the height of
 | Group | Rows |
 |---|---|
 | Appearance | Theme (the swatches), Light or dark (System, Light, Dark) |
-| Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Preview width (Standard, Wide, Full); Indentation (Tabs, 2, 4 or 8 spaces); Reopen at launch (All tabs, Last file or folder, Nothing); Reopen subfolders |
+| Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Show line numbers; Preview width (Standard, Wide, Full); Indentation (Tabs, 2, 4 or 8 spaces); Reopen at launch (All tabs, Last file or folder, Nothing); Reopen subfolders |
 | Motion | Motion (System, Full, Reduced, Off); Typing animations |
 | Default app | One row for each group of files (`DefaultAppsRows`): what opens them now, Use Kiri or Undo, and Choose… |
 | Updates | Check automatically, with Check Now and the version; What's new |
@@ -550,6 +550,11 @@ They never move the text down. The editor scrolls so that the target is in the f
 - **Content:** the author and the email, then the date and the hash, a `line` hairline, and the full message.
 - **Motion:** the card opens as a box of the header's height. It grows sideways from the avatar, and then down. With reduced motion it fades. With Motion: Off it appears immediately.
 - **VoiceOver** reads the commit of the caret's line as the value of the column.
+
+### Line numbers
+
+- **The gutter** (`LineNumberGutter`) is as wide as the longest line number, at least three digits, with 10 pt on its left and 12 pt on its right. The marks of the git changes are in these 12 pt. The arrows for folding add 14 pt.
+- **Without line numbers** (Show Line Numbers off), only the 12 pt and the room for the arrows stay. The width does not depend on the git changes, so the text does not move when its first mark appears.
 
 ### Folding
 
