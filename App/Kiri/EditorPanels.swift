@@ -116,6 +116,9 @@ private struct TabPanel: View {
         showsPreview && tab.previewKind == .table ? tab.tableNotice : nil
     }
 
+    /// Why the link just clicked in this panel's preview went nowhere.
+    private var linkNotice: String? { showsPreview ? tab.linkNotice : nil }
+
     private var showsPreview: Bool { panel.preview || tab.showsTextPreview }
 
     /// What a document in its viewer doesn't show (`DocumentGaps`).
@@ -133,7 +136,8 @@ private struct TabPanel: View {
                 PreviewExternalNotice(held: notice) { tab.answerPreviewNotice(accept: $0) }
                     .transition(.opacity)
             }
-            if let tableNotice { TableNoticeBar(text: tableNotice).transition(.opacity) }
+            if let tableNotice { TextNoticeBar(text: tableNotice).transition(.opacity) }
+            if let linkNotice { TextNoticeBar(text: linkNotice).transition(.opacity) }
             if let gaps {
                 DocumentGapsNotice(text: gaps, url: document.fileURL)
                     .transition(.opacity)
@@ -146,6 +150,7 @@ private struct TabPanel: View {
         .animation(motion.quick, value: formatProblem)
         .animation(motion.quick, value: notice)
         .animation(motion.quick, value: tableNotice)
+        .animation(motion.quick, value: linkNotice)
         .animation(motion.quick, value: gaps)
     }
 
@@ -339,10 +344,11 @@ private struct PanelNotice<Buttons: View>: View {
     }
 }
 
-/// What the reader of a table should know, along the top of its panel: a
-/// quote in the file that never closes, or columns that don't show
-/// (`TablePreview`). It asks nothing, and goes when it is no longer true.
-private struct TableNoticeBar: View {
+/// What the reader of a preview should know, along the top of its panel: a
+/// quote in a table's file that never closes, or columns that don't show
+/// (`TablePreview`), or that there is no note of a link's name (`NoteLink`).
+/// It asks nothing, and goes when it is no longer true, or after a moment.
+private struct TextNoticeBar: View {
     let text: String
 
     var body: some View {

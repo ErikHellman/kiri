@@ -399,6 +399,7 @@ Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃�
 - Front matter shows as a table at the top: YAML between `---` lines, or TOML between `+++` lines.
 - ```` ```mermaid ```` blocks become diagrams in the colors of the theme. Mermaid is part of the app. It loads only when a file has a diagram.
 - When you switch, Kiri keeps your position in the file.
+- `[[Note]]` is a link to a note. See [Links to notes](#links-to-notes).
 - Settings ▸ Editor ▸ Preview width sets the width of the column. Standard is easy to read. Wide uses 75% of the panel, and Full uses all of it. In a narrow panel, all three look the same. The setting also applies to calendars and mails.
 
 **Links, pictures and safety**
@@ -407,6 +408,26 @@ Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃�
 - Pictures from the folder of the file load immediately.
 - Pictures and media from the internet, or from outside the folder, do not load until you accept them in a notice at the top. The reason is that a server can see that you opened the file. Your answer is for this file only, until you quit Kiri. Settings ▸ Privacy has the options Ask, Always Deny and Always Allow.
 - The scripts in the file never run.
+
+### Links to notes
+
+In the preview, a name in double brackets is a link to the note with that name:
+
+| Text | Link |
+|---|---|
+| `[[Note]]` | The file `Note.md` |
+| `[[Note\|label]]` | The same, but the link shows "label" |
+| `[[Note#Heading]]` | A heading in the note |
+| `[[#Heading]]` | A heading in the same file |
+| `[[Folder/Note]]`, `[[../Note]]` | A note in that folder |
+
+- A click opens the note in a tab, on its preview. If the note is already open, Kiri shows its tab.
+- The extension and the capitals are not necessary. A file of another type needs its full name, for example `[[Plan.pdf]]`. Kiri asks before another app opens it.
+- Kiri looks beside the file first. In a folder window, it then looks in the whole folder, but never outside it. If more than one note has the name, a note at that place from the top of the folder wins, then the one nearest to the top.
+- If there is no such note, a message shows for a few seconds above the preview. Kiri does not make the note.
+- Kiri looks for a note only when you click. Thus the preview does not show that a note is missing.
+- This works for files on a host too, while Kiri is connected to it.
+- To show the brackets as text, write `\[[Note]]`. Code and `![[Note]]` also stay as you wrote them.
 
 **SVG files** open as a picture, with the same switch to edit the XML text.
 

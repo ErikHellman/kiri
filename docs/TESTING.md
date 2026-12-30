@@ -79,6 +79,7 @@ cd KiriKit && swift test
 | The question for feedback: days, time zones, a wrong clock, each reason not to ask. The email address in the form | `FeedbackAskTests` |
 | Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
 | Markdown to HTML, and the widths of the preview | `MarkdownHTMLTests` |
+| Links to notes: reading them, their address, the file that they mean, and the time for many brackets or files | `WikiLinkTests` |
 | The place that the text and the preview tell each other | `ScrollPlaceTests` |
 | Front matter | `FrontMatterTests` |
 | Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
@@ -134,6 +135,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriClosedFilesTest`](#-kiriclosedfilestest) | The memory of files that closed |
 | [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
+| [`-KiriNoteLinkTest`](#-kirinotelinktest) | Links to notes in the Markdown preview |
 | [`-KiriHTMLTest`](#-kirihtmltest) | HTML preview |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
@@ -490,6 +492,13 @@ The test checks:
 | `-KiriMarkdownPreview YES` | Only shows the preview. Add `-KiriMarkdownLine <n>` for a position |
 | `-KiriMarkdownZoom <percent>` | Zooms the first diagram and shows its buttons |
 | `-KiriMarkdownSnapshot <png>` | Writes the page as WebKit draws it. A window capture of a test launch in the background can miss the page |
+
+### `-KiriNoteLinkTest`
+
+The test makes a folder of notes in the temporary folder and clicks links in the page.
+
+- **A file without a folder:** a link opens the note beside the file, on its preview and in the same window. A link to a heading opens the note there, also if the note is already open. A heading of the same file scrolls the page. A note in another folder is not found, and the message shows. A PDF asks first.
+- **A folder window:** nothing reads the files of the folder before the first click. A click finds a note in a subfolder, and a link there leads back. A link cannot leave the folder. The message shows for a missing note. A note that was made a moment ago is found.
 
 ### `-KiriHTMLTest`
 

@@ -485,6 +485,8 @@ enum SelfTest {
         }
         // The checks of the HTML preview (`HTMLPreviewSelfTest.swift`).
         if htmlFlags() { return }
+        // Links to notes in a Markdown preview (`NoteLinkSelfTest.swift`).
+        if noteLinkFlags() { return }
         // The Markdown preview's flags (`MarkdownPreviewSelfTest.swift`).
         if markdownFlags(textView) { return }
         // A CSV file as a table (`TableSelfTest.swift`).

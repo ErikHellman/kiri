@@ -84,7 +84,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 - **Command palette** for files, tabs, commands, lines and help.
 - **Built-in help:** short articles that you find by what you want to do.
 - **Git blame**, **git changes** in the gutter with Revert and in the sidebar, and the **git branch** in the top bar.
-- **Markdown preview** with tables, task lists, front matter and Mermaid diagrams.
+- **Markdown preview** with tables, task lists, front matter, Mermaid diagrams and links between notes (`[[Note]]`).
 - **HTML preview** beside the text, with the styles and pictures of the folder. Scripts and the internet are off until you accept them.
 - **CSV files as a table** that you can sort and filter by its columns.
 - **Previews of calendars (`.ics`), mails (`.eml`) and RTF.**

@@ -493,7 +493,9 @@ extension MarkdownPreview: WKNavigationDelegate {
            navigationAction.targetFrame?.isMainFrame == true {
             return .allow
         }
-        if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame == nil {
+        if navigationAction.navigationType == .linkActivated, let link = WikiLink(url: url), let tab {
+            NoteLink.open(link, from: tab)
+        } else if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame == nil {
             DocumentLink.open(url, from: webView.window)
         }
         return .cancel
