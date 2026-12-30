@@ -418,13 +418,14 @@ extension SelfTest {
         report(top > 0 && [narrow, off, Int(view.topLine)] == [top, top, top] && narrowCount > lines[1].count,
                "the line at the top stays there in another width, and with wrapping off and on (\([top, narrow, off, Int(view.topLine)]))")
 
-        // Without the line numbers, the text has their room.
-        let numbered = view.gutterWidth, numberedCount = view.visualLinesForTests(1).count
+        // Without the line numbers, the text has their room. (Line 3 has no
+        // spaces: a line that breaks between words may break at the same ones.)
+        let numbered = view.gutterWidth, numberedCount = view.visualLinesForTests(2).count
         view.setLineNumbers(false)
-        let bare = view.gutterWidth, bareCount = view.visualLinesForTests(1).count, bareTop = Int(view.topLine)
+        let bare = view.gutterWidth, bareCount = view.visualLinesForTests(2).count, bareTop = Int(view.topLine)
         view.setLineNumbers(true)
         report(bare == LineNumberGutter.margin && bareCount < numberedCount && bareTop == top && view.gutterWidth == numbered
-               && view.visualLinesForTests(1).count == numberedCount && Int(view.topLine) == top,
+               && view.visualLinesForTests(2).count == numberedCount && Int(view.topLine) == top,
                "without line numbers, wrapped lines have more room, and the line at the top stays there (\(numbered) → \(bare) pt, \(numberedCount) → \(bareCount) visual lines, \([top, bareTop, Int(view.topLine)]))")
         let givenNumbers = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Prefs.lineNumbersKey]
         let numbers = Prefs.lineNumbers

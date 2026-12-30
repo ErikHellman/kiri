@@ -81,7 +81,9 @@ extension SelfTest {
         for shows in [true, false] {
             setArgument(Prefs.lineNumbersKey, plist: shows)
             await settle(150)
-            values.append(accessibilityElements(of: settings).first { $0.name == "Show line numbers" && !$0.value.isEmpty }?.value)
+            // (A switch gives its value as a number.)
+            let toggle = accessibilityElements(of: settings).first { $0.name == "Show line numbers" && $0.role == NSAccessibility.Role.checkBox.rawValue }
+            values.append((toggle?.object.perform(NSSelectorFromString("accessibilityValue"))?.takeUnretainedValue() as? NSNumber)?.stringValue)
         }
         setArgument(Prefs.lineNumbersKey, plist: givenNumbers)
         await settle(50)
