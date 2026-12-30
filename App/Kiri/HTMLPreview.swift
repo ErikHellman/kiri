@@ -93,6 +93,10 @@ final class HTMLPreview: NSObject, TextPreview {
         let document = tab?.document
         if document !== self.document {
             self.document = document
+            // (Until `start` reads its answer: a loading of the document
+            // before can still ask for the page.)
+            accepted = false
+            files.accepted = false
             untitledAnswer = nil
             held = PreviewHeldBack(isPage: true)
         }

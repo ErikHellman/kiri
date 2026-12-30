@@ -405,7 +405,7 @@ Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃�
 
 - Links open in the browser. A link to a text file opens in Kiri. Kiri asks before a link opens another app, a file in another app, or a program.
 - Pictures from the folder of the file load immediately.
-- Pictures and media from the internet, or from outside the folder, do not load until you accept them in a notice at the top. The reason is that a server can see that you opened the file. Settings ▸ Privacy has the options Ask, Always Deny and Always Allow.
+- Pictures and media from the internet, or from outside the folder, do not load until you accept them in a notice at the top. The reason is that a server can see that you opened the file. Your answer is for this file only, until you quit Kiri. Settings ▸ Privacy has the options Ask, Always Deny and Always Allow.
 - The scripts in the file never run.
 
 **SVG files** open as a picture, with the same switch to edit the XML text.

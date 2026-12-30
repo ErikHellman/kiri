@@ -975,7 +975,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Boundary | Protection |
 |---|---|
 | Markdown preview | The scripts of the file never run. `RawHTML` cleans the HTML. The content security policy starts with `default-src 'none'`. The web view stores nothing |
-| Pictures from other places | Kiri does not load them until the user accepts. The setting has Ask, Always Deny and Always Allow |
+| Pictures from other places | Kiri does not load them until the user accepts. The answer belongs to the place of the document (`KiriDocument.place`), on this Mac or on a host. The setting has Ask, Always Deny and Always Allow |
 | Files that the preview asks for | `PreviewFiles` serves only pictures (up to 64 MB) and the Nunito font through the `kiri-preview:` scheme. A picture outside the folder needs the user's permission |
 | HTML preview | Until the user accepts the file, its scripts do not run and nothing goes to the internet. Three layers do this: JavaScript is off in the web view, the content security policy is a header of each file, and a `WKContentRuleList` blocks `http` and `ws`. The list is necessary because the policy does not cover `<link rel="preconnect">`. After Accept, the page is still in a sandbox with its own origin, so a script cannot read other files. The page cannot navigate, and the web view stores nothing. Always Allow in the settings is only for pictures: an HTML file always asks |
 | Files that an HTML page asks for | `HTMLPageFiles` serves only the types in `HTMLPage.type(of:)`, up to 64 MB. A file outside the folder needs the user's permission. A document without a folder gets no files |

@@ -897,6 +897,7 @@ extension SelfTest {
         let gone = await wait { !names(session).contains("made.txt") }
         report(gone, "Refresh drops what is gone")
 
+        await remotePreviewAnswers(window, location)
         await remoteNames(window, session, location)
         await remoteFind(window, session, location)
 
@@ -921,6 +922,64 @@ extension SelfTest {
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: files.path + "/tree/locked")
         for doc in window.tabs.list.map(\.document) { await drop(doc) }
         _ = await wait { FolderSessions.session(for: window) == nil }
+    }
+
+    /// The preview's notice, while the preview tab goes from file to file:
+    /// Accept is for one file on the host, not for the next.
+    private static func remotePreviewAnswers(_ window: DocumentNSWindow, _ location: RemoteLocation) async {
+        // (127.0.0.1:9: nothing listens there, and nothing leaves this Mac.)
+        put("tree/docs/one.md", "# One\n\n![remote](http://127.0.0.1:9/one.png)\n")
+        put("tree/docs/two.md", "# Two\n\n![remote](http://127.0.0.1:9/two.png)\n")
+        MarkdownPreview.policyForTests = .ask
+        MarkdownPreview.forgetAnswersForTests()
+        defer {
+            MarkdownPreview.policyForTests = nil
+            MarkdownPreview.forgetAnswersForTests()
+            for name in ["one.md", "two.md"] { try? FileManager.default.removeItem(at: files.appendingPathComponent("tree/docs/" + name)) }
+        }
+        /// Shows `name` in the preview tab, as a click in the sidebar does.
+        func open(_ name: String) async -> DocumentTab? {
+            let place = location.child("docs")!.child(name)!
+            SidebarOpen.open(place.url, keep: false, from: window)
+            func document() -> KiriDocument? { NSDocumentController.shared.document(for: place.url) as? KiriDocument }
+            _ = await wait(8) { document()?.remote?.isReady == true }
+            return documentTab(of: document())
+        }
+        /// Whether the page shows the file with the heading `title`, and may
+        /// load from the internet. Nil: it doesn't show it.
+        func lets(_ tab: DocumentTab, _ title: String) async -> Bool? {
+            for _ in 0..<60 {
+                if let web = tab.markdownPreview?.webView, let page = await pageJSON(web, """
+                    const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+                    return { title: document.querySelector('h1')?.textContent ?? '', policy: meta ? meta.content : 'http' };
+                    """), page["title"] as? String == title {
+                    return (page["policy"] as? String ?? "http").contains("http")
+                }
+                await settle(50)
+            }
+            return nil
+        }
+
+        guard let tab = await open("one.md") else { report(false, "a Markdown file on a host opens"); return }
+        tab.setTextPreview(true)
+        let asked = await wait { tab.previewNotice?.remote == true }
+        let before = await lets(tab, "One")
+        report(asked && before == false, "a preview of a file on a host holds back a picture from the internet (\(String(describing: before)))")
+        tab.answerPreviewNotice(accept: true)
+        let accepted = await wait { tab.previewNotice == nil }
+        await settle(300)
+        let after = await lets(tab, "One")
+        report(accepted && after == true, "Accept lets it load (\(String(describing: after)))")
+
+        let next = await open("two.md")
+        let second = await lets(tab, "Two")
+        let asksAgain = await wait { tab.previewNotice?.remote == true }
+        report(next === tab && tab.showsTextPreview && second == false && asksAgain,
+               "the next file in the same tab asks for itself (\(String(describing: second)), notice \(asksAgain))")
+        _ = await open("one.md")
+        let back = await lets(tab, "One")
+        report(back == true && tab.previewNotice == nil, "the first one keeps its answer (\(String(describing: back)))")
+        await drop(tab.document)
     }
 
     /// New File… and Rename….
