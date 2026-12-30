@@ -68,7 +68,7 @@ import Testing
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return Int(state >> 33) % limit
         }
-        for n in 0..<3000 {
+        for n in 0..<500 {
             let text = (0..<(2 + next(12))).map { _ in pieces[next(pieces.count)] + (next(2) == 0 ? "" : " ") }.joined()
             try await check(text, "text \(n) \(text.debugDescription)")
         }

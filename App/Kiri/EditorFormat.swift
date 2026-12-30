@@ -33,9 +33,10 @@ extension EditorController {
         var indentation = model.indentation
         if isUnknown { indentation.language = language.indent }
         let selection = Range(textView.selectedRange()) ?? 0..<0
+        let lineEnding = document.lineEnding
 
         formatting = Task { [weak self] in
-            let result = await Self.format(text, in: language, name: name, at: place, selection: selection, indentation: indentation)
+            let result = await Self.format(text, in: language, name: name, at: place, selection: selection, indentation: indentation, lineEnding: lineEnding)
             guard let self, !Task.isCancelled, self.document === document else { return }
             formatting = nil
             switch result {
@@ -55,10 +56,13 @@ extension EditorController {
     }
 
     @concurrent private nonisolated static func format(
-        _ text: String, in language: Language, name: String, at place: URL?, selection: Range<Int>, indentation: Indentation
+        _ text: String, in language: Language, name: String, at place: URL?, selection: Range<Int>, indentation: Indentation,
+        lineEnding: LineEnding
     ) async -> Result<(TextEdit?, LineEnding?), FormatError> {
         let rules = place.map { FormatRules(for: $0) } ?? FormatRules()
-        let options = rules.options(for: language, indentation: indentation)
+        var options = rules.options(for: language, indentation: indentation)
+        // Only what is to change: with nothing to do, a formatter can say why.
+        if options.lineEnding == lineEnding { options.lineEnding = nil }
         let request = FormatRequest(text: text, language: language, fileName: name, selection: selection, options: options)
         do {
             return .success((try await request.run(), request.isWhole ? options.lineEnding : nil))

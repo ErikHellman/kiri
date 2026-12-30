@@ -163,15 +163,16 @@ import Testing
 
     // MARK: Speed
 
-    @Test(arguments: ["one two three four five six seven\n", "[a ", "![a ", "$a ", "`a ``b ", "<a b='c ", "{{ a ", "<!-- a ", "> ", "- "])
-    func aLongTextIsFast(_ part: String) throws {
-        let text = String(repeating: part, count: 200_000 / part.utf8.count)
-        let clock = ContinuousClock()
-        let time = try clock.measure { _ = try MarkdownFormatter().formatted(FormatSource(text: text, fileName: "a.md"), options: {
-            var options = FormatOptions()
-            options.proseWrap = .always
-            return options
-        }()) }
-        #expect(time < timeLimit(.seconds(2)))
+    /// (One after the other: the time limits of other suites run at the same time.)
+    @Test func aLongTextIsFast() throws {
+        var options = FormatOptions()
+        options.proseWrap = .always
+        for part in ["one two three four five six seven\n", "[a ", "![a ", "$a ", "`a ``b ", "<a b='c ", "{{ a ", "<!-- a ", "> ", "- "] {
+            let text = String(repeating: part, count: 100_000 / part.utf8.count)
+            let time = try ContinuousClock().measure {
+                _ = try MarkdownFormatter().formatted(FormatSource(text: text, fileName: "a.md"), options: options)
+            }
+            #expect(time < timeLimit(.seconds(1)), "\(part)")
+        }
     }
 }

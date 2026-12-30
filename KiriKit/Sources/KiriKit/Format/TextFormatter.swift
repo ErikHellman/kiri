@@ -61,7 +61,7 @@ public struct FormatOptions: Equatable, Sendable {
     /// Whether the text ends in a line break; nil leaves it as it is.
     public var finalNewline: Bool?
     /// What the lines of the file are to end in; nil leaves it as it is.
-    /// (For the document: a formatter only sees and writes "\n".)
+    /// (For the document, which leaves it out if it has it already: a formatter only sees and writes "\n".)
     public var lineEnding: LineEnding?
     /// The folder uses Prettier: its layout, so that `prettier --check`
     /// has nothing to say.
