@@ -92,6 +92,9 @@ public enum HTMLPage {
         name.lowercased().hasSuffix(".xhtml") ? "application/xhtml+xml; charset=utf-8" : "text/html; charset=utf-8"
     }
 
+    /// Whether a file of `type` is a page, such as one in a frame.
+    public static func isHTML(_ type: String) -> Bool { type.hasPrefix("text/html") || type.hasPrefix("application/xhtml+xml") }
+
     /// The type of a file that the page may load; nil for any other file,
     /// which the app doesn't read.
     public static func type(of file: URL) -> String? { types[file.pathExtension.lowercased()] }
@@ -108,6 +111,6 @@ public enum HTMLPage {
     ]
 
     /// The app's script in the page (`Page/html.js`), run in the app's own
-    /// world: it says what the page would do if it were accepted.
+    /// world: it says what the page would load if it were accepted.
     public static let script = String(decoding: PackageResources.html_js, as: UTF8.self)
 }

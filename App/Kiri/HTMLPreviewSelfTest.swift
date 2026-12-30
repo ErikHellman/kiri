@@ -162,6 +162,9 @@ extension SelfTest {
             """) ?? [:]
     }
 
+    /// The names of the page's scripts that have run; nil if the page doesn't answer.
+    private static func scriptsRan(_ preview: HTMLPreview) async -> String? { (await state(preview))["ran"] as? String }
+
     private static func htmlStage() async {
         guard let server = TestServer() else { return report(false, "a server on this Mac for the checks") }
         await until { server.port != 0 }
@@ -209,7 +212,7 @@ extension SelfTest {
         report(shown["near"] as? Int ?? 0 > 0, "and the picture in a folder under it (\(shown["near"] ?? "-"))")
         report(shown["font"] as? String == "loaded", "and the font (\(shown["font"] ?? "-"))")
         report(shown["spacing"] as? String == "normal", "a stylesheet outside the folder waits (\(shown["spacing"] ?? "-"))")
-        report(shown["ran"] as? String == "", "no script of the page runs (ran: \(shown["ran"] ?? "-"))")
+        report((shown["ran"] as? String)?.isEmpty == true, "no script of the page runs (ran: \(shown["ran"] ?? "-"))")
         report(server.connections == 0, "nothing connects to the internet, not even a preconnect (\(server.connections), \(server.paths))")
         report(tab.previewNotice == PreviewHeldBack(remote: true, outside: true, scripts: true, isPage: true),
                "the notice says what waits (\(tab.previewNotice?.notice ?? "none"))")
@@ -270,7 +273,8 @@ extension SelfTest {
         await until { preview.view.superview != nil && preview.isReady }
         await settle(800)
         report(tab.controller.currentPosition()?.topLine == top, "the text stays where it was")
-        _ = await pageJSON(preview.webView, "window.scrollTo(0, 1200); return {};")
+        // (Scrolled on after a link to a part, which stays in the address.)
+        _ = await pageJSON(preview.webView, "document.getElementById('part').click(); window.scrollTo(0, 1200); return {};")
         await settle(200)
         let before = (await state(preview))["y"] as? Double ?? 0
         guard let text = tab.controller.textView else { return report(false, "the text beside the page") }
@@ -294,10 +298,11 @@ extension SelfTest {
         text.insertText("<script>while (true) {}</script>", replacementRange: NSRange(location: at, length: 0))
         await settle(2500)
         text.undoManager?.undo()
+        let undone = ContinuousClock.now
         await until(20) { preview.webView !== old && preview.webView.superview === preview.view }
         await until { (await state(preview))["title"] as? String == "Bee gardenA new bee" }
         report((await state(preview))["title"] as? String == "Bee gardenA new bee" && preview.webView !== old,
-               "after an endless script is gone, the page shows again")
+               "after an endless script is gone, the page shows again (after \(ContinuousClock.now - undone))")
         text.undoManager?.removeAllActions()
         tab.document.updateChangeCount(.changeCleared)
         tab.document.close()
@@ -319,14 +324,17 @@ extension SelfTest {
         report(tab.previewNotice?.scripts == true, "after a new launch the notice asks again")
         tab.answerPreviewNotice(accept: false)
         await settle(500)
-        report(tab.previewNotice == nil && (await state(page))["ran"] as? String == "", "Deny takes the notice away, and nothing runs")
+        var ran = await scriptsRan(page)
+        report(tab.previewNotice == nil && ran?.isEmpty == true, "Deny takes the notice away, and nothing runs")
         tab.document.close()
         HTMLPreview.forgetAnswersForTests()
         guard let (denied, deniedPage) = await preview(.deny) else { return report(false, "the file opens again") }
-        report(denied.previewNotice == nil && (await state(deniedPage))["ran"] as? String == "", "Always Deny shows no notice, and nothing runs")
+        ran = await scriptsRan(deniedPage)
+        report(denied.previewNotice == nil && ran?.isEmpty == true, "Always Deny shows no notice, and nothing runs")
         denied.document.close()
         guard let (allowed, allowedPage) = await preview(.allow) else { return report(false, "the file opens again") }
-        report(allowed.previewNotice?.scripts == true && (await state(allowedPage))["ran"] as? String == "",
+        ran = await scriptsRan(allowedPage)
+        report(allowed.previewNotice?.scripts == true && ran?.isEmpty == true,
                "Always Allow is about pictures: scripts still wait for the person")
         report(server.connections == 0, "and nothing connects (\(server.connections))")
         allowed.document.close()

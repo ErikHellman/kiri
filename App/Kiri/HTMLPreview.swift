@@ -126,19 +126,23 @@ final class HTMLPreview: NSObject, TextPreview {
         Task { @MainActor [weak self] in
             // Compiled once, and a moment's work: before the first page.
             let rules = await Self.rules()
-            self?.start(loading, rules: rules)
+            guard let text = self?.files.text else { return }
+            let scripts = await HTMLPageFiles.scripts(in: text)
+            self?.start(loading, rules: rules, scripts: scripts)
         }
     }
 
-    private func start(_ loading: Int, rules: WKContentRuleList?) {
+    private func start(_ loading: Int, rules: WKContentRuleList?, scripts: HTMLScripts) {
         guard loading == self.loading, let page = files.page else { return }
         accepted = Self.policy.acceptsPage(answer: answer)
         files.accepted = accepted
         told = PreviewHeldBack(isPage: true)
+        holdsBack(scripts)
         let content = webView.configuration.userContentController
         content.removeAllContentRuleLists()
         if !accepted, let rules { content.add(rules) }
         if loadedURL == page {
+            webView.evaluateJavaScript("kiriStays()", in: nil, in: .defaultClient)
             webView.reload()
         } else {
             webView.load(URLRequest(url: page))
@@ -253,13 +257,14 @@ final class HTMLPreview: NSObject, TextPreview {
         tellNotice()
     }
 
+    /// The scripts of the page, or of a frame in it.
+    fileprivate func holdsBack(_ scripts: HTMLScripts) {
+        holdsBack(PreviewHeldBack(remote: scripts.remote, scripts: scripts.any, isPage: true))
+    }
+
     fileprivate func received(_ body: Any) {
         guard let message = body as? [String: Any] else { return }
-        switch message["held"] as? String {
-        case "scripts": holdsBack(PreviewHeldBack(scripts: true, isPage: true))
-        case "remote": holdsBack(PreviewHeldBack(remote: true, isPage: true))
-        default: break
-        }
+        if message["held"] as? String == "remote" { holdsBack(PreviewHeldBack(remote: true, isPage: true)) }
         if message["ready"] as? Bool == true { becameReady() }
     }
 
@@ -374,7 +379,9 @@ final class HTMLPageFiles: NSObject, WKURLSchemeHandler {
             let read = await Self.read(file, folder: folder, outside: accepted)
             guard let self, waiting.remove(id) != nil else { return }
             switch read {
-            case .data(let data): answer(task, url, data, type: type)
+            case .data(let data):
+                answer(task, url, data, type: type)
+                if !accepted, HTMLPage.isHTML(type) { await self.owner?.holdsBack(Self.scripts(in: data)) }
             case .outside:
                 owner?.holdsBack(PreviewHeldBack(outside: true, isPage: true))
                 fail(task)
@@ -394,6 +401,8 @@ final class HTMLPageFiles: NSObject, WKURLSchemeHandler {
         guard let data = try? Data(contentsOf: file) else { return .missing }
         return .data(data)
     }
+
+    @concurrent nonisolated static func scripts(in html: Data) async -> HTMLScripts { HTMLScripts(in: html) }
 
     private func answer(_ task: any WKURLSchemeTask, _ url: URL, _ data: Data, type: String) {
         let headers = HTMLPage.headers(type: type, length: data.count, accepted: accepted)
