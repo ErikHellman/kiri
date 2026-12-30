@@ -691,7 +691,8 @@ flowchart LR
 - `HTMLPageFiles` serves the page through the `kiri-preview:` scheme, at the path of the file. The page is the text of the editor, also before a save. The other files come from the disk. They are read off the main thread.
 - `HTMLPage` (KiriMarkdown) has the rules: the content security policy, the list that blocks the internet, and the types of files that the page can load. Section 17 describes them.
 - Each change of the text loads the page again (`WKWebView.reload`). WebKit keeps the scroll position. Only one load runs at a time, and the latest text waits for it.
-- `Page/html.js` runs in Kiri's own JavaScript world. It tells Kiri when the page is there, and what Kiri holds back. It does not change the page.
+- `Page/html.js` runs in Kiri's own JavaScript world. It tells Kiri when the page is there, and that content from the internet is held back. Before a reload it removes the `#part` from the address, because WebKit goes to that part again. It does not change the page.
+- `HTMLScripts` (KiriMarkdown) reads the text of the page and finds its scripts for the notice. WebKit cannot tell this: with scripts off, its parser leaves the scripts out of the page. `HTMLScripts` does not decide what runs.
 - `DocumentTab.answerPreviewNotice` sends the answer of the user to the preview. Kiri keeps the answer for the place of the document until it quits.
 - A script that never ends blocks the web process. If the next load does not begin in 3 seconds, `HTMLPreview` makes a new web view.
 - A line of the file has no place on the page. Thus `ScrollSync` is only for Markdown.
@@ -1125,7 +1126,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change or add a formatter | `KiriKit/Sources/KiriKit/Format/`, `EditorFormat.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Page/` |
-| Change the preview of HTML files | `HTMLPreview.swift`, `KiriMarkdown/HTMLPage.swift`, `KiriMarkdown/Page/html.js` |
+| Change the preview of HTML files | `HTMLPreview.swift`, `KiriMarkdown/HTMLPage.swift`, `KiriMarkdown/HTMLScripts.swift`, `KiriMarkdown/Page/html.js` |
 | Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
 | Add a preview of a text | `TextPreview.swift` |
 | Add a setting | `Settings.swift` (`Prefs` and the pane) |

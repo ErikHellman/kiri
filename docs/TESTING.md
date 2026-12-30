@@ -85,6 +85,7 @@ cd KiriKit && swift test
 | Mails: parts, encodings, attachments, safety | `MailPageTests` |
 | Safety of the preview: links, pictures, raw HTML | `PreviewSafetyTests` |
 | The preview of HTML files: the policy, the types of files, the frames, the notice | `HTMLPageTests` |
+| The scripts that Kiri finds in the text of an HTML file | `HTMLScriptsTests` |
 | The help: the rules for its articles, the search with 130 questions, what is sent | `HelpTests`, `HelpQuestions` |
 | Tree-sitter highlighting | `SyntaxTests`, `SyntaxRunTests` (spans as runs, colors that move with an edit) |
 
