@@ -74,6 +74,21 @@ extension SelfTest {
             report(false, "Settings has the switch Reopen subfolders (\(switches))")
         }
 
+        // Show line numbers: a switch that follows the setting (only read
+        // here: a press would save it).
+        let givenNumbers = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Prefs.lineNumbersKey]
+        var values: [String?] = []
+        for shows in [true, false] {
+            setArgument(Prefs.lineNumbersKey, plist: shows)
+            await settle(150)
+            // (A switch gives its value as a number.)
+            let toggle = accessibilityElements(of: settings).first { $0.name == "Show line numbers" && $0.role == NSAccessibility.Role.checkBox.rawValue }
+            values.append((toggle?.object.perform(NSSelectorFromString("accessibilityValue"))?.takeUnretainedValue() as? NSNumber)?.stringValue)
+        }
+        setArgument(Prefs.lineNumbersKey, plist: givenNumbers)
+        await settle(50)
+        report(values == ["1", "0"], "Settings has the switch Show line numbers, which follows the setting (\(values))")
+
         await defaultAppChecks(settings)
 
         // The pointer: on a swatch its theme shows, on the next one that

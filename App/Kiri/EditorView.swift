@@ -112,6 +112,8 @@ struct EditorView: NSViewRepresentable {
     /// The document has no file yet.
     let isUntitled: Bool
     let wrapLines: Bool
+    /// View ▸ Show Line Numbers.
+    let lineNumbers: Bool
     /// Settings ▸ Editor ▸ Indentation.
     let indent: IndentStyle
     let animation: EditorAnimation
@@ -131,11 +133,13 @@ struct EditorView: NSViewRepresentable {
         c.setFont(family: fontFamily, scale: fontScale)
         c.setLanguage(language)
         c.setWrap(wrapLines)
+        tab.container.showsLineNumbers = lineNumbers
         c.setDefaultIndent(indent)
         tab.container.textView.setAnimation(animation)
         c.setCrossfade(animation != .none)
         tab.largeViewer?.view.applyFont(family: fontFamily, scale: fontScale)
         tab.largeViewer?.view.setWrap(wrapLines)
+        tab.largeViewer?.view.setLineNumbers(lineNumbers)
         tab.hexViewer?.view.applyFont(family: fontFamily, scale: fontScale)
         if tab.showsTextPreview { tab.textPreview?.restyle() }
         // (Now its font and wrapping are the settings', a position kept
