@@ -498,7 +498,7 @@ extension LineNumberGutter {
     static let foldWidth = 14.0
 
     /// Where the arrows are.
-    private var foldColumn: ClosedRange<CGFloat> { (bounds.width - 12 - Self.foldWidth + 3)...(bounds.width - 8) }
+    private var foldColumn: ClosedRange<CGFloat> { (bounds.width - Self.margin - Self.foldWidth + 3)...(bounds.width - 8) }
 
     /// The line whose arrow is at `point`.
     func foldLine(at point: NSPoint) -> Int? {

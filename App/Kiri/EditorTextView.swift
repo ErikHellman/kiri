@@ -527,8 +527,9 @@ nonisolated final class EditorLayoutManager: NSTextLayoutManager {
 }
 
 /// Line numbers for the visible part of a TextKit 2 text view, and right
-/// of them the marks of the lines changed since the last commit
-/// (`EditorChanges`).
+/// of them the arrows of folding (`EditorFolding`) and the marks of the
+/// lines changed since the last commit (`EditorChanges`). Without the
+/// numbers (`showsNumbers`), it is a narrow margin with the other two.
 final class LineNumberGutter: NSView {
     weak var textView: KiriTextView?
     var lineIndex = LineIndex()
@@ -567,6 +568,10 @@ final class LineNumberGutter: NSView {
     /// The text is of a format that folds: there is room for the arrows.
     var showsFolds = false {
         didSet { if showsFolds != oldValue { needsDisplay = true } }
+    }
+    /// The numbers show (View ▸ Show Line Numbers).
+    var showsNumbers = true {
+        didSet { if showsNumbers != oldValue { needsDisplay = true } }
     }
     private(set) var pointerIsInside = false {
         didSet { if pointerIsInside != oldValue, showsFolds { needsDisplay = true } }
@@ -638,8 +643,14 @@ final class LineNumberGutter: NSView {
         hoveredFold = nil
     }
 
+    /// Right of the numbers: a little room, and the marks of changed lines.
+    /// All there is without the numbers, so that the text doesn't move when
+    /// its first mark comes.
+    static let margin = 12.0
+
     /// Wide enough for the largest line number, with room on both sides.
     var requiredWidth: CGFloat {
+        guard showsNumbers else { return Self.margin + foldRoom }
         let digits = max(3, String(lineIndex.lineCount).count)
         let w = (String(repeating: "8", count: digits) as NSString).size(withAttributes: [.font: font]).width
         return ceil(w) + 22 + foldRoom
@@ -649,13 +660,15 @@ final class LineNumberGutter: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let textView else { return }
-        let numbersEnd = bounds.width - 12 - foldRoom
+        let numbersEnd = bounds.width - Self.margin - foldRoom
         if changes?.isEmpty == false { drawChanges(visibleRows(), dirtyRect: dirtyRect) }
+        guard showsNumbers || showsFolds else { return }
         let muted: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.gutter)]
         let current: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.fg)]
         let withCaret: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.honey(Honey.accentInk)]
         textView.forEachVisibleLine(lineIndex: lineIndex) { line, top, height, baseline in
             if showsFolds { drawFolds(line, middle: top + height / 2) }
+            guard showsNumbers else { return }
             let s = String(line + 1) as NSString
             let attrs = caretLines.contains(line) ? withCaret : line == currentLine ? current : muted
             let size = s.size(withAttributes: attrs)
@@ -730,6 +743,15 @@ final class EditorContainerView: NSView {
             guard showsBlame != oldValue else { return }
             blameGutter.isHidden = !showsBlame
             updateBlameWidth()
+        }
+    }
+    /// The line numbers show (View ▸ Show Line Numbers).
+    var showsLineNumbers: Bool {
+        get { gutter.showsNumbers }
+        set {
+            guard newValue != gutter.showsNumbers else { return }
+            gutter.showsNumbers = newValue
+            updateGutterWidth()
         }
     }
     nonisolated(unsafe) private var themeObserver: NSObjectProtocol?

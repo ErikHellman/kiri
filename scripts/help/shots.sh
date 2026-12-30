@@ -322,7 +322,7 @@ run() {
   TZ=UTC "$app/Contents/MacOS/Kiri" "$@" ${more[@]+"${more[@]}"} \
     -KiriHelpShots "$png" -KiriHelpShot "$article" -KiriHelpShotWait "$seconds" \
     -ApplePersistenceIgnoreState YES -SUEnableAutomaticChecks NO -SUAutomaticallyUpdate NO \
-    -theme light -colorTheme "${theme:-honey}" -textScale 1 -motion full -wrapLines YES -sidebarWidth 210 \
+    -theme light -colorTheme "${theme:-honey}" -textScale 1 -motion full -wrapLines YES -lineNumbers YES -sidebarWidth 210 \
     -previewExternalContent ask -keyboardShortcuts '{}' -AppleLanguages '(en)' -AppleLocale en_US \
     > "$work/$article.log" 2>&1 &
   pid=$!
