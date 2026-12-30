@@ -39,16 +39,23 @@ public enum MarkdownPage {
         }
 
         /// The CSS that sets the page's colors (`--fg`, `--syn-keyword`…)
-        /// and sizes.
+        /// and sizes. On paper the colors are always the light ones, and
+        /// the text is the same size whatever the editor's is.
         public var css: String {
-            var out = ":root {\n  color-scheme: \(dark ? "dark" : "light");\n"
-            for (name, token) in Honey.allTokens {
-                out += "  --\(name): \(Self.hex(theme[token].value(dark: dark, highContrast: highContrast)));\n"
-            }
+            var out = ":root {\n" + colors(dark: dark)
             let family = codeFont.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "\\", with: "")
             out += "  --mono: \(family.isEmpty ? "" : "\"\(family)\", ")ui-monospace, \"SF Mono\", Menlo, monospace;\n"
             out += "  --page-width: \(width.css);\n"
             out += "  --scale: \(textScale);\n}\n"
+            out += "@media print {\n:root {\n" + colors(dark: false) + "  --page-width: none;\n  --scale: 1;\n}\n}\n"
+            return out
+        }
+
+        private func colors(dark: Bool) -> String {
+            var out = "  color-scheme: \(dark ? "dark" : "light");\n"
+            for (name, token) in Honey.allTokens {
+                out += "  --\(name): \(Self.hex(theme[token].value(dark: dark, highContrast: highContrast)));\n"
+            }
             return out
         }
 

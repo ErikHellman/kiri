@@ -114,6 +114,21 @@ import Testing
         #expect(!odd.hasChanges)
     }
 
+    /// Kiri gave a command a key that the person uses for another one.
+    @Test func aLateKeyLeavesThePersonsKeysAlone() {
+        let stored = ["swap": "cmd+g"]
+        let table = ShortcutTable(defaults: defaults, stored: stored, late: [Command.findNext, .save])
+        #expect(table[.swap] == KeyCombo("g", .command))
+        #expect(table[.findNext] == nil)
+        #expect(table[.save] == KeyCombo("s", .command) && !table.isChanged(.save))
+        #expect(table.conflicts(in: Command.allCases).isEmpty)
+        // A command that isn't late shares the key, as the person left it.
+        #expect(ShortcutTable(defaults: defaults, stored: stored)[.findNext] == KeyCombo("g", .command))
+        // And what the person chose for the late command stays.
+        let chosen = ShortcutTable(defaults: defaults, stored: ["swap": "cmd+g", "findNext": "cmd+e"], late: [Command.findNext])
+        #expect(chosen[.findNext] == KeyCombo("e", .command))
+    }
+
     @Test func conflictsAreTheCommandsThatShareAKey() {
         var table = ShortcutTable(defaults: defaults)
         #expect(table.conflicts(in: Command.allCases).isEmpty)

@@ -67,6 +67,18 @@ final class RichTextPreview: NSObject, TextPreview, NSTextViewDelegate {
         }
     }
 
+    /// The text on white paper, in its own colors, as wide as the paper.
+    func printView(for info: NSPrintInfo) -> NSView {
+        let view = NSTextView(frame: NSRect(origin: .zero, size: info.room))
+        view.appearance = NSAppearance(named: .aqua)
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        view.isVerticallyResizable = true
+        if let storage = text.textStorage { view.textStorage?.setAttributedString(storage) }
+        view.sizeToFit()
+        return view
+    }
+
     private static var message: NSAttributedString {
         NSAttributedString(string: "This RTF is damaged, and can’t be shown. Its text is under Text.",
                            attributes: [.font: NSFont.honeyNunito(size: 14, weight: .semibold), .foregroundColor: NSColor.honey(Honey.fg)])

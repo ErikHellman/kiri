@@ -77,6 +77,8 @@ final class ImageViewer: MediaContent {
 
     var view: NSView { root }
     var keyView: NSView { canvas }
+    /// What shows (of an animation, the frame that does), and its size in points.
+    var picture: (image: CGImage, size: CGSize)? { canvas.image.map { ($0, size) } }
 
     // MARK: Reading
 

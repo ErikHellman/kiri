@@ -26,6 +26,8 @@ struct KiriCommands: Commands {
     /// shortcut list, `ShortcutCommand.info`, reads them from anywhere.)
     nonisolated static let paletteTitle = "Command Palette…"
     nonisolated static let goToFileTitle = "Go to File…"
+    /// File ▸ Print… (`Printing`).
+    nonisolated static let printTitle = "Print…"
     /// Format ▸ Choose Language…: the language picker (⌃⌘L).
     nonisolated static let chooseLanguageTitle = "Choose Language…"
     /// The menus whose choices the palette shows while the selection is
@@ -210,6 +212,17 @@ struct KiriCommands: Commands {
             Button("Revert to Saved", systemImage: "arrow.counterclockwise") { document?.revertToSaved(nil) }
                 .keyboardShortcut(Keys.revertToSaved)
                 .disabled(document?.place == nil || tabs?.dirty != true)
+        }
+
+        // (Print alone: the print window has the paper and its direction, so
+        // there is no Page Setup.)
+        CommandGroup(replacing: .printItem) {
+            Button(Self.printTitle, systemImage: "printer") {
+                guard let tab else { return }
+                Task { await tab.printShown() }
+            }
+            .keyboardShortcut(Keys.print)
+            .disabled(tab?.printable == nil)
         }
 
         // Edit: Find and Transformations, written out instead of taken from

@@ -232,10 +232,18 @@
 
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-  /** Mermaid in Honey: the theme's tokens as its theme variables. */
-  const mermaidConfig = () => {
-    const dark = document.documentElement.style.colorScheme === "dark"
-      || getComputedStyle(document.documentElement).colorScheme === "dark";
+  const isDark = () => getComputedStyle(document.documentElement).colorScheme === "dark";
+
+  /** A token of the theme as it is on paper (the print rule of `MarkdownPage.Style`). */
+  const paperCSS = (name) => {
+    for (const rule of document.getElementById("kiri-style").sheet.cssRules) {
+      if (rule.media?.mediaText === "print") return rule.cssRules[0].style.getPropertyValue(name).trim();
+    }
+    return css(name);
+  };
+
+  /** Mermaid in Honey: the theme's tokens (read with `css`) as its theme variables. */
+  const mermaidConfig = (css, dark) => {
     const v = {
       darkMode: dark,
       background: "transparent",
@@ -293,30 +301,35 @@
                          HTML_INTEGRATION_POINTS: { foreignobject: true }, RETURN_DOM_FRAGMENT: true };
 
   let drawn = 0;
+  /** The drawing of a diagram, with the id `id`. */
+  const drawing = async (source, id) => {
+    const { svg } = await window.mermaid.render(id, source.textContent);
+    // Mermaid's drawing is markup made from the file's text, so it goes
+    // through DOMPurify (with Mermaid's own settings) and comes back as
+    // nodes, never straight into the page as HTML.
+    return DOMPurify.sanitize(svg, purifyConfig);
+  };
+
   const drawMermaid = async () => {
     const figures = Array.from(document.querySelectorAll("figure.mermaid"));
     if (!figures.length) return true;
     if (!window.mermaid || !window.DOMPurify) return false;
     try { await document.fonts.ready; } catch (e) { /* draw anyway */ }
-    window.mermaid.initialize(mermaidConfig());
+    window.mermaid.initialize(mermaidConfig(css, isDark()));
     for (const figure of figures) {
       const source = figure.querySelector(".mermaid-source");
       if (!source) continue;
       const id = "kiri-mermaid-" + (++drawn);
       try {
-        const { svg } = await window.mermaid.render(id, source.textContent);
-        // Mermaid's drawing is markup made from the file's text, so it goes
-        // through DOMPurify (with Mermaid's own settings) and comes back as
-        // nodes, never straight into the page as HTML.
-        const drawing = DOMPurify.sanitize(svg, purifyConfig);
-        for (const old of figure.querySelectorAll("svg, .mermaid-error")) old.remove();
-        figure.prepend(drawing);
+        const svg = await drawing(source, id);
+        for (const old of figure.querySelectorAll("svg, .mermaid-error, .mermaid-paper")) old.remove();
+        figure.prepend(svg);
         figure.classList.add("drawn");
         figure.classList.remove("failed");
       } catch (e) {
         document.getElementById(id)?.remove();
         document.getElementById("d" + id)?.remove();
-        for (const old of figure.querySelectorAll("svg, .mermaid-error")) old.remove();
+        for (const old of figure.querySelectorAll("svg, .mermaid-error, .mermaid-paper")) old.remove();
         const error = document.createElement("p");
         error.className = "mermaid-error";
         error.textContent = "This diagram has a mistake: " + String((e && e.message) || e).split("\n")[0];
@@ -328,6 +341,38 @@
     return true;
   };
 
+  // MARK: Printing
+
+  // The page prints as it is, with the print rules of its styles. Only the
+  // diagrams of a dark theme can't change their colors by a style: each gets
+  // a second drawing in the light colors, which shows on paper only.
+
+  const removePaperDrawings = () => {
+    for (const old of document.querySelectorAll(".mermaid-paper")) old.remove();
+  };
+
+  const drawForPaper = async () => {
+    removePaperDrawings();
+    if (!isDark() || !window.mermaid || !window.DOMPurify) return;
+    const figures = document.querySelectorAll("figure.mermaid.drawn");
+    if (!figures.length) return;
+    window.mermaid.initialize(mermaidConfig(paperCSS, false));
+    for (const figure of figures) {
+      const source = figure.querySelector(".mermaid-source");
+      const id = "kiri-mermaid-" + (++drawn);
+      try {
+        const paper = document.createElement("div");
+        paper.className = "mermaid-paper";
+        paper.append(await drawing(source, id));
+        figure.append(paper);
+      } catch (e) {
+        // (It prints as it shows.)
+        document.getElementById(id)?.remove();
+        document.getElementById("d" + id)?.remove();
+      }
+    }
+    window.mermaid.initialize(mermaidConfig(css, true));
+  };
 
   // MARK: Zooming diagrams and pictures
 
@@ -677,6 +722,12 @@
       followed = { line, rest };
       goTo(followed);
     },
+    /** Before the page prints, and after it. */
+    async startPrinting() {
+      await drawForPaper();
+      return true;
+    },
+    endPrinting: removePaperDrawings,
     /** Where the page is, for the self-test. */
     place: () => Object.assign(placeNow(), { y: window.scrollY, end: pageEnd() }),
     /**

@@ -282,8 +282,9 @@ final class PageOverlay: NSView {
     }
 }
 
-/// Draws some of a page's annotations as large as they show.
-private final class AnnotationsView: NSView {
+/// Draws some of a page's annotations as large as they show. (On paper,
+/// `SheetPrintView` draws them with the same code.)
+final class AnnotationsView: NSView {
     private let page: PDFPage
     let annotations: [PDFAnnotation]
     /// Under the text, where the highlights' color is. (Over it, a

@@ -107,6 +107,8 @@ final class MediaViewer {
     var keyView: NSView { content.keyView }
     /// The PDF's viewer, when it is one.
     var pdf: PDFViewer? { content as? PDFViewer }
+    /// The picture, when it is one and shows: for a print job.
+    var picture: (image: CGImage, size: CGSize)? { (content as? ImageViewer)?.picture }
     /// The list of a program's symbols, when it is one.
     var program: ProgramViewer? { content as? ProgramViewer }
 
