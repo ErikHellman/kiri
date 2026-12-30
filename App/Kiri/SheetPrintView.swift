@@ -12,9 +12,13 @@ final class SheetPrintView: NSView {
     private let size: (Int) -> CGSize
     /// Draws one, from its bottom left corner.
     private let drawing: (Int, CGContext) -> Void
-    /// The paper inside its margins, at full scale and in the view.
+    /// The paper inside its margins, which is a page of the view.
     private var room = CGSize.zero
+    /// Where that begins, from the bottom left corner of the paper.
+    private var corner = NSPoint.zero
     private var scale: CGFloat = 1
+    /// The same at the scale of the print window: `draw` makes it as large as
+    /// the paper. (macOS scales only a view that it cuts into pages itself.)
     private var sheet: CGSize { CGSize(width: room.width / scale, height: room.height / scale) }
 
     init(_ image: CGImage, size: CGSize) {
@@ -45,20 +49,25 @@ final class SheetPrintView: NSView {
     override func knowsPageRange(_ range: NSRangePointer) -> Bool {
         if let info = NSPrintOperation.current?.printInfo {
             room = info.room
+            corner = NSPoint(x: info.leftMargin, y: info.bottomMargin)
             scale = info.scalingFactor > 0 ? info.scalingFactor : 1
-            setFrameSize(NSSize(width: sheet.width, height: sheet.height * CGFloat(count)))
+            setFrameSize(NSSize(width: room.width, height: room.height * CGFloat(count)))
         }
         range.pointee = NSRange(location: 1, length: count)
         return true
     }
 
     override func rectForPage(_ page: Int) -> NSRect {
-        NSRect(x: 0, y: CGFloat(page - 1) * sheet.height, width: sheet.width, height: sheet.height)
+        NSRect(x: 0, y: CGFloat(page - 1) * room.height, width: room.width, height: room.height)
     }
 
+    /// (By itself macOS moves a page off the edge that the printer can't
+    /// reach, and cuts as much from its other side.)
+    override func locationOfPrintRect(_ rect: NSRect) -> NSPoint { corner }
+
     override func draw(_ dirtyRect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext, sheet.height > 0 else { return }
-        let first = max(0, Int((dirtyRect.minY + 0.5) / sheet.height)), last = min(count - 1, Int((dirtyRect.maxY - 0.5) / sheet.height))
+        guard let context = NSGraphicsContext.current?.cgContext, room.height > 0 else { return }
+        let first = max(0, Int((dirtyRect.minY + 0.5) / room.height)), last = min(count - 1, Int((dirtyRect.maxY - 0.5) / room.height))
         guard first <= last else { return }
         for index in first...last { draw(index, in: context) }
     }
@@ -72,8 +81,8 @@ final class SheetPrintView: NSView {
         context.saveGState()
         defer { context.restoreGState() }
         // From the bottom left corner of the page, up.
-        context.translateBy(x: 0, y: CGFloat(index + 1) * sheet.height)
-        context.scaleBy(x: 1, y: -1)
+        context.translateBy(x: 0, y: CGFloat(index + 1) * room.height)
+        context.scaleBy(x: scale, y: -scale)
         context.clip(to: CGRect(origin: .zero, size: sheet))
         context.translateBy(x: place.minX, y: place.minY)
         if turned {

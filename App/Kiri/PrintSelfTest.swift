@@ -91,7 +91,7 @@ extension SelfTest {
         private let bytes: [UInt8]
 
         init(_ page: PDFPage, box: PDFDisplayBox = .mediaBox) {
-            let size = page.bounds(for: box).size, wide = Int(size.width), high = Int(size.height)
+            let size = page.bounds(for: box).size, wide = Int(size.width.rounded()), high = Int(size.height.rounded())
             var bytes = [UInt8](repeating: 255, count: wide * high * 4)
             bytes.withUnsafeMutableBytes { bytes in
                 let context = CGContext(data: bytes.baseAddress, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4,
@@ -136,6 +136,12 @@ extension SelfTest {
         private static func channels(_ color: UInt32) -> [Int] { [Int(color >> 16 & 255), Int(color >> 8 & 255), Int(color & 255)] }
     }
 
+    /// (macOS makes 595 × 842 the exact size, which has a fraction.)
+    private static func isA4(_ page: PDFPage) -> Bool {
+        let size = page.bounds(for: .mediaBox).size
+        return abs(size.width - 595) < 0.5 && abs(size.height - 842) < 0.5
+    }
+
     private static func light(_ token: Honey.Token) -> UInt32 { Honey.theme[token].value(dark: false, highContrast: false) & 0xFFFFFF }
 
     /// File ▸ Print… as the menu has it for the tab.
@@ -171,7 +177,7 @@ extension SelfTest {
         guard let pdf = await printed(tab, "text", in: folder), let first = pdf.page(at: 0) else { report(false, "a text prints"); return }
         let count = pdf.pageCount, text = (0..<count).map { pdf.page(at: $0)?.string ?? "" }
         let all = text.joined(separator: "\n")
-        report(count == 3 && first.bounds(for: .mediaBox).size == CGSize(width: 595, height: 842), "150 lines take three pages of A4 (\(count), \(first.bounds(for: .mediaBox)))")
+        report(count == 3 && isA4(first), "150 lines take three pages of A4 (\(count), \(first.bounds(for: .mediaBox)))")
         report(text.indices.allSatisfy { text[$0].contains("Greeter.swift") && text[$0].contains("Page \($0 + 1) of \(count)") },
                "each page has the name of the file and its number")
         let missing = (1...140).filter { !all.contains("let value\($0) = \($0)\n") } + (1...60).filter { !all.contains("word\($0)") }
@@ -202,9 +208,11 @@ extension SelfTest {
 
         // At half the size.
         if let half = await printed(tab, "text half", in: folder, set: { $0.printInfo.scalingFactor = 0.5 }), let page = half.page(at: 0) {
-            let picture = Picture(page).inked
-            report(half.pageCount == 1 && picture.minX >= 44 && picture.maxX <= 552 && picture.maxY <= 794,
-                   "at 50% more goes on a page (\(half.pageCount), \(picture))")
+            let picture = Picture(page).inked, all = (0..<half.pageCount).map { half.page(at: $0)?.string ?? "" }.joined(separator: "\n") + "\n"
+            let missing = (1...140).filter { !all.contains("let value\($0) = \($0)\n") }
+            report(half.pageCount == 2 && missing.isEmpty && page.string?.contains("let value100 = 100") == true && page.string?.contains("Page 1 of 2") == true,
+                   "at 50% two times as much goes on a page (\(half.pageCount), missing \(missing))")
+            report(picture.minX >= 44 && picture.maxX > 540 && picture.maxX <= 552 && picture.maxY > 700 && picture.maxY <= 794, "and it is as large as the paper (\(picture))")
         } else {
             report(false, "a text prints at 50%")
         }
@@ -306,9 +314,9 @@ extension SelfTest {
         tab.window?.tabs.togglePreviewBeside(source: .menu)
         await waitFor { tab.previewsBeside && tab.textPreview?.view.window != nil }
         await settle(300)
-        tab.window?.makeFirstResponder(tab.container.textView)
+        _ = tab.window?.makeFirstResponder(tab.container.textView)
         let text = tab.printable
-        tab.window?.makeFirstResponder(preview.keyView)
+        _ = tab.window?.makeFirstResponder(preview.keyView)
         report(tab.previewsBeside && text == .text && tab.printable == .preview, "with the preview beside the text, the side with the keyboard prints")
         tab.window?.tabs.endSplit()
         closeTab(of: tab.document)
@@ -332,7 +340,7 @@ extension SelfTest {
             await setAppearance(.darkAqua, tab)
             guard let pdf = await printed(tab, name, in: folder), let first = pdf.page(at: 0) else { report(false, "\(name) prints"); continue }
             let all = (0..<pdf.pageCount).map { pdf.page(at: $0)?.string ?? "" }.joined(separator: "\n"), picture = Picture(first)
-            report(all.contains(says) && picture.white > 0.3 && picture.dark < 0.12, "\(name) prints on white paper (\(pdf.pageCount) pages, white \(picture.white), dark \(picture.dark))")
+            report((says.isEmpty || all.contains(says)) && picture.white > 0.3 && picture.dark < 0.12, "\(name) prints on white paper (\(pdf.pageCount) pages, white \(picture.white), dark \(picture.dark))")
             switch name {
             case "page.html":
                 report(pdf.pageCount >= 2 && all.contains("Line 80 of the page") && !all.contains("Only on the screen"), "all of it, with its own styles for paper")
@@ -421,8 +429,16 @@ extension SelfTest {
             report(yellow > 1500 && red > 2500 && note > 40, "the annotations of page \(index + 1) are on paper (highlight \(yellow), square \(red), note \(note))")
         }
         // The black bar under the highlight shows through it.
-        let bar = pictures[0][297, 419], beside = pictures[0][220, 428]
+        let bar = pictures[0][297, 419], beside = pictures[0][220, 419]
         report(Picture.near(bar, 0, 60) && Picture.near(beside, 0xE6E600, 60), "the words show through a highlight (\(String(bar, radix: 16)), \(String(beside, radix: 16)))")
+
+        if let half = await printed(tab, "pdf half", in: folder, set: { $0.printInfo.scalingFactor = 0.5 }), let page = half.page(at: 0) {
+            let picture = Picture(page)
+            report(half.pageCount == 5 && corners(picture) == "-gb-" && abs(picture.inked.width - 297) <= 2 && abs(picture.inked.midX - 297) <= 2 && abs(picture.inked.midY - 421) <= 2,
+                   "at 50% a page is half as large, in the middle (\(picture.inked))")
+        } else {
+            report(false, "a PDF prints at 50%")
+        }
 
         // Its owner says that it is not for paper.
         document.updateChangeCount(.changeCleared)

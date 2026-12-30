@@ -31,7 +31,7 @@ final class SyntaxHighlighter {
     var boldFont: NSFont = .monospacedSystemFont(ofSize: 13, weight: .bold)
 
     /// Files bigger than this skip Tree-sitter and use the fallback lexer.
-    static let treeSitterLimit = 10 * 1024 * 1024
+    nonisolated static let treeSitterLimit = 10 * 1024 * 1024
     /// Extra text colored above and below the viewport, in UTF-16 units.
     static let margin = 4000
     /// Longer texts (UTF-16 units) are colored only where they are visible.

@@ -126,7 +126,12 @@ private final class PrintRun: NSObject {
         }
     }
 
-    @objc private func didRun(_ operation: NSPrintOperation, success: Bool, info: UnsafeMutableRawPointer?) {
+    /// (A web view prints on a thread of its own, and this is called there.)
+    @objc private nonisolated func didRun(_ operation: NSPrintOperation, success: Bool, info: UnsafeMutableRawPointer?) {
+        Task { @MainActor in finish(success) }
+    }
+
+    private func finish(_ success: Bool) {
         done?.resume(returning: success)
         done = nil
     }

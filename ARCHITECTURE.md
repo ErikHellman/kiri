@@ -756,6 +756,8 @@ flowchart LR
 - `PrintedText` is a copy of the text with its colors, made off the main thread. `TextPrintView` cuts it into rows for the paper of the print window, and again for another paper. The letters of a font of the editor have one width, so `PrintRow` only counts them. Core Text measures only the rows with other characters. A page is drawn when macOS asks for it.
 - A web preview prints the page that shows, so Kiri makes no second page. `MarkdownPage.Style.css` has the light colors in an `@media print` rule, and `preview.css` has the layout for paper. The colors of a Mermaid diagram cannot change with a style. Thus `kiriPreview.startPrinting` draws the diagrams of a dark theme again in light colors, for the paper only.
 - `WKWebView` prints empty pages if its print view has no frame, or if the operation starts with `run()`. `PrintRun` uses `runModal(for:)` for all jobs.
+- A web view prints on a thread of its own, and macOS calls the end of the job there. Thus `PrintRun.didRun` is `nonisolated`.
+- macOS does not scale a view that makes its own pages. `TextPrintView` and `SheetPrintView` apply the scale of the print window themselves.
 - `SheetPrintView` draws a page of a PDF without the annotations of PDFKit, and then draws them with `AnnotationsView`, as the overlay on the screen does.
 - The commands in `ShortcutCommand.late` got their key in a later version. If the user gave this key to another command before, `ShortcutTable` leaves it there.
 

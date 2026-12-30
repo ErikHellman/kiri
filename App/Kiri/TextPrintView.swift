@@ -55,12 +55,18 @@ final class TextPrintView: NSView {
     private let rowHeight: CGFloat
     private let paragraph: CTParagraphStyle
 
+    /// The room for the text on a page. At a smaller scale it is larger than
+    /// the paper: `draw` makes it as large as the paper again. (macOS scales
+    /// only a view that it cuts into pages itself.)
     private struct Paper: Equatable {
         let size: CGSize
+        let scale: CGFloat
         var width: CGFloat { size.width }
         var height: CGFloat { size.height }
+        /// A page in the view.
+        var page: CGSize { CGSize(width: width * scale, height: height * scale) }
     }
-    private var paper = Paper(size: .zero)
+    private var paper = Paper(size: .zero, scale: 1)
     private(set) var rows: [PrintRow] = []
     private var rowsPerPage = 1
     var pageCount: Int { PrintLayout.pages(rows: rows.count, perPage: rowsPerPage) }
@@ -107,14 +113,14 @@ final class TextPrintView: NSView {
     }
 
     override func rectForPage(_ page: Int) -> NSRect {
-        NSRect(x: 0, y: CGFloat(page - 1) * paper.height, width: paper.width, height: paper.height)
+        NSRect(x: 0, y: CGFloat(page - 1) * paper.page.height, width: paper.page.width, height: paper.page.height)
     }
 
     /// Cuts the text for the paper of `info`. At a smaller scale more goes
     /// on a page.
     func layOut(for info: NSPrintInfo) {
         let room = info.room, scale = info.scalingFactor > 0 ? info.scalingFactor : 1
-        let new = Paper(size: CGSize(width: floor(room.width / scale), height: floor(room.height / scale)))
+        let new = Paper(size: CGSize(width: floor(room.width / scale), height: floor(room.height / scale)), scale: scale)
         if new != paper {
             paper = new
             let width = max(letter, paper.width - numbersWidth)
@@ -124,26 +130,33 @@ final class TextPrintView: NSView {
                 CTTypesetterSuggestLineBreak(CTTypesetterCreateWithAttributedString(attributed(range)), 0, Double(width))
             }
         }
-        setFrameSize(NSSize(width: paper.width, height: paper.height * CGFloat(pageCount)))
+        setFrameSize(NSSize(width: paper.page.width, height: paper.page.height * CGFloat(pageCount)))
     }
 
     // MARK: Drawing
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext, paper.height > 0 else { return }
-        let first = max(0, Int(dirtyRect.minY / paper.height)), last = min(pageCount - 1, Int((dirtyRect.maxY - 0.5) / paper.height))
+        let height = paper.page.height
+        let first = max(0, Int((dirtyRect.minY + 0.5) / height)), last = min(pageCount - 1, Int((dirtyRect.maxY - 0.5) / height))
         guard first <= last else { return }
-        for page in first...last { draw(page: page, in: context) }
+        for page in first...last {
+            context.saveGState()
+            context.translateBy(x: 0, y: CGFloat(page) * height)
+            context.scaleBy(x: paper.scale, y: paper.scale)
+            draw(page: page, in: context)
+            context.restoreGState()
+        }
     }
 
+    /// Draws one from the top of the paper.
     private func draw(page: Int, in context: CGContext) {
-        let top = CGFloat(page) * paper.height
-        drawHead(page: page, top: top)
+        drawHead(page: page)
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         let start = page * rowsPerPage
         for index in start..<max(start, min(rows.count, start + rowsPerPage)) {
             let row = rows[index]
-            let baseline = top + Self.headHeight + CGFloat(index - start) * rowHeight + ceil(font.ascender)
+            let baseline = Self.headHeight + CGFloat(index - start) * rowHeight + ceil(font.ascender)
             if numbersWidth > 0, row.isFirst {
                 let number = NSAttributedString(string: String(row.line + 1), attributes: [.font: numberFont, .foregroundColor: numberColor])
                 let line = CTLineCreateWithAttributedString(number)
@@ -156,15 +169,15 @@ final class TextPrintView: NSView {
         }
     }
 
-    private func drawHead(page: Int, top: CGFloat) {
+    private func drawHead(page: Int) {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingMiddle
         let font = NSFont.systemFont(ofSize: 8.5)
         let number = NSAttributedString(string: "Page \(page + 1) of \(pageCount)", attributes: [.font: font, .foregroundColor: quiet])
         let size = number.size()
-        number.draw(at: NSPoint(x: paper.width - ceil(size.width), y: top))
+        number.draw(at: NSPoint(x: paper.width - ceil(size.width), y: 0))
         NSAttributedString(string: name, attributes: [.font: font, .foregroundColor: quiet, .paragraphStyle: style])
-            .draw(in: NSRect(x: 0, y: top, width: max(0, paper.width - ceil(size.width) - 20), height: ceil(size.height)))
+            .draw(in: NSRect(x: 0, y: 0, width: max(0, paper.width - ceil(size.width) - 20), height: ceil(size.height)))
     }
 
     /// A part of the text, with its colors.
