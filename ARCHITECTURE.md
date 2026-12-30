@@ -119,7 +119,7 @@ Rules for dependencies:
 | Bytes and programs | `HexFile` (reads bytes, keeps the changes, saves), `HexText` (offsets, digits, copied text), `ProgramFile` (what a program is), `MachO`, `ELF`, `PE`, `StaticLibrary` (the readers), `SymbolList` (filter and sort) |
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff), `GitState` (branch and uncommitted changes), `GitStatus` (parser, the mark of each file and folder), `GitFilters` (the programs that a repository names) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
-| Layout arithmetic | `TabLayout`, `SplitLayout`, `ScrollPlace` (a place in a text and in its preview), `LineScroll` (scrolling through wrapped lines in the viewer for large files), `SidebarLayout`, `TextZoomScale`, `StatusText`, `TitleBarAction` (what a double-click on a title bar does) |
+| Layout arithmetic | `TabLayout`, `SplitLayout`, `ScrollPlace` (a place in a text and in its preview), `LineScroll` (scrolling through wrapped lines in the viewer for large files), `SidebarLayout`, `TextZoomScale`, `StatusText`, `TitleBarAction` (what a double-click on a title bar does), `PrintLayout` (the place of a page on paper, and the rows of a printed text) |
 | Folder and position | `FolderChanges`, `FolderChangeSet`, `RecentList`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
 | Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes`, `DefaultAppFiles` (the files that Kiri can become the default app for, and the apps for Undo) |
 | Resources | `ResourceBundle` (the resource bundle of a module, or nil when the app is gone from its place) |
@@ -739,6 +739,26 @@ flowchart LR
 - `EditorModel.tableStatus` has the separator and the number of rows for the status bar.
 - The separator, the header choice, the sort, the filters and the column widths belong to the tab. Kiri does not store them, and the file does not change.
 
+### Printing
+
+```mermaid
+flowchart LR
+    Cmd["File ▸ Print…"] --> Tab["DocumentTab.printShown<br/>Printing.swift"]
+    Tab -- "text" --> TP["PrintedText, TextPrintView<br/>PrintRow in KiriKit"]
+    Tab -- "preview" --> Web["WKWebView.printOperation<br/>print rules of the page"]
+    Tab -- "PDF, picture" --> SP["SheetPrintView<br/>PrintLayout in KiriKit"]
+    TP --> Op["NSPrintOperation<br/>print window of macOS"]
+    Web --> Op
+    SP --> Op
+```
+
+- `DocumentTab.printable` says what of a tab prints, or nil. The menu item is off for nil.
+- `PrintedText` is a copy of the text with its colors, made off the main thread. `TextPrintView` cuts it into rows for the paper of the print window, and again for another paper. The letters of a font of the editor have one width, so `PrintRow` only counts them. Core Text measures only the rows with other characters. A page is drawn when macOS asks for it.
+- A web preview prints the page that shows, so Kiri makes no second page. `MarkdownPage.Style.css` has the light colors in an `@media print` rule, and `preview.css` has the layout for paper. The colors of a Mermaid diagram cannot change with a style. Thus `kiriPreview.startPrinting` draws the diagrams of a dark theme again in light colors, for the paper only.
+- `WKWebView` prints empty pages if its print view has no frame, or if the operation starts with `run()`. `PrintRun` uses `runModal(for:)` for all jobs.
+- `SheetPrintView` draws a page of a PDF without the annotations of PDFKit, and then draws them with `AnnotationsView`, as the overlay on the screen does.
+- The commands in `ShortcutCommand.late` got their key in a later version. If the user gave this key to another command before, `ShortcutTable` leaves it there.
+
 ## 9. Git
 
 `GitRunner` starts git as a subprocess. KiriKit parses the output (`GitBlame`, `GitState`, `GitStatus`) and compares the lines (`GitChanges`).
@@ -991,7 +1011,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Mails | The same page and rules as the Markdown preview. The scripts, forms and frames of a mail are removed. Pictures from the internet wait for the user |
 | Programs, fonts, certificates and other files that Kiri reads itself | The readers check each offset, size and count, and have limits. The unit tests give them damaged files. A program never runs. Fonts go to CoreText, which is part of macOS |
 | Links in a preview | A link that opens another app, or a program, asks first (`DocumentLink`). A link to a note (`[[Note]]`) finds only files beside the document and in the folder of the window. If the file is not Markdown, the rules of `DocumentLink` apply |
-| PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
+| PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the permissions to copy and to print. It never stores a password |
 | Documents of Office and iWork | Quick Look draws them, and macOS decides what it loads. In tests it loaded no picture and no template from the network. A web link opens in the browser without a question. Links to files, to mail and to other apps did nothing. Kiri opens the web links that its listener sees (`http` and `https` only, and only after a real click). Kiri does not see other links before they open, because the public API has no call for it. An iWork file from before 2013 shows a PDF in another process: `DocumentShield` takes all clicks on it. Kiri does not get the password |
 | The help | Its page has the policy of the Markdown preview and runs no script. A web link opens in the browser |
 | Mermaid diagrams | DOMPurify cleans the result. The page shows it as an image |
@@ -1021,7 +1041,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Time between two recovery copies of a text of 50 MB or more | 30 s | `KiriDocument` |
 | Lines from which Kiri calculates the width of a text that does not wrap | 5,000 | `EditorController` |
 | Text over the caret in which Return looks for a code fence / lines in which it looks for the list | 262,144 UTF-16 units / 500 | `MarkdownEditing` |
-| Tree-sitter limit, then the fallback lexer | 10 MB | `SyntaxHighlighter` |
+| Tree-sitter limit, then the fallback lexer | 10 MB | `SyntaxHighlighter`, `PrintedText` |
 | Time limit for one parse | 2 s | `SyntaxEngine` |
 | Colors out of sight: largest text / one piece | 1,048,576 / 16,384 UTF-16 units | `SyntaxHighlighter` |
 | Colors out of sight after typing and scrolling stop | 0.25 s | `SyntaxHighlighter` |
@@ -1137,6 +1157,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Page/` |
 | Change the links to notes | `KiriMarkdown/WikiLink.swift`, `NoteLink.swift` |
 | Change the preview of HTML files | `HTMLPreview.swift`, `KiriMarkdown/HTMLPage.swift`, `KiriMarkdown/HTMLScripts.swift`, `KiriMarkdown/Page/html.js` |
+| Change what prints, and how | `Printing.swift`, `TextPrintView.swift`, `SheetPrintView.swift`, `PrintLayout.swift`, the `@media print` rules of `KiriMarkdown/Page/preview.css` |
 | Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
 | Add a preview of a text | `TextPreview.swift` |
 | Add a setting | `Settings.swift` (`Prefs` and the pane) |

@@ -65,6 +65,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 - **Word, Excel, PowerPoint, Pages, Numbers and Keynote documents**, read-only, as Quick Look of macOS shows them.
 - **Files on other computers.** Open, edit and save files and folders over SSH, with the hosts and keys that your `ssh` already uses. Follow a live log. Save with sudo when the host asks for it.
 - **PDFs** with find, Go to Page and links. Mark the text, add notes and text boxes, draw with a pen, and save it all in the file.
+- **Print** text with its colors, previews, PDFs and pictures, or save them as a PDF.
 
 **Windows**
 
@@ -112,6 +113,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⇧⌘O | Open a folder, in a new window with a sidebar |
 | ⌥⌘O | Open a file or folder on a host, over SSH |
 | ⌘S / ⇧⌘S | Save / Save As |
+| ⌘P | Print what the tab shows, or save it as a PDF |
 | ⌘W / ⇧⌘W / ⌥⌘W | Close the tab / the window / all |
 | ⇧⌘] / ⇧⌘[ (or ⌃⇥ / ⌃⇧⇥) | Next / previous tab |
 | ⌘1–⌘9 | Go to a tab |
@@ -120,7 +122,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 
 | Keys | Action |
 |---|---|
-| ⌘K or ⌘P | Command palette. Type `>` for commands only, `:` for a line, `?` for help |
+| ⌘K | Command palette. Type `>` for commands only, `:` for a line, `?` for help |
 | ⌘F / ⌥⌘F | Find / find and replace. In the bar: Return and ⇧Return for next and previous, Tab between the fields, Esc to close |
 | ⌘G / ⇧⌘G | Next / previous match, also when the bar is closed |
 | ⌘E / ⌘J | Use the selection as the search text / scroll to the selection |

@@ -510,7 +510,7 @@ They never move the text down. The editor scrolls so that the target is in the f
 
 ### The command palette
 
-`PaletteController` drives one field that finds files, tabs and commands (⌘K, ⌘P, and ⌘L with a colon). The panel is glass, up to 520 pt wide, with the 2 pt `focus` ring. It has a 38 pt field, a `line` hairline and a list of up to eight 30 pt rows. More rows scroll. The keyboard stays in the field. Escape, ⌘K or a click in the text closes the palette.
+`PaletteController` drives one field that finds files, tabs and commands (⌘K, and ⌘L with a colon). The panel is glass, up to 520 pt wide, with the 2 pt `focus` ring. It has a 38 pt field, a `line` hairline and a list of up to eight 30 pt rows. More rows scroll. The keyboard stays in the field. Escape, ⌘K or a click in the text closes the palette.
 
 - **A row** has a 16 pt icon, a title in Nunito 600, a muted 12 pt detail, and the key caps of a command.
 

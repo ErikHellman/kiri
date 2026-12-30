@@ -15,6 +15,7 @@ The articles of the help in Kiri (Help ▸ Kiri Help). This list gives the secti
 ## Files
 
 - [Save a file](save.md)
+- [Print a file or save it as a PDF](print.md)
 - [Get back unsaved or old text](recover.md)
 - [When another program changes your file](changed-outside.md)
 - [Change the encoding or the line endings](encoding.md)
