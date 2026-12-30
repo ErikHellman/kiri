@@ -80,7 +80,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 - **Folding** of JSON, YAML, TOML, XML and other data files.
 - **Smart Markdown:** Return continues a list or a quote, Tab nests an item, and a web address pasted on text makes a link.
 - **Find and replace** with regular expressions.
-- **Format Document** for JSON, YAML, TOML and XML, with the `.editorconfig` and Prettier rules of the folder.
+- **Format Document** for JSON, YAML, TOML, XML and Markdown, with the `.editorconfig` and Prettier rules of the folder.
 - **Command palette** for files, tabs, commands, lines and help.
 - **Built-in help:** short articles that you find by what you want to do.
 - **Git blame**, **git changes** in the gutter with Revert and in the sidebar, and the **git branch** in the top bar.
@@ -134,7 +134,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ↩ / ⌥↩ | In a Markdown list or quote: the next item / only a line break |
 | ⌘] / ⌘[ | Shift lines right / left |
 | ⌘/ | Comment or uncomment the selected lines |
-| ⌥⌘J | Format the selection, or the whole JSON, YAML, TOML or XML file |
+| ⌥⌘J | Format the selection, or the whole JSON, YAML, TOML, XML or Markdown file |
 | ⌃⇧↑ / ⌃⇧↓ | Add a caret on the line above / below. The opposite key removes the last one |
 | ⌃⇧-click | Add or remove a caret at any position |
 | ⌃⌘M | Multi-line editing on / off. When it is on, ⇧↑ and ⇧↓ also add carets. Esc goes back to one caret |

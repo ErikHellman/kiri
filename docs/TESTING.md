@@ -68,7 +68,8 @@ cd KiriKit && swift test
 | Indentation: reading it from a text, and the order of its sources | `IndentationTests` |
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
 | Lists, quotes and links in Markdown: Return, Tab, Backspace, Paste, and their speed | `MarkdownEditingTests` |
-| The formatters: the layout, comments, errors and their place, deep nesting, time limits | `JSONFormatterTests`, `YAMLFormatterTests`, `TOMLXMLFormatterTests` (TOML and XML) |
+| The formatters: the layout, comments, errors and their place, deep nesting, time limits | `JSONFormatterTests`, `YAMLFormatterTests`, `TOMLXMLFormatterTests` (TOML and XML), `MarkdownFormatterTests` |
+| Markdown says the same after Format Document, for the parser of the preview | `MarkdownFormatterMeaningTests` |
 | Format Document: the selection, the smallest edit, the caret, the text of a problem | `FormatRequestTests` |
 | Format Document: the rules of `.editorconfig` and Prettier, and their order | `FormatRulesTests` |
 | Text zoom | `TextZoomScaleTests` |
@@ -390,6 +391,7 @@ The test writes its own files to the temporary folder. It changes the setting on
 - Wrong JSON stays as it is. The notice has the line and the column, and goes with the next edit.
 - JSON in a plain text file gets its language. Other plain text gets a notice.
 - An `.editorconfig` with an indentation and line endings, and a Prettier configuration that goes before it.
+- A Markdown file with a `max_line_length`: the lines, the caret after a quote, one undo, and a selection. Without a length, it stays, with a notice.
 
 ### `-KiriMultiCaretTest`
 

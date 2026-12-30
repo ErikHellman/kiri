@@ -32,6 +32,7 @@ enum HelpQuestions {
         indent: tabs vs spaces; reindent selection
         comment: toggle comment; block comment shortcut
         format: json beautifier; reformat document like prettier
+        format-markdown: rewrap paragraph at 80 columns; max_line_length markdown not respected
         case: lowercase selection; title case
         language: syntax coloring wrong; choose language mode
         wrap: soft wrap; line runs past the window edge

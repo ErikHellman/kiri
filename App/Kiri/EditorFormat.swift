@@ -18,7 +18,7 @@ extension EditorController {
         // JSON pasted into a new document is plain text until now.
         let isUnknown = model.language == .plainText
         guard let language = isUnknown ? TextFormatters.language(of: text) : model.language else {
-            show(FormatProblem(FormatError("Kiri formats JSON, YAML, TOML and XML, and this is Plain Text. Choose its language first"), in: text))
+            show(FormatProblem(FormatError("Kiri formats JSON, YAML, TOML, XML and Markdown, and this is Plain Text. Choose its language first"), in: text))
             return
         }
         // (The formats have their id as an extension. The first of the set is
@@ -33,9 +33,10 @@ extension EditorController {
         var indentation = model.indentation
         if isUnknown { indentation.language = language.indent }
         let selection = Range(textView.selectedRange()) ?? 0..<0
+        let lineEnding = document.lineEnding
 
         formatting = Task { [weak self] in
-            let result = await Self.format(text, in: language, name: name, at: place, selection: selection, indentation: indentation)
+            let result = await Self.format(text, in: language, name: name, at: place, selection: selection, indentation: indentation, lineEnding: lineEnding)
             guard let self, !Task.isCancelled, self.document === document else { return }
             formatting = nil
             switch result {
@@ -55,10 +56,13 @@ extension EditorController {
     }
 
     @concurrent private nonisolated static func format(
-        _ text: String, in language: Language, name: String, at place: URL?, selection: Range<Int>, indentation: Indentation
+        _ text: String, in language: Language, name: String, at place: URL?, selection: Range<Int>, indentation: Indentation,
+        lineEnding: LineEnding
     ) async -> Result<(TextEdit?, LineEnding?), FormatError> {
         let rules = place.map { FormatRules(for: $0) } ?? FormatRules()
-        let options = rules.options(for: language, indentation: indentation)
+        var options = rules.options(for: language, indentation: indentation)
+        // Only what is to change: with nothing to do, a formatter can say why.
+        if options.lineEnding == lineEnding { options.lineEnding = nil }
         let request = FormatRequest(text: text, language: language, fileName: name, selection: selection, options: options)
         do {
             return .success((try await request.run(), request.isWhole ? options.lineEnding : nil))
@@ -85,8 +89,9 @@ extension EditorController {
         textView.carets.leave()
         let old = textView.string as NSString
         let selection = textView.selectedRange()
-        let start = edit.caret(from: selection.location, in: old)
-        let end = selection.length == 0 ? start : max(start, edit.caret(from: NSMaxRange(selection), in: old))
+        let hasQuotes = model.language == .markdown
+        let start = edit.caret(from: selection.location, in: old, hasQuotes: hasQuotes)
+        let end = selection.length == 0 ? start : max(start, edit.caret(from: NSMaxRange(selection), in: old, hasQuotes: hasQuotes))
         guard replaceText(in: NSRange(edit.range), with: edit.text, actionName: Self.formatTitle) else { return }
         textView.setSelectedRange(NSRange(location: start, length: end - start))
         textView.scrollRangeToVisible(NSRange(location: start, length: 0))

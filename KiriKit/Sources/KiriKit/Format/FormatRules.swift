@@ -57,6 +57,14 @@ public struct FormatRules: Equatable, Sendable {
                 options.indent = prettier.usesTabs ?? (indent.style == .tab) ? .tabs : .spaces(min(width, IndentStyle.widest))
             }
         }
+        // `max_line_length` also asks for lines of that length in a text.
+        // Prettier's `printWidth` alone doesn't: by default it leaves them.
+        if let wrap = prettier?.proseWrap {
+            options.proseWrap = wrap
+        } else if let width {
+            options.proseWrap = width == Self.anyWidth ? .preserve : .always
+            if language.id == Language.markdown.id { options.width = width }
+        }
         if language.id == Language.yaml.id, options.indent == .tabs {
             // YAML has no tabs. (Prettier uses the width of one.)
             options.indent = prettier == nil ? .spaces(indentation.detected?.spaces ?? 2) : .spaces(min(options.tabWidth ?? 2, IndentStyle.widest))
@@ -74,6 +82,7 @@ struct PrettierConfig: Equatable, Sendable {
     var usesTabs: Bool?
     var width: Int?
     var lineEnding: LineEnding?
+    var proseWrap: ProseWrap?
     var style = PrettierStyle()
 
     private enum Format { case json, yaml, either, unreadable }
@@ -126,6 +135,7 @@ struct PrettierConfig: Equatable, Sendable {
         if let flag = options["useTabs"]?.flag { usesTabs = flag }
         if let number = options["printWidth"]?.number { width = number }
         if let text = options["endOfLine"]?.text { lineEnding = LineEnding(rawValue: text) }
+        if let text = options["proseWrap"]?.text { proseWrap = ProseWrap(rawValue: text) }
         if let flag = options["bracketSpacing"]?.flag { style.bracketSpacing = flag }
         if let flag = options["singleQuote"]?.flag { style.singleQuote = flag }
         if let text = options["trailingComma"]?.text { style.trailingCommas = text != "none" }

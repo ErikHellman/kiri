@@ -25,6 +25,10 @@ public enum FormatScope: Sendable {
     case content
     /// Whole lines, for a format where the lines carry the structure.
     case lines
+    /// Each block that has a part of the selection, for a format where only
+    /// all of the text says what a line is. The formatter gets the whole
+    /// text and finds the blocks (`FormatSource.selection`).
+    case blocks
 }
 
 /// The text a formatter gets.
@@ -34,11 +38,15 @@ public struct FormatSource: Sendable {
     public var fileName: String
     /// Only a part of a file, which need not stand on its own.
     public var isFragment: Bool
+    /// The part to format, in UTF-8 bytes, for `FormatScope.blocks`; nil for
+    /// all of the text.
+    public var selection: Range<Int>?
 
-    public init(text: String, fileName: String, isFragment: Bool = false) {
+    public init(text: String, fileName: String, isFragment: Bool = false, selection: Range<Int>? = nil) {
         self.text = text
         self.fileName = fileName
         self.isFragment = isFragment
+        self.selection = selection
     }
 }
 
@@ -53,11 +61,14 @@ public struct FormatOptions: Equatable, Sendable {
     /// Whether the text ends in a line break; nil leaves it as it is.
     public var finalNewline: Bool?
     /// What the lines of the file are to end in; nil leaves it as it is.
-    /// (For the document: a formatter only sees and writes "\n".)
+    /// (For the document, which leaves it out if it has it already: a formatter only sees and writes "\n".)
     public var lineEnding: LineEnding?
     /// The folder uses Prettier: its layout, so that `prettier --check`
     /// has nothing to say.
     public var prettier: PrettierStyle?
+    /// What to do with the line breaks in the paragraphs of Markdown; nil if
+    /// no rule says it.
+    public var proseWrap: ProseWrap?
     /// What every line but the first starts with: the indentation of the
     /// line that a selection starts in.
     public var base = ""
@@ -80,6 +91,16 @@ public struct PrettierStyle: Equatable, Sendable {
     public var trailingCommas = true
 
     public init() {}
+}
+
+/// The line breaks in the paragraphs of a text (Prettier's `proseWrap`).
+public enum ProseWrap: String, Sendable {
+    /// Lines of at most `FormatOptions.width` columns.
+    case always
+    /// One line for each paragraph.
+    case never
+    /// They stay.
+    case preserve
 }
 
 /// Why a text stays as it is, in words for the person.
@@ -115,6 +136,7 @@ public enum TextFormatters {
         "yaml": YAMLFormatter(),
         "toml": TOMLFormatter(),
         "xml": XMLFormatter(),
+        "markdown": MarkdownFormatter(),
     ]
 
     public static func formatter(for language: Language) -> (any TextFormatter)? { all[language.id] }
@@ -201,6 +223,11 @@ public struct FormatRequest: Sendable {
         let range = Self.widened(selection, to: formatter.selectionScope, in: whole)
         guard !range.isEmpty else { throw FormatError("The selection has no text to format") }
         let part = whole.substring(with: NSRange(range))
+        if formatter.selectionScope == .blocks {
+            let start = whole.substring(to: range.lowerBound).utf8.count
+            let source = FormatSource(text: text, fileName: fileName, selection: start..<(start + part.utf8.count))
+            return Self.edit(from: text, to: try await formatter.format(source, options: options), at: 0)
+        }
         var options = options
         options.base = Self.indentation(before: range.lowerBound, in: whole)
         do {
@@ -220,13 +247,13 @@ public struct FormatRequest: Sendable {
         func isBlank(_ i: Int) -> Bool { [0x20, 0x09, 0x0A, 0x0D].contains(text.character(at: i)) }
         var lower = selection.lowerBound, upper = min(selection.upperBound, text.length)
         // Only spaces inside a line: it is about that line.
-        if scope == .lines, lower < upper, (lower..<upper).allSatisfy({ isBlank($0) && text.character(at: $0) != 0x0A }) {
+        if scope != .content, lower < upper, (lower..<upper).allSatisfy({ isBlank($0) && text.character(at: $0) != 0x0A }) {
             let line = text.lineRange(for: NSRange(location: lower, length: upper - lower))
             (lower, upper) = (line.location, NSMaxRange(line))
         }
         while lower < upper, isBlank(lower) { lower += 1 }
         while upper > lower, isBlank(upper - 1) { upper -= 1 }
-        guard scope == .lines, lower < upper else { return lower..<upper }
+        guard scope != .content, lower < upper else { return lower..<upper }
         // To the ends of its lines, from the first line's text on.
         while upper < text.length, text.character(at: upper) != 0x0A { upper += 1 }
         while upper > lower, isBlank(upper - 1) { upper -= 1 }
@@ -269,19 +296,31 @@ public struct FormatRequest: Sendable {
 public extension TextEdit {
     /// Where the caret at `offset` of `text` belongs after a formatter's
     /// edit: before the same letter, whatever the blanks around it became.
-    func caret(from offset: Int, in text: NSString) -> Int {
+    ///
+    /// - Parameter hasQuotes: a ">" at the start of a line is no letter
+    ///   (Markdown): there are as many as there are lines.
+    func caret(from offset: Int, in text: NSString, hasQuotes: Bool = false) -> Int {
         guard offset > range.lowerBound else { return offset }
         guard offset < range.upperBound else { return offset + delta }
         func isBlank(_ c: UInt16) -> Bool { c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D }
+        var isLineStart = true
+        func isLetter(_ c: UInt16) -> Bool {
+            if c == 0x0A { isLineStart = true }
+            guard !isBlank(c), !(hasQuotes && isLineStart && c == 0x3E) else { return false }
+            isLineStart = false
+            return true
+        }
         var letters = 0
-        for i in range.lowerBound..<offset where !isBlank(text.character(at: i)) { letters += 1 }
+        for i in range.lowerBound..<offset where isLetter(text.character(at: i)) { letters += 1 }
+        isLineStart = true
         // Right after a letter it stays there; else it goes to the next one.
         let afterLetter = offset > 0 && !isBlank(text.character(at: offset - 1))
         var at = range.lowerBound
         for c in self.text.utf16 {
-            if letters == 0, afterLetter || !isBlank(c) { break }
+            let isLetter = isLetter(c)
+            if letters == 0, afterLetter || isLetter { break }
             at += 1
-            if !isBlank(c) { letters -= 1 }
+            if isLetter { letters -= 1 }
         }
         return at
     }

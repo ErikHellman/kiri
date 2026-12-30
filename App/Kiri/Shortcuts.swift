@@ -240,7 +240,7 @@ struct ShortcutGroup: Identifiable {
             Item("Shift lines right", Keys.shiftRight),
             Item("Shift lines left", Keys.shiftLeft),
             Item("Comment / uncomment lines", Keys.toggleComment),
-            Item("Format JSON, YAML, TOML or XML", Keys.formatDocument),
+            Item("Format JSON, YAML, TOML, XML or Markdown", Keys.formatDocument),
             Item("Emoji & symbols", "⌃⌘Space"),
         ]),
         ShortcutGroup(title: "Multi-line editing", systemImage: "text.line.first.and.arrowtriangle.forward", items: [
