@@ -155,7 +155,6 @@ extension SelfTest {
 
     // MARK: Text
 
-    // swiftlint:disable:next function_body_length - the text, step by step
     private static func printTextStage(_ folder: URL) async {
         var lines = ["// A comment at the top", "import Foundation", "", "func greet(_ name: String) -> String {", "\treturn \"Hello, \\(name) 👋 漢字\"", "}"]
         lines += (1...140).map { "let value\($0) = \($0)" }
@@ -240,7 +239,6 @@ extension SelfTest {
         return tab.textPreview?.isReady == true
     }
 
-    // swiftlint:disable:next function_body_length - the Markdown preview, step by step
     private static func printMarkdownStage(_ folder: URL) async {
         let long = "let " + (1...40).map { "name\($0)" }.joined(separator: ", ")
         let paragraphs = (1...45).map { "Paragraph \($0). " + String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 4) }.joined(separator: "\n\n")
@@ -355,7 +353,6 @@ extension SelfTest {
 
     // MARK: PDFs and pictures
 
-    // swiftlint:disable:next function_body_length - a PDF of all kinds of pages
     private static func printPDFStage(_ folder: URL) async {
         // An A4 page, a turned one, a wide slide, a poster and a small page.
         let plain = folder.appendingPathComponent("plain.pdf"), book = folder.appendingPathComponent("book.pdf")
