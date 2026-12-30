@@ -12,6 +12,7 @@ import SwiftUI
 struct KiriCommands: Commands {
     @AppStorage(Prefs.textScaleKey) private var textScale = 1.0
     @AppStorage(Prefs.wrapLinesKey) private var wrapLines = true
+    @AppStorage(Prefs.lineNumbersKey) private var lineNumbers = true
     @AppStorage(Prefs.themeKey) private var theme = HoneyTheme.system
     @AppStorage(Prefs.colorThemeKey) private var colorTheme = Honey.Theme.honey.id
     @AppStorage(Prefs.motionKey) private var motion = HoneyMotionLevel.system
@@ -33,6 +34,8 @@ struct KiriCommands: Commands {
     static let themeMenu = ["View", "Theme"]
     static let appearanceMenu = ["View", "Appearance"]
     static let languageMenu = ["Format", "Language"]
+    /// View ▸ Show Line Numbers (`LineNumberGutter.showsNumbers`).
+    nonisolated static let lineNumbersTitle = "Show Line Numbers"
     /// View ▸ Split Editor, Close Split, Preview to the Side; Window ▸
     /// Move Tab to Other Side.
     nonisolated static let splitEditorTitle = "Split Editor"
@@ -288,6 +291,8 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.actualSize)
             Toggle("Wrap Lines", isOn: $wrapLines)
                 .keyboardShortcut(Keys.wrapLines)
+            Toggle(Self.lineNumbersTitle, isOn: $lineNumbers)
+                .keyboardShortcut(Keys.lineNumbers)
             // A Markdown file rendered, an HTML page or an SVG drawn, a CSV file as a table,
             // a calendar's events or a mail as it reads, or its text (the top bar's Text / Preview).
             Toggle((tab?.previewKind ?? .markdown).title, isOn: Binding(get: { tab?.showsTextPreview ?? false },

@@ -11,6 +11,10 @@ enum Prefs {
     static let motionKey = "motion"
     static let textScaleKey = "textScale"
     static let wrapLinesKey = "wrapLines"
+    /// The line numbers left of a text (View ▸ Show Line Numbers); absent
+    /// means on. The marks of git changes and the arrows of folding stay.
+    static let lineNumbersKey = "lineNumbers"
+    static var lineNumbers: Bool { UserDefaults.standard.object(forKey: lineNumbersKey) as? Bool ?? true }
     /// What a file indents with when nothing else decides it
     /// (`IndentStyle.stored`: 0 for tabs, else the spaces); absent means tabs.
     static let indentKey = "indent"
@@ -81,8 +85,8 @@ enum Prefs {
 
 /// Kiri ▸ Settings…, in two panes. General has seven groups: Appearance
 /// (the color theme, light or dark), Editor (font, text size, wrapping,
-/// the width of previews, indentation, reopening at launch, reopening
-/// subfolders), Motion, Default app (which files Finder opens in Kiri),
+/// line numbers, the width of previews, indentation, reopening at launch,
+/// reopening subfolders), Motion, Default app (which files Finder opens in Kiri),
 /// Updates, Privacy (crash reports, analytics, what previews load from
 /// elsewhere, feedback) and the command line tool. Shortcuts has every command's key (`ShortcutsPane`).
 struct SettingsView: View {
@@ -93,6 +97,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.motionKey) private var motion = HoneyMotionLevel.system
     @AppStorage(Prefs.textScaleKey) private var textScale = 1.0
     @AppStorage(Prefs.wrapLinesKey) private var wrapLines = true
+    @AppStorage(Prefs.lineNumbersKey) private var lineNumbers = true
     @AppStorage(Prefs.smartMarkdownKey) private var smartMarkdown = true
     @AppStorage(Prefs.indentKey) private var indent = 0
     @AppStorage(Prefs.typingAnimationsKey) private var typingAnimations = true
@@ -285,6 +290,9 @@ struct SettingsView: View {
             }
             row("Wrap lines", detail: nil) {
                 Toggle("Wrap lines", isOn: $wrapLines).toggleStyle(.switch).labelsHidden()
+            }
+            row("Show line numbers", detail: "Without them, the marks of git changes and the arrows for folding stay.") {
+                Toggle("Show line numbers", isOn: $lineNumbers).toggleStyle(.switch).labelsHidden()
             }
             row("Preview width", detail: "How wide the text of a Markdown, calendar or mail preview gets. Wide is three quarters of the panel.") {
                 HoneySegmentedPicker(selection: $previewWidth).accessibilityLabel("Preview width")

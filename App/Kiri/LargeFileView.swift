@@ -92,6 +92,8 @@ final class LargeFileView: NSView, NSMenuItemValidation {
 
     /// The furthest top line, and what it was worked out for (`maxTop`).
     private var lastTop: (count: Int, visible: Double, width: CGFloat?, top: Double)?
+    /// The line numbers show (View ▸ Show Line Numbers).
+    private(set) var showsNumbers = true
     /// The gutter's width for a number of digits.
     private var gutterCache: (digits: Int, width: CGFloat)?
 
@@ -247,9 +249,17 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         }
     }
 
+    /// Shows or hides the line numbers. (Without them, lines that wrap have
+    /// more room.)
+    func setLineNumbers(_ shows: Bool) {
+        guard showsNumbers != shows else { return }
+        relayout { showsNumbers = shows }
+    }
+
     /// Does `change`, which gives the lines other heights (the width, the
-    /// font, wrapping). The line at the top stays there, and a view that
-    /// was at the end is at the end: it goes on following the file.
+    /// font, wrapping, the line numbers). The line at the top stays there,
+    /// and a view that was at the end is at the end: it goes on following
+    /// the file.
     private func relayout(_ change: () -> Void) {
         let atEnd = topLine > 0 && isAtEnd
         change()
@@ -303,6 +313,7 @@ final class LargeFileView: NSView, NSMenuItemValidation {
     private func isAt(end: Double) -> Bool { topLine >= lineScroll.top(end, movedBy: -0.5) }
 
     var gutterWidth: CGFloat {
+        guard showsNumbers else { return LineNumberGutter.margin }
         let digits = max(3, String(file.lineCount).count)
         if let gutterCache, gutterCache.digits == digits { return gutterCache.width }
         let w = (String(repeating: "8", count: digits) as NSString).size(withAttributes: [.font: gutterFont]).width
@@ -460,7 +471,13 @@ final class LargeFileView: NSView, NSMenuItemValidation {
         }
         ctx.restoreGState()
 
-        // The line numbers, each at the first visual line of its line.
+        if showsNumbers { drawNumbers(numbers) }
+        scroller.draw(scrollerPosition)
+    }
+
+    /// The line numbers, each at the first visual line of its line.
+    private func drawNumbers(_ numbers: [(line: Int, top: CGFloat)]) {
+        let gutter = gutterWidth
         let muted: [NSAttributedString.Key: Any] = [.font: gutterFont, .foregroundColor: NSColor.honey(Honey.gutter)]
         let current: [NSAttributedString.Key: Any] = [.font: gutterFont, .foregroundColor: NSColor.honey(Honey.fg)]
         for (i, top) in numbers {
@@ -468,10 +485,8 @@ final class LargeFileView: NSView, NSMenuItemValidation {
             let attrs = i == caret.line ? current : muted
             let size = s.size(withAttributes: attrs)
             let baseline = top + (lineHeight - (font.ascender - font.descender)) / 2 + ascent
-            s.draw(at: NSPoint(x: gutter - size.width - 12, y: baseline - gutterFont.ascender), withAttributes: attrs)
+            s.draw(at: NSPoint(x: gutter - size.width - LineNumberGutter.margin, y: baseline - gutterFont.ascender), withAttributes: attrs)
         }
-
-        scroller.draw(scrollerPosition)
     }
 
     /// Draws line `i`, its first visual line at `top`.
