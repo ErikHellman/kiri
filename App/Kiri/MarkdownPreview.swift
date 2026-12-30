@@ -45,6 +45,10 @@ final class MarkdownPreview: NSObject, TextPreview {
     /// The document's file (nil until it has one): its folder is what
     /// pictures load from without a question.
     private var file: URL?
+    /// The document shown, and its place (`KiriDocument.place`): what the
+    /// person's answer belongs to. A file on a host has no `file`.
+    private weak var document: KiriDocument?
+    private var place: URL?
     private let files = PreviewFiles()
     /// The page is loaded letting the web, and files outside the folder, in.
     private var loadsExternal = false
@@ -52,7 +56,7 @@ final class MarkdownPreview: NSObject, TextPreview {
     /// and as the page's policy and `PreviewFiles` say they refused.
     private var counted = PreviewHeldBack()
     private var refused = PreviewHeldBack()
-    /// The answer for a document that has no file yet.
+    /// The answer for a document that has no place yet.
     private var untitledAnswer: Bool?
     private var shellLoaded = false
     private var mermaidLoaded = false
@@ -117,9 +121,14 @@ final class MarkdownPreview: NSObject, TextPreview {
         if let ready { waiting.append(ready) }
         pendingLine = line
         style = currentStyle()
-        if file != self.file {
+        self.file = file
+        if tab?.document !== document || tab?.document.place != place {
             // Another document: its own answer, and nothing held back yet.
-            self.file = file
+            // The rendering of the one before goes, so that it never shows
+            // on a page loaded with this one's answer.
+            document = tab?.document
+            place = document?.place
+            html = nil
             untitledAnswer = nil
             counted = PreviewHeldBack()
             refused = PreviewHeldBack()
@@ -345,20 +354,23 @@ final class MarkdownPreview: NSObject, TextPreview {
         return PreviewExternalContent(saved: UserDefaults.standard.string(forKey: Prefs.previewExternalKey))
     }
 
-    /// What the person answered on the notice, by the document's path:
+    /// What the person answered on the notice, by the document's place:
     /// kept until Kiri quits, so the same file doesn't ask in every tab.
-    private static var answers: [String: Bool] = [:]
+    private static var answers: [URL: Bool] = [:]
 
     private var answer: Bool? {
         get {
-            guard let file else { return untitledAnswer }
-            return Self.answers[file.standardizedFileURL.path]
+            guard let place else { return untitledAnswer }
+            return Self.answers[Self.key(place)]
         }
         set {
-            guard let file else { untitledAnswer = newValue; return }
-            Self.answers[file.standardizedFileURL.path] = newValue
+            guard let place else { untitledAnswer = newValue; return }
+            Self.answers[Self.key(place)] = newValue
         }
     }
+
+    /// (On a host, only the host knows where a ".." leads.)
+    private static func key(_ place: URL) -> URL { place.isFileURL ? place.standardizedFileURL : place }
 
     /// The notice's Accept (the page loads again, with what it held back)
     /// or Deny (the notice goes, and nothing loads), for this document.
