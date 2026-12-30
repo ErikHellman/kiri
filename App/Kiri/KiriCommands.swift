@@ -38,6 +38,8 @@ struct KiriCommands: Commands {
     nonisolated static let splitEditorTitle = "Split Editor"
     nonisolated static let closeSplitTitle = "Close Split"
     nonisolated static let previewToSideTitle = "Preview to the Side"
+    /// An HTML file, in the person's browser (`DocumentLink.openInBrowser`).
+    nonisolated static let openInBrowserTitle = "Open in Browser"
     nonisolated static let syncScrollingTitle = "Sync Scrolling"
     nonisolated static let moveToOtherSideTitle = "Move Tab to Other Side"
     /// View ▸ Follow File (`RemoteLog`).
@@ -286,12 +288,16 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.actualSize)
             Toggle("Wrap Lines", isOn: $wrapLines)
                 .keyboardShortcut(Keys.wrapLines)
-            // A Markdown file rendered, an SVG drawn, a CSV file as a table,
+            // A Markdown file rendered, an HTML page or an SVG drawn, a CSV file as a table,
             // a calendar's events or a mail as it reads, or its text (the top bar's Text / Preview).
             Toggle((tab?.previewKind ?? .markdown).title, isOn: Binding(get: { tab?.showsTextPreview ?? false },
                                                      set: { tab?.setTextPreview($0) }))
                 .keyboardShortcut(Keys.markdownPreview)
                 .disabled(!(tab?.canPreviewText ?? false))
+            // An HTML file as it was saved, for what the preview doesn't do.
+            Button(Self.openInBrowserTitle) { if let file = tab?.browserFile { DocumentLink.openInBrowser(file) } }
+                .keyboardShortcut(Keys.openInBrowser)
+                .disabled(tab?.browserFile == nil)
             // The file's bytes, whatever kind of file it is, and back.
             Toggle(Self.hexTitle, isOn: Binding(get: { document?.hex != nil }, set: { document?.setHex($0) }))
                 .keyboardShortcut(Keys.hex)

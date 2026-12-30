@@ -98,7 +98,7 @@ extension SelfTest {
             withExtendedLifetime(observer) {}
             report(saved && !tab.document.isDocumentEdited, "the edited file is saved")
         })
-        for name in ["page.md", "table.csv"] {
+        for name in ["page.md", "site.html", "table.csv"] {
             files.append(await openForClosing(name, in: folder) { tab in
                 tab.setTextPreview(true)
                 for _ in 0..<100 where tab.textPreview?.isReady != true { await settle(50) }

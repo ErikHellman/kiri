@@ -44,6 +44,7 @@ enum Keys {
     static var actualSize: KeyboardShortcut? { ShortcutStore.shared.shortcut(.actualSize) }
     static var wrapLines: KeyboardShortcut? { ShortcutStore.shared.shortcut(.wrapLines) }
     static var markdownPreview: KeyboardShortcut? { ShortcutStore.shared.shortcut(.markdownPreview) }
+    static var openInBrowser: KeyboardShortcut? { ShortcutStore.shared.shortcut(.openInBrowser) }
     static var hex: KeyboardShortcut? { ShortcutStore.shared.shortcut(.hex) }
     static var enableHexEditing: KeyboardShortcut? { ShortcutStore.shared.shortcut(.enableHexEditing) }
     static var followFile: KeyboardShortcut? { ShortcutStore.shared.shortcut(.followFile) }
@@ -222,7 +223,7 @@ struct ShortcutGroup: Identifiable {
             Item("Open the sidebar's or the palette's file to the side", "⌥↩"),
             Item("Open to the side by dragging", "Drag a tab or a file to a side"),
             Item("Keyboard to the left / right side", "\(g(Keys.focusLeftSide))  \(g(Keys.focusRightSide))"),
-            Item("Markdown or SVG preview beside its text", Keys.previewToSide),
+            Item("Markdown, HTML or SVG preview beside its text", Keys.previewToSide),
             Item("Scroll text and preview together", "View menu"),
             Item("Swap sides", "View menu"),
             Item("Move tab to the other side", "Window menu"),
@@ -321,7 +322,8 @@ struct ShortcutGroup: Identifiable {
             Item("Smaller text", Keys.smaller),
             Item("Actual size", Keys.actualSize),
             Item("Wrap lines", Keys.wrapLines),
-            Item("Preview / text (Markdown, SVG, CSV, mails…)", Keys.markdownPreview),
+            Item("Preview / text (Markdown, HTML, SVG, CSV, mails…)", Keys.markdownPreview),
+            Item("Open an HTML file in the browser", "View menu"),
             Item("The file’s bytes in hex / back", Keys.hex),
             Item("In hex: the bytes / the same bytes as text", "⇥"),
             Item("Fold / unfold, in JSON, YAML and other data files", "\(g(Keys.fold))  \(g(Keys.unfold))"),

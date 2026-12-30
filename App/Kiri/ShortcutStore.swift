@@ -11,7 +11,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case find, findAndReplace, findNext, findPrevious, useSelectionForFind, jumpToSelection
     case makeUpperCase, makeLowerCase, capitalize, goToLine
     case multiLineEditing, addCaretAbove, addCaretBelow
-    case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview
+    case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview, openInBrowser
     case hex, enableHexEditing
     case followFile
     case fold, unfold, foldAll, unfoldAll
@@ -87,7 +87,8 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .actualSize: Info(title: "Actual Size", menu: .view, keywords: "zoom reset font size")
         case .wrapLines: Info(title: "Wrap Lines", menu: .view, keywords: "soft wrap")
         case .markdownPreview: Info(title: "Preview (Markdown, CSV, Mail…)", menu: .view,
-                                    menuTitles: TextPreviewKind.allCases.map(\.title), keywords: "render svg table calendar ics eml rtf")
+                                    menuTitles: TextPreviewKind.allCases.map(\.title), keywords: "render html web page svg table calendar ics eml rtf")
+        case .openInBrowser: Info(title: KiriCommands.openInBrowserTitle, menu: .view, keywords: "html web page safari chrome firefox preview")
         case .hex: Info(title: KiriCommands.hexTitle, menu: .view, keywords: "binary bytes hexadecimal dump")
         case .enableHexEditing: Info(title: KiriCommands.enableHexEditingTitle, menu: .view, keywords: "binary bytes write change")
         case .followFile: Info(title: KiriCommands.followFileTitle, menu: .view, keywords: "tail log remote ssh host")
@@ -103,7 +104,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .showChange: Info(title: KiriCommands.showChangeTitle, menu: .view, keywords: "git diff hunk peek original")
         case .revertChange: Info(title: KiriCommands.revertChangeTitle, menu: .view, keywords: "git diff hunk discard undo")
         case .splitEditor: Info(title: "Split Editor / Close Split", menu: .view, menuTitles: [KiriCommands.splitEditorTitle, KiriCommands.closeSplitTitle], keywords: "side by side")
-        case .previewToSide: Info(title: KiriCommands.previewToSideTitle, menu: .view, keywords: "side by side split markdown svg")
+        case .previewToSide: Info(title: KiriCommands.previewToSideTitle, menu: .view, keywords: "side by side split markdown html svg")
         case .syncScrolling: Info(title: KiriCommands.syncScrollingTitle, menu: .view, keywords: "side by side split markdown preview scroll together")
         case .swapSides: Info(title: "Swap Sides", menu: .view, keywords: "side by side split")
         case .focusLeftSide: Info(title: "Focus Left Side", menu: .view, keywords: "side by side split")

@@ -388,7 +388,7 @@ struct SettingsView: View {
                 Toggle("Send usage analytics", isOn: $analytics).toggleStyle(.switch).labelsHidden()
             }
             row("Pictures from elsewhere in previews",
-                detail: "Pictures and media a Markdown file loads from the internet or from outside its folder. Loading them can tell a server that you opened the file.") {
+                detail: "Pictures and media a Markdown file loads from the internet or from outside its folder. Loading them can tell a server that you opened the file. For the scripts and other content of an HTML file, Kiri asks each time, or never loads them with Always Deny.") {
                 HoneySegmentedPicker([(value: PreviewExternalContent.ask, label: "Ask"),
                                       (value: .deny, label: "Always Deny"), (value: .allow, label: "Always Allow")],
                                      selection: $previewExternal)

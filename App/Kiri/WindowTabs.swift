@@ -37,8 +37,9 @@ import SwiftUI
     /// The line at the top of the preview when the text last took its place.
     @ObservationIgnored var previewLeftAt: Int?
     /// What the preview holds back until the person lets it load: pictures
-    /// and media from the internet or from outside the document's folder
-    /// (`PreviewExternalNotice`, at the top of the preview's panel).
+    /// and media from the internet or from outside the document's folder,
+    /// and an HTML page's scripts (`PreviewExternalNotice`, at the top of the
+    /// preview's panel).
     var previewNotice: PreviewHeldBack?
     /// What the reader of the table should know (`TableNoticeBar`).
     var tableNotice: String?

@@ -56,6 +56,19 @@ enum DocumentLink {
         NSDocumentController.shared.openDocument(withContentsOf: file, display: true) { _, _, _ in }
     }
 
+    /// View ▸ Open in Browser: an HTML `file`, as it is on disk, in the
+    /// browser that opens web links. (Not in the app that opens HTML files,
+    /// which can be an editor: Kiri itself, for one.)
+    static func openInBrowser(_ file: URL) {
+        #if DEBUG || KIRI_SELFTEST
+        if let opened = openedForTests { return opened(file) }
+        #endif
+        guard let link = URL(string: "https://kiri.hellsoft.se"), let browser = NSWorkspace.shared.urlForApplication(toOpen: link) else {
+            return NSSound.beep()
+        }
+        NSWorkspace.shared.open([file], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+    }
+
     /// Hands `url` to the app for it.
     private static func launch(_ url: URL) {
         #if DEBUG || KIRI_SELFTEST

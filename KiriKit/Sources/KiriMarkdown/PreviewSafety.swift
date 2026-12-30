@@ -28,6 +28,14 @@ public enum PreviewExternalContent: String, CaseIterable, Sendable {
 
     /// Whether a document that holds something back shows the notice.
     public func asks(answer: Bool?) -> Bool { self == .ask && answer == nil }
+
+    /// Whether an HTML page runs its scripts and loads what it wants. The
+    /// setting is about pictures, so Always Allow isn't an answer for
+    /// scripts: only the person's own answer for this page is.
+    public func acceptsPage(answer: Bool?) -> Bool { self != .deny && answer == true }
+
+    /// Whether an HTML page that holds something back shows the notice.
+    public func asksForPage(answer: Bool?) -> Bool { self != .deny && answer == nil }
 }
 
 /// What a preview holds back.
@@ -36,17 +44,37 @@ public struct PreviewHeldBack: Equatable, Sendable {
     public var remote: Bool
     /// Files outside the document's folder.
     public var outside: Bool
+    /// The page's own scripts. Only of an HTML page: a script in any other
+    /// file never runs.
+    public var scripts: Bool
+    /// It is of an HTML page, which loads more than pictures.
+    public var isPage: Bool
 
-    public init(remote: Bool = false, outside: Bool = false) {
+    public init(remote: Bool = false, outside: Bool = false, scripts: Bool = false, isPage: Bool = false) {
         self.remote = remote
         self.outside = outside
+        self.scripts = scripts
+        self.isPage = isPage
     }
 
-    public var isEmpty: Bool { !remote && !outside }
+    public var isEmpty: Bool { !remote && !outside && !scripts }
+
+    /// This, and what `other` holds back.
+    public func union(_ other: PreviewHeldBack) -> PreviewHeldBack {
+        PreviewHeldBack(remote: remote || other.remote, outside: outside || other.outside,
+                        scripts: scripts || other.scripts, isPage: isPage || other.isPage)
+    }
 
     /// What the notice says.
     public var notice: String {
-        switch (remote, outside) {
+        if isPage {
+            let parts = [scripts ? "run scripts" : nil, remote ? "load content from the internet" : nil,
+                         outside ? "load files from outside its folder" : nil].compactMap(\.self)
+            let list = parts.count > 2 ? parts.dropLast().joined(separator: ", ") + " and " + (parts.last ?? "")
+                : parts.joined(separator: " and ")
+            return "This page wants to \(list)."
+        }
+        return switch (remote, outside) {
         case (true, true): "This document loads pictures or media from the internet and from outside its folder."
         case (true, false): "This document loads pictures or media from the internet."
         default: "This document loads pictures from outside its folder."

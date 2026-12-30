@@ -391,6 +391,8 @@ final class MarkdownPreview: NSObject, TextPreview {
     /// The tab's notice: what the page holds back, while the person is
     /// still to be asked about it.
     private func tellNotice() {
+        // (The tab may show an HTML page now, whose notice it is then.)
+        guard tab?.textPreview === self else { return }
         let held = PreviewHeldBack(remote: counted.remote || refused.remote, outside: counted.outside || refused.outside)
         let notice = !loadsExternal && !held.isEmpty && Self.policy.asks(answer: answer) ? held : nil
         if tab?.previewNotice != notice { tab?.previewNotice = notice }
