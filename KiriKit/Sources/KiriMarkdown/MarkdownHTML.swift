@@ -204,20 +204,21 @@ private struct HTMLWalker: MarkupWalker {
     private let source: String
     /// The file has a `[[` (`WikiLink.mayBe`).
     private let mayHaveNotes: Bool
-    /// The lines of the file, when it has a `\[`: a `[[Note]]` can then be
+    /// The lines of the file, when it has a `\[` or `\]`: a `[[Note]]` can then be
     /// one that is to show as written. Only the first `[[Note]]` asks, so a
     /// file without one takes no time for it.
     private lazy var lines: [Substring]? = {
         var before: UInt8 = 0
         let hasEscapes = source.utf8.contains { unit in
             defer { before = unit }
-            return unit == UInt8(ascii: "[") && before == UInt8(ascii: "\\")
+            return before == UInt8(ascii: "\\") && (unit == UInt8(ascii: "[") || unit == UInt8(ascii: "]"))
         }
         // (By bytes, which is much faster than by characters.)
         return hasEscapes ? source.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).map { Substring($0) } : nil
     }()
-    /// The links to notes that a line has as written (`WikiLink.written`).
-    private var written: (line: Int, links: Set<String>)?
+    /// The links to notes that a line has as written (`WikiLink.written`),
+    /// and how many of each the page has so far.
+    private var written: (line: Int, links: [String: [Bool]], seen: [String: Int])?
 
     init(source: String, highlight: CodeHighlighter?) {
         self.source = source
@@ -457,8 +458,9 @@ private struct HTMLWalker: MarkupWalker {
 
     mutating func visitText(_ text: Text) {
         let string = text.string
-        guard mayHaveNotes, !inLink, string.utf8.contains(UInt8(ascii: "[")),
-              let pieces = WikiLink.pieces(of: string, isLink: { isWritten($0, in: text) }) else {
+        let pieces = mayHaveNotes && string.utf8.contains(UInt8(ascii: "["))
+            ? WikiLink.pieces(of: string, isLink: { isWritten($0, in: text) }) : nil
+        guard let pieces, !inLink else {
             result += MarkdownHTML.escape(string)
             return
         }
@@ -471,11 +473,17 @@ private struct HTMLWalker: MarkupWalker {
         }
     }
 
-    /// Whether the file has `[[link]]` where `text` is, not `\[[link]]`.
+    /// Whether the file has `[[link]]` where `text` is, not `\[[link]]`. It
+    /// is asked for each of them in the order of the line, which tells two
+    /// with the same name apart. (cmark's columns are not exact: they are off
+    /// after a `\|` in a table, and in a paragraph that is indented.)
     private mutating func isWritten(_ link: String, in text: Text) -> Bool {
         guard let lines, let line = text.range?.lowerBound.line, lines.indices.contains(line - 1) else { return true }
-        if written?.line != line { written = (line, WikiLink.written(in: lines[line - 1])) }
-        return written?.links.contains(link) == true
+        if written?.line != line { written = (line, WikiLink.written(in: lines[line - 1]), [:]) }
+        let seen = written?.seen[link, default: 0] ?? 0
+        written?.seen[link] = seen + 1
+        guard let all = written?.links[link] else { return false }
+        return seen < all.count ? all[seen] : all.contains(true)
     }
 
     mutating func visitSymbolLink(_ symbolLink: SymbolLink) {

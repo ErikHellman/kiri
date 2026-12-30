@@ -682,6 +682,8 @@ flowchart LR
 - A preview beside its text renders again after a short pause in typing.
 - `ScrollSync` makes a Markdown text and the preview beside it scroll together. The two sides send each other a `ScrollPlace`: the line at the top, with a fraction, and the distance to the end. The side that the person scrolled last leads, and a scroll that Kiri makes is never sent back. The page gets one place at a time, and only the latest place waits.
 - `WikiLink` (KiriMarkdown) reads links to notes (`[[Note]]`). `MarkdownHTML` finds them in the text that cmark returns, so a link of Markdown itself always wins. The link in the page has the address `kiri-preview://note/?<name>#<heading>`, which only the preview knows.
+  - One search for `[[` in the file decides if the texts are looked through. Thus a file without links takes no more time.
+  - The text of cmark has no backslashes. To keep `\[[Note]]` as text, `WikiLink.written` reads the line of the file, and the links of the line are compared in their order.
   - The rendering does not look at the disk. A click calls `NoteLink`: it looks beside the file, and then `WikiLink.find` looks in the paths of `FolderIndex`. Thus a preview costs no more memory or time in a large folder.
   - The first click in a folder window reads the index, if nothing else did. A name that is not in the index makes `NoteLink` read it again once (`FolderIndex.refreshed`).
 - `PreviewWidth` gives the maximum width of the page's column. A new width changes only the style of the page, and the line at the top stays.

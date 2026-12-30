@@ -88,9 +88,10 @@ public struct WikiLink: Equatable, Sendable {
         var from = units.startIndex
         for inner in inners(of: units) {
             let open = units.index(inner.lowerBound, offsetBy: -2)
-            if open > units.startIndex, units[units.index(before: open)] == UInt8(ascii: "!") { continue }
             let written = String(text[inner])
-            guard let link = WikiLink(written), isLink(written) else { continue }
+            // (Asked for each, also for what is no link: `isLink` counts them.)
+            guard isLink(written), let link = WikiLink(written) else { continue }
+            if open > units.startIndex, units[units.index(before: open)] == UInt8(ascii: "!") { continue }
             if from < open { pieces.append(.text(String(text[from..<open]))) }
             pieces.append(.link(link))
             from = units.index(inner.upperBound, offsetBy: 2)
@@ -135,25 +136,70 @@ public struct WikiLink: Equatable, Sendable {
         return found
     }
 
-    /// The links as `line` of a file has them, without backslashes: an
-    /// author who wants the brackets to show writes `\[[Note]]`, which the
-    /// text that comes from cmark doesn't tell from a link any more.
-    static func written(in line: Substring) -> Set<String> {
-        // (An escaped bracket is no bracket, and `\|` in a table is a bar.)
+    /// What `line` of a file has between `[[` and `]]`, outside its code:
+    /// for each such text, in the order of the line, whether it is without
+    /// backslashes. An author who wants the brackets to show writes
+    /// `\[[Note]]`, which the text that comes from cmark doesn't tell from a
+    /// link any more.
+    static func written(in line: Substring) -> [String: [Bool]] {
         let units = Array(line.utf8)
-        var kept: [UInt8] = []
+        // The line as cmark's text has it (`\|` in a table is a bar), its
+        // code left empty, and which of it had a backslash.
+        var kept: [UInt8] = [], escaped: [Bool] = []
+        func keep(_ unit: UInt8, escaped isEscaped: Bool = false) {
+            kept.append(unit)
+            escaped.append(isEscaped)
+        }
+        var unclosed: Set<Int> = []
         var i = 0
         while i < units.count {
-            if units[i] == UInt8(ascii: "\\"), i + 1 < units.count {
-                i += 1
-                let isBracket = units[i] == UInt8(ascii: "[") || units[i] == UInt8(ascii: "]")
-                kept.append(isBracket ? 0 : units[i])
+            if units[i] == UInt8(ascii: "\\"), i + 1 < units.count, isPunctuation(units[i + 1]) {
+                keep(units[i + 1], escaped: true)
+                i += 2
+            } else if units[i] == UInt8(ascii: "`") {
+                let ticks = units[i...].prefix { $0 == UInt8(ascii: "`") }.count
+                if !unclosed.contains(ticks), let end = endOfCode(in: units, from: i + ticks, ticks: ticks) {
+                    keep(0)
+                    i = end
+                } else {
+                    unclosed.insert(ticks)
+                    for _ in 0..<ticks { keep(UInt8(ascii: "`")) }
+                    i += ticks
+                }
             } else {
-                kept.append(units[i])
+                keep(units[i])
+                i += 1
             }
-            i += 1
         }
-        return Set(inners(of: kept).map { String(decoding: kept[$0], as: UTF8.self) })
+        var found: [String: [Bool]] = [:]
+        for inner in inners(of: kept) {
+            let brackets = [inner.lowerBound - 2, inner.lowerBound - 1, inner.upperBound, inner.upperBound + 1]
+            found[String(decoding: kept[inner], as: UTF8.self), default: []].append(!brackets.contains { escaped[$0] })
+        }
+        return found
+    }
+
+    /// The characters that a backslash can stand before.
+    private static func isPunctuation(_ unit: UInt8) -> Bool {
+        switch unit {
+        case 33...47, 58...64, 91...96, 123...126: true
+        default: false
+        }
+    }
+
+    /// Where the code ends that starts with `ticks` backticks before `start`:
+    /// after the next run of as many.
+    private static func endOfCode(in units: [UInt8], from start: Int, ticks: Int) -> Int? {
+        var run = 0
+        for i in start..<units.count {
+            if units[i] == UInt8(ascii: "`") {
+                run += 1
+            } else {
+                if run == ticks { return i }
+                run = 0
+            }
+        }
+        return run == ticks ? units.count : nil
     }
 
     // MARK: The file

@@ -83,6 +83,28 @@ import Testing
         #expect(text.contains("<a href=\"kiri-preview://note/?In\">label</a>"))
     }
 
+    /// What each `[[N]]` of a line is in the page: a link, text or code.
+    @Test(arguments: [
+        ("`[[N]]` \\[[N]]", "code text"), ("\\[[N]] `[[N]]` [[N]]", "text code link"), ("[[N]] \\[[N]] [[N]]", "link text link"),
+        ("``a ` [[N]]`` \\[[N]]", "code text"), ("\\`[[N]]\\` \\[[N]]", "link text"), ("` [[N]] `` \\[[N]]", "link text"),
+        ("[[N]\\] [[N]]", "text link"), ("\\[\\[N]] [[N]]", "text link"), ("![[N]] \\[[N]] [[N]]", "text text link"),
+        ("[a [[N]] b](a.md) \\[[N]]", "text text"), ("**\\[[N]]** *[[N]]*", "text link"),
+        ("> - \\[[N]]\n>    [[N]] \\[[N]]", "text link text"),
+        ("| a | b |\n|---|---|\n| `[[N]]` \\[[N]] | x \\| [[N]] `q` \\[[N]] |", "code text link text")
+    ])
+    func escapedAndNotInALine(_ text: String, _ kinds: String) {
+        // (Each of them shows its name, so what is before the name tells them apart.)
+        let page = html(text)
+        let found = page.matches(of: /(<code>[^<]*\[\[|\[\[|note\/\?N">)N/).map {
+            $0.output.1.hasPrefix("<code>") ? "code" : $0.output.1.hasPrefix("note") ? "link" : "text"
+        }
+        #expect(found.joined(separator: " ") == kinds, "\(page)")
+    }
+
+    @Test func aBackslashInANameStays() {
+        #expect(html("\\[[No]] [[a\\b]]").contains("<a href=\"kiri-preview://note/?a%5Cb\">a\\b</a>"))
+    }
+
     @Test func escapedBracketsShowWithWindowsLineEnds() {
         let text = html("One\r\n\r\n\\[[No]] [[Yes]]\r\n")
         #expect(text.contains("[[No]] <a href=\"kiri-preview://note/?Yes\">Yes</a>"), "\(text)")
@@ -100,6 +122,10 @@ import Testing
         for text in texts {
             let time = clock.measure { _ = WikiLink.pieces(of: text) }
             #expect(time < timeLimit(.seconds(1)), "\(text.prefix(8))…: \(time)")
+        }
+        for text in ["\\[[a]] [[b]] ", "\\[[a]] ` `` [[a]] ", "\\[[a ` "].map({ String(repeating: $0, count: 20_000) }) {
+            let time = clock.measure { _ = html(text) }
+            #expect(time < timeLimit(.seconds(1)), "\(text.prefix(12))…: \(time)")
         }
     }
 
