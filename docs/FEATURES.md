@@ -20,6 +20,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - [Git changes](#git-changes)
 - [Git branch](#git-branch)
 - [Markdown preview](#markdown-preview)
+- [HTML preview](#html-preview)
 - [CSV files as a table](#csv-files-as-a-table)
 - [Calendars, mails and RTF](#calendars-mails-and-rtf)
 - [Hex view](#hex-view)
@@ -87,7 +88,7 @@ A window can show two tabs next to each other, under one tab strip.
 - ⌘W, ⌘1–⌘9 and ⌃⇥ act on the side with the keyboard. ⌃⇥ does not stop at the tab on the other side.
 - Drag the gap between the sides to change their widths. Double-click it to make them equal.
 - View ▸ Swap Sides and Window ▸ Move Tab to Other Side change the order.
-- View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown, SVG, CSV, calendar, mail or RTF file with its preview beside it. The preview follows your typing. While only the preview shows, a button beside the Text / Preview switch does the same. Click it again to show only the text.
+- View ▸ Preview to the Side (⌥⌃⌘P) shows the text of a Markdown, HTML, SVG, CSV, calendar, mail or RTF file with its preview beside it. The preview follows your typing. While only the preview shows, a button beside the Text / Preview switch does the same. Click it again to show only the text.
 - The text of a Markdown file and the preview beside it scroll together. Scroll either side, and the other side follows. To scroll them separately, turn off View ▸ Sync Scrolling.
 - If the window is too narrow, it becomes wider. A split window is split again at the next launch.
 
@@ -407,6 +408,26 @@ Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃�
 - The scripts in the file never run.
 
 **SVG files** open as a picture, with the same switch to edit the XML text.
+
+## HTML preview
+
+An HTML file (`.html`, `.htm`, `.xhtml`) opens as text. Use the Text / Preview switch in the top bar, View ▸ HTML Preview, or ⌃⌘P to see the page. To see the text and the page at the same time, press ⌥⌃⌘P.
+
+- WebKit of macOS draws the page, as in Safari. Kiri has no browser of its own.
+- The page follows your typing, also before you save. It keeps its scroll position.
+- The styles, pictures, fonts and frames in the folder of the file load immediately. They come from the disk, so save a changed stylesheet to see it. Then press ⌃⌘P two times, or right-click the page and select Reload.
+- ⌘+ and ⌘− change the size of the page, together with the text size.
+- The text and the page do not scroll together.
+- **View ▸ Open in Browser** opens the file in your browser. The browser shows the saved file. You can set a key for this command in Settings ▸ Shortcuts.
+
+**Scripts, links and safety**
+
+- Until you accept the file, its scripts do not run, and nothing loads from the internet or from outside the folder. A notice at the top says what the page wants to do.
+- **Accept** permits all of this for the file until you quit Kiri. **Deny** hides the notice.
+- With Always Deny in Settings ▸ Privacy, there is no notice and no script runs. Always Allow is only for pictures in the other previews. An HTML file always asks.
+- After Accept, a script cannot read other files, and it cannot use local storage or cookies. For a page that needs these, or a local server, use a browser.
+- Links open as in the Markdown preview: a web page in the browser, and another HTML file in Kiri. The page itself cannot go to another address.
+- A file on a host, or a file that is not saved yet, has no folder on your Mac. The page shows without its other files.
 
 ## CSV files as a table
 

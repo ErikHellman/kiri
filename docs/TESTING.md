@@ -84,6 +84,7 @@ cd KiriKit && swift test
 | Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
 | Mails: parts, encodings, attachments, safety | `MailPageTests` |
 | Safety of the preview: links, pictures, raw HTML | `PreviewSafetyTests` |
+| The preview of HTML files: the policy, the types of files, the frames, the notice | `HTMLPageTests` |
 | The help: the rules for its articles, the search with 130 questions, what is sent | `HelpTests`, `HelpQuestions` |
 | Tree-sitter highlighting | `SyntaxTests`, `SyntaxRunTests` (spans as runs, colors that move with an edit) |
 
@@ -131,6 +132,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriClosedFilesTest`](#-kiriclosedfilestest) | The memory of files that closed |
 | [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
+| [`-KiriHTMLTest`](#-kirihtmltest) | HTML preview |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
 | [`-KiriHexTest`](#-kirihextest) | The hex view, and changing bytes |
@@ -434,7 +436,7 @@ The test writes its own Markdown files to the temporary folder. It posts the eve
 
 The test writes its own files to the temporary folder. It keeps only weak references to the documents and their texts.
 
-- **Closed tabs:** a text, a text that was edited and saved, a Markdown preview, a CSV table, a folded JSON file, a picture and a file in hex open in tabs, and close with the close button of the tab. Each document and each text leaves the memory.
+- **Closed tabs:** a text, a text that was edited and saved, a Markdown preview, an HTML preview, a CSV table, a folded JSON file, a picture and a file in hex open in tabs, and close with the close button of the tab. Each document and each text leaves the memory.
 - **The preview tab:** files that the sidebar shows one after another leave the memory when the next file takes the tab.
 - **A closed window:** the documents of its tabs leave the memory.
 - macOS keeps a view for some time after it closes. Thus the test opens and closes one more tab, and waits up to 20 seconds.
@@ -476,6 +478,17 @@ The test checks:
 | `-KiriMarkdownPreview YES` | Only shows the preview. Add `-KiriMarkdownLine <n>` for a position |
 | `-KiriMarkdownZoom <percent>` | Zooms the first diagram and shows its buttons |
 | `-KiriMarkdownSnapshot <png>` | Writes the page as WebKit draws it. A window capture of a test launch in the background can miss the page |
+
+### `-KiriHTMLTest`
+
+The test makes a small site in the temporary folder. A server in the test, on `127.0.0.1`, takes the place of the internet and counts the connections.
+
+- **Before Accept:** the page has the stylesheet, the picture and the font of its folder. No script runs, and the server gets no connection, also not from a `preconnect`. The notice names the scripts, the internet and the files outside the folder.
+- **Links:** a web link, a link to another file, and a link to a part of the page. A form goes nowhere. Open in Browser opens the file.
+- **After Accept:** inline scripts, files, modules and `onload` run. Files outside the folder and content from the server load. A script cannot read another file or a frame.
+- **Beside the text:** the page follows an edit that is not saved, and keeps its scroll position. The text does not move.
+- **An endless script** does not block the next change.
+- **Deny, Always Deny and Always Allow:** no script runs and nothing connects.
 
 ### `-KiriTableTest`
 

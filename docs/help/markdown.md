@@ -6,7 +6,7 @@ questions:
   - Make the preview wider
   - Read my README
   - Scroll the text and the preview together
-phrases: md, readme, rendered, github, preview, side by side preview, live preview, width, sync scroll, html
+phrases: md, readme, rendered, github, preview, side by side preview, live preview, width, sync scroll
 command: previewToSide
 related: [markdown-more, blocked-images, split]
 ---

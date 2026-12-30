@@ -96,7 +96,7 @@ flowchart TD
 | `KiriVideo` | `App/KiriVideo` | The video player view and the MIDI player. It is the only code that uses AVKit | macOS 26 |
 | `KiriKit` | `KiriKit/Sources/KiriKit` | Text file model, search, git parsers, SFTP and ssh, layout arithmetic, fallback lexer, Honey tokens and components | macOS and Linux. SwiftUI code is behind `#if canImport(SwiftUI)` |
 | `KiriSyntax` | `KiriKit/Sources/KiriSyntax` | Tree-sitter parsing and highlight queries | macOS. On Linux it builds without Tree-sitter |
-| `KiriMarkdown` | `KiriKit/Sources/KiriMarkdown` | The HTML page of the Markdown preview, front matter, HTML cleaning, Mermaid, the pages of calendars and mails, and the articles and the search of the help | macOS and Linux |
+| `KiriMarkdown` | `KiriKit/Sources/KiriMarkdown` | The HTML page of the Markdown preview, front matter, HTML cleaning, Mermaid, the pages of calendars and mails, the rules for the preview of an HTML file, and the articles and the search of the help | macOS and Linux |
 
 Rules for dependencies:
 
@@ -275,7 +275,7 @@ flowchart TD
 - `TextFile` (KiriKit) detects the encoding in this order: BOM, UTF-16 without BOM, UTF-8, Windows Latin 1. It also finds the line ending. The editor always uses `\n`. A save writes the original encoding, line ending and BOM again.
 - The file content selects the viewer. The file name does not. A PDF can have other bytes before its header, so `MediaKind` also accepts a header later in the first 512 bytes, but only with a second sign that the file is not text. A Word, Excel, PowerPoint or iWork document is a zip or an OLE file inside, as many other files are. For these two containers, the extension names the document. Without such an extension, a zip stays an archive.
 - Fonts, programs, archives and MIDI files are found by their first bytes. A certificate has no clear sign at its start, so its extension also counts.
-- SVG and RTF files are text. They open as a preview, and the user can switch to the text. Markdown, CSV, calendar and mail files open as text, and the user can switch to the preview.
+- SVG and RTF files are text. They open as a preview, and the user can switch to the text. Markdown, HTML, CSV, calendar and mail files open as text, and the user can switch to the preview.
 - A zero byte means that a file is not text. The exception is one zero byte at the end of RTF.
 
 ### Saving
@@ -657,7 +657,7 @@ flowchart TD
 
 A preview shows the text of a tab in another way. The tab can switch between the text and the preview (⌃⌘P), or show them side by side.
 
-- `TextPreview` (`TextPreview.swift`) is the protocol of a preview. `MarkdownPreview` shows Markdown, SVG, calendar and mail files. `TablePreview` shows CSV files. `RichTextPreview` shows RTF files. `TextPreviewKind` has the kinds.
+- `TextPreview` (`TextPreview.swift`) is the protocol of a preview. `MarkdownPreview` shows Markdown, SVG, calendar and mail files. `HTMLPreview` shows HTML files. `TablePreview` shows CSV files. `RichTextPreview` shows RTF files. `TextPreviewKind` has the kinds.
 - The same file has the part of `DocumentTab` that switches. It gives the preview the text and the line at the top, and gets the top line back.
 - A tab makes its preview when the user switches for the first time, never at launch.
 - Find, Go to Line, an edit by a command and another language go back to the text.
@@ -683,6 +683,19 @@ flowchart LR
 - `ScrollSync` makes a Markdown text and the preview beside it scroll together. The two sides send each other a `ScrollPlace`: the line at the top, with a fraction, and the distance to the end. The side that the person scrolled last leads, and a scroll that Kiri makes is never sent back. The page gets one place at a time, and only the latest place waits.
 - `PreviewWidth` gives the maximum width of the page's column. A new width changes only the style of the page, and the line at the top stays.
 - Section 17 lists the security rules of the preview.
+
+### HTML
+
+`HTMLPreview` shows an HTML file as a browser does, with the WebKit of macOS. Kiri does not change the HTML.
+
+- `HTMLPageFiles` serves the page through the `kiri-preview:` scheme, at the path of the file. The page is the text of the editor, also before a save. The other files come from the disk. They are read off the main thread.
+- `HTMLPage` (KiriMarkdown) has the rules: the content security policy, the list that blocks the internet, and the types of files that the page can load. Section 17 describes them.
+- Each change of the text loads the page again (`WKWebView.reload`). WebKit keeps the scroll position. Only one load runs at a time, and the latest text waits for it.
+- `Page/html.js` runs in Kiri's own JavaScript world. It tells Kiri when the page is there, and what Kiri holds back. It does not change the page.
+- `DocumentTab.answerPreviewNotice` sends the answer of the user to the preview. Kiri keeps the answer for the place of the document until it quits.
+- A script that never ends blocks the web process. If the next load does not begin in 3 seconds, `HTMLPreview` makes a new web view.
+- A line of the file has no place on the page. Thus `ScrollSync` is only for Markdown.
+- `DocumentLink.openInBrowser` opens the file on the disk in the browser that opens web links.
 
 ### Calendars, mails and RTF
 
@@ -963,6 +976,8 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Markdown preview | The scripts of the file never run. `RawHTML` cleans the HTML. The content security policy starts with `default-src 'none'`. The web view stores nothing |
 | Pictures from other places | Kiri does not load them until the user accepts. The setting has Ask, Always Deny and Always Allow |
 | Files that the preview asks for | `PreviewFiles` serves only pictures (up to 64 MB) and the Nunito font through the `kiri-preview:` scheme. A picture outside the folder needs the user's permission |
+| HTML preview | Until the user accepts the file, its scripts do not run and nothing goes to the internet. Three layers do this: JavaScript is off in the web view, the content security policy is a header of each file, and a `WKContentRuleList` blocks `http` and `ws`. The list is necessary because the policy does not cover `<link rel="preconnect">`. After Accept, the page is still in a sandbox with its own origin, so a script cannot read other files. The page cannot navigate, and the web view stores nothing. Always Allow in the settings is only for pictures: an HTML file always asks |
+| Files that an HTML page asks for | `HTMLPageFiles` serves only the types in `HTMLPage.type(of:)`, up to 64 MB. A file outside the folder needs the user's permission. A document without a folder gets no files |
 | Mails | The same page and rules as the Markdown preview. The scripts, forms and frames of a mail are removed. Pictures from the internet wait for the user |
 | Programs, fonts, certificates and other files that Kiri reads itself | The readers check each offset, size and count, and have limits. The unit tests give them damaged files. A program never runs. Fonts go to CoreText, which is part of macOS |
 | Links in a preview | A link that opens another app, or a program, asks first (`DocumentLink`) |
@@ -1020,6 +1035,8 @@ These values are in the code. Search for the name before you change one, and cor
 | Values in the list of a filter panel | 1,000. The search reaches all | `TableFilterPanel` |
 | Width of a column: first / after a double-click on its edge | 44 to 360 pt / up to 1,200 pt | `TableMeasure` |
 | A preview beside the text follows after typing stops | 0.15 s | `TextPreview` |
+| Largest file that an HTML page loads from the disk | 64 MB | `HTMLPageFiles` |
+| Wait for an HTML page before the next change loads / before a blocked web view is replaced | 2 s / 3 s | `HTMLPreview` |
 | Size check of a followed file | 0.25 s | `LargeFileViewer` |
 | Largest PDF that Kiri keeps in memory, and can annotate | 256 MB | `AnnotationLimit` |
 | Largest PDF with a recovery copy | 50 MB | `KiriDocument` |
@@ -1108,6 +1125,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change or add a formatter | `KiriKit/Sources/KiriKit/Format/`, `EditorFormat.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Page/` |
+| Change the preview of HTML files | `HTMLPreview.swift`, `KiriMarkdown/HTMLPage.swift`, `KiriMarkdown/Page/html.js` |
 | Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
 | Add a preview of a text | `TextPreview.swift` |
 | Add a setting | `Settings.swift` (`Prefs` and the pane) |

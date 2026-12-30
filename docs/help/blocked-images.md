@@ -7,7 +7,7 @@ questions:
   - Blocked content notice
 phrases: images not shown, remote pictures, external content, broken image, blocked, privacy, allow, picture missing
 command: settings
-related: [markdown, mail-calendar, privacy]
+related: [markdown, html, mail-calendar, privacy]
 ---
 
 # Why pictures do not load in a preview
