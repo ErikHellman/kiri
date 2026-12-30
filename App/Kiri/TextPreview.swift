@@ -1,5 +1,6 @@
 import AppKit
 import KiriKit
+import KiriMarkdown
 
 /// What the switch in the top bar (View ▸ Markdown Preview or Table Preview,
 /// ⌃⌘P) shows in the place of a tab's text, or beside it: the text in
@@ -219,8 +220,9 @@ extension DocumentTab {
         if beside { Telemetry.track(event, ["beside": true]) } else { Telemetry.track(event) }
     }
 
-    /// Switches between the text and the preview.
-    func setTextPreview(_ on: Bool) {
+    /// Switches between the text and the preview, which opens at `line`
+    /// (1-based), or at the part of the file at the top of the text.
+    func setTextPreview(_ on: Bool, line: Int? = nil) {
         if on {
             guard canPreviewText, !showsTextPreview else { return }
             // In the editor's place, not beside it as well: one view.
@@ -233,7 +235,8 @@ extension DocumentTab {
             // at: at another width the same scroll offset is another part
             // of a page.
             if preview.view.superview == nil, container.bounds.width > 0 { preview.view.frame = container.frame }
-            preview.show(text: previewText, file: document.location, line: lineForPreview) { [weak self] in
+            if let line { controller.scroll(toTopLine: line - 1) }
+            preview.show(text: previewText, file: document.location, line: line ?? lineForPreview) { [weak self] in
                 guard let self, self.showsTextPreview else { return }
                 self.opensInPreview = false
                 self.showInSlot(focus: true)
@@ -249,6 +252,26 @@ extension DocumentTab {
             // Back at the line the preview was scrolled to, if it was.
             if let preview, preview.topLine != preview.enteredLine { controller.scroll(toTopLine: preview.topLine - 1) }
             if hadKeyboard { controller.focus() }
+        }
+    }
+
+    /// A link to a note led to this tab (`NoteLink`): it goes to `heading`,
+    /// if the text has that. A tab made for the link (`isNew`) opens on the
+    /// preview, where the reader was; one that was open stays as it is.
+    func showNote(at heading: String?, isNew: Bool) async {
+        var line: Int?
+        if let heading {
+            let text = previewText
+            line = await Task.detached(priority: .userInitiated) { MarkdownHTML.line(ofHeading: heading, in: text) }.value
+        }
+        if showsTextPreview || previewsBeside {
+            guard let line else { return }
+            controller.scroll(toTopLine: line - 1)
+            textPreview?.show(text: previewText, file: document.location, line: line, ready: nil)
+        } else if isNew, previewKind == .markdown {
+            setTextPreview(true, line: line)
+        } else if let line {
+            controller.goTo(line: line)
         }
     }
 

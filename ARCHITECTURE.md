@@ -681,6 +681,9 @@ flowchart LR
 - Each block has a `data-line` attribute. Kiri uses it to keep the position when the user switches between text and preview.
 - A preview beside its text renders again after a short pause in typing.
 - `ScrollSync` makes a Markdown text and the preview beside it scroll together. The two sides send each other a `ScrollPlace`: the line at the top, with a fraction, and the distance to the end. The side that the person scrolled last leads, and a scroll that Kiri makes is never sent back. The page gets one place at a time, and only the latest place waits.
+- `WikiLink` (KiriMarkdown) reads links to notes (`[[Note]]`). `MarkdownHTML` finds them in the text that cmark returns, so a link of Markdown itself always wins. The link in the page has the address `kiri-preview://note/?<name>#<heading>`, which only the preview knows.
+  - The rendering does not look at the disk. A click calls `NoteLink`: it looks beside the file, and then `WikiLink.find` looks in the paths of `FolderIndex`. Thus a preview costs no more memory or time in a large folder.
+  - The first click in a folder window reads the index, if nothing else did. A name that is not in the index makes `NoteLink` read it again once (`FolderIndex.refreshed`).
 - `PreviewWidth` gives the maximum width of the page's column. A new width changes only the style of the page, and the line at the top stays.
 - Section 17 lists the security rules of the preview.
 
@@ -795,6 +798,7 @@ flowchart LR
   - The main thread follows one set at a time. Sets that come meanwhile join into one more (`WaitingChanges`).
   - `FolderSession` goes through the folders that the tree has read, and not through the changes. It reads the changed ones that show off the main thread. A closed one forgets its content and reads it when it opens.
   - The rows are made again only if the content of a folder is different.
+- A click on a link to a note uses the index too (`NoteLink`).
 - The palette and the find of the sidebar also refresh the index when they open. The old index stays in use until the new one is ready.
 - `SidebarMenu` has the context menu, New File and Rename.
 - `FolderExpansion` opens the subfolders again that were open the last time, and saves the ones that are open. Each session has one. `ExpandedFolderStore` (KiriKit) keeps the paths.
@@ -922,6 +926,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Find and Replace All in long texts | Queue `se.hellsoft.kiri.find` | Matches, or the new text. A cancel token stops an old search |
 | Line count and search in large files | Queue `se.hellsoft.kiri.large-file` and all cores | Progress and results in steps |
 | Markdown, a calendar or a mail to HTML | Detached task | HTML for the web view |
+| Finding the note of a link, and its heading | Detached task | The file, or a message. A number stops an old answer |
 | The symbols of a program | Queue `se.hellsoft.kiri.program` | A list, or the reason that there is none. A cancel token stops an old reading |
 | Fonts, certificates, MIDI files and RTF | A global queue | The content. A number stops an old answer |
 | CSV text to a table, sort, filter, value lists, and the width of a column | Detached task. The filter also uses all cores | A new `TableContent`. A cancel token stops an old one |
@@ -981,7 +986,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Files that an HTML page asks for | `HTMLPageFiles` serves only the types in `HTMLPage.type(of:)`, up to 64 MB. A file outside the folder needs the user's permission. A document without a folder gets no files |
 | Mails | The same page and rules as the Markdown preview. The scripts, forms and frames of a mail are removed. Pictures from the internet wait for the user |
 | Programs, fonts, certificates and other files that Kiri reads itself | The readers check each offset, size and count, and have limits. The unit tests give them damaged files. A program never runs. Fonts go to CoreText, which is part of macOS |
-| Links in a preview | A link that opens another app, or a program, asks first (`DocumentLink`) |
+| Links in a preview | A link that opens another app, or a program, asks first (`DocumentLink`). A link to a note (`[[Note]]`) finds only files beside the document and in the folder of the window. If the file is not Markdown, the rules of `DocumentLink` apply |
 | PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the copy permission. It never stores a password |
 | Documents of Office and iWork | Quick Look draws them, and macOS decides what it loads. In tests it loaded no picture and no template from the network. A web link opens in the browser without a question. Links to files, to mail and to other apps did nothing. Kiri opens the web links that its listener sees (`http` and `https` only, and only after a real click). Kiri does not see other links before they open, because the public API has no call for it. An iWork file from before 2013 shows a PDF in another process: `DocumentShield` takes all clicks on it. Kiri does not get the password |
 | The help | Its page has the policy of the Markdown preview and runs no script. A web link opens in the browser |
@@ -1126,6 +1131,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change or add a formatter | `KiriKit/Sources/KiriKit/Format/`, `EditorFormat.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Page/` |
+| Change the links to notes | `KiriMarkdown/WikiLink.swift`, `NoteLink.swift` |
 | Change the preview of HTML files | `HTMLPreview.swift`, `KiriMarkdown/HTMLPage.swift`, `KiriMarkdown/HTMLScripts.swift`, `KiriMarkdown/Page/html.js` |
 | Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
 | Add a preview of a text | `TextPreview.swift` |

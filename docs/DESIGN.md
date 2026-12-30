@@ -584,7 +584,7 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 - Text is Nunito, 15 pt at 100%. The text size of the editor scales it.
 - The column has the maximum width of Settings ▸ Editor ▸ Preview width: Standard is 50 rem, Wide is 75% of the panel but not less than 50 rem, and Full is the panel without its margins.
 - Code blocks use the syntax tokens and have a Copy button.
-- The notice about external pictures is at the top of the preview.
+- The notice about external pictures is at the top of the preview. The message that a linked note is missing is there too, for 6 seconds. It has the look of the notice of a table.
 - Mermaid diagrams use the colors of the theme. Their zoom buttons show when the pointer is on the diagram.
 
 ### HTML preview

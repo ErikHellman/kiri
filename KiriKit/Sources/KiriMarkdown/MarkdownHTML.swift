@@ -19,7 +19,8 @@ public struct MarkdownRendering: Sendable, Equatable {
 public typealias CodeHighlighter = @Sendable (_ code: String, _ language: Language) -> [SyntaxSpan]?
 
 /// Markdown to HTML: CommonMark with GitHub's tables, task lists and
-/// strikethrough (cmark-gfm), GitHub's alerts (`> [!NOTE]`), and
+/// strikethrough (cmark-gfm), GitHub's alerts (`> [!NOTE]`), links to
+/// notes (`[[Note]]`, `WikiLink`), and
 /// ```` ```mermaid ```` blocks left for the page's Mermaid to draw. Raw
 /// HTML in the file keeps its markup but not its styles, forms and other
 /// tags that could take over the page (`RawHTML`); the page runs none of
@@ -31,7 +32,7 @@ public enum MarkdownHTML {
     public static func render(_ text: String, highlight: CodeHighlighter? = nil) -> MarkdownRendering {
         let (frontMatter, body) = FrontMatter.split(text)
         let document = Document(parsing: body, options: [.disableSmartOpts])
-        var walker = HTMLWalker(highlight: highlight)
+        var walker = HTMLWalker(source: body, highlight: highlight)
         walker.visit(document)
         var html = ""
         if let frontMatter { html += FrontMatterHTML.table(frontMatter) }
@@ -65,6 +66,15 @@ public enum MarkdownHTML {
             else if c == " " { out.append("-") }
         }
         return out
+    }
+
+    /// The line of the first heading of `text` called `heading`, as a link
+    /// to it says (`WikiLink`): told by its anchor, so that capitals and
+    /// punctuation don't matter.
+    public static func line(ofHeading heading: String, in text: String) -> Int? {
+        var finder = HeadingFinder(slug: slug(heading))
+        finder.visit(Document(parsing: FrontMatter.split(text).1, options: [.disableSmartOpts]))
+        return finder.line
     }
 
     /// The language a fence's info string names (`swift`, `js`, `sh`,
@@ -170,6 +180,15 @@ enum FrontMatterHTML {
 
 // MARK: The walker
 
+private struct HeadingFinder: MarkupWalker {
+    let slug: String
+    var line: Int?
+
+    mutating func visitHeading(_ heading: Heading) {
+        if line == nil, MarkdownHTML.slug(heading.plainText) == slug { line = heading.range?.lowerBound.line }
+    }
+}
+
 private struct HTMLWalker: MarkupWalker {
     let highlight: CodeHighlighter?
     var result = ""
@@ -180,8 +199,23 @@ private struct HTMLWalker: MarkupWalker {
     private var slugs: [String: Int] = [:]
     /// How many children of the next paragraph are its alert's `[!NOTE]`.
     private var alertSkip = 0
+    /// In a link, which can't have another one in it.
+    private var inLink = false
+    /// The lines of the file, when it has a `\[`: a `[[Note]]` can then be
+    /// one that is to show as written.
+    private let lines: [Substring]?
+    /// The links to notes that a line has as written (`WikiLink.written`).
+    private var written: (line: Int, links: Set<String>)?
 
-    init(highlight: CodeHighlighter?) { self.highlight = highlight }
+    init(source: String, highlight: CodeHighlighter?) {
+        self.highlight = highlight
+        var before: UInt8 = 0
+        let hasEscapes = source.utf8.contains { unit in
+            defer { before = unit }
+            return unit == UInt8(ascii: "[") && before == UInt8(ascii: "\\")
+        }
+        lines = hasEscapes ? source.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" }) : nil
+    }
 
     private func line(_ markup: Markup) -> String {
         guard let line = markup.range?.lowerBound.line else { return "" }
@@ -407,12 +441,33 @@ private struct HTMLWalker: MarkupWalker {
         }
         if let title = link.title, !title.isEmpty { result += " title=\"\(MarkdownHTML.escape(title))\"" }
         result += ">"
+        inLink = true
         descendInto(link)
+        inLink = false
         result += "</a>"
     }
 
     mutating func visitText(_ text: Text) {
-        result += MarkdownHTML.escape(text.string)
+        let string = text.string
+        guard !inLink, string.utf8.contains(UInt8(ascii: "[")),
+              let pieces = WikiLink.pieces(of: string, isLink: { isWritten($0, in: text) }) else {
+            result += MarkdownHTML.escape(string)
+            return
+        }
+        for piece in pieces {
+            switch piece {
+            case .text(let string): result += MarkdownHTML.escape(string)
+            case .link(let link):
+                result += "<a href=\"\(MarkdownHTML.escape(link.address))\">\(MarkdownHTML.escape(link.label))</a>"
+            }
+        }
+    }
+
+    /// Whether the file has `[[link]]` where `text` is, not `\[[link]]`.
+    private mutating func isWritten(_ link: String, in text: Text) -> Bool {
+        guard let lines, let line = text.range?.lowerBound.line, lines.indices.contains(line - 1) else { return true }
+        if written?.line != line { written = (line, WikiLink.written(in: lines[line - 1])) }
+        return written?.links.contains(link) == true
     }
 
     mutating func visitSymbolLink(_ symbolLink: SymbolLink) {
