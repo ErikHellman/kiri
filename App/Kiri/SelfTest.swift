@@ -168,6 +168,23 @@ enum SelfTest {
             }
             return
         }
+        // -KiriLineNumbersTest YES: the checks of View ▸ Show Line Numbers
+        // alone (`LineNumbersSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriLineNumbersTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the line numbers checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await lineNumbersStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE line numbers")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriBranchTest YES: the checks of the branch in the top bar alone
         // (`BranchSelfTest.swift`; part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriBranchTest"), !started {
@@ -2605,6 +2622,7 @@ enum SelfTest {
                         await titleBarStage(window)
                         await indentStage(window)
                         await foldStage(window)
+                        await lineNumbersStage(window)
                         await markdownEditingStage(window)
                         await formatStage(window)
                         await multiCaretStage(window)

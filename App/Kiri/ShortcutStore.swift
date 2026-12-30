@@ -11,7 +11,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case find, findAndReplace, findNext, findPrevious, useSelectionForFind, jumpToSelection
     case makeUpperCase, makeLowerCase, capitalize, goToLine
     case multiLineEditing, addCaretAbove, addCaretBelow
-    case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, markdownPreview, openInBrowser
+    case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, lineNumbers, markdownPreview, openInBrowser
     case hex, enableHexEditing
     case followFile
     case fold, unfold, foldAll, unfoldAll
@@ -86,6 +86,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .smaller: Info(title: "Smaller Text", menu: .view, keywords: "zoom out font size")
         case .actualSize: Info(title: "Actual Size", menu: .view, keywords: "zoom reset font size")
         case .wrapLines: Info(title: "Wrap Lines", menu: .view, keywords: "soft wrap")
+        case .lineNumbers: Info(title: KiriCommands.lineNumbersTitle, menu: .view, keywords: "hide gutter")
         case .markdownPreview: Info(title: "Preview (Markdown, CSV, Mail…)", menu: .view,
                                     menuTitles: TextPreviewKind.allCases.map(\.title), keywords: "render html web page svg table calendar ics eml rtf")
         case .openInBrowser: Info(title: KiriCommands.openInBrowserTitle, menu: .view, keywords: "html web page safari chrome firefox preview")

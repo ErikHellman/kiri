@@ -63,6 +63,7 @@ final class LargeFileViewer {
         let defaults = UserDefaults.standard
         view.applyFont(family: EditorFont.shared.shown, scale: defaults.object(forKey: Prefs.textScaleKey) as? Double ?? 1)
         view.setWrap(defaults.object(forKey: Prefs.wrapLinesKey) as? Bool ?? true)
+        view.setLineNumbers(Prefs.lineNumbers)
         model.large = self
         document.largeViewer = self
         lastCount = file.lineCount
