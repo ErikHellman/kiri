@@ -40,6 +40,8 @@ import Observation
     @ObservationIgnored private var reading: Reading?
     /// The folder has been read at least once (`paths` is what was found).
     @ObservationIgnored private(set) var hasRead = false
+    /// Who waits for the reading that is under way (`refreshed`).
+    @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
     /// Says whether a reading is still wanted.
     nonisolated private final class Reading: @unchecked Sendable {
@@ -71,6 +73,21 @@ import Observation
         if hasRead || reading != nil { refresh() }
     }
 
+    /// Reads the folder again, and comes back when that is done. On a host
+    /// that isn't connected, or can't be read, nothing changes.
+    func refreshed() async {
+        await withCheckedContinuation { done in
+            waiting.append(done)
+            refresh()
+        }
+    }
+
+    private func tellWaiting() {
+        let waiting = waiting
+        self.waiting = []
+        for done in waiting { done.resume() }
+    }
+
     /// Reads the folder again, off the main thread. A reading that is
     /// under way is given up for the new one.
     func refresh() {
@@ -79,6 +96,7 @@ import Observation
             // Nothing connects to a host for a search.
             reading = nil
             isReading = false
+            tellWaiting()
             return
         }
         let reading = Reading()
@@ -94,6 +112,7 @@ import Observation
                     if let found { self.take(found, candidates, of: reading) } else if self.reading === reading {
                         self.reading = nil
                         self.isReading = false
+                        self.tellWaiting()
                     }
                 }
             }
@@ -116,6 +135,7 @@ import Observation
         if paths != found.paths { paths = found.paths }
         if isCut != found.cut { isCut = found.cut }
         NotificationCenter.default.post(name: Self.didChange, object: self)
+        tellWaiting()
     }
 
     /// The files under `root`, a folder at a time from the top, so that a

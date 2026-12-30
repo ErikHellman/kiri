@@ -80,6 +80,7 @@ cd KiriKit && swift test
 | The question for feedback: days, time zones, a wrong clock, each reason not to ask. The email address in the form | `FeedbackAskTests` |
 | Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
 | Markdown to HTML, and the widths of the preview | `MarkdownHTMLTests` |
+| Links to notes: reading them, their address, the file that they mean, and the time for many brackets or files | `WikiLinkTests` |
 | The place that the text and the preview tell each other | `ScrollPlaceTests` |
 | Front matter | `FrontMatterTests` |
 | Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
@@ -135,6 +136,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriClosedFilesTest`](#-kiriclosedfilestest) | The memory of files that closed |
 | [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
+| [`-KiriNoteLinkTest`](#-kirinotelinktest) | Links to notes in the Markdown preview |
 | [`-KiriHTMLTest`](#-kirihtmltest) | HTML preview |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
@@ -493,6 +495,13 @@ The test checks:
 | `-KiriMarkdownZoom <percent>` | Zooms the first diagram and shows its buttons |
 | `-KiriMarkdownSnapshot <png>` | Writes the page as WebKit draws it. A window capture of a test launch in the background can miss the page |
 
+### `-KiriNoteLinkTest`
+
+The test makes a folder of notes in the temporary folder and clicks links in the page.
+
+- **A file without a folder:** a link opens the note beside the file, on its preview and in the same window. A link to a heading opens the note there, also if the note is already open. A heading of the same file scrolls the page. A note in another folder is not found, and the message shows. A PDF asks first.
+- **A folder window:** nothing reads the files of the folder before the first click. A click finds a note in a subfolder, and a link there leads back. A link cannot leave the folder. The message shows for a missing note. A note that was made a moment ago is found.
+
 ### `-KiriHTMLTest`
 
 The test makes a small site in the temporary folder. A server in the test, on `127.0.0.1`, takes the place of the internet and counts the connections.
@@ -699,7 +708,7 @@ scripts/test-remote.sh <path of Kiri.app> folder   # one stage
 | `signin` | A passphrase, a wrong one, Cancel, Remember, a jump host with the same key, a new host and a changed host key |
 | `panel` | Open Remote: hosts, folders, typing a path, recent places |
 | `cli` | Requests of `kiri host:/path` |
-| `folder` | The sidebar: reading, create, rename, find, the palette, a lost connection. The state of a folder on the screen: "Reading…", the reason of a failure, and its rows |
+| `folder` | The sidebar: reading, create, rename, find, the palette, a lost connection. The answer to the notice of a Markdown preview belongs to one file. The state of a folder on the screen: "Reading…", the reason of a failure, and its rows |
 | `folder-restore` | A restored folder window does not connect by itself. Then its subfolders open again: at most 8 reads at a time, a refused and a deleted subfolder, a lost connection, Cancel, and the setting Reopen subfolders off |
 | `sudo` | Open and save with sudo, a wrong password, Cancel |
 | `log` | The last 10 MB, new lines, rotation, Load Whole File, Follow File, a lost connection, the private copy |

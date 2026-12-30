@@ -49,6 +49,7 @@ enum HelpQuestions {
         remote-logs: tail -f on server; monitor production log
         markdown: live preview; render md file
         markdown-more: mermaid; yaml front matter
+        wiki-links: obsidian links; double square brackets
         html: preview web page; open html in browser
         markdown-lists: auto bullet on enter; new list item
         blocked-images: pictures don't show up in readme; external images privacy

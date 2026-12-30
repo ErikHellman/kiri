@@ -71,6 +71,7 @@ The articles of the help in Kiri (Help ▸ Kiri Help). This list gives the secti
 - [Preview a Markdown file](markdown.md)
 - [Diagrams, tables and task lists in Markdown](markdown-more.md)
 - [Write lists and quotes in Markdown](markdown-lists.md)
+- [Link Markdown notes to each other](wiki-links.md)
 - [Why pictures do not load in a preview](blocked-images.md)
 - [Preview an HTML file](html.md)
 - [See a CSV file as a table](csv.md)

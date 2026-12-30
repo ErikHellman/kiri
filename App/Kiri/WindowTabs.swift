@@ -41,8 +41,11 @@ import SwiftUI
     /// and an HTML page's scripts (`PreviewExternalNotice`, at the top of the
     /// preview's panel).
     var previewNotice: PreviewHeldBack?
-    /// What the reader of the table should know (`TableNoticeBar`).
+    /// What the reader of the table should know (`TextNoticeBar`).
     var tableNotice: String?
+    /// Why a link to a note, clicked in the preview, went nowhere: shown
+    /// for a moment (`NoteLink`).
+    var linkNotice: String?
     /// The file arrived (a new tab, or the preview tab taking another
     /// file) and its text is to fade in when it next shows
     /// (`TabEditorSlot.arrive`).
@@ -161,6 +164,7 @@ import SwiftUI
         // An SVG's picture was showing, or a table: the next file opens as
         // its own does. (Another Markdown or CSV file stays in the preview.)
         if showsTextPreview, !previewFits(new) { setTextPreview(false) }
+        linkNotice = nil
         document = new
         controller.show(new)
         updateViewer()
