@@ -145,7 +145,7 @@ extension SelfTest {
         KiriCLI.open(KiriCLI.Request(entries: [.folder(root)]))
         var window: DocumentNSWindow?
         _ = await wait {
-            window = DocumentWindow.all.first { FolderSessions.session(for: $0)?.root.url == root }
+            window = DocumentWindow.all.first { FolderSessions.session(for: $0)?.root.url.path == root.path }
             return window != nil
         }
         guard let window, let session = FolderSessions.session(for: window) else { return report(false, "a folder window for the notes") }

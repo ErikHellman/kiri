@@ -201,20 +201,28 @@ private struct HTMLWalker: MarkupWalker {
     private var alertSkip = 0
     /// In a link, which can't have another one in it.
     private var inLink = false
+    private let source: String
+    /// The file has a `[[` (`WikiLink.mayBe`).
+    private let mayHaveNotes: Bool
     /// The lines of the file, when it has a `\[`: a `[[Note]]` can then be
-    /// one that is to show as written.
-    private let lines: [Substring]?
-    /// The links to notes that a line has as written (`WikiLink.written`).
-    private var written: (line: Int, links: Set<String>)?
-
-    init(source: String, highlight: CodeHighlighter?) {
-        self.highlight = highlight
+    /// one that is to show as written. Only the first `[[Note]]` asks, so a
+    /// file without one takes no time for it.
+    private lazy var lines: [Substring]? = {
         var before: UInt8 = 0
         let hasEscapes = source.utf8.contains { unit in
             defer { before = unit }
             return unit == UInt8(ascii: "[") && before == UInt8(ascii: "\\")
         }
-        lines = hasEscapes ? source.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" }) : nil
+        // (By bytes, which is much faster than by characters.)
+        return hasEscapes ? source.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).map { Substring($0) } : nil
+    }()
+    /// The links to notes that a line has as written (`WikiLink.written`).
+    private var written: (line: Int, links: Set<String>)?
+
+    init(source: String, highlight: CodeHighlighter?) {
+        self.source = source
+        mayHaveNotes = WikiLink.mayBe(in: source)
+        self.highlight = highlight
     }
 
     private func line(_ markup: Markup) -> String {
@@ -449,7 +457,7 @@ private struct HTMLWalker: MarkupWalker {
 
     mutating func visitText(_ text: Text) {
         let string = text.string
-        guard !inLink, string.utf8.contains(UInt8(ascii: "[")),
+        guard mayHaveNotes, !inLink, string.utf8.contains(UInt8(ascii: "[")),
               let pieces = WikiLink.pieces(of: string, isLink: { isWritten($0, in: text) }) else {
             result += MarkdownHTML.escape(string)
             return

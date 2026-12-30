@@ -57,6 +57,23 @@ public struct WikiLink: Equatable, Sendable {
 
     // MARK: In a text
 
+    /// Whether `source`, a whole file, has a `[[`. Nearly no file does, and
+    /// then nobody has to look for links in each of its texts.
+    static func mayBe(in source: String) -> Bool {
+        let bracket = UInt8(ascii: "[")
+        var source = source
+        return source.withUTF8 { units in
+            guard let start = units.baseAddress else { return false }
+            var i = 0
+            // (`memchr` is many times faster than a loop.)
+            while i < units.count - 1, let found = memchr(start + i, Int32(bracket), units.count - 1 - i) {
+                i = UnsafeRawPointer(found) - UnsafeRawPointer(start) + 1
+                if units[i] == bracket { return true }
+            }
+            return false
+        }
+    }
+
     enum Piece: Equatable {
         case text(String)
         case link(WikiLink)
@@ -146,7 +163,8 @@ public struct WikiLink: Equatable, Sendable {
     public var fileNames: [String] {
         let name = note.hasPrefix("/") ? String(note.drop { $0 == "/" }) : note
         let asWritten = [name]
-        let markdown = Language.markdown.extensions
+        // (The extensions are a set, whose order is another one in each launch.)
+        let markdown = ["md"] + Language.markdown.extensions.subtracting(["md"]).sorted()
         let isMarkdown = markdown.contains { name.lowercased().hasSuffix("." + $0) }
         return isMarkdown ? asWritten : markdown.map { name + "." + $0 } + asWritten
     }

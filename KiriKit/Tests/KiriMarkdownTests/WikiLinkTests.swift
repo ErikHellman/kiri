@@ -78,9 +78,19 @@ import Testing
     @Test func escapedBracketsShow() {
         #expect(html("\\[[Note]] and \\[\\[Note]]") == "<p data-line=\"1\">[[Note]] and [[Note]]</p>\n")
         // The other links of such a file are links still, in a table too.
-        let text = html("---\na: 1\n---\n\\[[No]] [[Yes]]\n\n| a |\n|---|\n| [[In|x]] [[In\\|label]] |\n")
+        let text = html("---\na: 1\n---\n\\[[No]] [[Yes]]\n\n| a | b |\n|---|---|\n| [[In|x]] [[In\\|label]] |\n")
         #expect(text.contains("[[No]] <a href=\"kiri-preview://note/?Yes\">Yes</a>"))
         #expect(text.contains("<a href=\"kiri-preview://note/?In\">label</a>"))
+    }
+
+    @Test func escapedBracketsShowWithWindowsLineEnds() {
+        let text = html("One\r\n\r\n\\[[No]] [[Yes]]\r\n")
+        #expect(text.contains("[[No]] <a href=\"kiri-preview://note/?Yes\">Yes</a>"), "\(text)")
+    }
+
+    @Test func whetherAFileMayHaveLinks() {
+        for text in ["[[", "a [[b]]", "[a] [ [[", "é [[", "a[[[" ] { #expect(WikiLink.mayBe(in: text), "\(text)") }
+        for text in ["", "[", "a [", "[a][b] [ [", "\\[\\[a]]", "]]"] { #expect(!WikiLink.mayBe(in: text), "\(text)") }
     }
 
     @Test func manyBracketsTakeNoTime() {
@@ -106,6 +116,12 @@ import Testing
         #expect(try link("readme").find(in: paths, from: "Work") == "README")
         #expect(try link("eep").find(in: paths, from: "") == nil)
         #expect(try link("Nothing").find(in: paths, from: "") == nil)
+    }
+
+    /// The order decides between `Log.md` and `Log.markdown`, so it is always the same.
+    @Test func fileNamesHaveAnOrder() throws {
+        #expect(try link("Log").fileNames == ["Log.md", "Log.markdown", "Log.mdown", "Log.mdx", "Log.mkd", "Log"])
+        #expect(try link("/Log.MD").fileNames == ["Log.MD"])
     }
 
     @Test func theNearestNoteWins() throws {
