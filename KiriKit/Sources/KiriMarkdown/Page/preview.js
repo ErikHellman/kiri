@@ -343,9 +343,24 @@
 
   // MARK: Printing
 
-  // The page prints as it is, with the print rules of its styles. Only the
-  // diagrams of a dark theme can't change their colors by a style: each gets
-  // a second drawing in the light colors, which shows on paper only.
+  // The page prints as it is, with the print rules of its styles. Two things
+  // a style can't do. The diagrams of a dark theme can't change their colors:
+  // each gets a second drawing in the light colors, which shows on paper only.
+  // And a table breaks its lines between words, but one that is too wide even
+  // so has to break them anywhere, or its last columns are not on the paper.
+
+  /** A sheet of A4 or Letter inside its margins, as WebKit prints on it. */
+  const paperWidth = 600;
+
+  const fitTables = () => {
+    const scale = parseFloat(css("--scale")) || 1;
+    for (const box of document.querySelectorAll(".table")) {
+      const width = box.style.width;
+      box.style.width = "0";
+      box.classList.toggle("tight", (box.querySelector("table")?.offsetWidth ?? 0) / scale > paperWidth);
+      box.style.width = width;
+    }
+  };
 
   const removePaperDrawings = () => {
     for (const old of document.querySelectorAll(".mermaid-paper")) old.remove();
@@ -724,10 +739,14 @@
     },
     /** Before the page prints, and after it. */
     async startPrinting() {
+      fitTables();
       await drawForPaper();
       return true;
     },
-    endPrinting: removePaperDrawings,
+    endPrinting() {
+      removePaperDrawings();
+      for (const box of document.querySelectorAll(".table.tight")) box.classList.remove("tight");
+    },
     /** Where the page is, for the self-test. */
     place: () => Object.assign(placeNow(), { y: window.scrollY, end: pageEnd() }),
     /**

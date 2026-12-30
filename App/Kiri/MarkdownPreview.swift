@@ -306,14 +306,14 @@ final class MarkdownPreview: NSObject, TextPreview {
     // MARK: Printing
 
     /// Before the page prints: the diagrams of a dark theme are drawn in
-    /// light colors too, for the paper only.
+    /// light colors too, and the wide tables are found, for the paper only.
     func startPrinting() async {
-        guard shellLoaded, hasMermaid else { return }
+        guard shellLoaded else { return }
         _ = try? await webView.callAsyncJavaScript("return await kiriPreview.startPrinting()", arguments: [:], in: nil, contentWorld: .defaultClient)
     }
 
     func endPrinting() {
-        guard shellLoaded, hasMermaid else { return }
+        guard shellLoaded else { return }
         webView.callAsyncJavaScript("kiriPreview.endPrinting()", arguments: [:], in: nil, in: .defaultClient) { _ in }
     }
 

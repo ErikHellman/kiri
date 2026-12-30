@@ -273,6 +273,14 @@ extension SelfTest {
             |---|---|
             | cell | other |
 
+            | Parameter | Kind | Text |
+            |---|---|---|
+            | first | Number | \(String(repeating: "Some words about it. ", count: 12)) |
+
+            |\((1...14).map { " Heading\($0) |" }.joined())
+            |\(String(repeating: "---|", count: 14))
+            |\((1...14).map { " a_long_value_\($0) |" }.joined())
+
             > [!NOTE]
             > Something to know.
 
@@ -304,10 +312,15 @@ extension SelfTest {
             report(ink.minX >= 50 && ink.maxX <= 545, "\(look): inside the margins (\(ink))")
             let box = picture.count(light(Honey.surface2), within: 3), keyword = picture.count(light(Honey.synKeyword)), accent = picture.count(light(Honey.accent), within: 30)
             report(box > 2000 && keyword > 5 && accent > 20, "\(look): in the light colors (boxes \(box), keyword \(keyword), accent \(accent))")
-            let left = await pageJSON(preview.webView, "return { paper: document.querySelectorAll('.mermaid-paper').length, scheme: getComputedStyle(document.documentElement).colorScheme };")
+            report(all.contains("Parameter") && all.contains("Number"), "\(look): a table breaks its lines between words")
+            let left = await pageJSON(preview.webView, "return { paper: document.querySelectorAll('.mermaid-paper, .tight').length, scheme: getComputedStyle(document.documentElement).colorScheme };")
             report(left?["paper"] as? Int == 0 && left?["scheme"] as? String == look, "\(look): the preview is as it was (\(left ?? [:]))")
         }
         await setAppearance(nil, tab)
+        await preview.startPrinting()
+        let tight = await pageJSON(preview.webView, "return { tables: Array.from(document.querySelectorAll('.table')).map((t) => t.classList.contains('tight')) };")?["tables"] as? [Bool]
+        preview.endPrinting()
+        report(tight == [false, false, true], "only a table that is too wide breaks its words (\(tight ?? []))")
 
         // Beside the text: the side with the keyboard.
         tab.setTextPreview(false)
@@ -330,9 +343,9 @@ extension SelfTest {
                 + "<body><h1>A web page</h1><p class='screen'>Only on the screen</p>" + (1...80).map { "<p>Line \($0) of the page</p>" }.joined() + "</body></html>", "A web page"),
             ("drawing.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='300' height='200'><rect width='300' height='200' fill='#d02020'/></svg>", ""),
             ("plan.ics", "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nSUMMARY:Lunch with paper\r\nDTSTART:20270105T120000Z\r\nDTEND:20270105T130000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", "Lunch with paper"),
-            ("letter.eml", "From: a@example.com\r\nTo: b@example.com\r\nSubject: A long letter\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Dear reader</p>"
+            ("letter.eml", "From: a@example.com\r\nTo: b@example.com\r\nSubject: A long letter\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Dear reader</p><table width='900'><tr><td width='700'>Left</td><td>Right edge</td></tr></table>"
                 + (1...90).map { "<p>Mail line \($0).</p>" }.joined() + "<p>The end of the mail</p>\r\n", "Dear reader"),
-            ("rich.rtf", "{\\rtf1\\ansi{\\fonttbl\\f0\\fswiss Helvetica;}\\f0\\fs28 A rich \\b text\\b0 .\\par " + (1...70).map { "Row \($0).\\par " }.joined() + "}", "A rich text")
+            ("rich.rtf", "{\\rtf1\\ansi{\\fonttbl\\f0\\fswiss Helvetica;}\\f0\\fs28 A rich \\b text\\b0 .\\par " + String(repeating: "Words of a long line. ", count: 20) + "\\par " + (1...70).map { "Row \($0).\\par " }.joined() + "}", "A rich text")
         ]
         for (name, text, says) in files {
             guard let tab = await openLongText(text, name, in: folder) else { report(false, "\(name) opens"); continue }
@@ -348,9 +361,18 @@ extension SelfTest {
                 let red = picture.count(0xD02020)
                 report(pdf.pageCount == 1 && red > 20_000, "the picture is on one page (\(pdf.pageCount), \(red) pixels, \(picture.inked))")
             case "letter.eml":
-                report(pdf.pageCount >= 2 && all.contains("Mail line 90.") && all.contains("The end of the mail"), "all of the mail (\(pdf.pageCount) pages)")
+                let missing = (1...90).filter { !all.contains("Mail line \($0).") }
+                report(pdf.pageCount >= 2 && missing.isEmpty && all.contains("The end of the mail"), "all of the mail (\(pdf.pageCount) pages, missing \(missing))")
+                let edge = pdf.findString("Right edge", withOptions: []).first?.bounds(for: first) ?? .null
+                report(edge.minX > 300 && edge.maxX <= 542, "also the right side of a wide one (\(edge))")
             case "rich.rtf":
                 report(pdf.pageCount >= 2 && all.contains("Row 70."), "all of the text (\(pdf.pageCount) pages)")
+                let wide = await printed(tab, "\(name) wide", in: folder, set: {
+                    $0.printInfo.orientation = .landscape
+                    $0.printInfo.paperSize = NSSize(width: 842, height: 595)
+                })?.page(at: 0).map { Picture($0).inked } ?? .null
+                let half = await printed(tab, "\(name) half", in: folder, set: { $0.printInfo.scalingFactor = 0.5 })?.page(at: 0).map { Picture($0).inked } ?? .null
+                report(wide.maxX > 680 && wide.maxX <= 789 && half.maxX > 480 && half.maxX <= 542, "as wide as the paper, also turned and at 50% (\(wide), \(half))")
             default: break
             }
             await setAppearance(nil, tab)

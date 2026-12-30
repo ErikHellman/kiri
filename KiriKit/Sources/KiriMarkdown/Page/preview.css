@@ -539,7 +539,15 @@ figure.zoomable:hover > .zoom-controls, figure.zoomable:focus-within > .zoom-con
   /* Nothing scrolls on paper: a long line wraps. */
   .code pre, .front-matter.raw pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
   .table, figure.mermaid, .mail-html, .front-matter { overflow: visible; }
-  .table { overflow-wrap: anywhere; }
+  /* (The corners of its box don't cut the cells, as nothing scrolls.) */
+  .table { border-radius: 0; }
+  /* Too wide, also with each line broken between its words (preview.js). */
+  .table.tight { overflow-wrap: anywhere; font-size: 0.85em; }
+  .table.tight th, .table.tight td { padding-inline: 0.4rem; min-width: 1.6rem; }
+  /* As wide as the mail is: the page gets smaller until that fits. */
+  .mail-html { min-width: min-content; }
+  /* A mask is a black square in a PDF, and so the icon is a picture. */
+  .alert-title::before { -webkit-mask: none; background: var(--icon) center / contain no-repeat; }
 
   /* Together on one page, where they fit. */
   h1, h2, h3, h4, h5, h6, .file-head { break-after: avoid; break-inside: avoid; }
