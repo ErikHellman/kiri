@@ -3,8 +3,8 @@ import KiriKit
 
 /// What the switch in the top bar (View ▸ Markdown Preview or Table Preview,
 /// ⌃⌘P) shows in the place of a tab's text, or beside it: the text in
-/// another form, for reading: `MarkdownPreview` (a page), `TablePreview` and
-/// `RichTextPreview`.
+/// another form, for reading: `MarkdownPreview` (a page), `HTMLPreview`,
+/// `TablePreview` and `RichTextPreview`.
 ///
 /// Made the first time a tab shows it, never at launch, and kept with the
 /// tab. Switching keeps the place, as a line of the text.
@@ -33,14 +33,15 @@ extension TextPreview {
 
 /// The kinds of preview a tab can have, by its language.
 enum TextPreviewKind: CaseIterable {
-    case markdown, svg, table, calendar, mail, richText
+    case markdown, html, svg, table, calendar, mail, richText
 
     /// What shows it: a kind of the same can take its place.
-    enum Form { case page, table, richText }
+    enum Form { case page, html, table, richText }
 
     var form: Form {
         switch self {
         case .markdown, .svg, .calendar, .mail: .page
+        case .html: .html
         case .table: .table
         case .richText: .richText
         }
@@ -50,6 +51,7 @@ enum TextPreviewKind: CaseIterable {
     var title: String {
         switch self {
         case .markdown: "Markdown Preview"
+        case .html: "HTML Preview"
         case .svg: "SVG Preview"
         case .table: "Table Preview"
         case .calendar: "Calendar Preview"
@@ -62,6 +64,7 @@ enum TextPreviewKind: CaseIterable {
     var switchLabel: String {
         switch self {
         case .markdown: "Show Markdown as"
+        case .html: "Show HTML as"
         case .svg: "Show SVG as"
         case .table: "Show CSV as"
         case .calendar: "Show calendar as"
@@ -73,6 +76,7 @@ enum TextPreviewKind: CaseIterable {
     var switchHelp: String {
         switch self {
         case .markdown: "Show the text or the rendered Markdown"
+        case .html: "Show the text or the page"
         case .svg: "Show the text or the picture"
         case .table: "Show the text or the table"
         case .calendar: "Show the text or the events"
@@ -86,7 +90,7 @@ enum TextPreviewKind: CaseIterable {
         switch self {
         case .table: "Table beside the text"
         case .svg: "Picture beside the text"
-        case .markdown, .calendar, .mail, .richText: "Preview beside the text"
+        case .markdown, .html, .calendar, .mail, .richText: "Preview beside the text"
         }
     }
 
@@ -95,7 +99,7 @@ enum TextPreviewKind: CaseIterable {
         switch self {
         case .table: "Show Text and Table Side by Side"
         case .svg: "Show Text and Picture Side by Side"
-        case .markdown, .calendar, .mail, .richText: "Show Text and Preview Side by Side"
+        case .markdown, .html, .calendar, .mail, .richText: "Show Text and Preview Side by Side"
         }
     }
 
@@ -103,13 +107,14 @@ enum TextPreviewKind: CaseIterable {
         switch self {
         case .table: "Show the text and the table side by side"
         case .svg: "Show the text and the picture side by side"
-        case .markdown, .calendar, .mail, .richText: "Show the text and the preview side by side"
+        case .markdown, .html, .calendar, .mail, .richText: "Show the text and the preview side by side"
         }
     }
 
     fileprivate var event: String {
         switch self {
         case .markdown: "markdown_preview"
+        case .html: "html_preview"
         case .svg: "svg_preview"
         case .table: "table_preview"
         case .calendar: "calendar_preview"
@@ -121,13 +126,14 @@ enum TextPreviewKind: CaseIterable {
 
 extension DocumentTab {
     /// What the tab's text can show as: its language is Markdown (from the
-    /// file's name or picked) or CSV, or it is an SVG file (shown as XML),
-    /// and it isn't as long as a large file.
+    /// file's name or picked), HTML or CSV, or it is an SVG file (shown as
+    /// XML), and it isn't as long as a large file.
     var previewKind: TextPreviewKind? { Self.previewKind(of: document, language: model.language) }
 
     private static func previewKind(of document: KiriDocument, language: Language) -> TextPreviewKind? {
         guard document.holdsText, !document.holdsLongText else { return nil }
         if language == .markdown { return .markdown }
+        if language == .html { return .html }
         if language == .csv { return .table }
         if language == .calendar { return .calendar }
         if language == .email { return .mail }
@@ -144,6 +150,7 @@ extension DocumentTab {
         case nil: nil
         case is TablePreview: .table
         case is RichTextPreview: .richText
+        case is HTMLPreview: .html
         default: .page
         }
         return previewKind != nil && previewKind?.form == form
@@ -161,6 +168,9 @@ extension DocumentTab {
     /// The file is an SVG: its preview is its picture.
     var isSVG: Bool { document.place?.pathExtension.lowercased() == "svg" }
 
+    /// The file that View ▸ Open in Browser opens: an HTML file on this Mac.
+    var browserFile: URL? { model.language == .html ? document.location : nil }
+
     /// Few read the text of an SVG or RTF file: it opens on its preview.
     private var opensOnPreview: Bool { previewKind == .svg || previewKind == .richText }
 
@@ -172,6 +182,15 @@ extension DocumentTab {
         setTextPreview(true)
     }
 
+    /// Accept or Deny on the notice of what the preview holds back.
+    func answerPreviewNotice(accept: Bool) {
+        if let page = textPreview as? HTMLPreview {
+            page.answerNotice(accept: accept)
+        } else {
+            markdownPreview?.answerExternal(accept: accept)
+        }
+    }
+
     /// The preview for what the tab's text is now, made if need be.
     private func makePreview() -> (any TextPreview)? {
         switch previewKind {
@@ -180,6 +199,8 @@ extension DocumentTab {
             let preview = markdownPreview ?? MarkdownPreview(tab: self)
             markdownPreview = preview
             textPreview = preview
+        case .html:
+            textPreview = textPreview as? HTMLPreview ?? HTMLPreview(tab: self)
         case .table:
             let preview = tablePreview ?? TablePreview(tab: self)
             tablePreview = preview

@@ -129,7 +129,7 @@ private struct TabPanel: View {
         let motion = HoneyMotion(appearance, systemReduced: reduceMotion)
         return VStack(spacing: 0) {
             if let notice {
-                PreviewExternalNotice(held: notice) { tab.markdownPreview?.answerExternal(accept: $0) }
+                PreviewExternalNotice(held: notice) { tab.answerPreviewNotice(accept: $0) }
                     .transition(.opacity)
             }
             if let tableNotice { TableNoticeBar(text: tableNotice).transition(.opacity) }
@@ -219,8 +219,8 @@ private struct TabPanel: View {
                     AnnotateBar(annotate: model.annotate).padding(.top, EditorBar.topPadding).transition(arrive)
                 }
             }
-            // (A PDF's pages are white in every theme.)
-            .environment(\.honeyGlassOverAnyColor, model.mediaStatus?.pages != nil)
+            // (A PDF's pages are white in every theme, and most web pages.)
+            .environment(\.honeyGlassOverAnyColor, model.mediaStatus?.pages != nil || tab.showsTextPreview && tab.previewKind == .html)
             .animation(motion.shape, value: model.find.isOpen)
             .animation(motion.shape, value: model.palette.isOpen)
             .animation(motion.shape, value: model.annotate.isOpen)
@@ -248,19 +248,22 @@ private struct TabPanel: View {
 /// media from the internet, or from outside its folder, are held back
 /// (`PreviewExternalContent`). Accept loads them for this document, Deny
 /// leaves them out; either way the notice goes. Settings ▸ Privacy
-/// answers for every document.
+/// answers for every document. An HTML page's scripts are held back too,
+/// and only this notice accepts them (`HTMLPreview`).
 private struct PreviewExternalNotice: View {
     let held: PreviewHeldBack
     let answer: (Bool) -> Void
 
     var body: some View {
-        PanelNotice(symbol: "hand.raised.fill", text: held.notice, label: "Pictures from elsewhere") {
+        PanelNotice(symbol: "hand.raised.fill", text: held.notice,
+                    label: held.isPage ? "What the page wants to do" : "Pictures from elsewhere") {
             Button("Deny") { answer(false) }
                 .buttonStyle(.honeyGlass)
-                .help("Leave them out of this document's preview")
+                .help(held.isPage ? "Show the page without them" : "Leave them out of this document's preview")
             Button("Accept") { answer(true) }
                 .buttonStyle(.honeyProminent)
-                .help("Load them in this document's preview")
+                .help(held.isPage ? "Let this file's page run scripts and load everything, until Kiri quits"
+                      : "Load them in this document's preview")
         }
     }
 }

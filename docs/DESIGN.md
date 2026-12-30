@@ -587,6 +587,13 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 - The notice about external pictures is at the top of the preview.
 - Mermaid diagrams use the colors of the theme. Their zoom buttons show when the pointer is on the diagram.
 
+### HTML preview
+
+- The page has its own colors. It does not get the theme. A page without a background is white, as in a browser. The panel clips it to its rounded corners.
+- A page that supports dark mode follows the appearance of the window.
+- The notice at the top is the same as for external pictures. Its text names what the page wants to do.
+- The bars over the page use the glass for any color (`honeyGlassOverAnyColor`), as over a PDF.
+
 ### Calendars, mails and RTF
 
 - A calendar and the head of a mail use the page of the Markdown preview: the tokens of the theme and Nunito.
