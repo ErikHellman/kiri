@@ -257,24 +257,36 @@ import Testing
 
     // MARK: Speed
 
-    /// The paragraph and the sentence read up to `proseLimit` to a side, in a
-    /// file of any size. Without optimization that takes about 3 ms on a Mac,
-    /// and seven times as long on a busy CI machine. The limit is far above
-    /// that. Without `proseLimit`, these 100 MB take 0.1 to 1 s on a Mac, so
-    /// it still fails if the read grows with the file. (The self-test checks the 16 ms of a press.)
-    @Test(arguments: ["2026-12-31 12:00:00 INFO a line of a log, with some words\n", "word and, more; "])
-    func aLongTextTakesNoTime(_ piece: String) {
-        let text = String(repeating: piece, count: 100_000_000 / piece.utf16.count)
-        let units = NSString(string: text)
-        let lines = LineIndex(text)
-        let selection = units.length / 2..<units.length / 2
-        func best(_ work: () -> Range<Int>?) -> Duration { (0..<5).map { _ in ContinuousClock().measure { _ = work() } }.min() ?? .zero }
-        let paragraph = best { SelectionSteps.paragraph(around: selection, in: units, lines: lines) }
-        let sentence = best { SelectionSteps.sentence(around: selection, in: units, within: 0..<units.length) }
-        let word = best { SelectionSteps.identifier(around: selection, in: units) }
-        #expect(paragraph < timeLimit(.milliseconds(50)), "\(paragraph)")
-        #expect(sentence < timeLimit(.milliseconds(50)), "\(sentence)")
-        #expect(word < timeLimit(.milliseconds(5)), "\(word)")
+    /// The paragraph, the sentence and the word read up to `proseLimit` to a
+    /// side, in a file of any size: a text of 8 MB takes no longer than one
+    /// that is only just larger than that. Read to the start of the text, it
+    /// would take about 14 times as long. (A limit in milliseconds would say
+    /// more about the machine. The self-test checks the 16 ms of a press.)
+    @Test func aLongTextTakesNoTime() {
+        /// A log, and one line without an end.
+        for piece in ["2026-12-31 12:00:00 INFO a line of a log, with some words\n", "word and, more; "] {
+            let texts = [SelectionSteps.proseLimit * 9 / 4, 8_000_000].map { size in
+                let text = String(repeating: piece, count: size / piece.utf16.count)
+                return (units: NSString(string: text), lines: LineIndex(text))
+            }
+            let rules: [(name: String, find: (Range<Int>, NSString, LineIndex) -> Range<Int>?)] = [
+                ("paragraph", { SelectionSteps.paragraph(around: $0, in: $1, lines: $2) }),
+                ("sentence", { selection, text, _ in SelectionSteps.sentence(around: selection, in: text, within: 0..<text.length) }),
+                ("word", { selection, text, _ in SelectionSteps.identifier(around: selection, in: text) }),
+            ]
+            for rule in rules {
+                var best = [Duration.seconds(100), .seconds(100)]
+                // (In turns, so that both see the same machine.)
+                for _ in 0..<10 {
+                    for (i, text) in texts.enumerated() {
+                        let middle = text.units.length / 2
+                        best[i] = min(best[i], ContinuousClock().measure { _ = rule.find(middle..<middle, text.units, text.lines) })
+                    }
+                }
+                // (A word takes microseconds, too little to compare.)
+                #expect(best[1] < best[0] * 5 + .microseconds(100), "\(rule.name): \(best)")
+            }
+        }
     }
 
     // MARK: The way back
