@@ -38,6 +38,7 @@ enum Keys {
     static var multiLineEditing: KeyboardShortcut? { ShortcutStore.shared.shortcut(.multiLineEditing) }
     static var addCaretAbove: KeyboardShortcut? { ShortcutStore.shared.shortcut(.addCaretAbove) }
     static var addCaretBelow: KeyboardShortcut? { ShortcutStore.shared.shortcut(.addCaretBelow) }
+    static var askAI: KeyboardShortcut? { ShortcutStore.shared.shortcut(.askAI) }
     static var palette: KeyboardShortcut? { ShortcutStore.shared.shortcut(.palette) }
     static var toggleSidebar: KeyboardShortcut? { ShortcutStore.shared.shortcut(.toggleSidebar) }
     static var focusSidebar: KeyboardShortcut? { ShortcutStore.shared.shortcut(.focusSidebar) }
@@ -250,6 +251,7 @@ struct ShortcutGroup: Identifiable {
             Item("Format JSON, YAML, TOML, XML or Markdown", Keys.formatDocument),
             Item("Bold text in Markdown", Keys.bold),
             Item("Italic text in Markdown", Keys.italic),
+            Item("Ask AI to change the text", Keys.askAI),
             Item("Emoji & symbols", "⌃⌘Space"),
         ]),
         ShortcutGroup(title: "Multi-line editing", systemImage: "text.line.first.and.arrowtriangle.forward", items: [

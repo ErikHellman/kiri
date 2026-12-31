@@ -271,6 +271,22 @@ enum SelfTest {
             }
             return
         }
+        // -KiriAITest YES: Ask AI's checks (`AISelfTest.swift`).
+        if UserDefaults.standard.bool(forKey: "KiriAITest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for Ask AI's checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await askAIStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE ask ai")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriMultiCaretTest YES: multi-line editing's checks alone
         // (`MultiCaretSelfTest.swift`; part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriMultiCaretTest"), !started {

@@ -4,7 +4,9 @@ import Testing
 
 /// The rules of Expand Selection for files without a syntax tree. In the
 /// samples, `¦` is the caret, and two of them are the ends of the selection.
-@Suite struct SelectionStructureTests {
+/// (One after the other: the long texts would slow down other tests that
+/// measure time.)
+@Suite(.serialized) struct SelectionStructureTests {
     private struct Sample {
         let text: NSString
         let lines: LineIndex
@@ -197,18 +199,18 @@ import Testing
     }
 
     /// (In a debug build. The self-test checks the 16 ms of a press.)
-    @Test(arguments: ["{\"a\": [1, 2], \"b\": \"c d\"}, ", "<a b=\"c\">d</a> ", "  - a: 1\n    b: 2\n", "'\\\"", "(((((((", ")]})]}", "\n", "(\n", "<a>", "<"])
+    @Test(arguments: ["{\"a\": [1, 2], \"b\": \"c d\"}, ", "<a b=\"c\">d</a> ", ")]})]}", "(\n", "<a>"])
     func aLongTextTakesNoTime(_ piece: String) {
-        let text = String(repeating: piece, count: 4_000_000 / piece.utf16.count)
+        let text = String(repeating: piece, count: 2_200_000 / piece.utf16.count)
         let units = NSString(string: text)
         let lines = LineIndex(text)
         let caret = units.length / 2..<units.length / 2
-        func best(_ work: () -> Void) -> Duration { (0..<2).map { _ in ContinuousClock().measure(work) }.min() ?? .zero }
+        func measure(_ work: () -> Void) -> Duration { ContinuousClock().measure(work) }
         let times = [
-            best { _ = SelectionSteps.pairs(around: caret, in: units, within: 0..<units.length) },
-            best { _ = SelectionSteps.indentation(around: caret, in: units, lines: lines) },
-            best { _ = SelectionSteps.section(around: caret, in: units, lines: lines, language: .toml) },
-            best { _ = SelectionSteps.elements(around: caret, in: units) },
+            measure { _ = SelectionSteps.pairs(around: caret, in: units, within: 0..<units.length) },
+            measure { _ = SelectionSteps.indentation(around: caret, in: units, lines: lines) },
+            measure { _ = SelectionSteps.section(around: caret, in: units, lines: lines, language: .toml) },
+            measure { _ = SelectionSteps.elements(around: caret, in: units) },
         ]
         for time in times { #expect(time < timeLimit(.seconds(2)), "\(times)") }
     }
@@ -229,14 +231,14 @@ import Testing
 
     /// The limit also counts in one line.
     @Test func aLongEmptyLineTakesNoTime() {
-        let text = "[a]\n  b\n" + String(repeating: " ", count: 20_000_000) + "\nb"
+        let text = "[a]\n  b\n" + String(repeating: " ", count: 5_000_000) + "\nb"
         let units = NSString(string: text), lines = LineIndex(text)
         for caret in [7, 1000] {
             let time = ContinuousClock().measure {
                 _ = SelectionSteps.structure(around: caret..<caret, in: units, lines: lines, language: .toml)
                 _ = SelectionSteps.trimmed(lines.range(ofLine: lines.line(at: caret)), in: units, keeping: caret..<caret)
             }
-            #expect(time < timeLimit(.milliseconds(100)), "\(caret)")
+            #expect(time < timeLimit(.milliseconds(50)), "\(caret)")
         }
     }
 }

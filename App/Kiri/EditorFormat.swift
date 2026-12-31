@@ -74,15 +74,7 @@ extension EditorController {
     /// One step of undo: the edit and the line endings are made in one turn
     /// of the run loop, which the undo manager keeps together.
     private func apply(_ edit: TextEdit?, lineEnding: LineEnding?, to document: KiriDocument) {
-        // AppKit closes the undo group after an event, and only then does the
-        // document know that it is edited (the tab's dot, the Save button).
-        // No event comes with the end of a task, so this sends one.
-        defer {
-            if let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
-                                              windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) {
-                NSApp.postEvent(event, atStart: false)
-            }
-        }
+        defer { endUndoStep() }
         if let lineEnding { document.setLineEnding(lineEnding) }
         guard let edit, let textView, textView.isEditable else { return }
         // Carets are of the text that goes.
@@ -97,6 +89,15 @@ extension EditorController {
         textView.scrollRangeToVisible(NSRange(location: start, length: 0))
         // What it is indented with now is what the text shows.
         readIndentAfresh()
+    }
+
+    /// AppKit closes the undo group after an event, and only then does the
+    /// document know that it is edited (the tab's dot, the Save button).
+    /// No event comes with the end of a task, so this sends one.
+    func endUndoStep() {
+        guard let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+                                             windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) else { return }
+        NSApp.postEvent(event, atStart: false)
     }
 
     private func show(_ problem: FormatProblem) {

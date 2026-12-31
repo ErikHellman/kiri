@@ -110,6 +110,16 @@ enum HelpShots {
     private static func prepare() async {
         guard let window = DocumentWindow.front ?? DocumentWindow.all.first, let tab = window.tabs.selectedTab else { return }
         switch article {
+        case "ask-ai":
+            // (No model has a part in the picture: the answer is given.)
+            AISettings.shared.testStart(mode: .apple)
+            AIAssistant.modelForTests = { request, _ in request.text.replacingOccurrences(of: "small app that counts", with: "small app. It counts") }
+            let text = tab.container.textView
+            text.setSelectedRange((text.string as NSString).range(of: "A small app that counts the bees in a garden."))
+            tab.model.ai.open()
+            tab.model.ai.instruction = "use shorter sentences"
+            tab.model.ai.send()
+            _ = await wait { tab.model.ai.phase == .review }
         case "save":
             let text = tab.container.textView, line = (text.string as NSString).range(of: "- [ ] Plan")
             guard line.location != NSNotFound else { return }

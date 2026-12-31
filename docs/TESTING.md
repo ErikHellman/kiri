@@ -75,6 +75,8 @@ cd KiriKit && swift test
 | Markdown says the same after Format Document, for the parser of the preview | `MarkdownFormatterMeaningTests` |
 | Format Document: the selection, the smallest edit, the caret, the text of a problem | `FormatRequestTests` |
 | Format Document: the rules of `.editorconfig` and Prettier, and their order | `FormatRulesTests` |
+| Ask AI: the notice, the request and its limits, the place of the answer, the review, the address of a server, its answers and errors | `AITests` |
+| Ask AI with tools: the conversation, search, read and propose, mistakes of the model, the limits, the files that it can see | `AIToolTests` |
 | Text zoom | `TextZoomScaleTests` |
 | Release notes | `ReleaseNotesTests` |
 | The resources of an app that is gone from its place | `ResourceBundleTests` |
@@ -133,6 +135,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriFoldPerfTest`](#-kirifoldperftest) | Cost of folding in a large file |
 | [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown, bold and italic |
 | [`-KiriFormatTest`](#-kiriformattest) | Format Document |
+| [`-KiriAITest`](#-kiriaitest) | Ask AI |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSelectionTest`](#-kiriselectiontest) | Expand Selection and Shrink Selection |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
@@ -401,6 +404,20 @@ The test writes its own files to the temporary folder. It changes the setting on
 - JSON in a plain text file gets its language. Other plain text gets a notice.
 - An `.editorconfig` with an indentation and line endings, and a Prettier configuration that goes before it.
 - A Markdown file with a `max_line_length`: the lines, the caret after a quote, one undo, and a selection. Without a length, it stays, with a notice.
+
+### `-KiriAITest`
+
+No real model answers. A function answers in place of Apple's model, and a small server on 127.0.0.1 in place of the server of the user. The API key goes to a Keychain service of the test, which it deletes.
+
+- `KiriAI.framework` is not loaded at launch.
+- The notice: it comes with the first use, Escape removes the command from the menu, Turn On goes to the prompt, and without Apple's model it goes to Settings.
+- A selection: the place of the prompt, what the model gets, the marked words, no change before Accept, Discard, Accept, one undo.
+- The whole document: new text at the caret and at the end, and a changed document that replaces only the lines that differ.
+- Problems: a refusal, the same text again, Escape during a request, an edit during a request, a preview.
+- The server: an answer in parts and at once, exactly what it gets, a wrong key, a wrong address, its own error, an answer that is cut, a redirect to another server, and a server that is off.
+- A folder with a repository: the model can search and read its files, but not hidden files, ignored files, large files, binary files, links that lead out, and paths outside of the folder. A server that refuses tools gets the text alone.
+- Changes of three files: the order, the tabs, Accept, Discard, Discard All, one undo in each file. Nothing goes to disk, and the model reads the text that is not saved.
+- The saved preferences do not change.
 
 ### `-KiriMultiCaretTest`
 

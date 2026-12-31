@@ -48,6 +48,7 @@ The articles of the help in Kiri (Help ▸ Kiri Help). This list gives the secti
 - [Format JSON, YAML, TOML and XML](format.md)
 - [Set the line length of Markdown text](format-markdown.md)
 - [Change upper and lower case](case.md)
+- [Change text with AI](ask-ai.md)
 - [Set the language for the colors](language.md)
 - [Wrap long lines](wrap.md)
 - [Show or hide the line numbers](line-numbers.md)

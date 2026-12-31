@@ -83,6 +83,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 - **Smart Markdown:** Return continues a list or a quote, Tab nests an item, and a web address pasted on text makes a link. ⌘B and ⌘I make text bold and italic. Headings are larger than the text.
 - **Find and replace** with regular expressions.
 - **Format Document** for JSON, YAML, TOML, XML and Markdown, with the `.editorconfig` and Prettier rules of the folder.
+- **Ask AI** to change the selected text or to write new text, with Apple's model on your Mac or your own server with an OpenAI compatible API. With your server it can also search and change the files of the open folder. You see each change before it is made. It is off until you turn it on.
 - **Command palette** for files, tabs, commands, lines and help.
 - **Built-in help:** short articles that you find by what you want to do.
 - **Git blame**, **git changes** in the gutter with Revert and in the sidebar, and the **git branch** in the top bar.
@@ -140,6 +141,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⌘/ | Comment or uncomment the selected lines |
 | ⌥⌘J | Format the selection, or the whole JSON, YAML, TOML, XML or Markdown file |
 | ⌃⌘→ / ⌃⌘← | Expand the selection to the next larger part / shrink it again |
+| ⌥⌘K | Ask AI to change the selection, or the document. Return sends, Esc stops or closes |
 | ⌃⇧↑ / ⌃⇧↓ | Add a caret on the line above / below. The opposite key removes the last one |
 | ⌃⇧-click | Add or remove a caret at any position |
 | ⌃⌘M | Multi-line editing on / off. When it is on, ⇧↑ and ⇧↓ also add carets. Esc goes back to one caret |
@@ -178,7 +180,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 
 | Keys | Action |
 |---|---|
-| ⌘, | Settings. In the window, ⌘1 is General and ⌘2 is Shortcuts |
+| ⌘, | Settings. In the window, ⌘1 is General, ⌘2 is Shortcuts and ⌘3 is AI |
 | ⌘? (⇧⌘/) | Keyboard Shortcuts window |
 
 **In the sidebar**
@@ -283,7 +285,7 @@ cd KiriKit && swift test
 
 | Folder | Content |
 |---|---|
-| `App/` | The macOS app (`Kiri/`), the video player framework (`KiriVideo/`), the `kiri` and `kiri-askpass` scripts (`CLI/`) and the XcodeGen spec |
+| `App/` | The macOS app (`Kiri/`), the video player framework (`KiriVideo/`), the framework for Apple's model (`KiriAI/`), the `kiri` and `kiri-askpass` scripts (`CLI/`) and the XcodeGen spec |
 | `KiriKit/` | A Swift package with the logic and the design system: `KiriKit`, `KiriSyntax` and `KiriMarkdown` |
 | `docs/` | Documentation, screenshots, promotional graphics and the release notes |
 | `scripts/` | Build, release, icon, theme, help picture, test and test-data scripts |

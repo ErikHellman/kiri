@@ -70,6 +70,7 @@ private struct TabPanel: View {
     @State private var commandLineTool = CommandLineTool.shared
     @State private var whatsNew = WhatsNew.shared
     @State private var feedbackAsk = FeedbackAsk.shared
+    @Environment(\.openWindow) private var openWindow
     /// The panel's size: the command palette shows as many rows as it has
     /// room for, and fewer words in a narrow one.
     @State private var panelSize = DocumentWindow.defaultSize
@@ -191,7 +192,16 @@ private struct TabPanel: View {
             // on a panel of its own. So does the one question for feedback.
             // (None of them under the find bar either.)
             .overlay {
-                if whatsNew.shows(in: model), !model.palette.isOpen, !model.find.isOpen {
+                if let notice = model.ai.notice, !model.palette.isOpen, !model.find.isOpen {
+                    AINoticeCard(notice: notice, onPaper: model.showsStartHint) {
+                        model.ai.acceptNotice {
+                            SettingsNavigation.shared.pane = .ai
+                            openWindow(id: SettingsView.windowID)
+                        }
+                    } decline: { model.ai.declineNotice() }
+                        .padding(.bottom, StartHint.bottomClearance)
+                        .transition(.opacity)
+                } else if whatsNew.shows(in: model), !model.palette.isOpen, !model.find.isOpen {
                     WhatsNewNotice(notes: whatsNew.notes, onPaper: model.showsStartHint)
                         .padding(.bottom, StartHint.bottomClearance)
                         .transition(.opacity)
@@ -215,6 +225,12 @@ private struct TabPanel: View {
                                     byteOrderMark: bomBinding, quiet: split && !panel.keyboard)
                 }
             }
+            // (Under the bars: a review waits while something is looked up.)
+            .overlay {
+                if model.ai.showsCard, !model.find.isOpen, !model.palette.isOpen, !tab.showsTextPreview {
+                    AIOverlay(ai: model.ai, panel: panelSize).transition(motion.off ? .identity : .opacity)
+                }
+            }
             .overlay(alignment: .top) {
                 // One at a time: opening one closes the others.
                 if model.find.isOpen {
@@ -232,6 +248,7 @@ private struct TabPanel: View {
             .animation(motion.shape, value: model.find.isOpen)
             .animation(motion.shape, value: model.palette.isOpen)
             .animation(motion.shape, value: model.annotate.isOpen)
+            .animation(motion.quick, value: model.ai.phase)
             // The hint fades out; with reduced motion it is simply gone.
             .animation(motion.reduced ? nil : motion.quick, value: model.showsStartHint && !model.palette.isOpen)
             .animation(motion.reduced ? nil : motion.quick, value: whatsNew.shows(in: model))

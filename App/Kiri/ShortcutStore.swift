@@ -10,7 +10,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case new, newTab, open, openFolder, openRemote, goToFile, close, closeWindow, closeAll, save, saveAs, revertToSaved, print
     case find, findAndReplace, findNext, findPrevious, useSelectionForFind, jumpToSelection
     case makeUpperCase, makeLowerCase, capitalize, goToLine
-    case expandSelection, shrinkSelection, multiLineEditing, addCaretAbove, addCaretBelow
+    case expandSelection, shrinkSelection, multiLineEditing, addCaretAbove, addCaretBelow, askAI
     case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, lineNumbers, markdownPreview, openInBrowser
     case hex, enableHexEditing
     case followFile
@@ -81,6 +81,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .multiLineEditing: Info(title: KiriCommands.multiLineTitle, menu: .edit, keywords: "multiple cursors carets column block select")
         case .addCaretAbove: Info(title: KiriCommands.addCaretAboveTitle, menu: .edit, keywords: "multiple cursors multi-line column")
         case .addCaretBelow: Info(title: KiriCommands.addCaretBelowTitle, menu: .edit, keywords: "multiple cursors multi-line column")
+        case .askAI: Info(title: AIAssistant.title, menu: .edit, keywords: "assistant llm chat gpt copilot rewrite translate summarize apple intelligence")
         case .palette: Info(title: KiriCommands.paletteTitle, menu: .view, keywords: "commands search")
         case .toggleSidebar: Info(title: "Show / Hide Sidebar", menu: .view, menuTitles: ["Hide Sidebar", "Show Sidebar"], keywords: "folder")
         case .focusSidebar: Info(title: "Focus Sidebar / Editor", menu: .view, menuTitles: ["Focus Sidebar", "Focus Editor"], keywords: "folder")
@@ -173,6 +174,8 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         .multiLineEditing: KeyCombo("m", [.control, .command]),
         .addCaretAbove: KeyCombo(.up, [.control, .shift]),
         .addCaretBelow: KeyCombo(.down, [.control, .shift]),
+        // The palette's key with Option: ask Kiri for what has no command.
+        .askAI: KeyCombo("k", [.option, .command]),
         .palette: KeyCombo("k", .command),
         .toggleSidebar: KeyCombo("s", [.control, .command]),
         .focusSidebar: KeyCombo("e", [.shift, .command]),
@@ -238,7 +241,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
 
     /// The commands that got their key after 1.0: where the person had
     /// given it to another command before, it stays there.
-    static let late: [ShortcutCommand] = [.print, .bold, .italic]
+    static let late: [ShortcutCommand] = [.print, .bold, .italic, .askAI]
 }
 
 /// Every command's key: what Kiri comes with, and what was changed in

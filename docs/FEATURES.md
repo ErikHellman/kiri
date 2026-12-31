@@ -11,6 +11,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - [Folder sidebar](#folder-sidebar)
 - [Files on a host (SSH)](#files-on-a-host-ssh)
 - [Editing](#editing)
+- [Ask AI](#ask-ai)
 - [Folding](#folding)
 - [Syntax highlighting](#syntax-highlighting)
 - [Find and replace](#find-and-replace)
@@ -323,6 +324,52 @@ Kiri does not format these, and says so: JSON Lines, YAML templates with `{{ }}`
 - A sentence ends at `.`, `!`, `?` or `…` before a space, but not before a small letter. Thus "e.g. this" is in one sentence, and "Mr. Smith" is in two.
 - The view does not scroll. A selection that ends in folded lines opens them.
 - The commands are off with two or more carets, while an input method composes a character, and in a tab without a text editor, such as a preview, a PDF or the large-file viewer.
+
+## Ask AI
+
+Edit ▸ Ask AI… (⌥⌘K) changes text in the way that you describe, or writes new text.
+
+1. Select text, or select nothing to ask about the whole document.
+2. Write what to do, such as "correct the spelling" or "make this a table". Return sends it.
+3. Kiri shows the change: the lines that go and the lines that come, with the changed words marked. Accept makes the change, Discard keeps the text, and Ask Again goes back to the prompt.
+
+- **The document does not change before Accept.** Accept is one undo step, and it selects the new text.
+- With a selection, the model gets only the selected text. The prompt says what it gets, and who answers.
+- For the whole document, Kiri decides if the answer replaces the document or is new text for the top, the caret or the end. A menu in the review changes the place.
+- Escape stops a request, and closes the prompt or the review. If you edit the document during a request, the request stops.
+- An answer that is cut, empty or too long gives a message, and never a part of a change.
+- Ask AI works in each text that you can edit, also in a file on a host. It is not available for a file opened with sudo, in a preview or in a viewer.
+
+**The first time,** Kiri asks before it uses a model. If Apple's model is available, Turn On selects it. If not, the notice says why, and Open Settings shows the choices. Not now or Escape turns the feature off: the command then goes from the menus and the palette. Settings ▸ AI brings it back.
+
+| Settings ▸ AI | Who answers |
+|---|---|
+| Off | Nobody. The command is not in the menus |
+| Apple's model | The model of Apple Intelligence on this Mac. The text stays on the Mac. You can select it only when macOS says that it is available. If it is not, the row says why: the Mac cannot run it, Apple Intelligence is off, or the model still downloads |
+| My server | Any server with an OpenAI compatible API, such as llama.cpp, Ollama, LM Studio or a service on the internet |
+
+**Apple's model** reads and writes a limited length together, and macOS decides this limit. A longer text gives a message. Its safety filter can refuse a text, and Kiri then says so.
+
+**My server:**
+
+- The address can be short (`macmini:8080`). Kiri adds `http://` for a local name and `https://` for others, and `/v1`.
+- Kiri lists the models of the server.
+- The API key is optional. It is in the Keychain, and belongs to one server: another address does not get it.
+- Test sends a short request, and says if the model can use tools.
+- macOS refuses `http://` to a server on the internet. On the local network it works, and Kiri warns if an API key goes over it.
+- If the server does not answer, Kiri says so. It never asks another model in its place.
+- Without an open folder, Kiri sends the server the request, the text that it is about, and nothing more.
+
+**My server and a folder:** if the window has a folder of your Mac in its sidebar, the model can also search its files, read them and propose changes in them. An example is "rename this function everywhere". The prompt names the folder, and shows what the model does.
+
+- Each file with a change opens as a tab, one after the other, with the same review ("File 2 of 3"). Accept and Discard go to the next file. Discard All leaves this file and all that follow.
+- An accepted change is an edit that is not saved. It has its own undo step in its file.
+- The model cannot make, delete, rename or save files, and it cannot start programs.
+- The model cannot see hidden files such as `.env`, files that git ignores, files over 1 MB, files that are not text, and files outside of the folder. In a git repository, Kiri needs git for this: without it, the model sees only the open document.
+- The model gets open files as they are in Kiri, also when they are not saved.
+- Kiri sends the server the names of the document and the folder, and the names and the text of the files that the model asks for.
+- One request can use at most 60 tools and change at most 20 files.
+- It needs a model that can use tools. Test says if yours can. With other models, and with files or folders on a host, Ask AI works on the open document only.
 
 ## Folding
 
@@ -754,7 +801,7 @@ The status bar floats over the bottom of the text.
 
 ## Settings
 
-Settings (⌘,) has two panes.
+Settings (⌘,) has three panes.
 
 **General** (⌘1) has seven groups:
 
@@ -777,6 +824,8 @@ You can use each installed monospaced font. The default is SF Mono.
 - Kiri refuses a key that types text and a key that macOS uses (⌘Q, ⌘Space). If another command has the key, Kiri asks first.
 - A changed key has an amber outline and a reset arrow. Reset All… restores all defaults.
 - The menus, the palette, the tooltips and Help ▸ Keyboard Shortcuts show the new keys immediately.
+
+**AI** (⌘3) selects who answers [Ask AI](#ask-ai): Off, Apple's model or My server. For My server it has the address, the model, the API key and Test.
 
 ### Default app
 
@@ -805,4 +854,4 @@ Kiri never becomes the default app by itself. In Settings ▸ Default app, you s
 - Help ▸ Send Feedback… sends a note. The note is anonymous, unless you add your email address to get an answer. It includes a screenshot only if you turn that on, and you see the screenshot first.
 - Kiri asks "What is missing in Kiri?" one time, over the editor, on the third day that you open a file. Answer… opens the feedback form. Not now, Escape or an edit closes the question. Kiri does not ask if you already sent feedback with version 1.0.1 or later, or if crash reports and usage analytics are both off.
 - Help ▸ Discuss Kiri on GitHub opens the public discussion "What is missing in Kiri?" in the browser. You need a GitHub account to write there.
-- Anonymous crash reports and usage counts each have a switch in Settings ▸ Privacy. They never contain file names, paths or the text of a file. The usage counts contain one text: what you type in the search of the help, in its window or after `?` in the palette. Kiri does not send it if it looks like an address, a path, a long number or a key. See [what Kiri collects](https://kiri.hellsoft.se/privacy.html).
+- Anonymous crash reports and usage counts each have a switch in Settings ▸ Privacy. They never contain file names, paths or the text of a file. The usage counts contain one text: what you type in the search of the help, in its window or after `?` in the palette. Kiri does not send it if it looks like an address, a path, a long number or a key. [Ask AI](#ask-ai) with your own server sends text to that server and to no other place. See [what Kiri collects](https://kiri.hellsoft.se/privacy.html).
