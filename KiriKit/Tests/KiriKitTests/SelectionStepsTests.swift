@@ -257,6 +257,11 @@ import Testing
 
     // MARK: Speed
 
+    /// The paragraph and the sentence read up to `proseLimit` to a side, in a
+    /// file of any size. Without optimization that takes about 3 ms on a Mac,
+    /// and seven times as long on a busy CI machine. The limit is far above
+    /// that. Without `proseLimit`, these 100 MB take 0.1 to 1 s on a Mac, so
+    /// it still fails if the read grows with the file. (The self-test checks the 16 ms of a press.)
     @Test(arguments: ["2026-12-31 12:00:00 INFO a line of a log, with some words\n", "word and, more; "])
     func aLongTextTakesNoTime(_ piece: String) {
         let text = String(repeating: piece, count: 100_000_000 / piece.utf16.count)
@@ -267,8 +272,8 @@ import Testing
         let paragraph = best { SelectionSteps.paragraph(around: selection, in: units, lines: lines) }
         let sentence = best { SelectionSteps.sentence(around: selection, in: units, within: 0..<units.length) }
         let word = best { SelectionSteps.identifier(around: selection, in: units) }
-        #expect(paragraph < timeLimit(.milliseconds(5)), "\(paragraph)")
-        #expect(sentence < timeLimit(.milliseconds(5)), "\(sentence)")
+        #expect(paragraph < timeLimit(.milliseconds(50)), "\(paragraph)")
+        #expect(sentence < timeLimit(.milliseconds(50)), "\(sentence)")
         #expect(word < timeLimit(.milliseconds(5)), "\(word)")
     }
 
