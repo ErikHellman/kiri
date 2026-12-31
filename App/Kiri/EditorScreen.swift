@@ -70,7 +70,7 @@ private struct TabScreen: View {
                     let width = SidebarLayout.shown(preferred: sidebarWidth.preferred, available: rowWidth, gap: Honey.gap,
                                                     editors: editorsMinimum)
                     HStack(spacing: 0) {
-                        FolderSidebar(session: folder, model: model, tabs: tabs, currentFile: fileURL?.standardizedFileURL,
+                        FolderSidebar(session: folder, model: model, tabs: tabs, currentFile: document.standardPlace,
                                       width: width)
                         SidebarEdge(width: width, widest: widest, store: sidebarWidth)
                     }

@@ -825,10 +825,10 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     /// Edit ▸ Multi-Line Editing and Add Caret Above and Below. Nothing
     /// where no text is edited (a large file, a picture, a preview).
-    func toggleMultiLine() { if canEditSeveralLines { textView?.carets.toggleMode() } }
-    func addCaret(_ step: MultiCaret.Step) { if canEditSeveralLines { textView?.carets.add(step) } }
+    func toggleMultiLine() { if canEditText { textView?.carets.toggleMode() } }
+    func addCaret(_ step: MultiCaret.Step) { if canEditText { textView?.carets.add(step) } }
 
-    private var canEditSeveralLines: Bool {
+    private var canEditText: Bool {
         guard let tab else { return false }
         return tab.document.holdsText && !tab.showsTextPreview
     }
@@ -1000,8 +1000,12 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// What the keys do in a Markdown file's lists and quotes; nil in any
     /// other file, with the setting off, and while an input method composes.
     /// Made at a key that asks for it: nothing is kept between two keys.
-    var markdown: MarkdownEditing? {
-        guard model.language.id == Language.markdown.id, Prefs.smartMarkdown, let textView, textView.isEditable,
+    var markdown: MarkdownEditing? { Prefs.smartMarkdown ? markdownText : nil }
+
+    /// The same whatever the setting is, for the commands that the person
+    /// asks for (Bold, Italic).
+    private var markdownText: MarkdownEditing? {
+        guard model.language.id == Language.markdown.id, let textView, textView.isEditable,
               !textView.hasMarkedText(), let storage = textView.textStorage, lineIndex.length == storage.length else { return nil }
         return MarkdownEditing(text: storage.string as NSString, lines: lineIndex)
     }
@@ -1049,6 +1053,21 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard let link = markdown.link(selection, to: pasted) else { return false }
         make(TextEdit(selection, link), "Paste")
         return true
+    }
+
+    /// Format ▸ Bold and Italic: the marks around the selected text or the
+    /// caret's word, or away from it, as one step of undo.
+    func toggleEmphasis(_ emphasis: MarkdownEditing.Emphasis) {
+        guard canEditText, let textView, let markdown = markdownText else { return }
+        let name = emphasis == .bold ? KiriCommands.boldTitle : KiriCommands.italicTitle
+        if textView.carets.toggleEmphasis(emphasis, in: markdown, name) { return }
+        let selection = selectedBounds(textView)
+        guard let change = MultiCaret(anchor: selection.lowerBound, head: selection.upperBound).emphasizing(emphasis, in: markdown),
+              let edit = change.edits.joined(in: textView.string as NSString),
+              replaceText(in: NSRange(edit.range), with: edit.text, actionName: name) else { return }
+        textView.breakUndoCoalescing()
+        textView.setSelectedRange(NSRange(change.carets.main.range))
+        textView.scrollRangeToVisible(textView.selectedRange())
     }
 
     private func selectedBounds(_ textView: NSTextView) -> Range<Int> {

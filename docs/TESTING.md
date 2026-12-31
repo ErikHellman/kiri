@@ -69,6 +69,7 @@ cd KiriKit && swift test
 | Indentation: reading it from a text, and the order of its sources | `IndentationTests` |
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
 | Lists, quotes and links in Markdown: Return, Tab, Backspace, Paste, and their speed | `MarkdownEditingTests` |
+| Bold and Italic in Markdown | `MarkdownEditingTests`. `MarkdownEmphasisMeaningTests` compares the marks with the parser of the preview |
 | The formatters: the layout, comments, errors and their place, deep nesting, time limits | `JSONFormatterTests`, `YAMLFormatterTests`, `TOMLXMLFormatterTests` (TOML and XML), `MarkdownFormatterTests` |
 | Markdown says the same after Format Document, for the parser of the preview | `MarkdownFormatterMeaningTests` |
 | Format Document: the selection, the smallest edit, the caret, the text of a problem | `FormatRequestTests` |
@@ -129,12 +130,13 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriFoldTest`](#-kirifoldtest) | Folding in data files |
 | [`-KiriLineNumbersTest`](#-kirilinenumberstest) | Show Line Numbers |
 | [`-KiriFoldPerfTest`](#-kirifoldperftest) | Cost of folding in a large file |
-| [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown |
+| [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown, bold and italic |
 | [`-KiriFormatTest`](#-kiriformattest) | Format Document |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
 | [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, the limits for editing, and drags of the scroller |
+| [`-KiriSlowDiskTest`](#-kirislowdisktest) | Files on a slow disk: tabs, the caret, changes on disk and saves |
 | [`-KiriClosedFilesTest`](#-kiriclosedfilestest) | The memory of files that closed |
 | [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
@@ -384,6 +386,7 @@ The test writes its own files to the temporary folder. It changes the setting on
 - A web address that is pasted on selected text, on a separate pasteboard.
 - The same keys at several carets.
 - Text that an input method composes, a file that is not Markdown, and the setting off.
+- Bold and Italic with ⌘B and ⌘I: a selection, a word, an empty pair, several lines and several carets. Each is one undo with its name. They work with the setting off, and are off for a file that is not Markdown and while only the preview shows.
 - The cost of Return in a long text, with the setting on and off.
 
 ### `-KiriFormatTest`
@@ -427,6 +430,17 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 - The button for the preview beside the text: when the top bar has it, what it does, and the position in the file.
 - Sync Scrolling: the preview follows the text, and the text follows the preview, also at both ends. The side that follows does not move the other side. With Sync Scrolling off, each side stays. The text keeps its top line when the split makes it narrower. After a split, the preview alone keeps its line when its width changes.
 - The group in the Keyboard Shortcuts window.
+
+### `-KiriSlowDiskTest`
+
+Run it with `scripts/test-slow-disk.sh <path of Kiri.app>`. The script builds a library (`scripts/slow-disk.c`) and loads it into Kiri. The library holds up each question about the test's files for 0.3 s. It counts the questions of the main thread, and separately those that Kiri's own code asks. Build Kiri with `ENABLE_HARDENED_RUNTIME=NO`, or macOS does not load the library. `KIRI_SLOW_DISK_LOG=1` prints the stack of each question. `-KiriSlowDiskFolder <folder>` puts the files of the test in another folder, for example on a network volume.
+
+- Another tab and a move of the caret ask the disk nothing on the main thread.
+- News of a file that did not change makes only AppKit ask: at most 8 questions. Kiri still reloads a file that did change.
+- After a slow save, the next save holds the main thread for less than half of that time, and only for the questions of AppKit. The file has the text of the moment of the save. A key that is pressed during the save makes an unsaved change.
+- A recovery copy is written in the background, and only AppKit asks the disk on the main thread. A key that is pressed at any moment of a copy or a save is in it, or stays to be written.
+- During slow saves: undo and redo, a second save, Save As and closing the tab lose no text. A tab that is closed during a save asks only about text that is typed after the start of the save. A save that fails leaves the file and the changes. The file keeps its permissions and extended attributes.
+- A save by Kiri does not reload the file. The undo steps stay.
 
 ### `-KiriLongTextTest`
 

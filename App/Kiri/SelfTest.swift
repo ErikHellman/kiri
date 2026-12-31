@@ -496,6 +496,8 @@ enum SelfTest {
         // Fast scrolling (`ScrollSelfTest.swift`).
         if scrollFlags(textView) { return }
         if longTextFlags() { return }
+        // Files on a slow disk (`SlowDiskSelfTest.swift`).
+        if slowDiskFlags() { return }
         // The memory of files that closed (`ClosedFilesSelfTest.swift`).
         if closedFilesFlags() { return }
         // The app moved away while it runs (`AppMovedSelfTest.swift`).
