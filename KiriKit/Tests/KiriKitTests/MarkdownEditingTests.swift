@@ -269,6 +269,205 @@ import Testing
         #expect(change?.carets.ordered.map(\.head) == [6, 15, 21, 30])
     }
 
+    // MARK: Bold and italic
+
+    /// The text after Bold or Italic, with the caret or the selection in it;
+    /// "same" when nothing changes. Two "|" are a selection, or carets
+    /// without `selects`.
+    private func emphasize(_ emphasis: MarkdownEditing.Emphasis, _ marked: String, selects: Bool = true, times: Int = 1) -> String {
+        let parts = marked.components(separatedBy: "|")
+        let selects = parts.count == 3 && selects
+        var text = parts.joined(), offsets: [Int] = [], at = 0
+        for part in parts.dropLast() { at += part.utf16.count; offsets.append(at) }
+        var carets = MultiCaret(anchor: offsets[0], head: selects ? offsets[1] : offsets[0])
+        if !selects { for offset in offsets.dropFirst() { carets.toggle(at: offset) } }
+        for _ in 0..<times {
+            let string = NSString(string: text)
+            guard let change = carets.emphasizing(emphasis, in: MarkdownEditing(text: string, lines: LineIndex(text))) else { return "same" }
+            text = change.edits.applied(to: string)
+            carets = change.carets
+        }
+        let out = NSMutableString(string: text)
+        for range in carets.ordered.map(\.range).reversed() {
+            if !range.isEmpty { out.insert("|", at: range.upperBound) }
+            out.insert("|", at: range.lowerBound)
+        }
+        return out as String
+    }
+    private func bold(_ marked: String) -> String { emphasize(.bold, marked) }
+    private func italic(_ marked: String) -> String { emphasize(.italic, marked) }
+
+    @Test func marksGoAroundTheSelection() {
+        #expect(bold("a |word| b") == "a **|word|** b")
+        #expect(italic("a |word| b") == "a *|word|* b")
+        #expect(bold("a |two words| b") == "a **|two words|** b")
+        // The spaces at its ends stay outside.
+        #expect(bold("a| word |b") == "a **|word|** b")
+        #expect(italic("|\tword\t|") == "\t*|word|*\t")
+        #expect(bold("|å🙂|") == "**|å🙂|**")
+        #expect(bold("a |   | b") == "same")
+    }
+
+    @Test func theSameKeyTakesTheMarksAway() {
+        #expect(bold("a **|word|** b") == "a |word| b")
+        #expect(bold("a |**word**| b") == "a |word| b")
+        #expect(bold("a |__word__| b") == "a |word| b")
+        #expect(bold("a __|word|__ b") == "a |word| b")
+        #expect(italic("a *|word|* b") == "a |word| b")
+        #expect(italic("a _|word|_ b") == "a |word| b")
+        #expect(italic("a |_word_| b") == "a |word| b")
+        #expect(bold("a| **word** |b") == "a |word| b")
+        // Not two words that are each bold.
+        #expect(bold("|**a** and **b**|") == "**|a and b|**")
+        // Marks that Markdown does not take for marks, but the person does.
+        #expect(bold("foo**|(bar)|**") == "foo|(bar)|")
+        #expect(bold("foo|**(bar)**|") == "foo|(bar)|")
+    }
+
+    @Test func eachKeyTakesItsOwnMarks() {
+        #expect(italic("**|word|**") == "***|word|***")
+        #expect(bold("*|word|*") == "***|word|***")
+        #expect(italic("***|word|***") == "**|word|**")
+        #expect(bold("***|word|***") == "*|word|*")
+        #expect(bold("|***word***|") == "*|word|*")
+        #expect(bold("_|word|_") == "_**|word|**_")
+        #expect(bold("**_|word|_**") == "_|word|_")
+        #expect(italic("**_|word|_**") == "**|word|**")
+        #expect(bold("_**wo|rd**_") == "_wo|rd_")
+    }
+
+    @Test func aCaretTakesItsWord() {
+        #expect(bold("a wo|rd b") == "a **wo|rd** b")
+        #expect(bold("a |word b") == "a **|word** b")
+        #expect(bold("a word| b") == "a **word|** b")
+        #expect(italic("don|'t") == "*don|'t*")
+        #expect(bold("snake_ca|se") == "**snake_ca|se**")
+        #expect(bold("3.1|4, x") == "**3.1|4**, x")
+        #expect(bold("(wo|rd)") == "(**wo|rd**)")
+        #expect(bold("e\u{301}t|é") == "**e\u{301}t|é**")
+        #expect(bold("a **wo|rd** b") == "a wo|rd b")
+        #expect(bold("a **word|** b") == "a word| b")
+        #expect(bold("a **|word** b") == "a |word b")
+        #expect(italic("_wo|rd_") == "wo|rd")
+        #expect(italic("**wo|rd**") == "***wo|rd***")
+        // A word in a longer bold text: that is what is bold.
+        #expect(bold("a **one tw|o three** b") == "a one tw|o three b")
+        #expect(bold("**one\ntw|o** three") == "one\ntw|o three")
+        #expect(italic("**one tw|o three**") == "**one *tw|o* three**")
+    }
+
+    @Test func aCaretInNoWordGetsAPair() {
+        #expect(bold("a | b") == "a **|** b")
+        #expect(italic("|") == "*|*")
+        #expect(bold("- |") == "- **|**")
+        #expect(bold("a **|** b") == "a | b")
+        #expect(italic("*|*") == "|")
+        #expect(bold("**|**") == "|")
+        #expect(bold("__|__") == "|")
+        #expect(italic("**|**") == "***|***")
+        #expect(bold("***|***") == "*|*")
+        #expect(italic("***|***") == "**|**")
+        #expect(bold("**a**|") == "**a****|**")
+        #expect(emphasize(.bold, "**a**|", times: 2) == "**a**|")
+        #expect(emphasize(.bold, "🙂 |", times: 2) == "🙂 |")
+    }
+
+    @Test func eachLineGetsItsOwnMarks() {
+        #expect(bold("|one\ntwo|") == "**|one**\n**two|**")
+        #expect(bold("|- one\n\n  2. two\n> three\n> - [ ] four\n## five ##\nsi|x")
+            == "- **|one**\n\n  2. **two**\n> **three**\n> - [ ] **four**\n## **five** ##\n**si|**x")
+        #expect(bold("- **|one**\n- **two|**") == "- |one\n- two|")
+        // Some are bold: the others get it too.
+        #expect(bold("|- **one**\n- two|") == "- **|one**\n- **two|**")
+        #expect(bold("|one\n|two") == "**|one|**\ntwo")
+        #expect(bold("|- item|") == "- **|item|**")
+        #expect(bold("|# Title\n|") == "# **|Title|**\n")
+        #expect(emphasize(.italic, "|* one\n* two|", times: 2) == "* |one\n* two|")
+        // Lines across the page are no text, nor are the lines of a fence.
+        #expect(bold("|a\n---\nb\n***\n```\nc\n```\nd|") == "**|a**\n---\n**b**\n***\n```\nc\n```\n**d|**")
+    }
+
+    @Test func tableCellsKeepTheirWalls() {
+        let text = "| a b | c \\| d |\n|---|:-:|\n| e |  |"
+        let string = NSString(string: text)
+        let change = MultiCaret(anchor: 0, head: string.length).emphasizing(.bold, in: MarkdownEditing(text: string, lines: LineIndex(text)))
+        #expect(change?.edits.applied(to: string) == "| **a b** | **c \\| d** |\n|---|:-:|\n| **e** |  |")
+    }
+
+    @Test func codeStaysAsItIs() {
+        #expect(bold("```\nwo|rd\n```") == "same")
+        #expect(bold("```sw|ift\nword\n```") == "same")
+        #expect(bold("~~~\n|word|\n~~~") == "same")
+        #expect(bold("a `wo|rd` b") == "same")
+        #expect(bold("a `|word|` b") == "same")
+        #expect(bold("a |b `wo|rd`") == "same")
+        #expect(bold("a `| |` b") == "same")
+        #expect(bold("a ``wo`r|d`` b") == "same")
+        // Around the code it is text again.
+        #expect(bold("a |`word`| b") == "a **|`word`|** b")
+        #expect(bold("|a `b` c|") == "**|a `b` c|**")
+        #expect(bold("a `b wo|rd") == "a `b **wo|rd**")
+        #expect(bold("`**` wo|rd `**`") == "`**` **wo|rd** `**`")
+    }
+
+    @Test func addressesStayAsTheyAre() {
+        #expect(bold("[text](https://a.se/wo|rd)") == "same")
+        #expect(bold("<https://a.se/wo|rd>") == "same")
+        #expect(bold("[te|xt](https://a.se)") == "[**te|xt**](https://a.se)")
+        #expect(bold("|[text](a_b)|") == "**|[text](a_b)|**")
+        // A link to a note is bold whole: its text is the note's name.
+        #expect(bold("see [[My no|te]] now") == "see **[[My no|te]]** now")
+        #expect(bold("see **[[My no|te]]** now") == "see [[My no|te]] now")
+    }
+
+    @Test func whatIsNoMarkStays() {
+        #expect(italic("\\*wo|rd\\*") == "\\**wo|rd*\\*")
+        #expect(italic("\\*|word|\\*") == "\\**|word|*\\*")
+        #expect(italic("* wo|rd*") == "* *wo|rd**")
+        #expect(italic("2 * |3| * 4") == "2 * *|3|* * 4")
+        // A backslash at the end does not take the mark's meaning away.
+        #expect(bold("|word\\|") == "**|word|**\\")
+        #expect(bold("\\|") == "same")
+    }
+
+    @Test func marksDoNotCross() {
+        #expect(bold("|a **b| c**") == "**|a b| c**")
+        #expect(bold("a |b *c| d*") == "a **|b *c| d***")
+        #expect(bold("|a **b** c|") == "**|a b c|**")
+        #expect(italic("|a **b** c|") == "*|a **b** c|*")
+    }
+
+    @Test func eachCaretByItself() {
+        #expect(emphasize(.bold, "o|ne two th|ree", selects: false) == "**o|ne** two **th|ree**")
+        #expect(emphasize(.bold, "**o|ne** tw|o", selects: false) == "o|ne **tw|o**")
+        #expect(emphasize(.bold, "|\n|", selects: false) == "**|**\n**|**")
+        // Two in one bold text, and two side by side.
+        #expect(emphasize(.bold, "**o|ne tw|o**", selects: false) == "o|ne tw|o")
+        #expect(emphasize(.bold, "o|n|e", selects: false) == "**o|n|e**")
+        let text = NSString("abc"), lines = LineIndex("abc")
+        var carets = MultiCaret(anchor: 0, head: 0)
+        carets.toggle(at: 1)
+        carets.move(.right, extending: true, in: MultiCaret.Document(text: text, lines: lines, tabWidth: 4))
+        let change = carets.emphasizing(.bold, in: MarkdownEditing(text: text, lines: lines))
+        #expect(change?.edits.applied(to: text) == "**a****b**c")
+        #expect(change?.carets.ordered.map(\.range) == [2..<3, 7..<8])
+    }
+
+    @Test func aWholeLongTextIsNoWait() {
+        let block = "## Heading\n\nSome *text* as long as a line in a README often is, with **some** words\nand `more` of it.\n\n- one item\n\n```swift\nlet a = 1\n```\n\n"
+        let text = String(repeating: block, count: 200_000 / block.utf16.count), string = NSString(string: text)
+        let editing = MarkdownEditing(text: string, lines: LineIndex(text))
+        let clock = ContinuousClock()
+        var change: MultiCaret.Change?
+        let time = clock.measure { change = MultiCaret(anchor: 0, head: string.length).emphasizing(.bold, in: editing) }
+        #expect(change != nil)
+        #expect(time < timeLimit(.seconds(2)), "\(time)")
+        // A line of nothing but marks.
+        let marks = String(repeating: "a*b**c_", count: 20_000), line = NSString(string: marks)
+        let long = clock.measure { _ = MultiCaret(anchor: 0, head: line.length).emphasizing(.bold, in: MarkdownEditing(text: line, lines: LineIndex(marks))) }
+        #expect(long < timeLimit(.seconds(2)), "\(long)")
+    }
+
     // MARK: Speed
 
     @Test func returnIsFastInALongText() {
