@@ -253,12 +253,12 @@ public enum SelectionSteps {
 
     /// The first and the last line of `selection`. One that ends with a line
     /// break doesn't touch the line after it.
-    private static func touched(by selection: Range<Int>, lines: LineIndex) -> (first: Int, last: Int) {
+    static func touched(by selection: Range<Int>, lines: LineIndex) -> (first: Int, last: Int) {
         (lines.line(at: selection.lowerBound),
          lines.line(at: selection.isEmpty ? selection.upperBound : selection.upperBound - 1))
     }
 
-    private static func whole(_ first: Int, _ last: Int, around selection: Range<Int>, lines: LineIndex,
+    static func whole(_ first: Int, _ last: Int, around selection: Range<Int>, lines: LineIndex,
                               pieces: inout TextPieces) -> Range<Int> {
         let start = lines.starts[first]
         var end = lines.range(ofLine: last).upperBound
@@ -280,7 +280,7 @@ public enum SelectionSteps {
         return !inner.isEmpty && contains(inner, keeping) ? inner : range
     }
 
-    private static func trimmed(_ range: Range<Int>, pieces: inout TextPieces) -> Range<Int> {
+    static func trimmed(_ range: Range<Int>, pieces: inout TextPieces) -> Range<Int> {
         var start = range.lowerBound, end = range.upperBound
         while start < end, isSpace(pieces[start]) { start += 1 }
         while end > start, isSpace(pieces[end - 1]) { end -= 1 }
@@ -355,6 +355,18 @@ struct TextPieces {
             if offset < start || offset >= end { load(around: offset) }
             return units[offset - start]
         }
+    }
+
+    /// What is read of the text from `offset` on, to go through it quickly.
+    mutating func part(from offset: Int) -> UnsafeBufferPointer<unichar> {
+        if offset < start || offset >= end { load(around: offset) }
+        return UnsafeBufferPointer(start: units + (offset - start), count: end - offset)
+    }
+
+    /// The same up to `offset`.
+    mutating func part(to offset: Int) -> UnsafeBufferPointer<unichar> {
+        if offset - 1 < start || offset > end { load(around: offset - 1) }
+        return UnsafeBufferPointer(start: units, count: offset - start)
     }
 
     private mutating func load(around offset: Int) {
