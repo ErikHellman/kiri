@@ -81,6 +81,7 @@ cd KiriKit && swift test
 | The question for feedback: days, time zones, a wrong clock, each reason not to ask. The email address in the form | `FeedbackAskTests` |
 | Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
 | Markdown to HTML, and the widths of the preview | `MarkdownHTMLTests` |
+| The place in the text of a word in the preview: repeated words, tables, links, code, and random texts | `MarkdownPlaceTests` |
 | Links to notes: reading them, their address, the file that they mean, and the time for many brackets or files | `WikiLinkTests` |
 | The place that the text and the preview tell each other | `ScrollPlaceTests` |
 | Front matter | `FrontMatterTests` |
@@ -490,6 +491,7 @@ The test checks:
 - **Preview width:** the column at Standard, Wide and Full. The line at the top stays.
 - **Safety:** no script of the file runs. Links do not change the page. A link to an app, a folder or another app's kind of link asks first, and Cancel opens nothing. Pictures from the internet and from outside the folder wait for Accept. Deny, Always Deny and Always Allow work.
 - Another language closes the preview.
+- **A double-click on a word**, with a file of its own: each word that a grid of points over the page finds is where the text has it. Links, buttons, task boxes and diagrams do nothing. With events of the mouse: the preview gives way to the text, and beside the text the caret moves and neither side scrolls. Without Sync Scrolling, only the text scrolls to a word out of sight. For a text that changed, the caret goes to the start of the block. `-KiriMarkdownStage words` runs only this part.
 
 | Picture flag | Effect |
 |---|---|

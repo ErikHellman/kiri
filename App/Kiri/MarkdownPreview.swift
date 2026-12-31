@@ -75,6 +75,8 @@ final class MarkdownPreview: NSObject, TextPreview {
     private var isFollowing = false
     private var nextPlace: (place: ScrollPlace, lines: Int)?
     private var waiting: [() -> Void] = []
+    /// Bumped by each double-click on a word: only the last one counts.
+    private var clicks = 0
 
     init(tab: DocumentTab) {
         self.tab = tab
@@ -450,6 +452,35 @@ final class MarkdownPreview: NSObject, TextPreview {
             board.clearContents()
             board.setString(text, forType: .string)
         }
+        if let clicked = message["clicked"] as? [String: Any], let line = clicked["line"] as? Int,
+           let word = clicked["word"] as? String, let before = clicked["before"] as? Int {
+            goToText(word: word, after: before, inBlockAt: line)
+        }
+    }
+
+    // MARK: To the text
+
+    /// A double-click on `word`, which `count` of the same word are before
+    /// in its block: the text shows it (`DocumentTab.showText`). Only
+    /// Markdown has its lines on the page.
+    private func goToText(word: String, after count: Int, inBlockAt line: Int) {
+        guard renderedKind == .markdown, let tab, tab.previewKind == .markdown, let renderedText, let document else { return }
+        clicks += 1
+        let click = clicks
+        let text = tab.previewText
+        Task { [weak self] in
+            let place = await Self.place(of: word, after: count, inBlockAt: line, of: text, rendered: renderedText)
+            guard let self, click == clicks, let tab = self.tab, tab.document === document else { return }
+            tab.showText(at: place)
+        }
+    }
+
+    /// (A text that changed since the page was made has its words elsewhere:
+    /// then the start of the block has to do.)
+    @concurrent private nonisolated static func place(of word: String, after count: Int, inBlockAt line: Int, of text: String,
+                                                      rendered: String) async -> MarkdownPlace {
+        guard text == rendered else { return MarkdownPlace(line: line) }
+        return MarkdownHTML.place(of: word, after: count, inBlockAt: line, of: text)
     }
 
     /// Where Copy puts a code block.

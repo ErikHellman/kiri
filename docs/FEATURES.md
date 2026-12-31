@@ -412,6 +412,10 @@ Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃�
 - Front matter shows as a table at the top: YAML between `---` lines, or TOML between `+++` lines.
 - ```` ```mermaid ```` blocks become diagrams in the colors of the theme. Mermaid is part of the app. It loads only when a file has a diagram.
 - When you switch, Kiri keeps your position in the file.
+- Double-click a word in the preview of a Markdown file to go to it in the text. If only the preview shows, Kiri switches to the text first. Beside the preview, the text scrolls only if the word is not in sight.
+  - The caret goes to the start of the word, and the text gets the keyboard.
+  - In front matter, the caret goes to line 1. In HTML of the file, it goes to the block before it.
+  - A double-click on a link, a button, a task box, a picture or a diagram does not do this.
 - `[[Note]]` is a link to a note. See [Links to notes](#links-to-notes).
 - Settings ▸ Editor ▸ Preview width sets the width of the column. Standard is easy to read. Wide uses 75% of the panel, and Full uses all of it. In a narrow panel, all three look the same. The setting also applies to calendars and mails.
 

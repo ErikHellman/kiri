@@ -924,6 +924,17 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         textView.window?.makeFirstResponder(textView)
     }
 
+    /// Moves the caret to a 1-based line and column of the text, which
+    /// scrolls only if that isn't in sight, and gives the text the keyboard.
+    func goToWord(line: Int, column: Int) {
+        guard let textView else { return }
+        pendingPosition = nil
+        let r = caret(line: line, column: column)
+        textView.setSelectedRange(r)
+        reveal(r)
+        textView.window?.makeFirstResponder(textView)
+    }
+
     /// Go to Line's preview: the caret on that line and the line in sight
     /// and marked (a pulse, or a steady band without motion), while the
     /// keyboard stays in the Go to Line field.

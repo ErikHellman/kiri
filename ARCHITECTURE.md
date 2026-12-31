@@ -683,6 +683,11 @@ flowchart LR
 - Each block has a `data-line` attribute. Kiri uses it to keep the position when the user switches between text and preview.
 - A preview beside its text renders again after a short pause in typing.
 - `ScrollSync` makes a Markdown text and the preview beside it scroll together. The two sides send each other a `ScrollPlace`: the line at the top, with a fraction, and the distance to the end. The side that the person scrolled last leads, and a scroll that Kiri makes is never sent back. The page gets one place at a time, and only the latest place waits.
+- A double-click on a word of a Markdown page goes to that word in the text. The page posts the line of the block, the word, and the number of times that the same word is before it in the block.
+  - `MarkdownHTML.place` (`MarkdownPlace.swift`) reads the same block again and goes along its lines in the file. It passes over what the page does not show, such as the address of a link. It does not use the columns of cmark, which are wrong after a `\|` in a table and in an indented paragraph.
+  - `PageWords` and `words` in `preview.js` cut a text into words with the same rule. Change them together.
+  - If the text changed after the rendering, or the word is not found, the place is the start of the block.
+  - `DocumentTab.showText` moves the caret. It shows the text first if only the preview shows.
 - `WikiLink` (KiriMarkdown) reads links to notes (`[[Note]]`). `MarkdownHTML` finds them in the text that cmark returns, so a link of Markdown itself always wins. The link in the page has the address `kiri-preview://note/?<name>#<heading>`, which only the preview knows.
   - One search for `[[` in the file decides if the texts are looked through. Thus a file without links takes no more time.
   - The text of cmark has no backslashes. To keep `\[[Note]]` as text, `WikiLink.written` reads the line of the file, and the links of the line are compared in their order.
@@ -952,6 +957,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Find and Replace All in long texts | Queue `se.hellsoft.kiri.find` | Matches, or the new text. A cancel token stops an old search |
 | Line count and search in large files | Queue `se.hellsoft.kiri.large-file` and all cores | Progress and results in steps |
 | Markdown, a calendar or a mail to HTML | Detached task | HTML for the web view |
+| Finding a word of the Markdown preview in the text | `@concurrent` function | A line and a column. A number stops an old answer |
 | Finding the note of a link, and its heading | Detached task | The file, or a message. A number stops an old answer |
 | The symbols of a program | Queue `se.hellsoft.kiri.program` | A list, or the reason that there is none. A cancel token stops an old reading |
 | Fonts, certificates, MIDI files and RTF | A global queue | The content. A number stops an old answer |
@@ -1157,6 +1163,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change or add a formatter | `KiriKit/Sources/KiriKit/Format/`, `EditorFormat.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Page/` |
+| Change where a double-click in the Markdown preview goes | `KiriMarkdown/MarkdownPlace.swift`, `KiriMarkdown/Page/preview.js`, `MarkdownPreview.swift` |
 | Change the links to notes | `KiriMarkdown/WikiLink.swift`, `NoteLink.swift` |
 | Change the preview of HTML files | `HTMLPreview.swift`, `KiriMarkdown/HTMLPage.swift`, `KiriMarkdown/HTMLScripts.swift`, `KiriMarkdown/Page/html.js` |
 | Change what prints, and how | `Printing.swift`, `TextPrintView.swift`, `SheetPrintView.swift`, `PrintLayout.swift`, the `@media print` rules of `KiriMarkdown/Page/preview.css` |

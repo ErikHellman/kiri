@@ -297,7 +297,16 @@ extension DocumentTab {
         if previewsBeside { window?.tabs.endSplit() }
     }
 
-    private var previewText: String { controller.textView?.string ?? document.text }
+    /// A double-click on a word of the preview: the caret goes there in the
+    /// text, and the keyboard with it. Beside the preview the text scrolls
+    /// only if the word isn't in sight; in its place, the text shows first.
+    func showText(at place: MarkdownPlace) {
+        guard showsTextPreview || previewsBeside else { return }
+        setTextPreview(false)
+        controller.goToWord(line: place.line, column: place.column)
+    }
+
+    var previewText: String { controller.textView?.string ?? document.text }
 
     /// The line at the top of the text (1-based).
     private var topTextLine: Int { (controller.currentPosition()?.topLine ?? 0) + 1 }
