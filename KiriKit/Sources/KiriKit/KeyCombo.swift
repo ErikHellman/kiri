@@ -266,7 +266,11 @@ public struct ShortcutTable<ID: Hashable & Sendable & RawRepresentable>: Sendabl
     /// The table as the preferences keep it: each changed command's id with
     /// its key as `KeyCombo.stored`, or "" for none. Entries for commands
     /// that are gone, or keys that can't be read, are dropped.
-    public init(defaults: [ID: KeyCombo], stored: [String: String]) {
+    ///
+    /// `late` are the commands that got the key they come with in a later
+    /// version. If the person had given that key to another command by then,
+    /// it stays there, and the late command has none.
+    public init(defaults: [ID: KeyCombo], stored: [String: String], late: [ID] = []) {
         var changes: [ID: KeyCombo?] = [:]
         for (raw, value) in stored {
             guard let id = ID(rawValue: raw) else { continue }
@@ -275,6 +279,10 @@ public struct ShortcutTable<ID: Hashable & Sendable & RawRepresentable>: Sendabl
             } else if let combo = KeyCombo(stored: value) {
                 changes[id] = combo
             }
+        }
+        for id in late where changes[id] == nil {
+            guard let combo = defaults[id], changes.values.contains(combo) else { continue }
+            changes[id] = .some(nil)
         }
         self.init(defaults: defaults, changes: changes)
     }

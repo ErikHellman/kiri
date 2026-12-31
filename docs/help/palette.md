@@ -5,7 +5,7 @@ questions:
   - Is there a quick open?
   - Search all menus
   - Jump to a file by typing its name
-phrases: command bar, quick open, go to anything, cmd k, cmd p, run a command by name, menu search, launcher
+phrases: command bar, quick open, go to anything, cmd k, run a command by name, menu search, launcher
 command: palette
 related: [find-file, go-to-line, shortcuts]
 ---

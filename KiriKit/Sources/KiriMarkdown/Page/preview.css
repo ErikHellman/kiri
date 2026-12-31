@@ -524,3 +524,44 @@ figure.zoomable:hover > .zoom-controls, figure.zoomable:focus-within > .zoom-con
   color: #1d1d1f;
   font: 15px/1.45 -apple-system, system-ui, sans-serif;
 }
+
+/* MARK: On paper (File ▸ Print…). The colors are the light ones of the
+   theme (MarkdownPage.Style), and the paper has the margins. */
+
+.mermaid-paper { display: none; }
+
+@media print {
+  .page { max-width: none; padding: 0; }
+  .code .copy, .zoom-controls { display: none; }
+  .code:hover::before { opacity: 1; }
+  * { transition: none !important; }
+
+  /* Nothing scrolls on paper: a long line wraps. */
+  .code pre, .front-matter.raw pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
+  .table, figure.mermaid, .mail-html, .front-matter { overflow: visible; }
+  /* (The corners of its box don't cut the cells, as nothing scrolls.) */
+  .table { border-radius: 0; }
+  /* Too wide, also with each line broken between its words (preview.js). */
+  .table.tight { overflow-wrap: anywhere; font-size: 0.85em; }
+  .table.tight th, .table.tight td { padding-inline: 0.4rem; min-width: 1.6rem; }
+  /* As wide as the mail is: the page gets smaller until that fits. */
+  .mail-html { min-width: min-content; }
+  /* A mask is a black square in a PDF, and so the icon is a picture. */
+  .alert-title::before { -webkit-mask: none; background: var(--icon) center / contain no-repeat; }
+
+  /* Together on one page, where they fit. */
+  h1, h2, h3, h4, h5, h6, .file-head { break-after: avoid; break-inside: avoid; }
+  tr, img, video, figure, .alert, .cal-event, .cal-task, .facts dd { break-inside: avoid; }
+  thead { display: table-header-group; }
+  p, li, blockquote { orphans: 2; widows: 2; }
+
+  /* All of a diagram, as large as it is on the page, in light colors. */
+  figure.zoomable > svg, figure.zoomable > img { transform: none !important; }
+  figure.mermaid svg { max-height: 85vh; }
+  figure.mermaid:has(> .mermaid-paper) > svg { display: none; }
+  .mermaid-paper { display: block; }
+
+  .page:has(> .svg-view) { min-height: 0; display: block; }
+  .svg-view { display: block; overflow: visible; text-align: center; }
+  .svg-view img { display: inline-block; min-width: 0; max-height: 95vh; }
+}

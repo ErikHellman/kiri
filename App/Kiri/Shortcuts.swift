@@ -22,6 +22,7 @@ enum Keys {
     static var save: KeyboardShortcut? { ShortcutStore.shared.shortcut(.save) }
     static var saveAs: KeyboardShortcut? { ShortcutStore.shared.shortcut(.saveAs) }
     static var revertToSaved: KeyboardShortcut? { ShortcutStore.shared.shortcut(.revertToSaved) }
+    static var print: KeyboardShortcut? { ShortcutStore.shared.shortcut(.print) }
     static var find: KeyboardShortcut? { ShortcutStore.shared.shortcut(.find) }
     static var findAndReplace: KeyboardShortcut? { ShortcutStore.shared.shortcut(.findAndReplace) }
     static var findNext: KeyboardShortcut? { ShortcutStore.shared.shortcut(.findNext) }
@@ -206,6 +207,7 @@ struct ShortcutGroup: Identifiable {
             Item("Open a file or folder on a host (ssh)…", Keys.openRemote),
             Item("Save", Keys.save),
             Item("Save as…", Keys.saveAs),
+            Item("Print", Keys.print),
             Item("Close tab", Keys.close),
             Item("Close window", Keys.closeWindow),
             Item("Settings…", Keys.settings),

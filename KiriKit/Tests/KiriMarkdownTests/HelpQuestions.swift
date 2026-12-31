@@ -12,6 +12,7 @@ enum HelpQuestions {
         finder: open directory from finder context menu; finder extension
         default-app: set as default editor; file association for txt
         save: write file :w; unsaved indicator
+        print: print a document; print on paper; export as pdf; print preview
         recover: restore after power failure; revert file
         changed-outside: reload from disk; git pull changed my open file
         encoding: utf-16; dos to unix newlines

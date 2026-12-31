@@ -30,6 +30,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 - [Fonts and certificates](#fonts-and-certificates)
 - [Office and iWork documents](#office-and-iwork-documents)
 - [PDFs](#pdfs)
+- [Print](#print)
 - [Zoom](#zoom)
 - [Status bar](#status-bar)
 - [Themes and animations](#themes-and-animations)
@@ -315,7 +316,7 @@ In a data file, Kiri can hide the lines of an object, a list, a key, a section o
 
 ## Command palette, language picker and Go to Line
 
-**Command palette** (⌘K or ⌘P)
+**Command palette** (⌘K)
 
 - One field finds a file in the folder of the window, another tab, a recent file or folder, or a command. Type some of its letters: "grsw" finds Greeter.swift and "tc" finds Toggle Comment. The matching letters are marked.
 - The palette reads its commands from the menu bar. Each command shows its menu and its key.
@@ -658,6 +659,20 @@ Kiri does not annotate these PDFs. The annotation bar shows the reason.
 | Encrypted, also if it opens without a password | A save could remove the encryption |
 | Its author does not permit annotations | Kiri respects this |
 | Larger than 256 MB | Kiri does not keep it in memory |
+
+## Print
+
+File ▸ Print… (⌘P) prints what the front tab shows. The print window is the one of macOS. It shows the pages before they print, and has the printer, the paper, the direction of the paper, the scale, the pages, and Save as PDF. The paper is white and has the colors of the light theme, also when Kiri is dark.
+
+- **Text and code:** with the syntax colors, in the font of the editor at 9 pt. Each page has the name of the file and the number of the page at the top. A long line wraps at the margin. Folded parts print too. The line numbers print if View ▸ Show Line Numbers is on.
+- **Previews** of Markdown, HTML, SVG, calendars, mails and RTF: the page as it shows, also with the tasks that you ticked in it. Code wraps. Mermaid diagrams print whole and at their own size, also if you zoomed them. A picture or a diagram stays on one page if it fits. A wide table breaks its lines, so that all of its columns are on the paper. A table row can continue on the next page. The size of the text in the editor changes nothing on the paper of a Markdown preview. An HTML file uses its own styles for print, and prints no background colors, as in a browser.
+- **The preview beside the text:** the side that has the keyboard prints.
+- **PDFs** print page by page, with their marks, notes, text boxes and drawings, also those that you did not save yet. A page keeps its size. A page that is larger than the paper becomes smaller, and a wide page is turned on tall paper. If the author of the PDF does not permit it, Print… is off.
+- **Pictures** print on one page, at their own size or smaller. The paper starts wide for a wide picture.
+
+Print… is off for a CSV table, Office and iWork documents, videos, sounds, archives, programs, fonts, certificates, the hex view, and texts of 50 MB or more. The text of a CSV file prints. Kiri cannot print only the selected text.
+
+If you gave ⌘P to another command in Settings ▸ Shortcuts, that command keeps it, and Print… has no key.
 
 ## Zoom
 

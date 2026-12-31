@@ -340,12 +340,12 @@ extension SelfTest {
         await palettePreviews(window, model)
         await languagePicker(window, model)
 
-        // ⌘P, the key other editors find a file with, opens it too.
-        let file = main.item(withTitle: "File")?.submenu?.item(withTitle: KiriCommands.goToFileTitle)
-        paletteKey("p", code: 35, .command, in: window)
-        let byP = await wait { palette.isOpen }
-        report(byP && file?.keyEquivalent == "p" && file?.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask) == .command,
-               "File ▸ Go to File… is on ⌘P and opens the palette")
+        // File ▸ Go to File… has no key (⌘P is Print…), and opens it too.
+        let files = main.item(withTitle: "File")?.submenu
+        let place = files?.indexOfItem(withTitle: KiriCommands.goToFileTitle) ?? -1
+        if place >= 0 { files?.performActionForItem(at: place) }
+        let byItem = await wait { palette.isOpen }
+        report(byItem && files?.item(at: place)?.keyEquivalent.isEmpty == true, "File ▸ Go to File… opens the palette")
         // A window without a folder lists no folder's files.
         RecentDocuments.shared.selfTestShow([])
         palette.open()

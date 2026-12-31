@@ -6,13 +6,13 @@ questions:
   - Where is my file in the tree?
   - Go to a file fast
 phrases: file by name, locate, fuzzy search, big repo, search the tree, cmd p, filename, go to file
-command: goToFile
+command: palette
 related: [palette, folder, find]
 ---
 
 # Find a file in a folder by its name
 
-Press {goToFile} and type some letters of the name. "grsw" finds Greeter.swift. Return opens the file.
+Press {palette} and type some letters of the name. "grsw" finds Greeter.swift. Return opens the file. {goToFile} does the same.
 
 ![The search field of the sidebar with the text hive. A match in the folder Sources has a frame](images/find-file.webp)
 

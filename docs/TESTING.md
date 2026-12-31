@@ -35,6 +35,7 @@ cd KiriKit && swift test
 | Palette matching | `FuzzyMatchTests` |
 | Language picker search | `LanguageSearchTests` |
 | Key combinations and the shortcut table | `KeyComboTests` |
+| Printing: the place of a page on the paper, and the rows of a text | `PrintLayoutTests` |
 | Tab names and widths | `TabLayoutTests` |
 | Split window arithmetic | `SplitLayoutTests` |
 | Sidebar width | `SidebarLayoutTests` |
@@ -138,6 +139,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriNoteLinkTest`](#-kirinotelinktest) | Links to notes in the Markdown preview |
 | [`-KiriHTMLTest`](#-kirihtmltest) | HTML preview |
+| [`-KiriPrintTest`](#-kiriprinttest) | Print… |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
 | [`-KiriViewerTest`](#-kiriviewertest) | Pictures, videos, archives, SVG |
 | [`-KiriHexTest`](#-kirihextest) | The hex view, and changing bytes |
@@ -211,7 +213,7 @@ Each of these flags runs one part alone.
 
 **`-KiriPaletteTest`**
 
-- The keys ⌘K, ⌘P and ⌘L. The palette and the find bar are never open together.
+- The keys ⌘K and ⌘L, and File ▸ Go to File…. The palette and the find bar are never open together.
 - The rows from the menu bar, and the menu items that the palette leaves out.
 - Typing, the arrows, Return and Escape. After a command the keyboard is in the editor again.
 - Files, tabs and recent files.
@@ -512,6 +514,20 @@ The test makes a small site in the temporary folder. A server in the test, on `1
 - **Beside the text:** the page follows an edit that is not saved, and keeps its scroll position. The text does not move.
 - **An endless script** does not block the next change.
 - **Deny, Always Deny and Always Allow:** no script runs and nothing connects.
+
+### `-KiriPrintTest`
+
+The test makes its own files in the temporary folder and prints each one to a PDF there, as Save as PDF does. It shows no print window and uses no printer. It reads the text and the pixels of the pages.
+
+- **Text:** the number of pages, all of the words, the line numbers, the name and the page number, the light colors on white paper from a dark window, the margins, a long line, tabs and other scripts. Wide paper, half the size, and one page. An empty text.
+- **Markdown** in a light and a dark window: all of the page, the colors, the diagram, no buttons. The preview is the same after that. Beside the text, the side with the keyboard prints.
+- **HTML, SVG, a calendar, a long mail and RTF:** all of the text on white paper.
+- **PDFs:** pages of different sizes, a turned page, the marks, a note, and the words under a highlight. A PDF that forbids printing.
+- **Pictures:** a wide one and a small one.
+- **What does not print:** a table, the hex view, an archive, and no window.
+- **Long texts** of 1 MB and 10 MB: the time for the colors and for the pages.
+
+`-KiriPrintKeep <folder>` copies the PDFs to a folder, to look at them.
 
 ### `-KiriTableTest`
 

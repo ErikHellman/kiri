@@ -7,7 +7,7 @@ import SwiftUI
 /// raw value is what the preferences keep, so it never changes.
 enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case about, settings, installCommandLineTool, checkForUpdates
-    case new, newTab, open, openFolder, openRemote, goToFile, close, closeWindow, closeAll, save, saveAs, revertToSaved
+    case new, newTab, open, openFolder, openRemote, goToFile, close, closeWindow, closeAll, save, saveAs, revertToSaved, print
     case find, findAndReplace, findNext, findPrevious, useSelectionForFind, jumpToSelection
     case makeUpperCase, makeLowerCase, capitalize, goToLine
     case multiLineEditing, addCaretAbove, addCaretBelow
@@ -65,6 +65,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .save: Info(title: "Save", menu: .file)
         case .saveAs: Info(title: "Save As…", menu: .file)
         case .revertToSaved: Info(title: "Revert to Saved", menu: .file, keywords: "undo changes")
+        case .print: Info(title: KiriCommands.printTitle, menu: .file, keywords: "paper printer pdf")
         case .find: Info(title: "Find…", menu: .edit, submenu: "Find", keywords: "search")
         case .findAndReplace: Info(title: "Find and Replace…", menu: .edit, submenu: "Find", keywords: "search")
         case .findNext: Info(title: "Find Next", menu: .edit, submenu: "Find", keywords: "search")
@@ -147,13 +148,12 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         .open: KeyCombo("o", .command),
         .openFolder: KeyCombo("o", [.shift, .command]),
         .openRemote: KeyCombo("o", [.option, .command]),
-        // The palette too, by the key other editors find a file with.
-        .goToFile: KeyCombo("p", .command),
         .close: KeyCombo("w", .command),
         .closeWindow: KeyCombo("w", [.shift, .command]),
         .closeAll: KeyCombo("w", [.option, .command]),
         .save: KeyCombo("s", .command),
         .saveAs: KeyCombo("s", [.shift, .command]),
+        .print: KeyCombo("p", .command),
         .find: KeyCombo("f", .command),
         .findAndReplace: KeyCombo("f", [.option, .command]),
         .findNext: KeyCombo("g", .command),
@@ -174,7 +174,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         .actualSize: KeyCombo("0", .command),
         .wrapLines: KeyCombo("w", [.control, .command]),
         // P for preview, with the Control of the other "how this
-        // document shows" keys. (⌘P is Go to File.)
+        // document shows" keys. (⌘P is Print.)
         .markdownPreview: KeyCombo("p", [.control, .command]),
         // X for hex, with the Control of the same keys.
         .hex: KeyCombo("x", [.control, .command]),
@@ -226,6 +226,10 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         // whose one item this is.)
         .shortcuts: KeyCombo("?", .command),
     ]
+
+    /// The commands that got their key after 1.0: where the person had
+    /// given it to another command before, it stays there.
+    static let late: [ShortcutCommand] = [.print]
 }
 
 /// Every command's key: what Kiri comes with, and what was changed in
@@ -241,7 +245,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
 
     private init() {
         let stored = UserDefaults.standard.dictionary(forKey: Self.prefsKey) as? [String: String] ?? [:]
-        table = ShortcutTable(defaults: ShortcutCommand.defaults, stored: stored)
+        table = ShortcutTable(defaults: ShortcutCommand.defaults, stored: stored, late: ShortcutCommand.late)
     }
 
     subscript(command: ShortcutCommand) -> KeyCombo? { table[command] }

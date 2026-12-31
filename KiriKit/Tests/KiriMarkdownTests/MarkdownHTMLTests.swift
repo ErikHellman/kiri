@@ -154,6 +154,20 @@ import Testing
         #expect(MarkdownPage.Style(codeFont: "JetBrains Mono").css.contains("--mono: \"JetBrains Mono\", ui-monospace"))
     }
 
+    /// Paper is white: a dark theme prints in its light colors, and at the
+    /// same size whatever the editor's text size is.
+    @Test func paperHasTheLightColors() throws {
+        let css = MarkdownPage.Style(dark: true, textScale: 2, width: .wide).css
+        let parts = css.components(separatedBy: "@media print")
+        #expect(parts.count == 2)
+        let screen = parts[0], paper = parts[1]
+        #expect(screen.contains("color-scheme: dark") && screen.contains("--scale: 2.0;"))
+        #expect(paper.contains("color-scheme: light") && paper.contains("--scale: 1;") && paper.contains("--page-width: none;"))
+        for (name, token) in Honey.allTokens {
+            #expect(paper.contains("--\(name): \(MarkdownPage.Style.hex(Honey.Theme.honey[token].value(dark: false, highContrast: false)));"), "\(name)")
+        }
+    }
+
     @Test func baseURLAndFiles() {
         let base = MarkdownPage.baseURL(folder: URL(fileURLWithPath: "/Users/me/My Notes"))
         #expect(base.absoluteString == "kiri-preview://file/Users/me/My%20Notes/")

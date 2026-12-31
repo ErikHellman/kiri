@@ -67,6 +67,19 @@ final class RichTextPreview: NSObject, TextPreview, NSTextViewDelegate {
         }
     }
 
+    /// The text on white paper, in its own colors, as wide as the paper.
+    func printView(for info: NSPrintInfo) -> NSView {
+        let view = RichTextPrintView(frame: NSRect(origin: .zero, size: info.room))
+        view.minSize = .zero
+        view.appearance = NSAppearance(named: .aqua)
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        view.isVerticallyResizable = true
+        if let storage = text.textStorage { view.textStorage?.setAttributedString(storage) }
+        view.sizeToFit()
+        return view
+    }
+
     private static var message: NSAttributedString {
         NSAttributedString(string: "This RTF is damaged, and can’t be shown. Its text is under Text.",
                            attributes: [.font: NSFont.honeyNunito(size: 14, weight: .semibold), .foregroundColor: NSColor.honey(Honey.fg)])
@@ -134,5 +147,20 @@ private final class RichTextScrollView: NSScrollView, ZoomTarget {
     func zoomGesture(_ event: NSEvent) -> Bool? {
         TextZoom.gesture(event)
         return true
+    }
+}
+
+/// The text on paper: as wide as the paper that the print window has, and
+/// again when the person takes another one or another scale.
+private final class RichTextPrintView: NSTextView {
+    override func knowsPageRange(_ range: NSRangePointer) -> Bool {
+        if let info = NSPrintOperation.current?.printInfo {
+            let width = floor(info.room.width / (info.scalingFactor > 0 ? info.scalingFactor : 1))
+            if width != frame.width {
+                setFrameSize(NSSize(width: width, height: frame.height))
+                sizeToFit()
+            }
+        }
+        return super.knowsPageRange(range)
     }
 }

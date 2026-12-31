@@ -70,6 +70,8 @@ import SwiftUI
     @ObservationIgnored private(set) var mediaViewer: MediaViewer?
     /// The view of the file's bytes, in the editor's place (`KiriDocument.hex`).
     @ObservationIgnored private(set) var hexViewer: HexViewer?
+    /// The print window of this tab is open, or on its way (`Printing`).
+    @ObservationIgnored var isPrinting = false
     /// The preview beside the text renders again a moment after the last key.
     @ObservationIgnored var besideRender: DispatchWorkItem?
     /// The text and the preview beside it scroll together.
