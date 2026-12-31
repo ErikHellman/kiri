@@ -35,6 +35,7 @@ enum HelpQuestions {
         format: json beautifier; reformat document like prettier
         format-markdown: rewrap paragraph at 80 columns; max_line_length markdown not respected
         case: lowercase selection; title case
+        ask-ai: translate selection; use chatgpt; connect ollama; summarize my text
         language: syntax coloring wrong; choose language mode
         wrap: soft wrap; line runs past the window edge
         line-numbers: hide line numbers; numbers in the left margin

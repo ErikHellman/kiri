@@ -87,6 +87,14 @@ jobs:
               exit 1
             fi
           done
+          # The same for Apple's model (FoundationModels loads when Ask AI needs it).
+          test -d build/Build/Products/Debug/Kiri.app/Contents/Frameworks/KiriAI.framework
+          for binary in build/Build/Products/Debug/Kiri.app/Contents/MacOS/*; do
+            if otool -L "$binary" | grep -qE "KiriAI.framework|/FoundationModels.framework/"; then
+              echo "$binary links KiriAI or FoundationModels, which must load only for Ask AI" >&2
+              exit 1
+            fi
+          done
           # The kiri command ships executable in the bundle.
           test -x build/Build/Products/Debug/Kiri.app/Contents/Resources/kiri
           build/Build/Products/Debug/Kiri.app/Contents/Resources/kiri --help >/dev/null

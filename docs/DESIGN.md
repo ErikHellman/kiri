@@ -402,8 +402,8 @@ The marks come from the items of the tab strip (`WindowTabs.openFiles`), so they
 
 Settings (⌘,) is one window. Its size follows its content, up to the height of a 13" screen. A taller panel scrolls.
 
-- The title is on the canvas beside the traffic lights. A segmented picker is centered below it: General (⌘1) and Shortcuts (⌘2). ⌃⇥ also changes the pane.
-- Both panes stay in the layout, so the window does not jump. The hidden pane has no opacity, and the pointer, the keyboard and VoiceOver cannot reach it. A change crossfades over `Honey.quick`, and the new pane rises 6 pt. With reduced motion it only fades.
+- The title is on the canvas beside the traffic lights. A segmented picker is centered below it: General (⌘1), Shortcuts (⌘2) and AI (⌘3). ⌃⇥ also changes the pane.
+- All panes stay in the layout, so the window does not jump. A hidden pane has no opacity, and the pointer, the keyboard and VoiceOver cannot reach it. A change crossfades over `Honey.quick`, and the new pane rises 6 pt. With reduced motion it only fades.
 - General is one 600 pt panel. Its groups have section labels (§4) and a `line` hairline between them. A row has a bold title, a `fg-muted` caption, and the control at the end.
 
 | Group | Rows |
@@ -454,6 +454,13 @@ This pane lists all commands of Kiri's menus (`ShortcutCommand`) with their keys
 - **VoiceOver** reads each step. The key is a button, "Shortcut for Save", with its key as the value.
 - The footer says that System Settings ▸ Keyboard ▸ App Shortcuts has priority.
 
+### Settings ▸ AI
+
+One 600 pt panel (`AIPane`) with three choices: Off, Apple's model, My server. A choice is a row with a round mark, a bold title and a `fg-muted` caption. The mark of the active choice is an `accent-ink` disc with a check. A choice that is not available is dimmed, and its caption says why.
+
+- My server opens three rows below its caption: Address, Model and API key. The fields are the rounded text fields of macOS. Test is a `chrome` glass button, and its result is beside it.
+- The result has a check in `ok` or a triangle in `danger`. A warning about the address is in `accent-ink`.
+
 ### First-run hint
 
 An empty untitled document shows `StartHint` in the center of its paper, above the status bar and behind the find bar. Its lines are 28 pt high and 216 pt wide, 13 pt Nunito 600 in `fg-muted`, with key caps at the end:
@@ -470,6 +477,8 @@ An empty untitled document shows `StartHint` in the center of its paper, above t
 - A document with a file never shows it. If the panel is too small, the recent items go first, and then the whole hint. Lines are never cut.
 - **What's new** (`WhatsNewNotice`) uses the same place and style after an update. Over a document with text, it has its own panel.
 - **The question for feedback** (`FeedbackAskNotice`) shows one time, in the place and style of What's new, up to 300 pt wide. It has the question in the headline, one muted sentence, and two lines: "Answer…" in `accent-ink`, and "Not now" with the Escape key cap. It never takes the keyboard. If the panel is too low, the sentence goes first.
+
+- **The notice of Ask AI** (`AINoticeCard`) uses the same place and style, at the first use of the command. Its two lines are "Turn On" or "Open Settings…" in `accent-ink`, and "Not now" with the Escape key cap. A small line says what Not now does.
 
 ### Send Feedback
 
@@ -508,6 +517,12 @@ They never move the text down. The editor scrolls so that the target is in the f
 - **Buttons in a bar** have no glass. They are 26 pt with the `small` radius, and a faint `fg` fill on hover and press. A toggle that is on is an `accent-soft` pill with an `accent` outline and `accent-ink` text.
 - **Matches in the text** are layers below the glyphs, never text attributes. Each match is `accent-soft`. The current match is `selection` with a 1.5 pt `accent` outline. While the keyboard is in the bar, the current match is not selected, so it never shows the grey of an inactive selection. Escape selects it.
 - **Motion:** the bars arrive with `honeyPop`, or fade with Reduce Motion. The replace row opens with the spring. The rows of the palette change immediately.
+
+### Ask AI
+
+- **The prompt** (`AIPrompt`) is a bar like the others, up to 520 pt wide. With a selection it is below the last selected line, or above the selection if there is no room. Without a selection it is at the top of the panel. It has the `sparkles` symbol in `accent-ink`, the field, a send button and a close button. A `fg-muted` line says what the model gets and who answers. During a request, a progress line and Stop replace them. A problem is in `danger` with a triangle, and the request stays in the field.
+- **The review** (`AIReviewCard`) is a solid `surface` card with a `line` hairline and the `card` radius, because it contains text. It has the font of the editor. A removed line has a minus and a faint `danger` fill, an added line has a plus and a faint `ok` fill. The changed words have a stronger fill **and an underline**, so the color is not the only sign. Accept is the one `prominent` button.
+- Both arrive with `honeyPop`, or fade with Reduce Motion. They hide while the find bar or the palette is open.
 
 ### The command palette
 

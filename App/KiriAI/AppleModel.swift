@@ -47,9 +47,10 @@ import FoundationModels
 
     /// macOS 26 throws `LanguageModelSession.GenerationError`, macOS 27 also
     /// `LanguageModelError`, which the SDK of Xcode 26 doesn't know. The
-    /// names of their cases say the same.
+    /// names of their cases say the same. The mirror has the name: the error
+    /// describes itself with a sentence.
     static func reason(for error: Error) -> String {
-        let name = String(reflecting: error).lowercased()
+        let name = (Mirror(reflecting: error).children.first?.label ?? String(reflecting: error)).lowercased()
         func has(_ words: String...) -> Bool { words.contains(where: name.contains) }
         let failure: AIModelFailure? = if has("exceededcontextwindowsize", "contextsizeexceeded") {
             .tooLong
