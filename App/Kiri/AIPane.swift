@@ -16,7 +16,7 @@ struct AIPane: View {
             choice(.apple, "Apple’s model", isAsked ? apple.status : "")
                 .disabled(isAsked && apple != .available && settings.mode != .apple)
             line
-            choice(.server, "My server", "Any server with an OpenAI compatible API. Kiri sends it your request and the text it is about.")
+            choice(.server, "My server", "Any server with an OpenAI compatible API. Kiri sends it your request and the text it is about. If a folder is open, the model can also search and read its files.")
             if settings.mode == .server {
                 AIServerRows(settings: settings).padding(.top, 14).padding(.leading, 30)
             }

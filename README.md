@@ -82,7 +82,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 - **Smart Markdown:** Return continues a list or a quote, Tab nests an item, and a web address pasted on text makes a link. ⌘B and ⌘I make text bold and italic. Headings are larger than the text.
 - **Find and replace** with regular expressions.
 - **Format Document** for JSON, YAML, TOML, XML and Markdown, with the `.editorconfig` and Prettier rules of the folder.
-- **Ask AI** to change the selected text or to write new text, with Apple's model on your Mac or your own server with an OpenAI compatible API. You see each change before it is made. It is off until you turn it on.
+- **Ask AI** to change the selected text or to write new text, with Apple's model on your Mac or your own server with an OpenAI compatible API. With your server it can also search and change the files of the open folder. You see each change before it is made. It is off until you turn it on.
 - **Command palette** for files, tabs, commands, lines and help.
 - **Built-in help:** short articles that you find by what you want to do.
 - **Git blame**, **git changes** in the gutter with Revert and in the sidebar, and the **git branch** in the top bar.

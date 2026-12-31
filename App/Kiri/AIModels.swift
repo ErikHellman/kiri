@@ -5,6 +5,8 @@ import KiriKit
 nonisolated struct AIProgress: Equatable, Sendable {
     var text = ""
     var isThinking = false
+    /// What the model does with the files of the folder.
+    var step: AIWork.Step?
 }
 
 /// `KiriAI.framework`: Apple's model. The app embeds it but doesn't link it,
@@ -115,10 +117,39 @@ nonisolated struct AIServerClient: Sendable {
     /// The answer, as it comes in.
     @concurrent func ask(_ request: AIRequest, model: String,
                          progress: @escaping @MainActor @Sendable (AIProgress) -> Void) async throws -> String {
+        try check(request)
+        return try await answer(ChatAPI.body(request, model: model), longest: request.longestAnswer, progress: progress).text
+    }
+
+    /// The same with the files of `folder`: the model can search and read
+    /// them, and propose changes in them (`AIWork`).
+    @concurrent func ask(_ request: AIRequest, in folder: AIFolder, model: String,
+                         progress: @escaping @MainActor @Sendable (AIProgress) -> Void) async throws -> AIOutcome {
+        try check(request)
+        var work = AIWork(request, files: folder), hasAnswered = false
+        do {
+            return try await work.run { messages in
+                let body = ChatAPI.body(messages, model: model, tools: true)
+                let answer = try await answer(body, longest: max(request.longestAnswer, AIFolderRules.longestFile / 4), progress: progress)
+                hasAnswered = true
+                return answer
+            } step: { await progress(AIProgress(step: $0)) }
+        } catch AIProblem.server where !hasAnswered {
+            // (Many servers refuse a request with tools that they can't do:
+            // then it is about the text alone, as Settings says.)
+            return .text(try await ask(request, model: model, progress: progress))
+        }
+    }
+
+    private func check(_ request: AIRequest) throws {
         guard request.text.utf16.count <= AIRequest.longestForServer else { throw AIProblem.tooLong(selected: !request.isWholeDocument) }
+    }
+
+    /// One answer of the model, as it comes in.
+    private func answer(_ body: Data, longest: Int, progress: @escaping @MainActor @Sendable (AIProgress) -> Void) async throws -> ChatStream {
         var call = self.request(address.chat, timeout: AIRequest.silenceLimit)
         call.httpMethod = "POST"
-        call.httpBody = try ChatAPI.body(request, model: model)
+        call.httpBody = body
         call.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         var stream = ChatStream(), line = Data(), other = Data(), total = 0, isEvents = false
         let clock = ContinuousClock()
@@ -139,7 +170,7 @@ nonisolated struct AIServerClient: Sendable {
             isEvents = true
             stream.read(String(decoding: line.last == 0x0D ? line.dropLast() : line, as: UTF8.self))
             if let problem = stream.problem { throw problem }
-            guard stream.text.utf16.count <= request.longestAnswer else { throw AIProblem.answerTooLong }
+            guard stream.length <= longest else { throw AIProblem.answerTooLong }
             if clock.now - shown > .milliseconds(100) {
                 shown = clock.now
                 await progress(AIProgress(text: stream.text, isThinking: stream.isThinking))
@@ -150,7 +181,7 @@ nonisolated struct AIServerClient: Sendable {
         if let problem = stream.problem { throw problem }
         // The connection ended before the answer did.
         guard stream.isDone else { throw stream.text.isEmpty ? AIProblem.notFound(address.name) : AIProblem.answerCut }
-        return stream.text
+        return stream
     }
 
     // MARK: The connection

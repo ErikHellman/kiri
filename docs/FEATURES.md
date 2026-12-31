@@ -332,7 +332,18 @@ Edit ▸ Ask AI… (⌥⌘K) changes text in the way that you describe, or write
 - Test sends a short request, and says if the model can use tools.
 - macOS refuses `http://` to a server on the internet. On the local network it works, and Kiri warns if an API key goes over it.
 - If the server does not answer, Kiri says so. It never asks another model in its place.
-- Kiri sends the server the request, the text that it is about, and nothing more.
+- Without an open folder, Kiri sends the server the request, the text that it is about, and nothing more.
+
+**My server and a folder:** if the window has a folder of your Mac in its sidebar, the model can also search its files, read them and propose changes in them. An example is "rename this function everywhere". The prompt names the folder, and shows what the model does.
+
+- Each file with a change opens as a tab, one after the other, with the same review ("File 2 of 3"). Accept and Discard go to the next file. Discard All leaves this file and all that follow.
+- An accepted change is an edit that is not saved. It has its own undo step in its file.
+- The model cannot make, delete, rename or save files, and it cannot start programs.
+- The model cannot see hidden files such as `.env`, files that git ignores, files over 1 MB, files that are not text, and files outside of the folder. In a git repository, Kiri needs git for this: without it, the model sees only the open document.
+- The model gets open files as they are in Kiri, also when they are not saved.
+- Kiri sends the server the names of the document and the folder, and the names and the text of the files that the model asks for.
+- One request can use at most 60 tools and change at most 20 files.
+- It needs a model that can use tools. Test says if yours can. With other models, and with files or folders on a host, Ask AI works on the open document only.
 
 ## Folding
 

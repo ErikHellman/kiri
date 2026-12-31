@@ -120,7 +120,7 @@ struct AIPrompt: View {
         if isWorking {
             HStack(spacing: 6) {
                 if !offscreen { ProgressView().controlSize(.mini) }
-                Text(progress).monospacedDigit()
+                Text(progress).monospacedDigit().lineLimit(1).truncationMode(.middle)
             }
             .foregroundStyle(Color.honeyMuted)
             .accessibilityElement(children: .combine)
@@ -138,14 +138,21 @@ struct AIPrompt: View {
     }
 
     private var scope: String {
-        switch ai.selectedLines {
+        let text = switch ai.selectedLines {
         case nil: "The whole document"
         case 1: "The selection in 1 line"
         case let lines?: "The selected \(lines) lines"
         }
+        return ai.folderName.map { "\(text) and the files of “\($0)”" } ?? text
     }
 
     private var progress: String {
+        switch ai.progress.step {
+        case .search(let text): return text.isEmpty ? "Looking at the names of the files…" : "Searching for “\(text.prefix(40))”…"
+        case .read(let path): return "Reading \(path)…"
+        case .propose(let path): return "Proposing a change in \(path)…"
+        case nil: break
+        }
         if ai.progress.isThinking { return "The model thinks…" }
         let words = ai.progress.text.split(whereSeparator: \.isWhitespace).count
         return words == 0 ? "Waiting for the model…" : words == 1 ? "1 word…" : "\(words) words…"
@@ -179,7 +186,7 @@ struct AIReviewCard: View {
                     .foregroundStyle(Color.honeyAccentInk)
                     .accessibilityHidden(true)
                 Text("Proposed change").font(.honey(.subheadline, weight: .bold)).foregroundStyle(Color.honeyFg)
-                Text(review.summary).font(.honey(.footnote)).foregroundStyle(Color.honeyMuted).monospacedDigit()
+                Text([ai.batch?.place, review.summary].compactMap(\.self).joined(separator: " · ")).font(.honey(.footnote)).foregroundStyle(Color.honeyMuted).monospacedDigit()
                 Spacer(minLength: 0)
             }
             .lineLimit(1)
@@ -276,9 +283,15 @@ struct AIReviewCard: View {
 
     private var buttons: some View {
         HStack(spacing: 8) {
-            Button("Ask Again") { ai.askAgain() }
-                .buttonStyle(.honeyGlass)
-                .help("Change the request")
+            if ai.batch?.hasNext == true {
+                Button("Discard All") { ai.discardAll() }
+                    .buttonStyle(.honeyGlass)
+                    .help("Leave this file and the next ones as they are")
+            } else {
+                Button("Ask Again") { ai.askAgain() }
+                    .buttonStyle(.honeyGlass)
+                    .help("Change the request")
+            }
             Spacer(minLength: 8)
             if let place = ai.placement {
                 Picker("Put the text", selection: Binding(get: { place }, set: { ai.put(at: $0) })) {

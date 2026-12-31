@@ -28,6 +28,7 @@ extension SelfTest {
         await documentChecks(tab)
         await problemChecks(tab)
         await serverChecks(tab)
+        await aiFolderChecks(base.appendingPathComponent("garden"))
         AISettings.shared.testStart(mode: nil)
         AIAssistant.modelForTests = nil
         AppleModelPlugin.stateForTests = nil
@@ -39,7 +40,7 @@ extension SelfTest {
 
     private static let text = "# Notes\n\nThe server keep readings for a year.\nIt runs on one Mac.\n\nLast line.\n"
 
-    private static func aiWait(_ seconds: Double = 8, until done: () -> Bool) async -> Bool {
+    static func aiWait(_ seconds: Double = 8, until done: () -> Bool) async -> Bool {
         let clock = ContinuousClock(), start = clock.now
         while clock.now - start < .seconds(seconds) {
             if done() { return true }
@@ -74,7 +75,7 @@ extension SelfTest {
     }
 
     /// Asks, and waits for what comes of it.
-    private static func ask(_ instruction: String, _ tab: DocumentTab) async {
+    static func ask(_ instruction: String, _ tab: DocumentTab) async {
         let ai = tab.model.ai
         if ai.phase != .prompt { ai.open() }
         ai.instruction = instruction
@@ -318,7 +319,7 @@ extension SelfTest {
 }
 
 /// An HTTP server on this Mac that answers each request as it is told.
-private final class AITestServer {
+final class AITestServer {
     enum Answer {
         case whole(String, String)
         case stream([String])
@@ -326,6 +327,8 @@ private final class AITestServer {
     }
 
     var answer = Answer.whole("404 Not Found", "")
+    /// What the next requests get, before `answer`.
+    var script: [Answer] = []
     private(set) var requests: [String] = []
     private let listener: NWListener
     private var open: [NWConnection] = []
@@ -371,7 +374,7 @@ private final class AITestServer {
 
     private func respond(_ connection: NWConnection) async {
         func send(_ text: String) { connection.send(content: Data(text.utf8), completion: .contentProcessed { _ in }) }
-        switch answer {
+        switch script.isEmpty ? answer : script.removeFirst() {
         case .whole(let status, let body):
             send("HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)")
         case .redirect(let place):
