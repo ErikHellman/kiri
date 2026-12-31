@@ -480,7 +480,8 @@ The effects are Core Animation layers above or below the text. They never change
 - **Rule: go down from the root one time with a cursor. Never use `Node.parent` in a loop.** Each call of `parent` starts at the root again, so a deep file takes seconds.
 - The queries for the colors tell which node is a comment or a string. They run under the nearest nodes and only near the start of the selection. Over all of a large selection they take seconds.
 - `SelectionSteps` reads the text in blocks, and only up to `proseLimit` to each side. A paragraph without an end in that distance is no step. Kiri then takes the line.
-- The rules in `SelectionStructure.swift` know no language. They read up to `pairLimit` to each side. A bracket, a block, a section or an element without an end in that distance is no step. Quotes end on their line, and a bracket in quotes does not count.
+- The rules in `SelectionStructure.swift` do not know the grammar of a language. Only the names of sections are different in TOML and INI. The rules read up to `pairLimit` to each side. A bracket, a block, a section or an element without an end in that distance is no step. Quotes end on their line, and a bracket in quotes does not count.
+- **Rule: a press looks only for the nearest pair or element, never for all levels.** The next press finds the next one from the new selection. All levels of a deep file take seconds.
 - An edit, or a selection that comes from another place, clears the way back.
 - macOS copies each new selection two times. Thus the press that selects all of a very large text takes as long as Select All.
 
@@ -1103,6 +1104,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Indentation again after typing stops | 0.3 s | `EditorController` |
 | Text to each side of the selection where Expand Selection looks for the end of a word, a sentence or a paragraph | 262,144 UTF-16 units | `SelectionSteps` |
 | Text to each side of the selection where Expand Selection looks for the ends of brackets, an indented block, a section or an element | 1,048,576 UTF-16 units | `SelectionSteps.pairLimit` |
+| Brackets and lines that Expand Selection reads to each side / tags of XML. With more, there is no such step | 500,000 / 400,000 | `SelectionSteps.bracketLimit`, `tagLimit` |
 | Expand Selection waits for the parse of an edit | 0.2 s | `EditorSelection` |
 | One press of Expand Selection: 10 MB of JSON or Markdown / JSON with 20,000 levels / a log of 100 MB | about 0.1 ms / 5 ms / 0.3 ms | measured |
 | One press of Expand Selection without a tree: 10 MB of TOML, XML or Ruby, or 12 MB of JSON | 7 to 8 ms | measured |

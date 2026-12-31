@@ -311,7 +311,7 @@ Kiri does not format these, and says so: JSON Lines, YAML templates with `{{ }}`
 | JSON, YAML, Terraform, OpenTofu, HCL | Word, value, key with its value, all entries, the object or list with its brackets, each outer level, document |
 | Comments in code | Word, sentence, comment, then the code around it |
 | Strings in code | Word, the text in the quotes, the text with the quotes, then the code around it |
-| TOML, INI | Word, the text in quotes or brackets, line, section, document |
+| TOML, INI | Word, the text in quotes or brackets, line, the indented block, section, document |
 | XML | Word, the text in quotes or brackets, line, the content of the element, the element with its tags, each outer element, document |
 | Other formats, such as Ruby and Makefiles, and files that are too large for the syntax tree (10 MB) | Word, the text in quotes or brackets, line, the indented block, the block with the line above it, document |
 

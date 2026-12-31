@@ -280,10 +280,18 @@ public enum SelectionSteps {
         return !inner.isEmpty && contains(inner, keeping) ? inner : range
     }
 
+    /// (`range` itself if there is more white space than any file has.)
     static func trimmed(_ range: Range<Int>, pieces: inout TextPieces) -> Range<Int> {
+        let limit = 65_536
         var start = range.lowerBound, end = range.upperBound
-        while start < end, isSpace(pieces[start]) { start += 1 }
-        while end > start, isSpace(pieces[end - 1]) { end -= 1 }
+        while start < end, isSpace(pieces[start]) {
+            start += 1
+            if start - range.lowerBound > limit { return range }
+        }
+        while end > start, isSpace(pieces[end - 1]) {
+            end -= 1
+            if range.upperBound - end > limit { return range }
+        }
         return start..<end
     }
 

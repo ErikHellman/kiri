@@ -430,7 +430,7 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 - The caret at the start, at the end, in an empty text, beside an emoji and in a file with CRLF.
 - The time of a press in 10 MB of JSON and Markdown, in JSON with 20,000 levels, in a log of 100 MB, in one long line, and without a syntax tree in 10 MB of TOML, XML and Ruby and 12 MB of JSON. The limit is 16 ms. The press that selects all may take 16 ms more than Select All. The view does not scroll.
 
-The Debug build uses files of 1 MB and a limit of 250 ms, because the package and the grammars there have no optimization. For the real times, make a Release build with the self-tests: `xcodebuild … -configuration Release SWIFT_ACTIVE_COMPILATION_CONDITIONS=KIRI_SELFTEST`. `-KiriSelectionFile <name>` measures only one file: `large.json`, `large.md`, `deep.json`, `large.log`, `large.toml`, `large.xml`, `large.rb`, `huge.json`, `line.rb` or `line.txt`.
+The Debug build uses files of 1 MB (`large.log`: 10 MB, `huge.json`: 12 MB) and a limit of 250 ms, because the package and the grammars there have no optimization. For the real times, make a Release build with the self-tests: `xcodebuild … -configuration Release SWIFT_ACTIVE_COMPILATION_CONDITIONS=KIRI_SELFTEST`. `-KiriSelectionFile <name>` measures only one file: `large.json`, `large.md`, `deep.json`, `large.log`, `large.toml`, `large.xml`, `large.rb`, `huge.json`, `line.rb` or `line.txt`.
 
 ### `-KiriSplitTest`
 

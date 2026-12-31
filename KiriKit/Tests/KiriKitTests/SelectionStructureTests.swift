@@ -20,10 +20,23 @@ import Testing
 
         func string(_ range: Range<Int>) -> String { text.substring(with: NSRange(location: range.lowerBound, length: range.count)) }
 
-        var pairs: [String] { SelectionSteps.pairs(around: selection, in: text, within: 0..<text.length).map(string) }
+        /// What `rule` gives press after press: each time the smallest larger part.
+        func steps(_ rule: (Range<Int>) -> [Range<Int>]) -> [String] {
+            var selection = selection, steps: [String] = []
+            while let next = rule(selection).filter({ SelectionSteps.contains($0, selection) && $0.count > selection.count })
+                .min(by: { $0.count < $1.count }) {
+                steps.append(string(next))
+                selection = next
+            }
+            return steps
+        }
+
+        var pairs: [String] { steps { SelectionSteps.pairs(around: $0, in: text, within: 0..<text.length) } }
         var indentation: [String] { SelectionSteps.indentation(around: selection, in: text, lines: lines).map(string) }
-        var section: String? { SelectionSteps.section(around: selection, in: text, lines: lines).map(string) }
-        var elements: [String] { SelectionSteps.elements(around: selection, in: text).map(string) }
+        func section(_ language: Language) -> String? {
+            SelectionSteps.section(around: selection, in: text, lines: lines, language: language).map(string)
+        }
+        var elements: [String] { steps { SelectionSteps.elements(around: $0, in: text) } }
     }
 
     // MARK: Quotes and brackets
@@ -43,10 +56,13 @@ import Testing
         ("\"a (b 'c¦ d')\"", ["c d", "'c d'", "b 'c d'", "(b 'c d')", "a (b 'c d')", "\"a (b 'c d')\""]),
         // A bracket in quotes on another line.
         ("(\n\")\"\nx¦\n\"(\"\n)", ["\")\"\nx\n\"(\"", "(\n\")\"\nx\n\"(\"\n)"]),
+        // The odd quote is the last one.
+        ("say \"one ¦two\" # a 5\" pipe", ["one two", "\"one two\""]), ("f(\"a\", 'b (¦c, \"d\")", ["c, \"d\"", "(c, \"d\")"]),
         // Beside a mark.
-        ("x = \"a\"¦;", ["\"a\""]), ("f¦(a)", ["(a)"]), ("f(a)¦ + 1", ["(a)"]), ("(f(a)¦)", ["(a)", "f(a)", "(f(a))"]), ("(¦)", ["()"]),
+        ("x = \"a\"¦;", ["\"a\""]), ("f¦(a)", ["(a)"]), ("f(a)¦ + 1", ["(a)"]), ("[ ( ]¦ z", ["[ ( ]"]), ("z ¦( ] )", ["( ] )"]), ("(f(a)¦)", ["(a)", "f(a)", "(f(a))"]), ("(¦)", ["()"]),
         // A selection.
-        ("(a, ¦b, (c¦) )", ["a, b, (c)", "(a, b, (c) )"]), ("(¦a¦)", ["a", "(a)"]), ("¦(a)¦", []), ("", []), ("¦", []),
+        ("[f(a¦)¦]", ["(a)", "f(a)", "[f(a)]"]), ("{ ¦[b, (¦c)] }", ["[b, (c)]", "{ [b, (c)] }"]), ("(a ¦[b])¦", ["(a [b])"]),
+        ("(a, ¦b, (c¦) )", ["a, b, (c)", "(a, b, (c) )"]), ("(¦a¦)", ["(a)"]), ("¦(a)¦", []), ("", []), ("¦", []),
     ] as [(String, [String])])
     func pairs(_ sample: String, _ expected: [String]) {
         #expect(Sample(sample).pairs == expected)
@@ -81,6 +97,9 @@ import Testing
         // A tab is as wide as eight spaces.
         ("a\n        b¦\n\tc\nd", ["        b\n\tc", "a\n        b\n\tc"]),
         ("a\r\n  b¦\r\n  c\r\nd", ["  b\r\n  c", "a\r\n  b\r\n  c"]),
+        // On an empty line: the lines around it.
+        ("class A\n  def f\n    a\n¦\n    b\n  end\nend\n", ["    a\n\n    b", "  def f\n    a\n\n    b"]),
+        ("a\n    b\n¦\n\n  c\nd", ["    b\n\n\n  c", "a\n    b\n\n\n  c"]), ("a\n  b\n¦\nc", []),
         // No step that is all of the text, or only its empty lines less.
         ("a¦\nb\n", []), ("  a¦\n  b\n", []), ("a\n¦\n", []), ("¦", []),
     ] as [(String, [String])])
@@ -98,7 +117,21 @@ import Testing
         ("[remote \"origin\"]\r\n\turl = ¦x\r\n[c]", "[remote \"origin\"]\r\n\turl = x"),
     ] as [(String, String?)])
     func section(_ sample: String, _ expected: String?) {
-        #expect(Sample(sample).section == expected)
+        #expect(Sample(sample).section(.toml) == expected)
+        #expect(Sample(sample).section(.ini) == expected)
+    }
+
+    @Test(arguments: [
+        // The names of `.editorconfig`.
+        (Language.ini, "[*.md]\nx = ¦1\n\n[*.{js,py}]\na = 1\n", "[*.md]\nx = 1"), (.ini, "[*.{js,py}]\nx = ¦1\n\n[*.[ch]] ; c\na = 1\n", "[*.{js,py}]\nx = 1"),
+        (.ini, "[*.[ch]] ; c\na = ¦1\n[Bob's list]\n", "[*.[ch]] ; c\na = 1"), (.ini, "[a]\n[b] = ¦1\n", "[a]\n[b] = 1"),
+        // Lists in a list are no sections.
+        (.toml, "[a]\nm = [\n  [\"x\"],\n  [\"y\"]\n]\nz = o¦ne\n\n[b]\n", "[a]\nm = [\n  [\"x\"],\n  [\"y\"]\n]\nz = one"),
+        (.toml, "[a]\nm = [\n  [1]\n  # b\n\n]\nz = ¦1\n", "[a]\nm = [\n  [1]\n  # b\n\n]\nz = 1"),
+        (.toml, "[a]\nz = ¦1\n# one, two,\n[\"b, c\".d]\n", "[a]\nz = 1\n# one, two,"),
+    ] as [(Language, String, String?)])
+    func sectionNames(_ language: Language, _ sample: String, _ expected: String?) {
+        #expect(Sample(sample).section(language) == expected)
     }
 
     // MARK: Elements
@@ -111,6 +144,8 @@ import Testing
         ("<a t=\"x > y\"><!-- </a> --><![CDATA[<b></a>]]>¦z</a>",
          ["<!-- </a> --><![CDATA[<b></a>]]>z", "<a t=\"x > y\"><!-- </a> --><![CDATA[<b></a>]]>z</a>"]),
         ("<?xml version=\"1.0\"?>\n<!DOCTYPE a>\n<a>\n  b¦\n</a>\n", ["b", "<a>\n  b\n</a>"]),
+        // A tag without its end quote.
+        ("<a>\n  <b>x</b>\n  <c d=\"one>tw¦o</c>\n</a>\n", ["<b>x</b>\n  <c d=\"one>two</c>", "<a>\n  <b>x</b>\n  <c d=\"one>two</c>\n</a>"]),
         // Without an end, or a start.
         ("<a><b>x¦</a>", ["<b>x", "<a><b>x</a>"]), ("<a>x¦", []), ("x¦</a>", []), ("<a>x</a>¦", ["<a>x</a>"]), ("¦", []), ("<a", []),
         ("<a><a>¦</a></a>", ["<a></a>", "<a><a></a></a>"]),
@@ -130,12 +165,11 @@ import Testing
         (.xml, "<a>\n  <b c=\"d¦ e\">f</b>\n</a>\n", ["d e", "\"d e\"", "<b c=\"d e\">f</b>", "<a>\n  <b c=\"d e\">f</b>\n</a>"]),
         // A pair has no tag in it.
         (.xml, "<a>(<b>c¦</b>)</a>", ["c", "<b>c</b>", "(<b>c</b>)", "<a>(<b>c</b>)</a>"]),
-        (.xml, "<a>(b<c/>¦d) (e¦) </a>", ["<a>(b<c/>d) (e) </a>", "(b<c/>d) (e)"]),
+        (.xml, "<a>(b<c/>¦d) (e¦) </a>", ["(b<c/>d) (e)", "<a>(b<c/>d) (e) </a>"]),
     ] as [(Language, String, [String])])
     func structure(_ language: Language, _ sample: String, _ expected: [String]) {
         let sample = Sample(sample)
-        let found = SelectionSteps.structure(around: sample.selection, in: sample.text, lines: sample.lines, language: language)
-        #expect(Set(found.map(sample.string)) == Set(expected))
+        #expect(sample.steps { SelectionSteps.structure(around: $0, in: sample.text, lines: sample.lines, language: language) } == expected)
     }
 
     /// No rule may cut a character, or leave out the caret, wherever it is.
@@ -153,7 +187,7 @@ import Testing
             let selection = caret..<caret
             let ranges = SelectionSteps.pairs(around: selection, in: units, within: 0..<units.length)
                 + SelectionSteps.indentation(around: selection, in: units, lines: lines)
-                + [SelectionSteps.section(around: selection, in: units, lines: lines)].compactMap(\.self)
+                + [SelectionSteps.section(around: selection, in: units, lines: lines, language: .toml)].compactMap(\.self)
                 + SelectionSteps.elements(around: selection, in: units)
             for range in ranges {
                 #expect(range.lowerBound <= caret && range.upperBound >= caret && !range.isEmpty, "\(caret): \(range)")
@@ -163,7 +197,7 @@ import Testing
     }
 
     /// (In a debug build. The self-test checks the 16 ms of a press.)
-    @Test(arguments: ["{\"a\": [1, 2], \"b\": \"c d\"}, ", "<a b=\"c\">d</a> ", "  - a: 1\n    b: 2\n", "'\\\"", "(((((((", ")]})]}", "\n"])
+    @Test(arguments: ["{\"a\": [1, 2], \"b\": \"c d\"}, ", "<a b=\"c\">d</a> ", "  - a: 1\n    b: 2\n", "'\\\"", "(((((((", ")]})]}", "\n", "(\n", "<a>", "<"])
     func aLongTextTakesNoTime(_ piece: String) {
         let text = String(repeating: piece, count: 4_000_000 / piece.utf16.count)
         let units = NSString(string: text)
@@ -173,9 +207,36 @@ import Testing
         let times = [
             best { _ = SelectionSteps.pairs(around: caret, in: units, within: 0..<units.length) },
             best { _ = SelectionSteps.indentation(around: caret, in: units, lines: lines) },
-            best { _ = SelectionSteps.section(around: caret, in: units, lines: lines) },
+            best { _ = SelectionSteps.section(around: caret, in: units, lines: lines, language: .toml) },
             best { _ = SelectionSteps.elements(around: caret, in: units) },
         ]
         for time in times { #expect(time < timeLimit(.seconds(2)), "\(times)") }
+    }
+
+    /// A press finds only the next pair, and not all levels around it.
+    @Test(arguments: [(Language.xml, "(", ")"), (.xml, "<a>", "</a>"), (.ruby, "([", "])"), (.toml, "{\n", "}\n")])
+    func manyLevelsTakeNoTime(_ language: Language, _ open: String, _ close: String) {
+        let text = String(repeating: open, count: 100_000) + "x" + String(repeating: close, count: 100_000)
+        let units = NSString(string: text), lines = LineIndex(text)
+        let caret = open.utf16.count * 100_000
+        var found: [Range<Int>] = []
+        let time = ContinuousClock().measure {
+            found = SelectionSteps.structure(around: caret..<caret + 1, in: units, lines: lines, language: language)
+        }
+        #expect(found.contains { $0.count > 1 } && found.count < 10)
+        #expect(time < timeLimit(.milliseconds(500)))
+    }
+
+    /// The limit also counts in one line.
+    @Test func aLongEmptyLineTakesNoTime() {
+        let text = "[a]\n  b\n" + String(repeating: " ", count: 20_000_000) + "\nb"
+        let units = NSString(string: text), lines = LineIndex(text)
+        for caret in [7, 1000] {
+            let time = ContinuousClock().measure {
+                _ = SelectionSteps.structure(around: caret..<caret, in: units, lines: lines, language: .toml)
+                _ = SelectionSteps.trimmed(lines.range(ofLine: lines.line(at: caret)), in: units, keeping: caret..<caret)
+            }
+            #expect(time < timeLimit(.milliseconds(100)), "\(caret)")
+        }
     }
 }
