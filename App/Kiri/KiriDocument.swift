@@ -38,6 +38,19 @@ extension UTType {
     /// What the document is told apart by: its file, or its place on a host
     /// (`RemoteLocation.url`). Nil for an untitled one.
     var place: URL? { remote?.location.url ?? location }
+    /// `place`, standardized: once for each place, because that asks the
+    /// disk, and a slow one (a network volume) can take seconds to answer.
+    /// What runs with each change of tab uses this.
+    var standardPlace: URL? {
+        guard let place else { return nil }
+        if let standard, standard.of == place { return standard.url }
+        let url = place.standardizedFileURL
+        standard = (place, url)
+        return url
+    }
+    /// The same for a file of this Mac, nil for one on a host.
+    var standardFileURL: URL? { remote == nil ? standardPlace : nil }
+    @ObservationIgnored private var standard: (of: URL, url: URL)?
     /// The text of a remote file has been here.
     @ObservationIgnored var remoteWasLoaded = false
     /// The editor that shows this document: a Revert reads the file into
@@ -50,15 +63,39 @@ extension UTType {
     override nonisolated class var preservesVersions: Bool { false }
 
     // Reading and writing stay on the main thread, where the text is,
-    // but for a long text: that is written off it (`writeOffMain`).
+    // but for a long text, and for one on a slow disk: they are written off
+    // it (`writeOffMain`).
     override nonisolated class func canConcurrentlyReadDocuments(ofType typeName: String) -> Bool { false }
     override func canAsynchronouslyWrite(to url: URL, ofType typeName: String,
                                          for saveOperation: NSDocument.SaveOperationType) -> Bool {
-        let isLong = holdsText && remote == nil && textLength >= Self.backgroundSaveLength
+        // (A recovery copy is on the disk of this Mac.)
+        let isSlow = isOnSlowDisk && saveOperation != .autosaveElsewhereOperation
+        let isOffMain = holdsText && remote == nil && (isSlow || textLength >= Self.backgroundSaveLength)
         // AppKit asks this on the main thread as it starts to write.
-        if isLong { endTyping() }
-        changesInSave = isLong ? (super.changeCountToken(for: saveOperation), saveOperation) : nil
-        return isLong
+        if isOffMain { endTyping() }
+        changesInSave = isOffMain ? (super.changeCountToken(for: saveOperation), saveOperation) : nil
+        return isOffMain
+    }
+
+    /// The file is on a disk that can take seconds to answer: a network
+    /// volume, or one where a save has been slow (`slowSave`).
+    @ObservationIgnored private(set) var isOnSlowDisk = false
+    /// A save that held the main thread for this long is the last one there.
+    private static let slowSave: TimeInterval = 0.5
+
+    /// Asked off the main thread, each time the file has another place.
+    private func lookAtDisk() {
+        isOnSlowDisk = false
+        guard remote == nil, let url = location else { return }
+        Task(priority: .utility) { [weak self] in
+            let isLocal = await Self.isOnLocalVolume(url)
+            guard let self, location == url, !isLocal else { return }
+            isOnSlowDisk = true
+        }
+    }
+
+    @concurrent private nonisolated static func isOnLocalVolume(_ url: URL) async -> Bool {
+        (try? url.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal ?? true
     }
 
     /// The changes that are in the save (or the recovery copy) that is being
@@ -659,13 +696,34 @@ extension UTType {
         try super.write(to: url, ofType: typeName, for: saveOperation, originalContentsURL: absoluteOriginalContentsURL)
     }
 
-    /// A long text (`canAsynchronouslyWrite`): AppKit calls this on a thread
-    /// of its own and holds the main thread until it hears that it can go
-    /// on. That is as soon as the text is at hand as it is now: what is
-    /// typed from then on is not part of this save (`changesInSave`).
-    private nonisolated func writeOffMain(to url: URL, isRecoveryCopy: Bool) throws {
-        var file = withMainHeld { contents() }
+    /// The text that is being written off the main thread, for the length
+    /// of `writeSafely`.
+    @TaskLocal private nonisolated static var textInSave: TextFile?
+
+    /// A save off the main thread (`canAsynchronouslyWrite`): AppKit calls
+    /// this on a thread of its own and holds the main thread until it hears
+    /// that it can go on. That is as soon as the text is at hand as it is
+    /// now: what is typed from then on is not part of this save
+    /// (`changesInSave`). Here, and not in `write`: before that AppKit makes
+    /// a folder beside the file, which takes seconds on a slow disk.
+    override nonisolated func writeSafely(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType) throws {
+        guard !Thread.isMainThread else {
+            try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
+            return
+        }
+        let file = withMainHeld { contents() }
         unblockUserInteraction()
+        try Self.$textInSave.withValue(file) {
+            try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
+        }
+    }
+
+    private nonisolated func writeOffMain(to url: URL, isRecoveryCopy: Bool) throws {
+        var file: TextFile
+        if let text = Self.textInSave { file = text } else {
+            file = withMainHeld { contents() }
+            unblockUserInteraction()
+        }
         let data: Data
         do { data = try file.data() } catch {
             // (As above: a recovery copy never fails for its encoding.)
@@ -709,10 +767,17 @@ extension UTType {
         if saveOperation != .autosaveElsewhereOperation { pdf?.commitTyping() }
         endTyping()
         writes += 1
+        let start = Date()
         super.save(to: url, ofType: typeName, for: saveOperation) { error in
             MainActor.assumeIsolated {
                 self.writes -= 1
-                if self.writes == 0 { self.changesInSave = nil }
+                if self.writes == 0 {
+                    self.changesInSave = nil
+                    if self.changedInSave {
+                        self.changedInSave = false
+                        DispatchQueue.main.async { [weak self] in self?.reloadIfChangedOnDisk() }
+                    }
+                }
             }
             if error == nil, saveOperation == .autosaveElsewhereOperation { MainActor.assumeIsolated { self.stampRecoveryCopy(url) } }
             if error == nil, saveOperation != .autosaveElsewhereOperation {
@@ -725,6 +790,10 @@ extension UTType {
             }
             completionHandler(error)
         }
+        // (Back from here with nothing left to write: it was all on the main
+        // thread. The next one won't be, if that took long.)
+        if holdsText, remote == nil, writes == 0, saveOperation != .autosaveElsewhereOperation,
+           Date().timeIntervalSince(start) > Self.slowSave { isOnSlowDisk = true }
     }
 
     /// How many saves and recovery copies are being written.
@@ -848,7 +917,10 @@ extension UTType {
             // Set on the main thread, since nothing here saves off it.
             if Thread.isMainThread {
                 MainActor.assumeIsolated {
-                    if location != url { location = url }
+                    if location != url {
+                        location = url
+                        lookAtDisk()
+                    }
                     // Save As, of a file on a host: from now on the document
                     // is the new file on this Mac.
                     if url != nil, remote != nil { leaveRemote() }
@@ -858,6 +930,7 @@ extension UTType {
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.location != url else { return }
                     self.location = url
+                    self.lookAtDisk()
                 }
             }
         }
@@ -887,10 +960,48 @@ extension UTType {
             largeViewer?.fileMayHaveChanged()
             return
         }
-        // The document's own save is not news: it sets `fileModificationDate`.
-        guard !isDocumentEdited, let fileURL, let fileType,
-              let onDisk = (try? FileManager.default.attributesOfItem(atPath: fileURL.path))?[.modificationDate] as? Date,
-              onDisk != fileModificationDate else { return }
+        guard !isWriting else {
+            changedInSave = true
+            return
+        }
+        guard !isDocumentEdited, let fileURL else { return }
+        guard !isAskingDisk else {
+            askDiskAgain = true
+            return
+        }
+        // The disk can be a slow one: the main thread doesn't wait for it.
+        isAskingDisk = true
+        let known = fileModificationDate
+        Task { [weak self] in
+            let onDisk = await Self.modificationDate(of: fileURL)
+            guard let self else { return }
+            isAskingDisk = false
+            // A save, a reload or a move meanwhile: the answer is old.
+            let isOld = self.fileURL != fileURL || fileModificationDate != known || isWriting
+            // The document's own save is not news: it sets `fileModificationDate`.
+            if !isOld, let onDisk, onDisk != known { takeUpChange() }
+            if isOld || askDiskAgain {
+                askDiskAgain = false
+                reloadIfChangedOnDisk()
+            }
+        }
+    }
+
+    @concurrent private nonisolated static func modificationDate(of url: URL) async -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    }
+
+    /// The disk is being asked for the file's date, and something changed
+    /// since it was.
+    @ObservationIgnored private var isAskingDisk = false
+    @ObservationIgnored private var askDiskAgain = false
+    /// Something changed the file while it was being saved: it is looked at
+    /// after that.
+    @ObservationIgnored private var changedInSave = false
+
+    /// The file on disk is another one than the document's: reads it.
+    private func takeUpChange() {
+        guard !isDocumentEdited, let fileURL, let fileType else { return }
         // A long text that keeps changing (a log) takes a tenth of the time
         // at most: a read holds the app up.
         let wait = nextReload.timeIntervalSinceNow

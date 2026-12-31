@@ -132,7 +132,7 @@ import KiriKit
     /// The folder to look from, for a tab that shows `document`.
     static func folder(of document: KiriDocument, in session: FolderSession?) -> URL? {
         if document.remote != nil { return nil }
-        if let file = document.place { return file.standardizedFileURL.deletingLastPathComponent() }
+        if let file = document.standardPlace { return file.deletingLastPathComponent() }
         return session?.remote == nil ? session?.root.url : nil
     }
 

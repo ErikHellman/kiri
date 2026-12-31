@@ -134,6 +134,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
 | [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, the limits for editing, and drags of the scroller |
+| [`-KiriSlowDiskTest`](#-kirislowdisktest) | Files on a slow disk: tabs, the caret, changes on disk and saves |
 | [`-KiriClosedFilesTest`](#-kiriclosedfilestest) | The memory of files that closed |
 | [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
@@ -426,6 +427,14 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 - The button for the preview beside the text: when the top bar has it, what it does, and the position in the file.
 - Sync Scrolling: the preview follows the text, and the text follows the preview, also at both ends. The side that follows does not move the other side. With Sync Scrolling off, each side stays. The text keeps its top line when the split makes it narrower. After a split, the preview alone keeps its line when its width changes.
 - The group in the Keyboard Shortcuts window.
+
+### `-KiriSlowDiskTest`
+
+Run it with `scripts/test-slow-disk.sh <path of Kiri.app>`. The script builds a library (`scripts/slow-disk.c`) and loads it into Kiri. The library holds up each question about the test's files for 0.3 s, and counts the questions of the main thread. Build Kiri with `ENABLE_HARDENED_RUNTIME=NO`, or macOS does not load the library. `KIRI_SLOW_DISK_LOG=1` prints the stack of each question.
+
+- Another tab, a move of the caret and news of a file that did not change ask the disk nothing on the main thread. Kiri still reloads a file that did change.
+- After a slow save, the next save holds the main thread for less than half of that time. The file has the text of the moment of the save. What is typed during the save stays an unsaved change.
+- A save by Kiri does not reload the file. The undo steps stay.
 
 ### `-KiriLongTextTest`
 

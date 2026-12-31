@@ -639,7 +639,7 @@ struct PaletteRow: Equatable, Identifiable {
         tabCandidates = tabs.map { FuzzyCandidate($0.path, isPath: $0.url != nil) }
         // A recent file that is in a tab already is listed as the tab,
         // and the file this window shows is not somewhere to go.
-        let current = ((NSDocumentController.shared.document(for: window) as? KiriDocument)?.place).map { $0.standardizedFileURL }
+        let current = (NSDocumentController.shared.document(for: window) as? KiriDocument)?.standardPlace
         // (Nor is the window's own folder.)
         let here = session.map { $0.root.url.remote == nil ? URL(fileURLWithPath: $0.root.url.path, isDirectory: true).standardizedFileURL : $0.root.url }
         let open = Set(tabs.compactMap(\.url) + [current, here].compactMap { $0 })

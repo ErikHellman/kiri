@@ -87,7 +87,10 @@ extension KiriDocument {
         if Waits.shared.isWaiting(on: self) { return true }
         guard remote == nil, let fileURL else { return false }
         if (NSDocumentController.shared as? KiriDocumentController)?.isStream(fileURL) == true { return true }
-        let requests = KiriCLI.requestDirectory.standardizedFileURL.path + "/"
+        // (The name first: standardizing asks the disk, which can be slow.)
+        let folder = KiriCLI.requestDirectory
+        guard fileURL.path.contains("/\(folder.lastPathComponent)/") else { return false }
+        let requests = folder.standardizedFileURL.path + "/"
         return fileURL.standardizedFileURL.path.hasPrefix(requests)
     }
 

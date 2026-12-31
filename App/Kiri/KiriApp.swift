@@ -251,7 +251,12 @@ final class KiriDocumentController: NSDocumentController {
     private var streams: Set<URL> = []
 
     func stream(_ url: URL) { streams.insert(url.standardizedFileURL) }
-    func isStream(_ url: URL?) -> Bool { url.map { streams.contains($0.standardizedFileURL) } ?? false }
+    /// (Asked with each change of tab: standardizing asks the disk, which
+    /// can be a slow one, so not without a stream.)
+    func isStream(_ url: URL?) -> Bool {
+        guard !streams.isEmpty, let url else { return false }
+        return streams.contains(url.standardizedFileURL)
+    }
 
     /// The stream's tab closed: its file goes, with the folder the script
     /// made for it.
