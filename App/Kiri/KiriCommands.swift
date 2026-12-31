@@ -71,6 +71,9 @@ struct KiriCommands: Commands {
 
     /// Help ▸ Kiri Help (`HelpWindow`).
     nonisolated static let helpTitle = "Kiri Help"
+    /// Edit ▸ Expand Selection and Shrink Selection (`EditorSelection`).
+    nonisolated static let expandSelectionTitle = "Expand Selection"
+    nonisolated static let shrinkSelectionTitle = "Shrink Selection"
     /// Edit ▸ Multi-Line Editing and the two under it (`EditorCarets`).
     nonisolated static let multiLineTitle = "Multi-Line Editing"
     nonisolated static let addCaretAboveTitle = "Add Caret Above"
@@ -266,9 +269,16 @@ struct KiriCommands: Commands {
                 }
                 .keyboardShortcut(Keys.capitalize)
             }
+            Divider()
+            // By the structure of the text, for one selection.
+            Button(Self.expandSelectionTitle) { editor?.controller?.expandSelection() }
+                .keyboardShortcut(Keys.expandSelection)
+                .disabled(!editsText || (editor?.multiLineCount ?? 0) > 1)
+            Button(Self.shrinkSelectionTitle) { editor?.controller?.shrinkSelection() }
+                .keyboardShortcut(Keys.shrinkSelection)
+                .disabled(!editsText || (editor?.multiLineCount ?? 0) > 1)
             // Several carets, a column of them or anywhere, and every key at
             // each.
-            Divider()
             Toggle(Self.multiLineTitle, isOn: Binding(get: { editor?.multiLineCount != nil },
                                                       set: { _ in editor?.controller?.toggleMultiLine() }))
                 .keyboardShortcut(Keys.multiLineEditing)

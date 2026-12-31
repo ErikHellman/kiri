@@ -33,6 +33,8 @@ enum Keys {
     static var makeLowerCase: KeyboardShortcut? { ShortcutStore.shared.shortcut(.makeLowerCase) }
     static var capitalize: KeyboardShortcut? { ShortcutStore.shared.shortcut(.capitalize) }
     static var goToLine: KeyboardShortcut? { ShortcutStore.shared.shortcut(.goToLine) }
+    static var expandSelection: KeyboardShortcut? { ShortcutStore.shared.shortcut(.expandSelection) }
+    static var shrinkSelection: KeyboardShortcut? { ShortcutStore.shared.shortcut(.shrinkSelection) }
     static var multiLineEditing: KeyboardShortcut? { ShortcutStore.shared.shortcut(.multiLineEditing) }
     static var addCaretAbove: KeyboardShortcut? { ShortcutStore.shared.shortcut(.addCaretAbove) }
     static var addCaretBelow: KeyboardShortcut? { ShortcutStore.shared.shortcut(.addCaretBelow) }
@@ -237,6 +239,7 @@ struct ShortcutGroup: Identifiable {
             Item("Redo", "⇧⌘Z"),
             Item("Cut, copy, paste", "⌘X  ⌘C  ⌘V"),
             Item("Select all", "⌘A"),
+            Item("Select more / less, by the structure of the text", "\(g(Keys.expandSelection))  \(g(Keys.shrinkSelection))"),
             Item("Indent / outdent", "⇥  ⇧⇥"),
             Item("Type a tab character", "⌥⇥"),
             Item("Shift lines right", Keys.shiftRight),
