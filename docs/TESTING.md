@@ -81,7 +81,7 @@ cd KiriKit && swift test
 | The question for feedback: days, time zones, a wrong clock, each reason not to ask. The email address in the form | `FeedbackAskTests` |
 | Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
 | Markdown to HTML, and the widths of the preview | `MarkdownHTMLTests` |
-| The place in the text of a word in the preview: repeated words, tables, links, code, and random texts | `MarkdownPlaceTests` |
+| The place in the text of a word in the preview: repeated words, tables, links, code, brackets that do not close, and random texts | `MarkdownPlaceTests` |
 | Links to notes: reading them, their address, the file that they mean, and the time for many brackets or files | `WikiLinkTests` |
 | The place that the text and the preview tell each other | `ScrollPlaceTests` |
 | Front matter | `FrontMatterTests` |

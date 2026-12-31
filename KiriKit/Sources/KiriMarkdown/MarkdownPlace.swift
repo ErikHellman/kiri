@@ -123,6 +123,7 @@ private struct BlockReader: MarkupWalker {
     }
 
     private let first: Int
+    private let last: Int
     /// The file's lines from `first` on, and those read so far.
     private var source: ArraySlice<Substring.UTF8View.SubSequence>
     private var lines: [[Unicode.Scalar]] = []
@@ -137,6 +138,9 @@ private struct BlockReader: MarkupWalker {
     /// leaves the indentation in the text of a line that only goes on with a
     /// paragraph of a list or a quote, without its marks.)
     private var lineStart: Point?
+    /// Where the bracket after a link or a picture is, until the next text:
+    /// what reads like an address can be text (`[name](some words)`).
+    private var bracket: Point?
     private var inTable = false
     private var inLink = false
     /// How many quotes the block is in: each line can start with that many `>`.
@@ -145,6 +149,7 @@ private struct BlockReader: MarkupWalker {
     init(source: String, line: Int) {
         first = line
         self.source = source.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).dropFirst(line - 1)
+        last = line + self.source.count - 1
         links = NoteLinkReader(source: source)
         at = Point(line: line, index: 0)
     }
@@ -164,8 +169,6 @@ private struct BlockReader: MarkupWalker {
         }
         return lines[line - first]
     }
-
-    private var isPastEnd: Bool { source.isEmpty && at.line - first >= lines.count }
 
     /// The character at `at`; nil at the end of a line.
     private mutating func next() -> Unicode.Scalar? {
@@ -275,8 +278,16 @@ private struct BlockReader: MarkupWalker {
 
     mutating func visitText(_ text: Text) {
         let string = Array(text.string.unicodeScalars)
-        // cmark's line, if the reader has lost its way.
-        let found = find(string) ?? text.range.flatMap { range -> [Point]? in
+        defer { bracket = nil }
+        // From the bracket, if it was no address. cmark's line, if the
+        // reader has lost its way.
+        let found = find(string) ?? bracket.flatMap { bracket -> [Point]? in
+            let before = at
+            at = bracket
+            let found = find(string)
+            if found == nil { at = before }
+            return found
+        } ?? text.range.flatMap { range -> [Point]? in
             guard range.lowerBound.line > at.line else { return nil }
             let before = at
             at = Point(line: range.lowerBound.line, index: 0)
@@ -429,7 +440,7 @@ private struct BlockReader: MarkupWalker {
                 points.append(at)
                 at.index += 1
             } else {
-                guard c == " ", !isPastEnd else { at = before; return nil }
+                guard c == " ", at.line < last else { at = before; return nil }
                 points.append(at)
                 goToNextLine()
             }
@@ -462,6 +473,7 @@ private struct BlockReader: MarkupWalker {
             guard next() == "]" else { return }
             at.index += 1
         }
+        bracket = at
         switch next() {
         case "(": skip(upTo: ")", from: "(")
         case "[": skip(upTo: "]", from: "[")
@@ -470,7 +482,9 @@ private struct BlockReader: MarkupWalker {
     }
 
     /// From an opening bracket to after its closing one, over lines, escapes,
-    /// pairs of the same brackets, `<…>` and a title in quotes.
+    /// pairs of the same brackets, code in the text of a picture, `<…>` and a
+    /// title in quotes. Nowhere if it doesn't close before an empty line,
+    /// where each paragraph ends, or the end of the file.
     private mutating func skip(upTo close: Unicode.Scalar, from open: Unicode.Scalar) {
         let start = at
         guard next() == open else { return }
@@ -481,15 +495,16 @@ private struct BlockReader: MarkupWalker {
         var before = open
         while depth > 0 {
             guard let c = next() else {
-                goToNextLine()
+                guard goToNextLineOfParagraph() else { at = start; return }
                 before = " "
-                if isPastEnd { at = start; return }
                 continue
             }
             at.index += 1
             defer { before = c }
             if c == "\\" {
                 if next() != nil { at.index += 1 }
+            } else if open == "[", c == "`" {
+                skipCode()
             } else if let end = quote {
                 if c == end { quote = nil }
             } else if open == "(", c == "<", before == "(" {
@@ -501,6 +516,31 @@ private struct BlockReader: MarkupWalker {
             } else if c == close {
                 depth -= 1
             }
+        }
+    }
+
+    /// False when there is none.
+    private mutating func goToNextLineOfParagraph() -> Bool {
+        guard at.line < last else { return false }
+        goToNextLine()
+        return next() != nil
+    }
+
+    /// From after the first backquote to after the code, if as many close it.
+    private mutating func skipCode() {
+        var count = 1
+        while next() == "`" { at.index += 1; count += 1 }
+        let start = at
+        var closing = 0
+        while true {
+            let c = next()
+            if c == "`" {
+                closing += 1
+            } else {
+                if closing == count { return }
+                closing = 0
+            }
+            if c != nil { at.index += 1 } else if !goToNextLineOfParagraph() { at = start; return }
         }
     }
 

@@ -115,6 +115,63 @@ import Testing
         #expect(MarkdownHTML.place(of: "a", after: -1, inBlockAt: -3, of: "") == MarkdownPlace(line: 1))
     }
 
+    /// Brackets that look like the address of a link or the text of a
+    /// picture, and never close.
+    @Test func bracketsThatDoNotClose() {
+        Self.stopping(after: 10) {
+            check("![a `[` b](a.png) ‸word", "word")
+            check("![a `[` word](a.png) ‸word", "word")
+            check("![a ``[ ` [`` word](a.png)\n‸word", "word")
+            check("![a \\[ ` word](a.png) ‸word", "word")
+            check("[name](some ‸words\n\n[name]: http://a.com", "words")
+            check("[name](some words\nand ‸words\n\n[name]: http://a.com", "words", after: 1)
+            check("[name](some ‸words) words\n\n[name]: http://a.com", "words")
+            check("[name](some words\nand) ‸words\n\n[name]: http://a.com", "words", after: 1)
+            check("[name](some 'words\n\nother) words\n\n[name]: http://a.com\n\n‸words", "words", block: 7)
+            check("[name][some ‸words\n\n[name]: http://a.com", "words")
+            check("![name](some ‸words\n\n[name]: http://a.com", "words")
+            check("> [name](some ‸words\n>\n> [name]: http://a.com", "words")
+        }
+    }
+
+    /// Texts full of brackets, quotes and backquotes without their other
+    /// half: the search ends, at a place that is in the file.
+    @Test func anyMarksEnd() {
+        let marks = ["[", "]", "(", ")", "![", "](", "][", "<", ">", "\"", "'", "`", "``", "\\", "*", "**", "_", "~~", "[[", "]]", "|",
+                     " ", " ", "\n", "\n> ", "\n- ", "\n\n", "\n# ", "\n|-|-|\n", "```", "&", "&amp;", "<b>", "<!--", "😀",
+                     "word", "word", "word", "name", "[name]", "[name](", "![name]", "![`[`]("]
+        Self.stopping(after: 30) {
+            for seed in 1...200 {
+                var maker = TextMaker(seed: UInt64(seed))
+                let text = (0..<40).map { _ in maker.one(of: marks) }.joined() + ["", "\n\n[name]: http://a.com"][seed % 2]
+                let lines = text.components(separatedBy: "\n")
+                for line in 1...lines.count {
+                    for word in ["word", "name", "("] {
+                        for count in 0...2 {
+                            let place = MarkdownHTML.place(of: word, after: count, inBlockAt: line, of: text)
+                            let isInFile = (line...lines.count).contains(place.line)
+                                && (1...(lines[place.line - 1].utf16.count + 1)).contains(place.column)
+                            #expect(isInFile, "seed \(seed), \(word) \(count) in the block at \(line): \(place) of:\n\(text)")
+                            guard isInFile else { return }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Does `work`, and stops the tests if it takes longer than `seconds`: a
+    /// search that never ends would fill the memory, and a time limit of
+    /// Swift Testing can't stop it.
+    private static func stopping(after seconds: Double, _ work: () -> Void) {
+        let isDone = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            if isDone.wait(timeout: .now() + seconds) == .timedOut { fatalError("The search for a word does not end") }
+        }
+        work()
+        isDone.signal()
+    }
+
     /// `preview.js` cuts a text in the same way (`words`).
     @Test func wordsOfAPage() {
         let text = Array("It's 3.5 m² — naïve_x, 日本😀!\u{A0}ok".unicodeScalars)
@@ -198,6 +255,8 @@ private struct TextMaker {
         state ^= state << 17
         return Int(state >> 33) % n
     }
+
+    mutating func one(of texts: [String]) -> String { texts[pick(texts.count)] }
 
     private mutating func word() -> String {
         count += 1
