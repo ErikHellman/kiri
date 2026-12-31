@@ -9,6 +9,7 @@ The macOS app. Everything here needs macOS 26 and Xcode 26. `ARCHITECTURE.md` in
 |---|---|
 | `Kiri/` | The app: `NSDocument` documents as tabs (`KiriDocument`, `DocumentWindow`, `WindowTabs`), the TextKit 2 editor (`EditorTextView`, `EditorView`, `Editor*.swift`), the viewers, the palette, the sidebar, the settings and the menus |
 | `KiriVideo/` | The video player. The app embeds this framework but does not link it. See [Launch time](#launch-time) |
+| `KiriAI/` | Apple's language model for Ask AI. It is the only code that imports FoundationModels. The app embeds this framework but does not link it. `AIModelBridge.swift` is in both targets |
 | `CLI/kiri` | The `kiri` command, a POSIX shell script in the bundle. `CommandLineHelp` in KiriKit must match its `--help`, and a test checks this. Change both together |
 | `CLI/kiri-askpass` | The script that ssh starts to ask a question. It sends the question to Kiri (`RemoteAskpass`) |
 
@@ -31,7 +32,7 @@ Update `ARCHITECTURE.md` and the root `README.md` in the same pull request as th
 Kiri must launch fast. **No change may make the launch slower.**
 
 - Do not load a framework or do work at launch for something that the user opens later. Load it when the user needs it first.
-- `KiriVideo` is the example: it is embedded with `link: false`, loaded with `Bundle.load`, and reached only by name. Thus AVKit never loads at launch. CI checks that no binary links it.
+- `KiriVideo` is the example: it is embedded with `link: false`, loaded with `Bundle.load`, and reached only by name. Thus AVKit never loads at launch. `KiriAI` is the same for FoundationModels. CI checks that no binary links them.
 - `-KiriLaunchTiming YES` prints the time to the first window. Compare a Release build of `main` with a Release build of your branch, over many runs.
 
 ## Commands and keys

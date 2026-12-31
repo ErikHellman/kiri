@@ -59,6 +59,7 @@ flowchart TD
     subgraph app["Kiri.app (App/)"]
         Kiri["Kiri<br/>App/Kiri"]
         Video["KiriVideo.framework<br/>App/KiriVideo"]
+        AI["KiriAI.framework<br/>App/KiriAI"]
         Script["kiri shell script<br/>App/CLI/kiri"]
         Askpass["kiri-askpass<br/>App/CLI/kiri-askpass"]
         Notes["Release notes and help<br/>docs/release-notes, docs/help"]
@@ -73,6 +74,7 @@ flowchart TD
     Sparkle["Sparkle<br/>updates"]
     Vaka["Vaka<br/>crash reports, analytics"]
     AVKit["AVKit"]
+    FM["FoundationModels"]
 
     Kiri --> KiriKit
     Kiri --> KiriSyntax
@@ -80,10 +82,12 @@ flowchart TD
     Kiri --> Sparkle
     Kiri --> Vaka
     Kiri -. "loads at run time" .-> Video
+    Kiri -. "loads at run time" .-> AI
     Kiri -. "bundles" .-> Script
     Kiri -. "bundles" .-> Askpass
     Kiri -. "bundles" .-> Notes
     Video --> AVKit
+    AI --> FM
     KiriSyntax --> KiriKit
     KiriSyntax --> TS
     KiriMarkdown --> KiriKit
@@ -94,6 +98,7 @@ flowchart TD
 |---|---|---|---|
 | `Kiri` | `App/Kiri` | The app: documents, windows, editor, viewers, commands, settings | macOS 26 |
 | `KiriVideo` | `App/KiriVideo` | The video player view and the MIDI player. It is the only code that uses AVKit | macOS 26 |
+| `KiriAI` | `App/KiriAI` | Apple's language model for Ask AI. It is the only code that uses FoundationModels | macOS 26 |
 | `KiriKit` | `KiriKit/Sources/KiriKit` | Text file model, search, git parsers, SFTP and ssh, layout arithmetic, fallback lexer, Honey tokens and components | macOS and Linux. SwiftUI code is behind `#if canImport(SwiftUI)` |
 | `KiriSyntax` | `KiriKit/Sources/KiriSyntax` | Tree-sitter parsing and highlight queries | macOS. On Linux it builds without Tree-sitter |
 | `KiriMarkdown` | `KiriKit/Sources/KiriMarkdown` | The HTML page of the Markdown preview, front matter, HTML cleaning, Mermaid, the pages of calendars and mails, the rules for the preview of an HTML file, and the articles and the search of the help | macOS and Linux |
@@ -101,7 +106,7 @@ flowchart TD
 Rules for dependencies:
 
 - `KiriKit` does not depend on another module or on a third-party package.
-- The app target links `KiriKit`, `KiriSyntax` and `KiriMarkdown`. It embeds `KiriVideo.framework`, but **does not link it**. CI fails if a binary that loads at launch links `KiriVideo` or `AVKit`.
+- The app target links `KiriKit`, `KiriSyntax` and `KiriMarkdown`. It embeds `KiriVideo.framework` and `KiriAI.framework`, but **does not link them**. CI fails if a binary that loads at launch links one of them, `AVKit` or `FoundationModels`.
 - `App/project.yml` (XcodeGen) defines the app project. `Kiri.xcodeproj` and `Info.plist` are generated and are not in git.
 - `App/Package.resolved` and `KiriKit/Package.resolved` lock each package to a commit. `scripts/packages.sh` manages them.
 - **Rule: a resource that is read after the launch comes from `ResourceBundle`, not from `Bundle.module`.** The user can move or delete the app while it runs, and an update can take it away. `Bundle.module` stops the app when its bundle is gone. `ResourceBundle` gives nil, and the feature works without the file: a diagram shows as text, and the fallback lexer colors the code.
@@ -112,6 +117,7 @@ Rules for dependencies:
 |---|---|
 | Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `MarkdownEmphasis` (Bold and Italic, and the marks of a paragraph), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
 | Format Document (`Format/`) | `TextFormatter` (the protocol, `TextFormatters` with one formatter for each language, `FormatRequest`: one run, `FormatProblem`), `FormatRules` (the rules of the folder), `JSONFormatter`, `YAMLParser`, `YAMLFormatter`, `TOMLFormatter`, `XMLFormatter`, `MarkdownBlocks`, `MarkdownFormatter` |
+| Ask AI (`AI/`) | `AIMode` (the three modes, the state of Apple's model, `AINotice`), `AIRequest` (the rules and the prompt, the limits, `AIAnswer`), `AIPlacement` (where new text goes), `AIReview` (the lines and the words that change), `AIServerAddress`, `ChatAPI` (requests, `ChatStream`, `AIProblem`) |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
@@ -509,6 +515,30 @@ sequenceDiagram
 - The formatters of data files call themselves for lists in lists. They run on a thread with a large stack (`onLargeStack`), and the depth has a limit.
 - **`FormatRules` only reads values.** It never runs a configuration that is a program (`prettier.config.js`), because a folder can come from anywhere.
 - To add a formatter, also for code, write a `TextFormatter` and add it to `TextFormatters`. `format` is async, so it can also start a program. The command, the rules, the selection, undo and the notice stay the same.
+
+### Ask AI
+
+```mermaid
+sequenceDiagram
+    participant P as AIPrompt
+    participant A as AIAssistant (main)
+    participant M as AppleModelPlugin or AIServerClient
+    P->>A: instruction
+    A->>A: AIRequest: rules, instruction, selection or document
+    A->>M: ask(request)
+    M-->>A: text in parts, then the answer or AIProblem
+    A->>A: AIAnswer.text, AIPlacement, AIReview
+    P->>A: Accept
+    A->>A: replaceText (one undo step)
+```
+
+- Each editor has one `AIAssistant` (`EditorModel.ai`). Its phases are closed, notice, prompt, working and review.
+- **The model writes only text. Kiri decides where the text goes.** The review comes from the document and the edit, never from what the model says about it.
+- An edit of the document ends a request and a review, so an answer never goes over newer text.
+- `AISettings` has the mode. No mode means that the user did not answer the notice. The menu item exists only while `AISettings.showsCommand` is true.
+- `AppleModelPlugin` loads `KiriAI.framework` with `Bundle.load` when Ask AI or Settings ▸ AI needs it. `AIModelBridge` is an Objective-C protocol that both targets compile. Texts, numbers and names of errors go through it, no Swift types.
+- `AIServerClient` uses a `URLSession` without a cache and cookies. It follows no redirect to another origin, so the text and the key go only to the address of the user.
+- There is no change from one mode to another after an error.
 
 ### Syntax highlighting
 
@@ -957,6 +987,8 @@ sequenceDiagram
 
 `FeedbackAskPlan` in KiriKit has the rules of the question. It counts the days on which a file opens, also a file on a host. On the third day, `FeedbackAsk` waits 20 s after a file opens. Then it shows the question if the moment is suitable. If not, the next file that opens tries again. The question counts as asked when it shows, so it never shows two times.
 
+The event `ask_ai` has the mode (`apple` or `server`) and the result (`accepted`, `discarded` or `failed`).
+
 **Rule:** never send file names, paths, host names or text. Kiri does not report files or folders on hosts. There is one exception: the event `help_search` has the text that the user types in the search of the help. In the palette, this is only the text after `?`. `HelpSearch.report` drops a text that can contain personal data: an address, a path, a long number or a key. When you add or change an event, update the table in `site/privacy.html` in the same pull request.
 
 ## 15. Concurrency
@@ -982,6 +1014,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Installing the `kiri` command with an administrator password | `osascript` in a subprocess, because the system can wait for the password for a long time | `OnMain.run` |
 | Files on a host | ssh subprocesses. `SSHConnection` is an actor, `SFTPClient` has a lock. Detached tasks | `OnMain.run`, which also works while the app quits. An attempt number stops an old answer |
 | Copy of a followed log | The reading thread of the channel writes the file | The size check of `LargeFileViewer` |
+| Requests of Ask AI | `URLSession`, or the task of `KiriAI` | Parts of the text on the main actor. A cancelled task gives no result |
 | Keychain | Queue `se.hellsoft.kiri.keychain` | `OnMain.run` |
 | Folder index | Background task | Paths for the palette and for find |
 | Saved open subfolders on this Mac: the list and their content | `@concurrent` functions | One change of the tree |
@@ -1016,6 +1049,8 @@ Rules:
 | Recent files and folders on hosts | `UserDefaults`, key `KiriRemoteRecents` |
 | Place of a recovery copy whose file is on a host | The extended attribute `se.hellsoft.kiri.remote` of the copy |
 | Passwords and passphrases with Remember | The Keychain of the user, service `se.hellsoft.kiri.ssh` |
+| Ask AI: the mode, the address and the model | `UserDefaults`, keys `aiMode`, `aiServer` and `aiModel`. Kiri does not send the last two |
+| API keys for Ask AI | The Keychain of the user, service `se.hellsoft.kiri.ai`, one for each origin |
 | Sockets for ssh and `kiri-askpass` | A private folder (0700) in the per-user temporary folder, while Kiri runs |
 | Copies of followed logs from hosts | `kiri-logs/` (0700, files 0600) in the per-user temporary folder, while the tab is open |
 
@@ -1044,6 +1079,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Text from a host | SFTP messages have a size limit. Kiri ignores text that the shell of the host prints first. Control characters are removed from messages |
 | Passwords for hosts and sudo | In memory until Kiri quits, or in the Keychain with Remember. Kiri keeps a password or a passphrase only when it is sure that ssh or sudo accepted it. ssh asks again for a wrong one, up to `NumberOfPasswordPrompts` (`ssh -G`). If there are jump hosts (`ProxyJump`), the smallest number counts. Thus Kiri does not keep the answer to the last try. It never keeps a one-time code. `kiri-askpass` reaches Kiri only through a socket in a private folder |
 | Files opened with sudo | No recovery copy, also not when Kiri quits: Kiri asks. The copy of a followed log is in a private folder and Kiri deletes it when the tab closes |
+| Ask AI | Nothing goes to a model before the user turns it on. With a server, Kiri sends the request, the selected text or the document, and the API key of that origin. It sends no file name and no path. The text of a file is data: the rules say this to the model, the model has no tools, and the user sees each change before it is made. A file opened with sudo is not available |
 | `kiri://` URL | Only the id of a request that the script wrote. See section 12 |
 | Archives | Kiri reads only the list. It does not unpack files |
 | Updates | Signed feed, signed disk image, notarized app |
@@ -1131,6 +1167,8 @@ These values are in the code. Search for the name before you change one, and cor
 | Time for sudo to answer | 20 s | `SSHConnection` |
 | Recent places on hosts | 20 | `RemoteRecents` |
 | Blame again after typing stops | 0.8 s | `EditorBlame` |
+| Ask AI: a request to a server / to Apple's model / without any answer | 600 s / 180 s / 120 s | `AIRequest` |
+| Ask AI: the text for a server / for Apple's model | 400,000 characters / what fits in `contextSize` with room for the answer | `AIRequest` |
 | Text zoom | 60% to 300% | `TextZoomScale` |
 | Sidebar width | 180 to 400 pt | `SidebarLayout` |
 | Smallest width of an editor beside the sidebar or in a split | 220 pt | `SidebarLayout` |
@@ -1179,6 +1217,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change Bold and Italic in Markdown | `MarkdownEmphasis.swift`, `EditorView.swift`, `EditorCarets.swift` |
+| Change Ask AI | `KiriKit/Sources/KiriKit/AI/`, `AIAssistant.swift`, `AIPrompt.swift`, `AIModels.swift`, `AIPane.swift`, `App/KiriAI/` |
 | Change or add a formatter | `KiriKit/Sources/KiriKit/Format/`, `EditorFormat.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Page/` |
 | Change where a double-click in the Markdown preview goes | `KiriMarkdown/MarkdownPlace.swift`, `KiriMarkdown/Page/preview.js`, `MarkdownPreview.swift` |

@@ -168,9 +168,9 @@ extension SelfTest {
         model.query = "copy"
         await settle(60)
         let fixedFound = model.fixedShown.contains { $0.title == "Copy" }
-        report(split.isSuperset(of: [.splitEditor, .previewToSide, .swapSides, .moveToOtherSide, .focusLeftSide]) && byKey == [.palette]
+        report(split.isSuperset(of: [.splitEditor, .previewToSide, .swapSides, .moveToOtherSide, .focusLeftSide]) && Set(byKey) == [.palette, .askAI]
                && inMenu.contains(.findNext) && !inMenu.contains(.save) && nothing && fixedFound,
-               "the search finds by name, menu and key: “split” the side-by-side commands, “⌘k” the palette, “edit find” the Find menu, “copy” macOS's Copy (\(split.count), \(byKey), \(inMenu.count), \(nothing), \(fixedFound))")
+               "the search finds by name, menu and key: “split” the side-by-side commands, “⌘k” the palette and Ask AI (⌥⌘K), “edit find” the Find menu, “copy” macOS's Copy (\(split.count), \(byKey), \(inMenu.count), \(nothing), \(fixedFound))")
         model.query = ""
         await settle(60)
 

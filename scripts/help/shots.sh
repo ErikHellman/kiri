@@ -368,6 +368,7 @@ picture() {
     regex) run $a 4 '0 0 720 330' "$files/sensor.log" -KiriFind '\d+ mg' -KiriFindRegex YES ;;
     go-to-line) run $a 4 - "$code/Hive.swift" -KiriGoToLine 42 ;;
     multi-caret) run $a 4 '0 0 720 240' "$files/flowers.txt" -KiriForceCaret YES -KiriCaretAt 0 -KiriCaretsBelow 3 ;;
+    ask-ai) run $a 4 '0 0 720 330' "$garden/README.md" ;;
     indent) run $a 3 '0 -200 720 200' "$code/Hive.swift" -KiriStatusShow indent:hover ;;
     language) run $a 4 - "$code/Hive.swift" ;;
     git-changes) run $a 5 - "$git/Sources/Hive.swift" ;;
@@ -418,7 +419,7 @@ picture() {
 }
 
 all="start palette default-app save encoding large-files logs tabs split status-bar folder preview-tab find-file find regex go-to-line
-multi-caret indent language git-changes git-revert git-sidebar git-blame git-branch remote-open remote-login remote-logs markdown markdown-more
+multi-caret ask-ai indent language git-changes git-revert git-sidebar git-blame git-branch remote-open remote-login remote-logs markdown markdown-more
 blocked-images csv csv-filter mail-calendar media archives office pdf-read pdf-mark pdf-notes pdf-locked hex programs fonts-certs theme
 text-size shortcuts privacy feedback"
 if [ $# -eq 0 ]; then set -- $all; fi
