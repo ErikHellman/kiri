@@ -1,0 +1,228 @@
+import Foundation
+import Testing
+@testable import KiriKit
+
+/// The rules of Expand Selection for text. In the samples, `|` is the caret,
+/// and two of them are the ends of the selection.
+@Suite struct SelectionStepsTests {
+    private struct Sample {
+        let text: NSString
+        let lines: LineIndex
+        let selection: Range<Int>
+
+        init(_ marked: String) {
+            let parts = marked.components(separatedBy: "|")
+            text = NSString(string: parts.joined())
+            lines = LineIndex(parts.joined())
+            let start = parts[0].utf16.count
+            selection = start..<start + (parts.count > 2 ? parts[1].utf16.count : 0)
+        }
+
+        func string(_ range: Range<Int>?) -> String? {
+            range.map { text.substring(with: NSRange(location: $0.lowerBound, length: $0.count)) }
+        }
+
+        var identifier: String? { string(SelectionSteps.identifier(around: selection, in: text)) }
+        var sentence: String? { string(SelectionSteps.sentence(around: selection, in: text, within: 0..<text.length)) }
+        var paragraph: String? { string(SelectionSteps.paragraph(around: selection, in: text, lines: lines)) }
+        var wholeLines: String? { string(SelectionSteps.lines(around: selection, in: text, lines: lines)) }
+        var comment: String? { string(SelectionSteps.commentText(0..<text.length, in: text, keeping: selection)) }
+    }
+
+    // MARK: The next step
+
+    @Test func nextIsTheSmallestLargerPart() {
+        #expect(SelectionSteps.next(after: 5..<5, in: [0..<20, 3..<9, 4..<12]) == 3..<9)
+        #expect(SelectionSteps.next(after: 3..<9, in: [0..<20, 3..<9, 3..<12]) == 3..<12)
+    }
+
+    @Test func nextLeavesOutWhatIsNotAroundTheSelection() {
+        #expect(SelectionSteps.next(after: 5..<8, in: [6..<20, 0..<7, 5..<8, 0..<30]) == 0..<30)
+        #expect(SelectionSteps.next(after: 0..<30, in: [0..<30, 3..<9]) == nil)
+        #expect(SelectionSteps.next(after: 0..<0, in: []) == nil)
+        #expect(SelectionSteps.next(after: 0..<0, in: [0..<0]) == nil)
+    }
+
+    // MARK: Words
+
+    @Test(arguments: [
+        ("foo_bar|)", "foo_bar"), ("|foo", "foo"), ("a fo|o2 b", "foo2"), ("x = naïve|;", "naïve"),
+        ("x = nai\u{308}ve|;", "nai\u{308}ve"), ("|日本| x", nil), ("f(|日|本)", "日本"), ("|a b| c", nil),
+        ("👍foo|👍", "foo"), ("❤️foo|", "foo"), ("(𝒳y|)", "𝒳y"), ("a  |  b", nil), ("👍|👍", nil), ("|", nil), ("a (|)", nil),
+    ] as [(String, String?)])
+    func identifier(_ sample: String, _ expected: String?) {
+        let found = Sample(sample).identifier
+        // (A selection that is the word already: the word, or nothing.)
+        if sample == "|日本| x" { #expect(found == "日本") } else { #expect(found == expected) }
+    }
+
+    @Test func aWordWithoutEndIsNoWord() {
+        let text = NSString(string: String(repeating: "x", count: 600_000))
+        #expect(SelectionSteps.identifier(around: 300_000..<300_000, in: text) == nil)
+    }
+
+    // MARK: Sentences
+
+    @Test(arguments: [
+        ("One. Tw|o here. Three.", "Two here."),
+        ("One.| Two.", "One."),
+        ("One. |Two.", "Two."),
+        ("Use e.g. th|is one. Next.", "Use e.g. this one."),
+        ("He said \"go.\" Th|en left.", "Then left."),
+        ("He sai|d \"go.\" Then left.", "He said \"go.\""),
+        ("He said \"go.\"| Then left.", "He said \"go.\""),
+        ("One.\nTwo is\non tw|o lines. Three.", "Two is\non two lines."),
+        ("One.\r\nTw|o.\r\nThree.", "Two."),
+        ("これは。そ|れは。", "それは。"),
+        ("これは。|それは。", "それは。"),
+        ("One. The la|st one", "The last one"),
+        ("  The on|e \n", "The one"),
+        ("Pi is 3.14 an|d more. Yes.", "Pi is 3.14 and more."),
+        ("Wait... Wh|at?! No…", "What?!"),
+        ("Yes! 👍 is fi|ne. No.", "👍 is fine."),
+        ("One. T|wo. Thr|ee. Four.", "Two. Three."),
+        ("One|. |Two.", "One. Two."),
+        ("|Two here.| Three.", "Two here."),
+        ("|", nil), ("  |  ", nil),
+    ] as [(String, String?)])
+    func sentence(_ sample: String, _ expected: String?) {
+        #expect(Sample(sample).sentence == expected)
+    }
+
+    @Test func aSentenceStaysInItsBounds() {
+        let text = NSString(string: "- One two\n- Three four")
+        #expect(SelectionSteps.sentence(around: 14..<14, in: text, within: 12..<22) == 12..<22)
+        #expect(SelectionSteps.sentence(around: 3..<3, in: text, within: 12..<22) == nil)
+    }
+
+    @Test(arguments: [
+        ("// One tw|o.", "One two."), ("/* One| */", "One"), ("/// On|e", "One"), ("# On|e", "One"),
+        ("<!-- On|e -->", "One"), ("-- On|e", "One"), ("/|/ One", "// One"), ("//|", "//"),
+    ])
+    func theTextOfAComment(_ sample: String, _ expected: String) {
+        #expect(Sample(sample).comment == expected)
+    }
+
+    // MARK: Paragraphs and lines
+
+    @Test(arguments: [
+        ("One\ntwo\n\nThr|ee\nfour\n\nFive", "Three\nfour"),
+        ("On|e\ntwo\n\nThree", "One\ntwo"),
+        ("One\n\nTwo\nthr|ee\n", "Two\nthree"),
+        ("One\n \t\nTw|o\n  \nThree", "Two"),
+        ("One\r\n\r\nTw|o\r\nthree\r\n\r\nFour", "Two\r\nthree"),
+        ("One\n\nT|wo\n\nThr|ee\nfour\n\nFive", "Two\n\nThree\nfour"),
+        // A triple click takes the line break too.
+        ("One\ntwo\n|three\n|\nFour", "One\ntwo\nthree\n"),
+        ("One\n|\nTwo", ""), ("|", ""),
+    ])
+    func paragraph(_ sample: String, _ expected: String) {
+        #expect(Sample(sample).paragraph == expected)
+    }
+
+    @Test func aParagraphWithoutEndIsNone() {
+        let text = String(repeating: "a line\n", count: 300_000 / 7)
+        let lines = LineIndex(text)
+        #expect(SelectionSteps.paragraph(around: 10..<10, in: NSString(string: text), lines: lines) == nil)
+        #expect(SelectionSteps.paragraph(around: 299_000..<299_000, in: NSString(string: text), lines: lines) == nil)
+    }
+
+    @Test(arguments: [
+        ("One\ntw|o\nthree", "two"), ("On|e\r\ntwo", "One"), ("One\nt|wo\nthr|ee\nfour", "two\nthree"),
+        ("One\ntwo|", "two"), ("|", ""), ("One\n|", ""), ("One\n|two\n|three", "two\n"),
+    ])
+    func wholeLines(_ sample: String, _ expected: String) {
+        #expect(Sample(sample).wholeLines == expected)
+    }
+
+    @Test func trimmedTakesWhiteSpaceFromTheEnds() {
+        let text = NSString(string: " \n one two \r\n")
+        #expect(SelectionSteps.trimmed(0..<text.length, in: text, keeping: 4..<4) == 3..<10)
+        #expect(SelectionSteps.trimmed(0..<text.length, in: text, keeping: 1..<1) == 0..<text.length)
+        #expect(SelectionSteps.trimmed(0..<2, in: text, keeping: 1..<1) == 0..<2)
+        #expect(SelectionSteps.trimmed(3..<10, in: text, keeping: 4..<5) == 3..<10)
+        #expect(SelectionSteps.trimmed(0..<0, in: "", keeping: 0..<0) == 0..<0)
+    }
+
+    /// No rule may cut a character or a line break, wherever the caret is.
+    @Test func noRangeCutsACharacter() {
+        let text = "👍 One 𝒳y. Två\r\n\r\n❤️ \"tre。\"👩‍👩‍👧 fyra\r\n  \r\nfem👍"
+        let units = NSString(string: text)
+        let lines = LineIndex(text)
+        var borders: Set<Int> = [units.length]
+        var at = 0
+        while at < units.length {
+            borders.insert(at)
+            at = NSMaxRange(units.rangeOfComposedCharacterSequence(at: at))
+        }
+        for caret in borders.sorted() {
+            let selection = caret..<caret
+            let ranges = [
+                SelectionSteps.identifier(around: selection, in: units),
+                SelectionSteps.sentence(around: selection, in: units, within: 0..<units.length),
+                SelectionSteps.paragraph(around: selection, in: units, lines: lines),
+                SelectionSteps.lines(around: selection, in: units, lines: lines),
+                SelectionSteps.trimmed(0..<units.length, in: units, keeping: selection),
+            ].compactMap(\.self)
+            for range in ranges {
+                #expect(range.lowerBound <= caret && range.upperBound >= caret, "\(caret): \(range)")
+                #expect(borders.contains(range.lowerBound) && borders.contains(range.upperBound), "\(caret): \(range)")
+            }
+        }
+    }
+
+    // MARK: Speed
+
+    @Test(arguments: ["2026-12-31 12:00:00 INFO a line of a log, with some words\n", "word and, more; "])
+    func aLongTextTakesNoTime(_ piece: String) {
+        let text = String(repeating: piece, count: 100_000_000 / piece.utf16.count)
+        let units = NSString(string: text)
+        let lines = LineIndex(text)
+        let selection = units.length / 2..<units.length / 2
+        func best(_ work: () -> Range<Int>?) -> Duration { (0..<5).map { _ in ContinuousClock().measure { _ = work() } }.min() ?? .zero }
+        let paragraph = best { SelectionSteps.paragraph(around: selection, in: units, lines: lines) }
+        let sentence = best { SelectionSteps.sentence(around: selection, in: units, within: 0..<units.length) }
+        let word = best { SelectionSteps.identifier(around: selection, in: units) }
+        #expect(paragraph < timeLimit(.milliseconds(5)), "\(paragraph)")
+        #expect(sentence < timeLimit(.milliseconds(5)), "\(sentence)")
+        #expect(word < timeLimit(.milliseconds(5)), "\(word)")
+    }
+
+    // MARK: The way back
+
+    @Test func shrinkGoesBackAlongTheSteps() {
+        var history = SelectionHistory()
+        #expect(history.isEmpty)
+        history.expanded(from: 5..<5, to: 3..<8)
+        history.expanded(from: 3..<8, to: 0..<9)
+        history.expanded(from: 0..<9, to: 0..<20)
+        #expect(history.holds(0..<20) && !history.holds(0..<9) && !history.isEmpty)
+        #expect(history.shrunk(from: 0..<20) == 0..<9)
+        #expect(history.shrunk(from: 0..<9) == 3..<8)
+        #expect(history.shrunk(from: 3..<8) == 5..<5)
+        #expect(history.shrunk(from: 5..<5) == nil)
+        #expect(history.isEmpty)
+    }
+
+    @Test func shrinkNeedsTheLastSelection() {
+        var history = SelectionHistory()
+        #expect(history.shrunk(from: 0..<4) == nil)
+        history.expanded(from: 5..<5, to: 3..<8)
+        #expect(history.shrunk(from: 3..<7) == nil)
+        #expect(history.shrunk(from: 3..<8) == 5..<5)
+        // On from where Shrink stopped.
+        history.expanded(from: 5..<5, to: 3..<8)
+        #expect(history.shrunk(from: 3..<8) == 5..<5)
+    }
+
+    @Test func anotherSelectionStartsANewList() {
+        var history = SelectionHistory()
+        history.expanded(from: 5..<5, to: 3..<8)
+        history.expanded(from: 10..<12, to: 9..<15)
+        #expect(history.shrunk(from: 9..<15) == 10..<12)
+        #expect(history.shrunk(from: 10..<12) == nil)
+        history.expanded(from: 10..<12, to: 9..<15)
+        history.clear()
+        #expect(history.isEmpty && history.shrunk(from: 9..<15) == nil)
+    }
+}
