@@ -522,6 +522,8 @@ They never move the text down. The editor scrolls so that the target is in the f
 
 - **The prompt** (`AIPrompt`) is a bar like the others, up to 520 pt wide. With a selection it is below the last selected line, or above the selection if there is no room. Without a selection it is at the top of the panel. It has the `sparkles` symbol in `accent-ink`, the field, a send button and a close button. A `fg-muted` line says what the model gets and who answers. During a request, a progress line and Stop replace them. A problem is in `danger` with a triangle, and the request stays in the field.
 - **The review** (`AIReviewCard`) is a solid `surface` card with a `line` hairline and the `card` radius, because it contains text. It has the font of the editor. A removed line has a minus and a faint `danger` fill, an added line has a plus and a faint `ok` fill. The changed words have a stronger fill **and an underline**, so the color is not the only sign. Accept is the one `prominent` button.
+- **Several files:** the tab of each file shows the same review in its turn. The summary starts with the place ("File 2 of 3 · 1 line removed, 1 added"). While files follow, Discard All is in the place of Ask Again.
+- During a request with a folder, the progress line says what the model does ("Reading src/store.py…"). A long line becomes shorter in the middle.
 - Both arrive with `honeyPop`, or fade with Reduce Motion. They hide while the find bar or the palette is open.
 
 ### The command palette

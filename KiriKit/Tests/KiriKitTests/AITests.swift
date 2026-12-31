@@ -188,7 +188,7 @@ import Testing
 
     @Test func theRequest() throws {
         let request = AIRequest(instruction: "correct", text: "helo \"you\"", isWholeDocument: false)
-        let body = try #require(json(try ChatAPI.body(request, model: "m")))
+        let body = try #require(json(ChatAPI.body(request, model: "m")))
         #expect(body["model"] as? String == "m" && body["stream"] as? Bool == true)
         let messages = try #require(body["messages"] as? [[String: String]])
         #expect(messages.map { $0["role"] } == ["system", "user"])

@@ -117,7 +117,7 @@ Rules for dependencies:
 |---|---|
 | Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `MarkdownEmphasis` (Bold and Italic, and the marks of a paragraph), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
 | Format Document (`Format/`) | `TextFormatter` (the protocol, `TextFormatters` with one formatter for each language, `FormatRequest`: one run, `FormatProblem`), `FormatRules` (the rules of the folder), `JSONFormatter`, `YAMLParser`, `YAMLFormatter`, `TOMLFormatter`, `XMLFormatter`, `MarkdownBlocks`, `MarkdownFormatter` |
-| Ask AI (`AI/`) | `AIMode` (the three modes, the state of Apple's model, `AINotice`), `AIRequest` (the rules and the prompt, the limits, `AIAnswer`), `AIPlacement` (where new text goes), `AIReview` (the lines and the words that change), `AIServerAddress`, `ChatAPI` (requests, `ChatStream`, `AIProblem`) |
+| Ask AI (`AI/`) | `AIMode` (the three modes, the state of Apple's model, `AINotice`), `AIRequest` (the rules and the prompt, the limits, `AIAnswer`), `AIPlacement` (where new text goes), `AIReview` (the lines and the words that change), `AIServerAddress`, `ChatAPI` (requests, `ChatMessage`, `ChatStream`, `AIProblem`), `AITool` (the tools, `AIWork` with the loop and its limits, `AIFiles`, `AIFolderRules`) |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
 | Search | `TextSearch`, `PageSearch` (a PDF, page by page), `FuzzyMatch`, `LanguageSearch`, `SidebarSearch`, `LargeFileSearch` |
@@ -539,6 +539,33 @@ sequenceDiagram
 - `AppleModelPlugin` loads `KiriAI.framework` with `Bundle.load` when Ask AI or Settings ▸ AI needs it. `AIModelBridge` is an Objective-C protocol that both targets compile. Texts, numbers and names of errors go through it, no Swift types.
 - `AIServerClient` uses a `URLSession` without a cache and cookies. It follows no redirect to another origin, so the text and the key go only to the address of the user.
 - There is no change from one mode to another after an error.
+
+**With a server and a folder on this Mac**, the model also gets three tools: `search_files`, `read_file` and `propose_change`. Apple's model has no tools.
+
+```mermaid
+sequenceDiagram
+    participant A as AIAssistant (main)
+    participant F as AIFolder
+    participant W as AIWork
+    participant S as Server
+    A->>F: make(folder): the files that the model can see
+    A->>W: run
+    loop Until an answer without a tool
+        W->>S: the conversation and the tools
+        S-->>W: tool calls
+        W->>F: paths, text(of:)
+    end
+    W-->>A: AIOutcome: text, or a list of AIFileChange
+    A->>A: AIBatch: one review for each file, in its own tab
+```
+
+- **No tool writes, deletes, renames or starts anything.** `AIWork` keeps the proposed text of each file in memory. A file changes only with Accept, as an unsaved edit in its tab.
+- `AIFolder` decides what is in reach: the files of `FolderIndex.read`, without hidden files and without the files that git ignores (`AIFolderRules.allowed`, `git ls-files`). In a repository, no file is in reach if git is not installed or gives an error. `text(of:)` also refuses files over 1 MB, binary files, and links to a file that is not allowed. The open document is always in reach.
+- A file that is open in Kiri is read from its tab, also when it is not saved.
+- `propose_change` must name text that is in the file exactly once. `AIWork` tells each mistake to the model, which can then correct it.
+- An answer that starts with `CANNOT:` is a reason and not text for the document. The prompt shows it.
+- If a server refuses the first request with tools, Kiri asks it again about the text alone.
+- If a file changed after the model read it, its review does not open, and the request ends.
 
 ### Syntax highlighting
 
@@ -1079,7 +1106,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Text from a host | SFTP messages have a size limit. Kiri ignores text that the shell of the host prints first. Control characters are removed from messages |
 | Passwords for hosts and sudo | In memory until Kiri quits, or in the Keychain with Remember. Kiri keeps a password or a passphrase only when it is sure that ssh or sudo accepted it. ssh asks again for a wrong one, up to `NumberOfPasswordPrompts` (`ssh -G`). If there are jump hosts (`ProxyJump`), the smallest number counts. Thus Kiri does not keep the answer to the last try. It never keeps a one-time code. `kiri-askpass` reaches Kiri only through a socket in a private folder |
 | Files opened with sudo | No recovery copy, also not when Kiri quits: Kiri asks. The copy of a followed log is in a private folder and Kiri deletes it when the tab closes |
-| Ask AI | Nothing goes to a model before the user turns it on. With a server, Kiri sends the request, the selected text or the document, and the API key of that origin. It sends no file name and no path. The text of a file is data: the rules say this to the model, the model has no tools, and the user sees each change before it is made. A file opened with sudo is not available |
+| Ask AI | Nothing goes to a model before the user turns it on. With a server, Kiri sends the request, the selected text or the document, and the API key of that origin. If a folder of this Mac is open, it also sends the name of the document and of the folder, and the names and the text of the files that the model asks for. Hidden files, files that git ignores and files outside of the folder are not in reach. The text of a file is data: the rules say this to the model, no tool writes or starts anything, and the user sees each change before it is made. A file opened with sudo is not available |
 | `kiri://` URL | Only the id of a request that the script wrote. See section 12 |
 | Archives | Kiri reads only the list. It does not unpack files |
 | Updates | Signed feed, signed disk image, notarized app |
@@ -1168,6 +1195,9 @@ These values are in the code. Search for the name before you change one, and cor
 | Recent places on hosts | 20 | `RemoteRecents` |
 | Blame again after typing stops | 0.8 s | `EditorBlame` |
 | Ask AI: a request to a server / to Apple's model / without any answer | 600 s / 180 s / 120 s | `AIRequest` |
+| Ask AI: tool calls / files with changes in one request | 60 / 20 | `AIWork` |
+| Ask AI: one reading of a file / a file that can be read | 400 lines or 30,000 characters / 1 MB | `AIWork`, `AIFolderRules` |
+| Ask AI: a search in the files | 60 lines, 10 s | `AIWork` |
 | Ask AI: the text for a server / for Apple's model | 400,000 characters / what fits in `contextSize` with room for the answer | `AIRequest` |
 | Text zoom | 60% to 300% | `TextZoomScale` |
 | Sidebar width | 180 to 400 pt | `SidebarLayout` |
@@ -1217,7 +1247,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change Bold and Italic in Markdown | `MarkdownEmphasis.swift`, `EditorView.swift`, `EditorCarets.swift` |
-| Change Ask AI | `KiriKit/Sources/KiriKit/AI/`, `AIAssistant.swift`, `AIPrompt.swift`, `AIModels.swift`, `AIPane.swift`, `App/KiriAI/` |
+| Change Ask AI | `KiriKit/Sources/KiriKit/AI/`, `AIAssistant.swift`, `AIPrompt.swift`, `AIModels.swift`, `AIFolder.swift`, `AIPane.swift`, `App/KiriAI/` |
 | Change or add a formatter | `KiriKit/Sources/KiriKit/Format/`, `EditorFormat.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Page/` |
 | Change where a double-click in the Markdown preview goes | `KiriMarkdown/MarkdownPlace.swift`, `KiriMarkdown/Page/preview.js`, `MarkdownPreview.swift` |

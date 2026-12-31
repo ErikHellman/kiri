@@ -19,7 +19,7 @@ public enum AIPlacement: String, CaseIterable, Sendable {
     /// as long as the document is all of it in other words (a translation),
     /// and something short is new: it goes to the caret, which is the top of
     /// a document that was just opened.
-    public static func guess(answer: String, document: String, instruction: String) -> AIPlacement {
+    public static func guess(answer: String, document: String, instruction: String, caret: Int = 0) -> AIPlacement {
         let old = words(document), new = words(answer)
         guard !old.isEmpty else { return .document }
         func lines(_ text: String) -> [Substring] { text.split(separator: "\n").filter { $0.contains(where: \.isLetter) } }
@@ -29,6 +29,10 @@ public enum AIPlacement: String, CaseIterable, Sendable {
         let asked = Set(words(instruction.lowercased()))
         if !asked.isDisjoint(with: ["end", "bottom", "append"]) { return .end }
         if !asked.isDisjoint(with: ["top", "beginning", "start"]) { return .top }
+        // Something to add that says other things than the document does. With
+        // the caret still at the start, nobody chose a place for it.
+        let known = Set(old), isNew = new.filter(known.contains).count * 2 < new.count
+        if isNew, !asked.isDisjoint(with: ["add", "insert"]) { return caret > 0 ? .caret : .end }
         let isShorter = Double(new.count) < Double(old.count) * 0.6 || !asked.isDisjoint(with: ["summary", "summarize", "summarise"])
         return isShorter ? .caret : .document
     }

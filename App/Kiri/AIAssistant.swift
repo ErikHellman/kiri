@@ -49,6 +49,8 @@ import Observation
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var limit: Task<Void, Never>?
     @ObservationIgnored private var askedMode = AIMode.off
+    /// The files that the review is about, when the model proposed changes itself.
+    private(set) var batch: AIBatch?
 
     deinit {
         work?.cancel()
@@ -72,6 +74,9 @@ import Observation
     var modelName: String {
         AISettings.shared.mode == .server ? AISettings.shared.server?.name ?? "No server yet" : "Apple’s model, on this Mac"
     }
+
+    /// The folder whose files the model can read, for the prompt.
+    var folderName: String? { AISettings.shared.mode == .server ? AIFolder.root(for: controller?.tab)?.lastPathComponent : nil }
 
     // MARK: Opening and closing
 
@@ -131,6 +136,7 @@ import Observation
         review = nil
         edit = nil
         placement = nil
+        batch = nil
         answer = ""
         progress = AIProgress()
     }
@@ -221,15 +227,20 @@ import Observation
             try? await Task.sleep(for: .seconds(seconds))
             if !Task.isCancelled { self?.fail(.tookTooLong) }
         }
-        let mode = askedMode
+        let mode = askedMode, tab = controller.tab
         work = Task { [weak self] in
             do {
-                let answer = try await Self.ask(request, mode: mode) { progress in
+                var folder: AIFolder?
+                if mode == .server, let tab, let root = AIFolder.root(for: tab) { folder = await AIFolder.make(root, for: tab) }
+                let outcome = try await Self.ask(request, mode: mode, in: folder) { progress in
                     guard let self, self.phase == .working, self.asked?.request == request else { return }
                     self.progress = progress
                 }
                 guard !Task.isCancelled else { return }
-                await self?.received(answer)
+                switch outcome {
+                case .text(let answer): await self?.received(answer)
+                case .changes(let changes): if let folder { self?.received(changes, in: folder) }
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.fail(error as? AIProblem ?? .other(error.localizedDescription))
@@ -237,15 +248,18 @@ import Observation
         }
     }
 
-    private static func ask(_ request: AIRequest, mode: AIMode, progress: @escaping @MainActor @Sendable (AIProgress) -> Void) async throws -> String {
+    private static func ask(_ request: AIRequest, mode: AIMode, in folder: AIFolder?,
+                            progress: @escaping @MainActor @Sendable (AIProgress) -> Void) async throws -> AIOutcome {
         #if DEBUG || KIRI_SELFTEST
-        if let modelForTests, mode == .apple { return try await modelForTests(request, progress) }
+        if let modelForTests, mode == .apple { return .text(try await modelForTests(request, progress)) }
         #endif
-        if mode == .apple { return try await AppleModelPlugin.ask(request, progress: progress) }
+        if mode == .apple { return .text(try await AppleModelPlugin.ask(request, progress: progress)) }
         let settings = AISettings.shared
         guard mode == .server, let server = settings.server, !settings.model.isEmpty else { throw AIProblem.noServer }
         let model = settings.model
-        return try await AIServerClient(address: server, key: await AIKeychain.key(for: server)).ask(request, model: model, progress: progress)
+        let client = AIServerClient(address: server, key: await AIKeychain.key(for: server))
+        if let folder { return try await client.ask(request, in: folder, model: model, progress: progress) }
+        return .text(try await client.ask(request, model: model, progress: progress))
     }
 
     #if DEBUG || KIRI_SELFTEST
@@ -263,9 +277,69 @@ import Observation
         }
         answer = text
         if asked.request.isWholeDocument {
-            placement = .guess(answer: text, document: asked.document, instruction: asked.request.instruction)
+            placement = .guess(answer: text, document: asked.document, instruction: asked.request.instruction, caret: asked.caret)
         }
         await lookAt()
+    }
+
+    // MARK: Several files
+
+    /// The model proposed changes itself: the first of them is looked at.
+    private func received(_ changes: [AIFileChange], in folder: AIFolder) {
+        guard let asked, !changes.isEmpty else { return }
+        look(at: AIBatch(changes, instruction: asked.request.instruction, folder: folder))
+    }
+
+    /// The review of `batch`'s file, in its own tab. This one's prompt goes.
+    private func look(at batch: AIBatch) {
+        guard !batch.isOfDocument else { return show(batch, mode: askedMode) }
+        let mode = askedMode
+        close(focusEditor: false)
+        instruction = ""
+        batch.open { [weak self] controller in
+            if let ai = controller?.model.ai { ai.show(batch, mode: mode) } else { self?.lost(batch) }
+        }
+    }
+
+    private func show(_ batch: AIBatch, mode: AIMode) {
+        guard let document = controller?.document, Self.canAsk(document) else { return lost(batch) }
+        limit?.cancel()
+        problem = nil
+        placement = nil
+        askedMode = mode
+        self.batch = batch
+        instruction = batch.instruction
+        phase = .working
+        // (The file changed since the model read it.)
+        guard document.text == batch.change.old else { return fail(.textChanged) }
+        let old = batch.change.old
+        answer = batch.change.new
+        asked = (AIRequest(instruction: batch.instruction, text: old, isWholeDocument: true), 0..<old.utf16.count, 0, old)
+        model?.overlayChanged()
+        work = Task { [weak self] in await self?.lookAt() }
+    }
+
+    /// The file can't be opened any more.
+    private func lost(_ batch: AIBatch) {
+        instruction = batch.instruction
+        phase = .working
+        self.batch = batch
+        fail(.other("“\(batch.change.path)” can’t be changed here."))
+    }
+
+    /// A review was answered: on to the next file, or the request is over.
+    private func done(_ isAccepted: Bool, with batch: AIBatch?) {
+        guard let batch else { return count(isAccepted ? "accepted" : "discarded") }
+        batch.answered(isAccepted)
+        if batch.next() { look(at: batch) } else { count(batch.accepted > 0 ? "accepted" : "discarded") }
+    }
+
+    /// No more of the files that are left. What was accepted stays.
+    func discardAll() {
+        guard phase == .review, let batch else { return }
+        close()
+        instruction = ""
+        count(batch.accepted > 0 ? "accepted" : "discarded")
     }
 
     /// The review of the answer at its place.
@@ -284,7 +358,7 @@ import Observation
         self.review = review
         let isFirst = phase != .review
         phase = .review
-        if isFirst { announce("Proposed change: \(review.summary). Return accepts it, Escape discards it.") }
+        if isFirst { announce("Proposed change\(batch?.place.map { ", " + $0.lowercased() } ?? ""): \(review.summary). Return accepts it, Escape discards it.") }
     }
 
     @concurrent private nonisolated static func review(
@@ -315,7 +389,7 @@ import Observation
     /// The person wants to say it another way.
     func askAgain() {
         guard phase == .review else { return }
-        count("discarded")
+        count(batch.map { $0.accepted > 0 } == true ? "accepted" : "discarded")
         backToPrompt()
     }
 
@@ -337,8 +411,9 @@ import Observation
 
     func discard() {
         guard phase == .review else { return }
-        count("discarded")
+        let batch = batch
         close()
+        done(false, with: batch)
     }
 
     func accept() {
@@ -347,7 +422,8 @@ import Observation
             NSSound.beep()
             return
         }
-        let isNew = placement != .document, length = answer.utf16.count, whole = asked.range
+        let batch = batch
+        let isNew = placement != .document && batch == nil, length = answer.utf16.count, whole = asked.range
         // (Closed first: the edit would end the review.)
         close()
         instruction = ""
@@ -364,8 +440,8 @@ import Observation
             : NSRange(location: whole.lowerBound, length: length)
         textView.setSelectedRange(new)
         textView.scrollRangeToVisible(new)
-        count("accepted")
         announce("The change is in the document.")
+        done(true, with: batch)
     }
 
     /// The document was edited: a request, or an answer to it, was about

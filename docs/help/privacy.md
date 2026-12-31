@@ -21,7 +21,7 @@ Open Settings ▸ Privacy. Crash reports and usage analytics each have a switch.
 
 Kiri never sends us your files, their names, paths or text. The reports have a random number, not your name.
 
-[Ask AI](ask-ai.md) can send text to your own server.
+[Ask AI](ask-ai.md) can send files to your own server.
 
 Feedback is sent only when you press Send, with your email address only if you type it.
 

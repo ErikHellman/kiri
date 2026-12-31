@@ -75,6 +75,7 @@ cd KiriKit && swift test
 | Format Document: the selection, the smallest edit, the caret, the text of a problem | `FormatRequestTests` |
 | Format Document: the rules of `.editorconfig` and Prettier, and their order | `FormatRulesTests` |
 | Ask AI: the notice, the request and its limits, the place of the answer, the review, the address of a server, its answers and errors | `AITests` |
+| Ask AI with tools: the conversation, search, read and propose, mistakes of the model, the limits, the files that it can see | `AIToolTests` |
 | Text zoom | `TextZoomScaleTests` |
 | Release notes | `ReleaseNotesTests` |
 | The resources of an app that is gone from its place | `ResourceBundleTests` |
@@ -412,6 +413,8 @@ No real model answers. A function answers in place of Apple's model, and a small
 - The whole document: new text at the caret and at the end, and a changed document that replaces only the lines that differ.
 - Problems: a refusal, the same text again, Escape during a request, an edit during a request, a preview.
 - The server: an answer in parts and at once, exactly what it gets, a wrong key, a wrong address, its own error, an answer that is cut, a redirect to another server, and a server that is off.
+- A folder with a repository: the model can search and read its files, but not hidden files, ignored files, large files, binary files, links that lead out, and paths outside of the folder. A server that refuses tools gets the text alone.
+- Changes of three files: the order, the tabs, Accept, Discard, Discard All, one undo in each file. Nothing goes to disk, and the model reads the text that is not saved.
 - The saved preferences do not change.
 
 ### `-KiriMultiCaretTest`
