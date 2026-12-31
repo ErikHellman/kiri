@@ -290,6 +290,13 @@ struct KiriCommands: Commands {
             Button(showsHex ? "Go to Offset…" : showsPDF ? "Go to Page…" : "Go to Line…") { editor?.goToLine.open() }
                 .keyboardShortcut(Keys.goToLine)
                 .disabled(editor == nil || showsMedia && !showsPDF)
+            // (Not there once the person has said no to it: Settings ▸ AI.)
+            if AISettings.shared.showsCommand {
+                Divider()
+                Button(AIAssistant.title) { editor?.ai.open() }
+                    .keyboardShortcut(Keys.askAI)
+                    .disabled(!editsText || !AIAssistant.canAsk(document))
+            }
         }
 
         // View. The size is the editor text's (and its line numbers'), not

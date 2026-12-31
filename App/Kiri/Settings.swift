@@ -78,6 +78,12 @@ enum Prefs {
     static let askDaysKey = "feedbackAskDays"
     static let askLastDayKey = "feedbackAskLastDay"
     static let askedKey = "feedbackAsked"
+    /// What Ask AI works with (`AISettings`, `AIMode`): absent until the
+    /// person has answered the notice at its first use. The address and the
+    /// model of their own server. (Its API key is in the Keychain.)
+    static let aiModeKey = "aiMode"
+    static let aiServerKey = "aiServer"
+    static let aiModelKey = "aiModel"
 
     /// Editor text size steps for ⌘+ / ⌘- (the interface keeps its size).
     static let textScales: [Double] = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2]
@@ -87,12 +93,13 @@ enum Prefs {
     static func smaller(_ s: Double) -> Double { textScales.last { $0 < s - 0.001 } ?? min(s, textScales[0]) }
 }
 
-/// Kiri ▸ Settings…, in two panes. General has seven groups: Appearance
+/// Kiri ▸ Settings…, in three panes. General has seven groups: Appearance
 /// (the color theme, light or dark), Editor (font, text size, wrapping,
 /// line numbers, the width of previews, indentation, reopening at launch,
 /// reopening subfolders), Motion, Default app (which files Finder opens in Kiri),
 /// Updates, Privacy (crash reports, analytics, what previews load from
-/// elsewhere, feedback) and the command line tool. Shortcuts has every command's key (`ShortcutsPane`).
+/// elsewhere, feedback) and the command line tool. Shortcuts has every command's key (`ShortcutsPane`),
+/// and AI what Ask AI works with (`AIPane`).
 struct SettingsView: View {
     static let windowID = "settings"
 
@@ -136,7 +143,7 @@ struct SettingsView: View {
         VStack(spacing: Honey.gap) {
             HoneySegmentedPicker(SettingsPane.allCases.map { (value: $0, label: $0.rawValue) }, selection: $navigation.pane)
                 .accessibilityLabel("Settings pane")
-                .help("⌘1 General, ⌘2 Shortcuts")
+                .help("⌘1 General, ⌘2 Shortcuts, ⌘3 AI")
             // Both panes stay laid out, the one not chosen hidden, so the
             // window keeps the General pane's size and nothing jumps.
             ZStack(alignment: .top) {
@@ -146,6 +153,8 @@ struct SettingsView: View {
                     ShortcutsPane(height: min(panelHeight, Self.tallestPanel))
                         .modifier(PaneVisibility(shown: navigation.pane == .shortcuts, motion: motion))
                 }
+                // (Not made before it is chosen: it loads Apple's model.)
+                if navigation.pane == .ai { AIPane().transition(.opacity) }
             }
         }
         // (The list of every command takes a while to make: the window
@@ -162,7 +171,7 @@ struct SettingsView: View {
         }
         .onDisappear { shortcuts.disappeared() }
         .onChange(of: navigation.pane) { _, pane in
-            Telemetry.screen(pane == .general ? "Settings" : "Settings Shortcuts")
+            Telemetry.screen(pane == .general ? "Settings" : "Settings " + pane.rawValue)
             shortcuts.cancel()
             // The keyboard goes where the pane is used from: the search.
             // Back in General nothing has it, as when the window opens.

@@ -11,6 +11,7 @@ schemes:
       targets:
         Kiri: all
         KiriVideo: all
+        KiriAI: all
     test:
       targets:
         - package: KiriKit/KiriKitTests

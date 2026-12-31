@@ -74,12 +74,15 @@ import SwiftUI
     let goToLine = GoToLineController()
     /// Marking a PDF's text, and its bar.
     let annotate = AnnotateController()
+    /// Ask AI: its prompt and its review.
+    let ai = AIAssistant()
 
     init() {
         find.model = self
         goToLine.model = self
         palette.model = self
         annotate.model = self
+        ai.model = self
     }
 
     /// A bar opened, closed or changed height: the editor keeps what it
@@ -89,7 +92,8 @@ import SwiftUI
         // commands, and is gone again; while a line is typed, the line
         // shows below it.)
         let height = find.isOpen ? FindBar.obstruction(replace: find.showsReplace)
-            : goToLine.isOpen ? CommandPalette.lineObstruction : annotate.isOpen ? annotate.obstruction : 0
+            : goToLine.isOpen ? CommandPalette.lineObstruction : annotate.isOpen ? annotate.obstruction
+            : ai.showsCard && ai.anchor == nil ? AIPrompt.obstruction : 0
         controller?.setTopObstruction(height)
         media?.pdf?.setTopObstruction(height)
     }
@@ -456,6 +460,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             // (The card was beside a line that has moved.)
             self?.blame?.hideCard()
             self?.gitChanges?.layoutChanged()
+            self?.model.ai.layoutChanged()
             self?.positionChanged()
             self?.tab?.scrollSync.textMoved(byHand: false)
         }
@@ -484,6 +489,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         // Carets are of the text that goes.
         textView.carets.leave()
         endFormatting()
+        model.ai.close(focusEditor: false)
         // An indentation picked, or given by a folder, was the other file's.
         if self.document !== document { model.indentation = Indentation(setting: Prefs.indent) }
         if let old = self.document, old !== document, old.editor === self { old.editor = nil }
@@ -683,6 +689,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         // question for feedback.
         WhatsNew.shared.edited(model)
         FeedbackAsk.shared.edited(model)
+        model.ai.edited()
         // The first-run hint goes with the first character and stays gone.
         if untouched {
             untouched = false
@@ -834,6 +841,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         container?.gutter.currentLine = line
         container?.blameGutter.currentLine = line
         textView.highlightsCurrentLine = sel.length == 0
+        model.ai.selectionChanged()
     }
 
     // MARK: Commands

@@ -2,12 +2,18 @@ import AppKit
 import KiriKit
 import SwiftUI
 
-/// Settings' two panes: everything else, and the keys.
+/// Settings' panes: everything else, the keys, and Ask AI.
 enum SettingsPane: String, CaseIterable, Sendable {
-    case general = "General", shortcuts = "Shortcuts"
+    case general = "General", shortcuts = "Shortcuts", ai = "AI"
 
-    /// ⌘1 and ⌘2 in the Settings window.
-    var number: Int { self == .general ? 1 : 2 }
+    /// ⌘1, ⌘2 and ⌘3 in the Settings window.
+    var number: Int {
+        switch self {
+        case .general: 1
+        case .shortcuts: 2
+        case .ai: 3
+        }
+    }
 }
 
 /// Which pane Settings shows, so other windows can open it at one
@@ -18,7 +24,7 @@ enum SettingsPane: String, CaseIterable, Sendable {
     var pane: SettingsPane = {
         #if DEBUG || KIRI_SELFTEST
         // Pictures: -KiriSettingsPane shortcuts.
-        if let raw = UserDefaults.standard.string(forKey: "KiriSettingsPane"), let pane = SettingsPane(rawValue: raw.capitalized) {
+        if let raw = UserDefaults.standard.string(forKey: "KiriSettingsPane"), let pane = SettingsPane.allCases.first(where: { $0.rawValue.lowercased() == raw }) {
             return pane
         }
         #endif
@@ -342,14 +348,15 @@ enum SettingsPane: String, CaseIterable, Sendable {
             press(KeyCombo.candidates(event))
             return nil
         }
-        // ⌘1, ⌘2 and ⌃⇥ go from pane to pane.
+        // ⌘1, ⌘2, ⌘3 and ⌃⇥ go from pane to pane.
         if flags == .command, let n = Int(event.charactersIgnoringModifiers ?? ""),
            let pane = SettingsPane.allCases.first(where: { $0.number == n }) {
             navigation.pane = pane
             return nil
         }
         if event.keyCode == 48, flags.subtracting(.shift) == .control {
-            navigation.pane = navigation.pane == .general ? .shortcuts : .general
+            let panes = SettingsPane.allCases, at = panes.firstIndex(of: navigation.pane) ?? 0
+            navigation.pane = panes[(at + (flags.contains(.shift) ? panes.count - 1 : 1)) % panes.count]
             return nil
         }
         guard navigation.pane == .shortcuts, flags.isEmpty else { return event }
