@@ -311,9 +311,12 @@ Kiri does not format these, and says so: JSON Lines, YAML templates with `{{ }}`
 | JSON, YAML, Terraform, OpenTofu, HCL | Word, value, key with its value, all entries, the object or list with its brackets, each outer level, document |
 | Comments in code | Word, sentence, comment, then the code around it |
 | Strings in code | Word, the text in the quotes, the text with the quotes, then the code around it |
-| Other formats, and files that are too large for the syntax tree (10 MB) | Word, line, document |
+| TOML, INI | Word, the text in quotes or brackets, line, section, document |
+| XML | Word, the text in quotes or brackets, line, the content of the element, the element with its tags, each outer element, document |
+| Other formats, such as Ruby and Makefiles, and files that are too large for the syntax tree (10 MB) | Word, the text in quotes or brackets, line, the indented block, the block with the line above it, document |
 
-- The text in quotes or brackets is one step before the text with them.
+- The text in quotes or brackets is one step before the text with them. In Markdown this includes the text and the address of a link, and inline code.
+- In a file without a syntax tree, quotes, brackets, blocks, sections and elements are steps only if they end less than about 1 million characters from the selection.
 - Line comments (`//`, `#`) directly one below the other are one comment. A sentence can go over more than one of these lines. An empty comment line, a tag such as `@param` and a list item end it.
 - Where a file has a syntax error, the line is also a step.
 - Shrink Selection does nothing after you select text by hand. After an edit, or a new selection by mouse or key, Expand Selection starts again from there.

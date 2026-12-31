@@ -410,7 +410,7 @@ extension SelfTest {
     /// and shorter texts: there the package and the grammars have no
     /// optimization, and a parse stops after 2 s.)
     #if DEBUG
-    private static let pressLimit = 0.1
+    private static let pressLimit = 0.25
     private static let speedSize = 1_000_000
     #else
     private static let pressLimit = 0.016

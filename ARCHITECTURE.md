@@ -110,7 +110,7 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `SelectionSteps` (the word, sentence, comment, paragraph and lines around a selection, and the way back for Shrink Selection), `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `MarkdownEmphasis` (Bold and Italic, and the marks of a paragraph), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
+| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `SelectionSteps` (the word, sentence, comment, paragraph, lines, quotes, brackets, indented block, section and XML element around a selection, and the way back for Shrink Selection), `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `MarkdownEmphasis` (Bold and Italic, and the marks of a paragraph), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
 | Format Document (`Format/`) | `TextFormatter` (the protocol, `TextFormatters` with one formatter for each language, `FormatRequest`: one run, `FormatProblem`), `FormatRules` (the rules of the folder), `JSONFormatter`, `YAMLParser`, `YAMLFormatter`, `TOMLFormatter`, `XMLFormatter`, `MarkdownBlocks`, `MarkdownFormatter` |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
@@ -469,6 +469,10 @@ The effects are Core Animation layers above or below the text. They never change
 | `SelectionSteps` (KiriKit) | The word and the sentence | All files. A sentence only in plain text, Markdown and comments |
 | `SelectionSteps` | All of a comment. For a grammar, each line of a `//` comment is a separate node | Comments in a file with a grammar |
 | `SelectionSteps` | The paragraph in plain text and Markdown, the lines in other files | A file without a current tree. The line also where the parser failed (`SyntaxStep.needsLine`) |
+| `SelectionSteps.pairs` (`SelectionStructure.swift`) | The text in quotes and brackets, without and with the marks | A file without a current tree, and the paragraph in Markdown: `[text]`, `(url)` and inline code are no nodes in its tree |
+| `SelectionSteps.indentation` | The lines that are indented as much as the selection or more, then the same with the line above that is indented less | A file without a current tree, except plain text, Markdown and XML |
+| `SelectionSteps.section` | A `[name]` line and the lines up to the next one | TOML and INI |
+| `SelectionSteps.elements` | The content of an element, then the element with its tags | XML |
 | The length of the text | All of the text | All files |
 
 - The tree is the one that the colors come from. A press starts no parse, copies no text and keeps no cache. Thus the feature has no cost while the user types, scrolls or moves the caret.
@@ -476,6 +480,7 @@ The effects are Core Animation layers above or below the text. They never change
 - **Rule: go down from the root one time with a cursor. Never use `Node.parent` in a loop.** Each call of `parent` starts at the root again, so a deep file takes seconds.
 - The queries for the colors tell which node is a comment or a string. They run under the nearest nodes and only near the start of the selection. Over all of a large selection they take seconds.
 - `SelectionSteps` reads the text in blocks, and only up to `proseLimit` to each side. A paragraph without an end in that distance is no step. Kiri then takes the line.
+- The rules in `SelectionStructure.swift` know no language. They read up to `pairLimit` to each side. A bracket, a block, a section or an element without an end in that distance is no step. Quotes end on their line, and a bracket in quotes does not count.
 - An edit, or a selection that comes from another place, clears the way back.
 - macOS copies each new selection two times. Thus the press that selects all of a very large text takes as long as Select All.
 
@@ -1097,8 +1102,10 @@ These values are in the code. Search for the name before you change one, and cor
 | Text that Kiri reads to find the indentation | 65,536 UTF-16 units or 200 indented lines | `IndentStyle` |
 | Indentation again after typing stops | 0.3 s | `EditorController` |
 | Text to each side of the selection where Expand Selection looks for the end of a word, a sentence or a paragraph | 262,144 UTF-16 units | `SelectionSteps` |
+| Text to each side of the selection where Expand Selection looks for the ends of brackets, an indented block, a section or an element | 1,048,576 UTF-16 units | `SelectionSteps.pairLimit` |
 | Expand Selection waits for the parse of an edit | 0.2 s | `EditorSelection` |
 | One press of Expand Selection: 10 MB of JSON or Markdown / JSON with 20,000 levels / a log of 100 MB | about 0.1 ms / 5 ms / 0.3 ms | measured |
+| One press of Expand Selection without a tree: 10 MB of TOML, XML or Ruby, or 12 MB of JSON | 7 to 8 ms | measured |
 | Expand Selection or Select All selects all of a text of 100 MB | about 0.1 s | macOS, measured |
 | Largest text that folds. Above it, a text folds again below 95% of the limits | 10,000 lines and 1,000,000 UTF-16 units | `EditorFolding` |
 | Parts that can fold, found again after typing stops / at once for a command, up to | 0.3 s / 300,000 UTF-16 units | `EditorFolding` |
@@ -1200,7 +1207,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the folder sidebar | `FolderSidebar.swift`, `SidebarRows.swift`, `FolderGit.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the folding, or add a format to it | `FoldRegion.swift`, `FoldedText.swift`, `EditorFolding.swift` |
-| Change what Expand Selection selects | `SyntaxSteps.swift`, `SelectionSteps.swift`, `EditorSelection.swift` |
+| Change what Expand Selection selects | `SyntaxSteps.swift`, `SelectionSteps.swift`, `SelectionStructure.swift`, `EditorSelection.swift` |
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change Bold and Italic in Markdown | `MarkdownEmphasis.swift`, `EditorView.swift`, `EditorCarets.swift` |
