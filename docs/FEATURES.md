@@ -218,6 +218,18 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 - Kiri does not change the numbers of the items below. The preview shows the correct numbers.
 - Settings ▸ Editor ▸ Smart Markdown turns all of this off.
 
+**Bold and italic in Markdown**
+
+Format ▸ Bold (⌘B) writes `**` and Format ▸ Italic (⌘I) writes `*`. The commands are on only for a Markdown text that shows and that you can edit. They do not depend on Smart Markdown.
+
+- With a selection, the marks go around it, and the text stays selected. Spaces at its ends stay outside the marks.
+- Without a selection, the marks go around the word of the caret. In no word, the key writes both marks with the caret between them, and the same key removes them again.
+- If the text is already bold or italic, the key removes the marks. This also works for a part of a longer bold text: the marks of the whole bold text go. `__` and `_` are marks too. Each key removes only its own marks, so ⌘I changes `***both***` to `**both**`.
+- With a selection over several lines, each line gets its own marks after its bullet, number, `>` or `#`. In a table, each cell does. Empty lines stay as they are. If only some of the lines are bold, the others also become bold.
+- If a selection holds only a part of some marked text, the new marks go around all of it, because marks cannot cross.
+- Nothing changes in a code block, in code in a line, in a tag and in the address of a link. A link to a note (`[[Note]]`) gets the marks around it.
+- One press is one undo. With several carets, each caret changes its own word or selection.
+
 **Headings in Markdown**
 
 - The `#`, `##` and `###` headings are larger than the text. The `#` marks have the size of their heading.
@@ -420,6 +432,10 @@ Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃�
 - Front matter shows as a table at the top: YAML between `---` lines, or TOML between `+++` lines.
 - ```` ```mermaid ```` blocks become diagrams in the colors of the theme. Mermaid is part of the app. It loads only when a file has a diagram.
 - When you switch, Kiri keeps your position in the file.
+- Double-click a word in the preview of a Markdown file to go to it in the text. If only the preview shows, Kiri switches to the text first. Beside the preview, the text scrolls only if the word is not in sight.
+  - The caret goes to the start of the word, and the text gets the keyboard.
+  - In front matter, the caret goes to line 1. In HTML of the file, it goes to the block before it.
+  - A double-click on a link, a button, a task box, a picture or a diagram does not do this.
 - `[[Note]]` is a link to a note. See [Links to notes](#links-to-notes).
 - Settings ▸ Editor ▸ Preview width sets the width of the column. Standard is easy to read. Wide uses 75% of the panel, and Full uses all of it. In a narrow panel, all three look the same. The setting also applies to calendars and mails.
 

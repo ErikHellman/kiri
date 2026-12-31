@@ -13,8 +13,11 @@ import UniformTypeIdentifiers
 enum KeptCopies {
     static let key = "KiriKeptCopies"
 
-    /// What a recovery copy says of itself, in an extended attribute.
-    struct Stamp: Codable, Equatable {
+    /// What a recovery copy says of itself, in an extended attribute: whose
+    /// it is, and which version of the file its changes are to. It is put
+    /// there as the copy is written, off the main thread for a file on a
+    /// slow disk (`KiriDocument.writeSafely`).
+    nonisolated struct Stamp: Codable, Equatable {
         /// The bundle identifier of the app that wrote it.
         var app: String
         /// The document's file as it was read or saved last: a file that
@@ -217,12 +220,6 @@ enum KeptCopies {
 }
 
 extension KiriDocument {
-    /// Says on a recovery copy that was just written whose it is, and which
-    /// version of the file its changes are to.
-    func stampRecoveryCopy(_ copy: URL) {
-        KeptCopies.Stamp(of: fileURL, modified: fileModificationDate).put(on: copy)
-    }
-
     /// The document was read from its recovery copy. AppKit takes the file
     /// for the version it was read from, whatever was done to it since; the
     /// copy knows better, and AppKit's question at the next Save follows.

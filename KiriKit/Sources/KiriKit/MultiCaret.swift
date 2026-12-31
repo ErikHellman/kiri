@@ -229,6 +229,23 @@ public struct MultiCaret: Equatable, Sendable {
         return Change(edits: TextEdits(edits), carets: after)
     }
 
+    /// Edits around the carets, of which they stay where they are in the
+    /// text: `edits` for all of them, down the text, and for each caret (by
+    /// its id) what gives its two ends after them.
+    func keeping(_ edits: [TextEdit], selection: (Caret, TextEdits) -> Range<Int>) -> Change? {
+        guard !edits.isEmpty else { return nil }
+        let all = TextEdits(edits)
+        var after = self
+        for i in carets.indices {
+            let backward = carets[i].head < carets[i].anchor, range = selection(carets[i], all)
+            after.carets[i].anchor = backward ? range.upperBound : range.lowerBound
+            after.carets[i].head = backward ? range.lowerBound : range.upperBound
+            after.carets[i].wanted = nil
+        }
+        after.merge()
+        return Change(edits: all, carets: after)
+    }
+
     /// Deletes every caret's selection, or where it has none `range`.
     public func deleting(_ range: (Caret) -> Range<Int>) -> Change? {
         replacing(with: [""]) { $0.isEmpty ? range($0) : $0.range }

@@ -18,8 +18,8 @@ public final class MarkdownEditing {
     /// as being in no code block: to look would take too long for a key.
     public static let codeLimit = 256 * 1024
 
-    private let text: NSString
-    private let lines: LineIndex
+    let text: NSString
+    let lines: LineIndex
     /// The fenced code block that is open at the start of `scanned`. Carets
     /// down the text go on from there.
     private var fence: (mark: unichar, count: Int)?
@@ -103,7 +103,7 @@ public final class MarkdownEditing {
         }
     }
 
-    private static func isBlank(_ unit: unichar) -> Bool { unit == 0x20 || unit == 0x09 }
+    static func isBlank(_ unit: unichar) -> Bool { unit == 0x20 || unit == 0x09 }
 
     private static func column(after blanks: Slice<UnsafeMutableBufferPointer<unichar>>, from start: Int) -> Int {
         blanks.reduce(start) { $1 == 0x09 ? ($0 / 4 + 1) * 4 : $0 + 1 }
