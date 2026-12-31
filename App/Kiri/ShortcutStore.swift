@@ -10,7 +10,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case new, newTab, open, openFolder, openRemote, goToFile, close, closeWindow, closeAll, save, saveAs, revertToSaved, print
     case find, findAndReplace, findNext, findPrevious, useSelectionForFind, jumpToSelection
     case makeUpperCase, makeLowerCase, capitalize, goToLine
-    case multiLineEditing, addCaretAbove, addCaretBelow, askAI
+    case expandSelection, shrinkSelection, multiLineEditing, addCaretAbove, addCaretBelow, askAI
     case palette, toggleSidebar, focusSidebar, refreshFolder, bigger, smaller, actualSize, wrapLines, lineNumbers, markdownPreview, openInBrowser
     case hex, enableHexEditing
     case followFile
@@ -76,6 +76,8 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .makeLowerCase: Info(title: "Make Lower Case", menu: .edit, submenu: "Transformations")
         case .capitalize: Info(title: "Capitalize", menu: .edit, submenu: "Transformations")
         case .goToLine: Info(title: "Go to Line…", menu: .edit, menuTitles: ["Go to Line…", "Go to Page…", "Go to Offset…"], keywords: "jump number page offset")
+        case .expandSelection: Info(title: KiriCommands.expandSelectionTitle, menu: .edit, keywords: "select more grow word sentence paragraph block function structure syntax smart")
+        case .shrinkSelection: Info(title: KiriCommands.shrinkSelectionTitle, menu: .edit, keywords: "select less reduce smaller smart")
         case .multiLineEditing: Info(title: KiriCommands.multiLineTitle, menu: .edit, keywords: "multiple cursors carets column block select")
         case .addCaretAbove: Info(title: KiriCommands.addCaretAboveTitle, menu: .edit, keywords: "multiple cursors multi-line column")
         case .addCaretBelow: Info(title: KiriCommands.addCaretBelowTitle, menu: .edit, keywords: "multiple cursors multi-line column")
@@ -164,6 +166,9 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         .useSelectionForFind: KeyCombo("e", .command),
         .jumpToSelection: KeyCombo("j", .command),
         .goToLine: KeyCombo("l", .command),
+        // Xcode's keys for the same.
+        .expandSelection: KeyCombo(.right, [.control, .command]),
+        .shrinkSelection: KeyCombo(.left, [.control, .command]),
         // M for multi-line, with the Control of the other "how this
         // document behaves" keys; Xcode's and Sublime's keys for a caret more.
         .multiLineEditing: KeyCombo("m", [.control, .command]),

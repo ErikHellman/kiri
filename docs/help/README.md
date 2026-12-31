@@ -41,6 +41,7 @@ The articles of the help in Kiri (Help ▸ Kiri Help). This list gives the secti
 - [Find with regular expressions](regex.md)
 - [Go to a line, a page or an offset](go-to-line.md)
 - [Move and select with the keyboard](move.md)
+- [Select more or less text](select-more.md)
 - [Edit many lines at once](multi-caret.md)
 - [Indent lines and use tabs or spaces](indent.md)
 - [Comment lines of code](comment.md)

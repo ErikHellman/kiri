@@ -440,6 +440,10 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private(set) var gitChanges: EditorChanges?
     /// Code folding (`attach`).
     private(set) var folding: EditorFolding?
+    /// Expand Selection and Shrink Selection.
+    private(set) lazy var selection = EditorSelection(controller: self)
+    /// The parse of the text, for the parts that Expand Selection selects.
+    var syntax: SyntaxHighlighter? { highlighter }
 
     func attach(_ view: EditorContainerView) {
         container = view
@@ -651,6 +655,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
                 gitChanges?.edited()
             }
             highlighter?.lastEdit = editedRange
+            selection.textEdited()
             textView?.carets.textEdited(old: old, newLength: editedRange.length)
             model.find.textEdited(old: old, newLength: editedRange.length)
         }
@@ -808,6 +813,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     func textViewDidChangeSelection(_ notification: Notification) {
         if !restoringSelection, !loading { pendingPosition = nil }
         folding?.selectionChanged()
+        selection.selectionChanged()
         blame?.caretMoved()
         // (A text that is being loaded moves the selection about: `load`
         // says where the caret is, once, at its end.)
@@ -851,9 +857,20 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     func toggleMultiLine() { if canEditText { textView?.carets.toggleMode() } }
     func addCaret(_ step: MultiCaret.Step) { if canEditText { textView?.carets.add(step) } }
 
+    /// The tab shows its text to edit: no large file, no picture, no preview.
     private var canEditText: Bool {
         guard let tab else { return false }
         return tab.document.holdsText && !tab.showsTextPreview
+    }
+
+    /// Edit ▸ Expand Selection and Shrink Selection.
+    func expandSelection() { selection.expand() }
+    func shrinkSelection() { selection.shrink() }
+
+    /// Not with several carets, and not while an input method composes.
+    var canSelectBySteps: Bool {
+        guard canEditText, let textView else { return false }
+        return textView.carets.several == nil && textView.selectedRanges.count == 1 && !textView.hasMarkedText()
     }
 
     /// Wraps long lines at the editor's edge, or scrolls sideways.

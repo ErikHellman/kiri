@@ -62,6 +62,7 @@ final class SyntaxHighlighter {
         lastActivity = .now
         clearColors()
         loadingGrammar = false
+        waiting = []
         guard length <= Self.treeSitterLimit, SyntaxGrammar.supportedIDs.contains(language.id) else {
             setNeedsHighlight()
             return
@@ -82,6 +83,7 @@ final class SyntaxHighlighter {
                     self.pendingEdits = []
                     self.startParseIfNeeded(force: true)
                     self.setNeedsHighlight()
+                    self.parseEnded()
                 }
             }
         }
@@ -134,6 +136,29 @@ final class SyntaxHighlighter {
 
     // MARK: Parsing
 
+    /// The parse of the text as it is now. Nil while a parse runs, without a
+    /// grammar, and after a parse that failed.
+    var currentSnapshot: SyntaxSnapshot? { snapshotVersion == version ? snapshot : nil }
+
+    /// A parse of the text as it is now is on its way.
+    var isParsing: Bool {
+        loadingGrammar || parser != nil && snapshotVersion != version && (parsing || !pendingEdits.isEmpty)
+    }
+
+    /// Who waits for the parse that is on its way.
+    private var waiting: [() -> Void] = []
+
+    /// Calls `done` one time on the main thread, when no parse is on its way
+    /// any more. (Not after a change of the language: that text is another one.)
+    func whenParsed(_ done: @escaping () -> Void) { waiting.append(done) }
+
+    private func parseEnded() {
+        guard !isParsing, !waiting.isEmpty else { return }
+        let done = waiting
+        waiting = []
+        for call in done { call() }
+    }
+
     private func startParseIfNeeded(force: Bool = false) {
         guard let parser, !parsing, force || !pendingEdits.isEmpty, let storage = textView?.textStorage else { return }
         // Parse an immutable copy; later edits queue up for the next round.
@@ -165,6 +190,7 @@ final class SyntaxHighlighter {
                     }
                     if !self.pendingEdits.isEmpty { self.startParseIfNeeded() }
                     self.setNeedsHighlight()
+                    self.parseEnded()
                 }
             }
         }

@@ -304,6 +304,24 @@ enum SelfTest {
             }
             return
         }
+        // -KiriSelectionTest YES: Expand and Shrink Selection's checks alone
+        // (`SelectionSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriSelectionTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the selection checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    if UserDefaults.standard.string(forKey: "KiriSelectionFile") == nil { await selectionStage(window) }
+                    await selectionSpeedStage()
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE selection")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriPositionTest YES: the kept file positions' checks alone
         // (part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriPositionTest"), !started {
@@ -2649,6 +2667,7 @@ enum SelfTest {
                         await markdownEditingStage(window)
                         await formatStage(window)
                         await multiCaretStage(window)
+                        await selectionStage(window)
                         await manyFiles(window)
                         await crowdedStrip(window)
                         await startHintStage(window)

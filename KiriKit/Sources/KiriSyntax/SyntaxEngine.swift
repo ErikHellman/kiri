@@ -147,8 +147,14 @@ public struct SyntaxSnapshot: @unchecked Sendable {
 
     /// The spans, and the `#` headings of Markdown for their size.
     public func look(in range: Range<Int>) -> (spans: [SyntaxSpan], headings: [HeadingSpan]) {
+        tree.rootNode.map { look(in: range, under: $0) } ?? ([], [])
+    }
+
+    /// The same, but only of `root` and the nodes in it. (The highlight query
+    /// goes through all nodes from its root to the range.)
+    func look(in range: Range<Int>, under root: Node) -> (spans: [SyntaxSpan], headings: [HeadingSpan]) {
         let clamped = max(0, range.lowerBound)..<min(text.length, range.upperBound)
-        guard !clamped.isEmpty, let root = tree.rootNode else { return ([], []) }
+        guard !clamped.isEmpty else { return ([], []) }
         var headings: [HeadingSpan] = []
         var captures = Self.captures(of: grammar.highlights, root: root, tree: tree, text: text, range: clamped, headings: &headings)
         if let inline = grammar.inline, let nodes = grammar.inlineNodes {
