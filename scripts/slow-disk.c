@@ -1,8 +1,10 @@
 // A slow disk for a self-test (scripts/test-slow-disk.sh): a library that is
 // loaded into Kiri (DYLD_INSERT_LIBRARIES) and holds up each call that asks
 // the disk about a file in a folder named "kiri-slow-disk-…". It counts the
-// calls of the main thread. With KIRI_SLOW_DISK_LOG=1 it prints where each of
+// calls of the main thread, and those that Kiri's own code asked for (the
+// nearest code of an app in the stack is Kiri's, not AppKit's). With KIRI_SLOW_DISK_LOG=1 it prints where each of
 // them came from.
+#include <dlfcn.h>
 #include <execinfo.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -20,23 +22,39 @@
 
 static atomic_int delay = 0;
 static atomic_int calls = 0;
+static atomic_int own = 0;
 
 // Called by the self-test, which finds them by name.
 __attribute__((visibility("default"))) void kiri_slow_disk_set(int milliseconds) {
   atomic_store(&delay, milliseconds);
   atomic_store(&calls, 0);
+  atomic_store(&own, 0);
 }
 __attribute__((visibility("default"))) int kiri_slow_disk_main_calls(void) { return atomic_load(&calls); }
+
+__attribute__((visibility("default"))) int kiri_slow_disk_own_calls(void) { return atomic_load(&own); }
+
+// Whether Kiri asked, and not AppKit for itself.
+static int is_own(void *const *stack, int count) {
+  for (int i = 0; i < count; i++) {
+    Dl_info info;
+    if (dladdr(stack[i], &info) == 0 || info.dli_fname == NULL) continue;
+    if (strstr(info.dli_fname, "/AppKit.framework/") != NULL) return 0;
+    if (strstr(info.dli_fname, "/Kiri.app/") != NULL) return 1;
+  }
+  return 0;
+}
 
 static void hold(const char *name, const char *path) {
   int ms = atomic_load(&delay);
   if (ms == 0 || path == NULL || strstr(path, "kiri-slow-disk-") == NULL) return;
   if (pthread_main_np()) {
     atomic_fetch_add(&calls, 1);
+    void *stack[40];
+    int count = backtrace(stack, 40), kiri = is_own(stack + 2, count - 2);
+    if (kiri) atomic_fetch_add(&own, 1);
     if (getenv("KIRI_SLOW_DISK_LOG")) {
-      void *stack[40];
-      int count = backtrace(stack, 40);
-      fprintf(stderr, "SLOWDISK main %s %s\n", name, strrchr(path, '/'));
+      fprintf(stderr, "SLOWDISK main %s %s%s\n", name, strrchr(path, '/'), kiri ? " (Kiri)" : "");
       backtrace_symbols_fd(stack + 2, count - 2, STDERR_FILENO);
     }
   }

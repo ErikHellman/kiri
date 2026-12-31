@@ -413,7 +413,7 @@ extension SelfTest {
     }
 
     /// One key press, to this window only.
-    private static func pressKey(_ key: String, in window: NSWindow?) {
+    static func pressKey(_ key: String, in window: NSWindow?) {
         guard let window else { return }
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

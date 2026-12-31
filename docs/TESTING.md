@@ -430,10 +430,13 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 
 ### `-KiriSlowDiskTest`
 
-Run it with `scripts/test-slow-disk.sh <path of Kiri.app>`. The script builds a library (`scripts/slow-disk.c`) and loads it into Kiri. The library holds up each question about the test's files for 0.3 s, and counts the questions of the main thread. Build Kiri with `ENABLE_HARDENED_RUNTIME=NO`, or macOS does not load the library. `KIRI_SLOW_DISK_LOG=1` prints the stack of each question.
+Run it with `scripts/test-slow-disk.sh <path of Kiri.app>`. The script builds a library (`scripts/slow-disk.c`) and loads it into Kiri. The library holds up each question about the test's files for 0.3 s. It counts the questions of the main thread, and separately those that Kiri's own code asks. Build Kiri with `ENABLE_HARDENED_RUNTIME=NO`, or macOS does not load the library. `KIRI_SLOW_DISK_LOG=1` prints the stack of each question. `-KiriSlowDiskFolder <folder>` puts the files of the test in another folder, for example on a network volume.
 
-- Another tab, a move of the caret and news of a file that did not change ask the disk nothing on the main thread. Kiri still reloads a file that did change.
-- After a slow save, the next save holds the main thread for less than half of that time. The file has the text of the moment of the save. What is typed during the save stays an unsaved change.
+- Another tab and a move of the caret ask the disk nothing on the main thread.
+- News of a file that did not change makes only AppKit ask: at most 8 questions. Kiri still reloads a file that did change.
+- After a slow save, the next save holds the main thread for less than half of that time, and only for the questions of AppKit. The file has the text of the moment of the save. A key that is pressed during the save makes an unsaved change.
+- A recovery copy is written in the background, and only AppKit asks the disk on the main thread. A key that is pressed at any moment of a copy or a save is in it, or stays to be written.
+- During slow saves: undo and redo, a second save, Save As and closing the tab lose no text. A tab that is closed during a save asks only about text that is typed after the start of the save. A save that fails leaves the file and the changes. The file keeps its permissions and extended attributes.
 - A save by Kiri does not reload the file. The undo steps stay.
 
 ### `-KiriLongTextTest`

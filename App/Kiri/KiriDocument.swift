@@ -68,9 +68,9 @@ extension UTType {
     override nonisolated class func canConcurrentlyReadDocuments(ofType typeName: String) -> Bool { false }
     override func canAsynchronouslyWrite(to url: URL, ofType typeName: String,
                                          for saveOperation: NSDocument.SaveOperationType) -> Bool {
-        // (A recovery copy is on the disk of this Mac.)
-        let isSlow = isOnSlowDisk && saveOperation != .autosaveElsewhereOperation
-        let isOffMain = holdsText && remote == nil && (isSlow || textLength >= Self.backgroundSaveLength)
+        // (Also a recovery copy, which is on the disk of this Mac: it gets the
+        // attributes of the file, which AppKit asks for.)
+        let isOffMain = holdsText && remote == nil && (isOnSlowDisk || textLength >= Self.backgroundSaveLength)
         // AppKit asks this on the main thread as it starts to write.
         if isOffMain { endTyping() }
         changesInSave = isOffMain ? (super.changeCountToken(for: saveOperation), saveOperation) : nil
@@ -79,7 +79,12 @@ extension UTType {
 
     /// The file is on a disk that can take seconds to answer: a network
     /// volume, or one where a save has been slow (`slowSave`).
-    @ObservationIgnored private(set) var isOnSlowDisk = false
+    @ObservationIgnored private(set) var isOnSlowDisk = false {
+        didSet {
+            bookmark = nil
+            if isOnSlowDisk { keepBookmark() }
+        }
+    }
     /// A save that held the main thread for this long is the last one there.
     private static let slowSave: TimeInterval = 0.5
 
@@ -93,6 +98,28 @@ extension UTType {
             isOnSlowDisk = true
         }
     }
+
+    /// What `TabRestoration` finds the file by at the next launch, also if it
+    /// was moved. It asks the disk many questions, for each tab of a window
+    /// again and again, so on a slow disk it is made off the main thread:
+    /// when Kiri finds that the disk is slow, and after each save.
+    /// Empty until it is there, or if it can't be made: the path is kept too.
+    var fileBookmark: Data {
+        guard isOnSlowDisk else { return (try? fileURL?.bookmarkData()) ?? Data() }
+        return bookmark ?? Data()
+    }
+    @ObservationIgnored private var bookmark: Data?
+
+    private func keepBookmark() {
+        guard let url = location else { return }
+        Task(priority: .utility) { [weak self] in
+            let data = await Self.bookmark(of: url)
+            guard let self, location == url, isOnSlowDisk else { return }
+            bookmark = data
+        }
+    }
+
+    @concurrent private nonisolated static func bookmark(of url: URL) async -> Data? { try? url.bookmarkData() }
 
     @concurrent private nonisolated static func isOnLocalVolume(_ url: URL) async -> Bool {
         (try? url.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal ?? true
@@ -707,15 +734,18 @@ extension UTType {
     /// (`changesInSave`). Here, and not in `write`: before that AppKit makes
     /// a folder beside the file, which takes seconds on a slow disk.
     override nonisolated func writeSafely(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType) throws {
+        let isRecoveryCopy = saveOperation == .autosaveElsewhereOperation
         guard !Thread.isMainThread else {
             try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
+            if isRecoveryCopy { MainActor.assumeIsolated { KeptCopies.Stamp(of: fileURL, modified: fileModificationDate).put(on: url) } }
             return
         }
-        let file = withMainHeld { contents() }
+        let (file, original, modified) = withMainHeld { (contents(), fileURL, fileModificationDate) }
         unblockUserInteraction()
         try Self.$textInSave.withValue(file) {
             try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
         }
+        if isRecoveryCopy { KeptCopies.Stamp(of: original, modified: modified).put(on: url) }
     }
 
     private nonisolated func writeOffMain(to url: URL, isRecoveryCopy: Bool) throws {
@@ -775,14 +805,20 @@ extension UTType {
                     self.changesInSave = nil
                     if self.changedInSave {
                         self.changedInSave = false
-                        DispatchQueue.main.async { [weak self] in self?.reloadIfChangedOnDisk() }
+                        DispatchQueue.main.async { self.reloadIfChangedOnDisk() }
+                    }
+                    if !self.closing.isEmpty {
+                        let closing = self.closing
+                        self.closing = []
+                        DispatchQueue.main.async { closing.forEach { $0() } }
                     }
                 }
             }
-            if error == nil, saveOperation == .autosaveElsewhereOperation { MainActor.assumeIsolated { self.stampRecoveryCopy(url) } }
             if error == nil, saveOperation != .autosaveElsewhereOperation {
                 MainActor.assumeIsolated {
                     PreviewTabs.keep(self)
+                    // (A save puts another file in the place of the old one.)
+                    if self.isOnSlowDisk { self.keepBookmark() }
                     self.pdf?.saved()
                     self.mediaMoved()
                     self.hexSaved()
@@ -799,6 +835,8 @@ extension UTType {
     /// How many saves and recovery copies are being written.
     @ObservationIgnored private var writes = 0
     var isWriting: Bool { writes > 0 }
+    /// Asked to close while something is written: goes on after that.
+    @ObservationIgnored private var closing: [() -> Void] = []
 
     /// What is typed from here on is an undo step of its own. In the step of
     /// what was typed before a save (or a recovery copy, or a reload) it
@@ -1123,6 +1161,19 @@ extension UTType {
     /// All and quitting.
     override func canClose(withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?,
                            contextInfo: UnsafeMutableRawPointer?) {
+        // The save that is being written may be all that is left to do: ⌘W
+        // right after ⌘S must not ask about text that is on its way.
+        if isWriting {
+            closing.append { [self] in
+                // (Closed meanwhile, by another such request.)
+                guard NSDocumentController.shared.documents.contains(self) else {
+                    answer(delegate, shouldCloseSelector, false, contextInfo)
+                    return
+                }
+                canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
+            }
+            return
+        }
         if isDocumentEdited, let tab = DocumentWindow.tab(of: self), let window = tab.window {
             window.tabs.select(tab)
             window.makeKeyAndOrderFront(nil)
