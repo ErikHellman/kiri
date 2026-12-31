@@ -22,6 +22,18 @@ struct SyntaxRunTests {
         #expect(SyntaxRun.runs(of: [SyntaxSpan(0..<5, .link)], in: 10..<12) == [SyntaxRun(10..<12)])
     }
 
+    @Test func aHeadingGivesItsLevelToItsWholeLine() {
+        let runs = SyntaxRun.runs(of: [SyntaxSpan(0..<1, .escape), SyntaxSpan(2..<9, .heading), SyntaxSpan(4..<5, .punctuation, isMark: true)],
+                                  headings: [HeadingSpan(0..<9, level: 2)], in: 0..<12)
+        #expect(runs == [SyntaxRun(0..<1, color: .escape, level: 2), SyntaxRun(1..<2, level: 2),
+                         SyntaxRun(2..<4, color: .heading, face: .heading, level: 2), SyntaxRun(4..<5, color: .punctuation, level: 2),
+                         SyntaxRun(5..<9, color: .heading, face: .heading, level: 2), SyntaxRun(9..<12)])
+        // A part of it, and the levels that are no larger.
+        #expect(SyntaxRun.runs(of: [], headings: [HeadingSpan(0..<9, level: 1)], in: 5..<12) == [SyntaxRun(5..<9, level: 1), SyntaxRun(9..<12)])
+        #expect(SyntaxRun.runs(of: [], headings: [HeadingSpan(0..<9, level: 4)], in: 0..<9) == [SyntaxRun(0..<9)])
+        #expect((0...6).map(SyntaxRun.scale(ofLevel:)) == [1, 1.5, 1.3, 1.15, 1, 1, 1])
+    }
+
     @Test func charactersFollowAnEdit() {
         func after(_ old: Range<Int>, _ newLength: Int) -> IndexSet {
             var set = IndexSet(integersIn: 0..<10)

@@ -83,7 +83,8 @@ The values are in `Honey.swift`. They come from Ting, and Kiri adds the tokens f
 ### 3.1 Syntax colors
 
 - Each syntax color has a contrast of at least 4.5:1 on `surface` and `current-line`, and at least 7:1 in the high-contrast modes. `SyntaxContrastTests` checks all four modes.
-- Markdown headings and `**strong**` text are also bold, and `*emphasis*` is italic. Thus color is never the only sign.
+- Markdown headings and `**strong**` text are also bold, and `*emphasis*` is italic. Thus color is never the only sign. The marks (`#`, `**`, `*`) have the regular weight.
+- A `#` heading in the text is 1.5 times as large as the text, `##` 1.3 times and `###` 1.15 times (`SyntaxRun.scale`). Smaller headings, and headings with a line of `===` or `---` below them, have the size of the text.
 
 | Token | Light | Dark | HC light | HC dark | Used for |
 |---|---|---|---|---|---|

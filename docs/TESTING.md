@@ -90,7 +90,7 @@ cd KiriKit && swift test
 | The preview of HTML files: the policy, the types of files, the frames, the notice | `HTMLPageTests` |
 | The scripts that Kiri finds in the text of an HTML file | `HTMLScriptsTests` |
 | The help: the rules for its articles, the search with 130 questions, what is sent | `HelpTests`, `HelpQuestions` |
-| Tree-sitter highlighting | `SyntaxTests`, `SyntaxRunTests` (spans as runs, colors that move with an edit) |
+| Tree-sitter highlighting | `SyntaxTests`, `SyntaxRunTests` (spans as runs, the levels of headings, colors that move with an edit) |
 
 The scripts have tests in `scripts/tests`. The `linux` job in CI runs them.
 
@@ -133,6 +133,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
+| [`-KiriHeadingTest`](#-kiriheadingtest) | The larger headings of a Markdown text |
 | [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, the limits for editing, and drags of the scroller |
 | [`-KiriClosedFilesTest`](#-kiriclosedfilestest) | The memory of files that closed |
 | [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
@@ -449,6 +450,17 @@ The test writes its own Markdown files to the temporary folder. It posts the eve
 - A caret far away is not drawn. When it scrolls back, the caret and its line are immediately at the correct place. Typing scrolls to a caret that is out of sight.
 - After an edit, all of the text has its colors again. A code block that opens at the top changes the colors at the end. New colors that change the height of the text do not count as a scroll, so they do not delay the next ones.
 - The window is above all others, almost transparent, and ignores the pointer. If the screen is locked, the test skips its checks.
+
+### `-KiriHeadingTest`
+
+The test writes its own Markdown files to the temporary folder, also in a git repository of its own.
+
+- **Sizes:** `#`, `##` and `###` headings are larger, also in a quote. Smaller headings, headings with `===` and comments in a code block are not. The marks have the regular weight. Sizes are not an edit.
+- **Places:** line numbers, blame, change marks, the caret, its line, find marks and several carets are at the correct text.
+- **Typing:** a letter in a heading is large before the next parse, and the layout has its width. A letter on the line after a heading is small. Undo returns all sizes.
+- **The setting:** off and on again, and another language and back.
+- **The top of the screen:** the text there moves by less than 1 pt when the headings get their size.
+- **Limits:** long texts with Wrap Lines off, and texts above the limit for the colors out of sight, have one size. A text that goes over the limit loses all large headings.
 
 ### `-KiriClosedFilesTest`
 

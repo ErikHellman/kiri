@@ -218,6 +218,14 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 - Kiri does not change the numbers of the items below. The preview shows the correct numbers.
 - Settings ▸ Editor ▸ Smart Markdown turns all of this off.
 
+**Headings in Markdown**
+
+- The `#`, `##` and `###` headings are larger than the text. The `#` marks have the size of their heading.
+- Smaller headings, and headings with a line of `===` or `---` below them, are bold and have the size of the text.
+- In a very long file (more than 1,048,576 characters, or 5,000 lines or more with Wrap Lines off), all text has one size.
+- Print uses one size for all text of a Markdown file that prints as text.
+- Settings ▸ Editor ▸ Larger Markdown headings turns this off.
+
 **Indentation**
 
 Kiri uses the first of these that gives an answer:

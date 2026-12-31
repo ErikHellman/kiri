@@ -525,6 +525,10 @@ sequenceDiagram
 - The visible text and a margin around it get their colors first. A scroll colors more.
 - The rest of the text gets its colors when the text is at rest: no edit and no scroll for a short time, and no text that is still being composed. `SyntaxHighlighter.fill` finds the colors in pieces on its own queue, with a copy of the snapshot, the piece nearest to the viewport first. If the text changes in the meantime, it ignores the result. The reason is the rule in [Overlays](#overlays): new colors on text that scrolls into view cause a new layout, and the text moves. In a text above the limit, only the visible text gets colors. There, and before the colors are complete, a scroll up through new text still moves the text a little.
 - `SyntaxRun` (KiriKit) makes runs without overlap from the spans. Kiri changes only the attributes that differ. Text that already has its colors keeps its layout.
+- The `#` headings of Markdown are larger than the text. The query of the grammar gives their level (`HeadingSpan`), a `SyntaxRun` carries it, and `SyntaxRun.scale` has the sizes. All other measures use the font of the text (`KiriTextView.textFont`), not `font`, which is the font of the first character.
+  - A size changes the height of the text. `SyntaxHighlighter.keepingTop` keeps the line at the top of the screen at its place while the sizes change.
+  - A letter that is typed in a heading gets its size at once (`SyntaxHighlighter.typed`), before the next parse.
+  - All text has one size if Settings ▸ Editor ▸ Larger Markdown headings is off, in a text above the limit for the colors out of sight, and in a long text that does not wrap, because `LineWidth` calculates with one width for all letters.
 - After an edit, the colors out of sight move with the text. Only the parts that Tree-sitter reports as changed (`SyntaxSnapshot.changes`) get their colors again.
 - Colors are not an edit. They do not go through undo and do not mark the document as edited.
 - `FallbackHighlighter` (KiriKit) handles formats without a grammar, such as TOML, INI, XML, SQL and Dockerfile. It also handles files that are too large for Tree-sitter. For a range, it reads only the lines of that range (`TextLines`). Thus the time does not depend on the size of the file.
@@ -1041,11 +1045,11 @@ These values are in the code. Search for the name before you change one, and cor
 | Memory for a text in the editor: normal / for a moment in Replace All | about 4 / 15 times the size of the file | measured |
 | Text that is saved off the main thread | 4,194,304 UTF-16 units | `KiriDocument` |
 | Time between two recovery copies of a text of 50 MB or more | 30 s | `KiriDocument` |
-| Lines from which Kiri calculates the width of a text that does not wrap | 5,000 | `EditorController` |
+| Lines from which Kiri calculates the width of a text that does not wrap. Its headings are as large as the text | 5,000 | `EditorController` |
 | Text over the caret in which Return looks for a code fence / lines in which it looks for the list | 262,144 UTF-16 units / 500 | `MarkdownEditing` |
 | Tree-sitter limit, then the fallback lexer | 10 MB | `SyntaxHighlighter`, `PrintedText` |
 | Time limit for one parse | 2 s | `SyntaxEngine` |
-| Colors out of sight: largest text / one piece | 1,048,576 / 16,384 UTF-16 units | `SyntaxHighlighter` |
+| Colors out of sight, and larger headings: largest text / one piece of colors | 1,048,576 / 16,384 UTF-16 units | `SyntaxHighlighter` |
 | Colors out of sight after typing and scrolling stop | 0.25 s | `SyntaxHighlighter` |
 | Paragraphs that TextKit 2 keeps laid out. Above it, a fast scroll up can go too far | about 2,000 | macOS, measured |
 | Long text, for the scroller: length / a far jump / paragraphs in one search | 1,048,576 UTF-16 units / 2 screens / 500 | `KiriTextView`, `EditorLayoutManager` |

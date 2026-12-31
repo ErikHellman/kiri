@@ -194,9 +194,13 @@ final class KiriTextView: NSTextView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { Self.forceCaretActive || super.acceptsFirstMouse(for: event) }
     #endif
 
+    /// The font of the text, to measure with. (`font` is the one of the
+    /// first character, which can be in a larger heading.)
+    var textFont: NSFont?
+
     /// How many letters wide a tab stop is, with the font as it is.
     var tabColumns: Int {
-        let letter = ("0" as NSString).size(withAttributes: [.font: font ?? .monospacedSystemFont(ofSize: 13, weight: .regular)]).width
+        let letter = ("0" as NSString).size(withAttributes: [.font: textFont ?? .monospacedSystemFont(ofSize: 13, weight: .regular)]).width
         return letter > 0 ? max(1, Int((tabStop / letter).rounded())) : 4
     }
 
@@ -426,7 +430,7 @@ final class KiriTextView: NSTextView {
         }
         guard let fragment = tlm.textLayoutFragment(for: location) else {
             // Empty document: one line at the top.
-            let h = font.map { ceil($0.ascender - $0.descender + $0.leading) } ?? 16
+            let h = textFont.map { ceil($0.ascender - $0.descender + $0.leading) } ?? 16
             return NSRect(x: 0, y: textContainerOrigin.y, width: bounds.width, height: h)
         }
         let frame = fragment.layoutFragmentFrame
@@ -697,7 +701,7 @@ extension KiriTextView {
         let endsWithNewline = length > 0 && string.character(at: length - 1) == 0x0A
 
         if length == 0 {
-            let f = font ?? NSFont.systemFont(ofSize: 13)
+            let f = textFont ?? NSFont.systemFont(ofSize: 13)
             body(0, originY, f.ascender - f.descender, f.ascender)
             return
         }
