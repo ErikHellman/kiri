@@ -23,6 +23,10 @@ enum Prefs {
     /// a Markdown file (`MarkdownEditing`); absent means on.
     static let smartMarkdownKey = "smartMarkdown"
     static var smartMarkdown: Bool { UserDefaults.standard.object(forKey: smartMarkdownKey) as? Bool ?? true }
+    /// The `#` headings of a Markdown text are larger than the text around
+    /// them (`SyntaxHighlighter`); absent means on.
+    static let largerHeadingsKey = "largerHeadings"
+    static var largerHeadings: Bool { UserDefaults.standard.object(forKey: largerHeadingsKey) as? Bool ?? true }
     static let typingAnimationsKey = "typingAnimations"
     /// The gutter marks lines changed since the last commit (View ▸ Git
     /// Changes, `EditorChanges`); absent means on.
@@ -99,6 +103,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.wrapLinesKey) private var wrapLines = true
     @AppStorage(Prefs.lineNumbersKey) private var lineNumbers = true
     @AppStorage(Prefs.smartMarkdownKey) private var smartMarkdown = true
+    @AppStorage(Prefs.largerHeadingsKey) private var largerHeadings = true
     @AppStorage(Prefs.indentKey) private var indent = 0
     @AppStorage(Prefs.typingAnimationsKey) private var typingAnimations = true
     @AppStorage(Prefs.crashReportsKey) private var crashReports = true
@@ -303,6 +308,9 @@ struct SettingsView: View {
             }
             row("Smart Markdown", detail: "Return continues a list or a quote, Tab nests an item, and a pasted web address makes a link.") {
                 Toggle("Smart Markdown editing", isOn: $smartMarkdown).toggleStyle(.switch).labelsHidden()
+            }
+            row("Larger Markdown headings", detail: "The # headings are larger than the text. Very long files keep one size.") {
+                Toggle("Larger Markdown headings", isOn: $largerHeadings).toggleStyle(.switch).labelsHidden()
             }
             row("Reopen at launch", detail: "With All tabs, unsaved text comes back too, and quitting does not ask about it.") {
                 HoneySegmentedPicker(ReopenAtLaunch.allCases.map { (value: $0, label: $0.label) },

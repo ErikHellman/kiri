@@ -502,6 +502,13 @@ final class EditorCarets {
         return true
     }
 
+    /// Format ▸ Bold and Italic.
+    func toggleEmphasis(_ emphasis: MarkdownEditing.Emphasis, in markdown: MarkdownEditing, _ name: String) -> Bool {
+        guard let carets = several else { return false }
+        make(carets.emphasizing(emphasis, in: markdown), .other(name))
+        return true
+    }
+
     // MARK: Showing them
 
     /// `carets` are the carets now: the first is the text view's selection.

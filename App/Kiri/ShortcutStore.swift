@@ -19,7 +19,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case annotationBar, highlightText, underlineText, strikethroughText, drawOnPage, addNote, addTextBox
     case gitChanges, nextChange, previousChange, showChange, revertChange
     case splitEditor, previewToSide, syncScrolling, swapSides, focusLeftSide, focusRightSide, typingAnimations
-    case chooseLanguage, byteOrderMark, shiftRight, shiftLeft, toggleComment, formatDocument
+    case chooseLanguage, byteOrderMark, shiftRight, shiftLeft, toggleComment, formatDocument, bold, italic
     case nextTab, previousTab, moveTabToNewWindow, moveToOtherSide, mergeAllWindows, bringAllToFront
     case kiriHelp, shortcuts, commandLineHelp, whatsNew, sendFeedback, discussOnGitHub
 
@@ -120,6 +120,8 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         case .shiftLeft: Info(title: "Shift Left", menu: .format, keywords: "outdent unindent")
         case .toggleComment: Info(title: "Toggle Comment", menu: .format, keywords: "comment uncomment")
         case .formatDocument: Info(title: EditorController.formatTitle, menu: .format, keywords: "beautify pretty print selection json yaml toml xml indent")
+        case .bold: Info(title: KiriCommands.boldTitle, menu: .format, keywords: "markdown strong emphasis")
+        case .italic: Info(title: KiriCommands.italicTitle, menu: .format, keywords: "markdown emphasis cursive")
         case .annotationBar: Info(title: KiriCommands.annotationBarTitle, menu: .view, keywords: "pdf annotate markup")
         case .highlightText: Info(title: MarkKind.highlight.name, menu: .format, keywords: "pdf annotate marker")
         case .underlineText: Info(title: MarkKind.underline.name, menu: .format, keywords: "pdf annotate")
@@ -220,6 +222,8 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
         .toggleComment: KeyCombo("/", .command),
         // ⌘J is Jump to Selection, and ⇧⌥F (other editors') types a letter.
         .formatDocument: KeyCombo("j", [.option, .command]),
+        .bold: KeyCombo("b", .command),
+        .italic: KeyCombo("i", .command),
         // Safari's keys for its tabs.
         .nextTab: KeyCombo("]", [.shift, .command]),
         .previousTab: KeyCombo("[", [.shift, .command]),
@@ -234,7 +238,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
 
     /// The commands that got their key after 1.0: where the person had
     /// given it to another command before, it stays there.
-    static let late: [ShortcutCommand] = [.print]
+    static let late: [ShortcutCommand] = [.print, .bold, .italic]
 }
 
 /// Every command's key: what Kiri comes with, and what was changed in

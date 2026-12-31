@@ -621,6 +621,93 @@
     e.preventDefault();
   });
 
+  // MARK: To the text
+
+  // A double-click on a word tells the app which one it is, and the app goes
+  // to it in the text. The page doesn't know where a word is in the file,
+  // only the line of its block: with it go the word, and how many times the
+  // same word stands before it in the block (`MarkdownHTML.place`).
+
+  /** What a double-click means something else on, or nothing. */
+  const notWords = "a, button, summary, figure, img, video, audio, .check";
+
+  /** The words of a text: `PageWords` cuts it in the same way. */
+  const words = /[\p{L}\p{M}\p{N}_]+|[^\p{L}\p{M}\p{N}_\p{White_Space}]+/gu;
+
+  /** The text in `root`, and where each of its text nodes starts in it. */
+  const textIn = (root) => {
+    let text = "";
+    const nodes = [];
+    const tree = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, (n) =>
+      (n.nodeType === 1 && n.matches(".copy") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
+    while (tree.nextNode()) {
+      const node = tree.currentNode;
+      if (node.nodeType === 3) {
+        nodes.push({ node, start: text.length });
+        text += node.data;
+      } else if (node.tagName === "BR" || node.tagName === "IMG") {
+        text += "\n";
+      }
+    }
+    return { text, nodes };
+  };
+
+  /** The word of `root` at (x, y) in the window, and how many of it are before it. */
+  const wordAt = (root, x, y) => {
+    const caret = document.caretRangeFromPoint(x, y);
+    const { text, nodes } = textIn(root);
+    const at = nodes.find((n) => n.node === caret?.startContainer);
+    if (!at) return null;
+    const place = at.start + caret.startOffset;
+    /** The node that has the character `i`, and where in it. */
+    const point = (i) => {
+      const n = nodes.findLast((n) => n.start <= i);
+      return [n.node, i - n.start];
+    };
+    const seen = new Map();
+    for (const match of text.matchAll(words)) {
+      const word = match[0], start = match.index, end = start + word.length;
+      if (start > place) break;
+      if (end >= place) {
+        const range = document.createRange();
+        const [last, offset] = point(end - 1);
+        range.setStart(...point(start));
+        range.setEnd(last, offset + 1);
+        // (Beside a text, the caret is at its nearest word. A few pixels
+        // are between two lines.)
+        const hit = Array.from(range.getClientRects()).some((r) =>
+          x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 4 && y <= r.bottom + 4);
+        if (hit) return { word, before: seen.get(word) || 0 };
+      }
+      seen.set(word, (seen.get(word) || 0) + 1);
+    }
+    return null;
+  };
+
+  /** What the app is told about a double-click at (x, y) on `target`; null for nothing. */
+  const clicked = (target, x, y) => {
+    if (!(target instanceof Element) || target.closest(notWords)) return null;
+    const page = document.getElementById("kiri-page");
+    if (!page.contains(target)) return null;
+    const block = target.closest("[data-line]");
+    if (block?.matches("p, h1, h2, h3, h4, h5, h6, .table, .code")) {
+      const found = wordAt(block, x, y);
+      return found && { line: Number(block.dataset.line), word: found.word, before: found.before };
+    }
+    if (!wordAt(target, x, y)) return null;
+    // Front matter, or HTML of the file, which has no line of its own: the
+    // start of the block that it is in or after.
+    const before = blocks().findLast((el) => el.contains(target)
+      || el.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return { line: Number(before?.dataset.line) || 1, word: "", before: 0 };
+  };
+
+  document.addEventListener("dblclick", (e) => {
+    if (!e.isTrusted || e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const found = clicked(e.target, e.clientX, e.clientY);
+    if (found) post({ clicked: found });
+  });
+
   const waiting = () => document.querySelector("figure.mermaid") !== null && !(window.mermaid && window.DOMPurify);
 
   // MARK: Pictures and media from elsewhere
@@ -768,5 +855,7 @@
       return figure ? zoomOf(figure) : null;
     },
     topLine,
+    /** What a double-click there would tell, for the self-test. */
+    clicked: (x, y) => clicked(document.elementFromPoint(x, y), x, y),
   };
 })();

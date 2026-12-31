@@ -42,6 +42,15 @@ public struct TextEdits: Equatable, Sendable {
         return String(out)
     }
 
+    /// One edit that does the same in `text`, from the first to the last of
+    /// them; nil for none.
+    public func joined(in text: NSString) -> TextEdit? {
+        guard let first = edits.first, let last = edits.last else { return nil }
+        let range = first.range.lowerBound..<last.range.upperBound
+        let there = TextEdits(edits.map { TextEdit(($0.range.lowerBound - range.lowerBound)..<($0.range.upperBound - range.lowerBound), $0.text) })
+        return TextEdit(range, there.applied(to: text.substring(with: NSRange(range)) as NSString))
+    }
+
     /// Where `offset` is once the edits are made. Inside a range that was
     /// replaced it goes to the end of what replaced it; right where
     /// something is put in it goes after it, or with `stays` not.

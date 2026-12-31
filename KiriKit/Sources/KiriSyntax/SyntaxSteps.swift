@@ -229,7 +229,7 @@ extension SyntaxSnapshot {
         // all of them up to the root: there can be thousands.
         guard let last = nodes.lastIndex(where: { $0.range.lowerBound <= near.lowerBound && $0.range.upperBound >= near.upperBound })
             ?? nodes.indices.first else { return nil }
-        return spans(in: near, under: nodes[max(0, last - 4)].node).last {
+        return look(in: near, under: nodes[max(0, last - 4)].node).spans.last {
             ($0.kind == .comment || $0.kind == .string)
                 // (The quotes of a string can have their own color.)
                 && $0.range.count > 1

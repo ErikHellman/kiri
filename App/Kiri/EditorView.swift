@@ -114,6 +114,8 @@ struct EditorView: NSViewRepresentable {
     let wrapLines: Bool
     /// View ▸ Show Line Numbers.
     let lineNumbers: Bool
+    /// Settings ▸ Editor ▸ Larger Markdown headings.
+    let largerHeadings: Bool
     /// Settings ▸ Editor ▸ Indentation.
     let indent: IndentStyle
     let animation: EditorAnimation
@@ -133,6 +135,7 @@ struct EditorView: NSViewRepresentable {
         c.setFont(family: fontFamily, scale: fontScale)
         c.setLanguage(language)
         c.setWrap(wrapLines)
+        c.setLargerHeadings(largerHeadings)
         tab.container.showsLineNumbers = lineNumbers
         c.setDefaultIndent(indent)
         tab.container.textView.setAnimation(animation)
@@ -447,6 +450,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         gitChanges = EditorChanges(model: model, gutter: view.gutter, controller: self)
         folding = EditorFolding(model: model, controller: self)
         view.gutter.folding = folding
+        highlighter?.mayEnlargeHeadings = { [weak self] in self.map { $0.enlargesHeadings && $0.unwrappedWidth == nil } ?? false }
         highlighter?.visibleParts = { [weak self] range in self?.folding?.folded.visibleParts(of: range) ?? [range] }
         view.onScroll = { [weak self, weak view] in
             self?.highlighter?.visibleRangeChanged()
@@ -552,6 +556,15 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         if model.indentation.language != language.indent { model.indentation.language = language.indent }
     }
 
+    /// Settings ▸ Editor ▸ Larger Markdown headings.
+    private var enlargesHeadings = Prefs.largerHeadings
+
+    func setLargerHeadings(_ on: Bool) {
+        guard on != enlargesHeadings else { return }
+        enlargesHeadings = on
+        highlighter?.headingsChanged()
+    }
+
     func setCrossfade(_ on: Bool) { highlighter?.crossfade = on }
 
     // MARK: Font
@@ -582,6 +595,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard let textView, let storage = textView.textStorage else { return }
         let attrs = textAttributes
         textView.font = font
+        textView.textFont = font
         textView.typingAttributes = attrs
         textView.defaultParagraphStyle = attrs[.paragraphStyle] as? NSParagraphStyle
         if storage.length > 0 {
@@ -623,6 +637,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
                 lineIndex = LineIndex(textStorage.string)
                 highlighter?.textReplaced()
             }
+            highlighter?.typed(in: editedRange, of: textStorage)
             container?.gutter.lineIndex = lineIndex
             container?.blameGutter.lineIndex = lineIndex
             container?.updateGutterWidth()
@@ -831,13 +846,11 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     /// Edit ▸ Multi-Line Editing and Add Caret Above and Below. Nothing
     /// where no text is edited (a large file, a picture, a preview).
-    func toggleMultiLine() { if canEditSeveralLines { textView?.carets.toggleMode() } }
-    func addCaret(_ step: MultiCaret.Step) { if canEditSeveralLines { textView?.carets.add(step) } }
-
-    private var canEditSeveralLines: Bool { showsText }
+    func toggleMultiLine() { if canEditText { textView?.carets.toggleMode() } }
+    func addCaret(_ step: MultiCaret.Step) { if canEditText { textView?.carets.add(step) } }
 
     /// The tab shows its text to edit: no large file, no picture, no preview.
-    private var showsText: Bool {
+    private var canEditText: Bool {
         guard let tab else { return false }
         return tab.document.holdsText && !tab.showsTextPreview
     }
@@ -848,7 +861,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     /// Not with several carets, and not while an input method composes.
     var canSelectBySteps: Bool {
-        guard showsText, let textView else { return false }
+        guard canEditText, let textView else { return false }
         return textView.carets.several == nil && textView.selectedRanges.count == 1 && !textView.hasMarkedText()
     }
 
@@ -943,6 +956,17 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         textView.window?.makeFirstResponder(textView)
     }
 
+    /// Moves the caret to a 1-based line and column of the text, which
+    /// scrolls only if that isn't in sight, and gives the text the keyboard.
+    func goToWord(line: Int, column: Int) {
+        guard let textView else { return }
+        pendingPosition = nil
+        let r = caret(line: line, column: column)
+        textView.setSelectedRange(r)
+        reveal(r)
+        textView.window?.makeFirstResponder(textView)
+    }
+
     /// Go to Line's preview: the caret on that line and the line in sight
     /// and marked (a pulse, or a steady band without motion), while the
     /// keyboard stays in the Go to Line field.
@@ -1008,8 +1032,12 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// What the keys do in a Markdown file's lists and quotes; nil in any
     /// other file, with the setting off, and while an input method composes.
     /// Made at a key that asks for it: nothing is kept between two keys.
-    var markdown: MarkdownEditing? {
-        guard model.language.id == Language.markdown.id, Prefs.smartMarkdown, let textView, textView.isEditable,
+    var markdown: MarkdownEditing? { Prefs.smartMarkdown ? markdownText : nil }
+
+    /// The same whatever the setting is, for the commands that the person
+    /// asks for (Bold, Italic).
+    private var markdownText: MarkdownEditing? {
+        guard model.language.id == Language.markdown.id, let textView, textView.isEditable,
               !textView.hasMarkedText(), let storage = textView.textStorage, lineIndex.length == storage.length else { return nil }
         return MarkdownEditing(text: storage.string as NSString, lines: lineIndex)
     }
@@ -1057,6 +1085,21 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard let link = markdown.link(selection, to: pasted) else { return false }
         make(TextEdit(selection, link), "Paste")
         return true
+    }
+
+    /// Format ▸ Bold and Italic: the marks around the selected text or the
+    /// caret's word, or away from it, as one step of undo.
+    func toggleEmphasis(_ emphasis: MarkdownEditing.Emphasis) {
+        guard canEditText, let textView, let markdown = markdownText else { return }
+        let name = emphasis == .bold ? KiriCommands.boldTitle : KiriCommands.italicTitle
+        if textView.carets.toggleEmphasis(emphasis, in: markdown, name) { return }
+        let selection = selectedBounds(textView)
+        guard let change = MultiCaret(anchor: selection.lowerBound, head: selection.upperBound).emphasizing(emphasis, in: markdown),
+              let edit = change.edits.joined(in: textView.string as NSString),
+              replaceText(in: NSRange(edit.range), with: edit.text, actionName: name) else { return }
+        textView.breakUndoCoalescing()
+        textView.setSelectedRange(NSRange(change.carets.main.range))
+        textView.scrollRangeToVisible(textView.selectedRange())
     }
 
     private func selectedBounds(_ textView: NSTextView) -> Range<Int> {

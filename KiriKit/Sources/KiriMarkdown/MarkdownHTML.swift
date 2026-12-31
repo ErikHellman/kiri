@@ -77,6 +77,29 @@ public enum MarkdownHTML {
         return finder.line
     }
 
+    /// GitHub's alerts: a quote whose first line is `[!NOTE]`, `[!TIP]`,
+    /// `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`. Also how many of its
+    /// first paragraph's children the marker takes (with its line break).
+    static func alert(_ quote: BlockQuote) -> (kind: String, skip: Int)? {
+        guard let paragraph = quote.child(at: 0) as? Paragraph else { return nil }
+        var first = ""
+        var count = 0
+        for child in paragraph.children {
+            if child is SoftBreak || child is LineBreak {
+                count += 1
+                break
+            }
+            guard let text = child as? Text else { return nil }
+            first += text.string
+            count += 1
+        }
+        let marker = first.trimmingCharacters(in: .whitespaces).lowercased()
+        for kind in ["note", "tip", "important", "warning", "caution"] where marker == "[!\(kind)]" {
+            return (kind, count)
+        }
+        return nil
+    }
+
     /// The language a fence's info string names (`swift`, `js`, `sh`,
     /// `c++`…), if Kiri knows it.
     public static func language(fence info: String) -> Language? {
@@ -189,18 +212,9 @@ private struct HeadingFinder: MarkupWalker {
     }
 }
 
-private struct HTMLWalker: MarkupWalker {
-    let highlight: CodeHighlighter?
-    var result = ""
-    var hasMermaid = false
-    private var inTableHead = false
-    private var alignments: [Table.ColumnAlignment?] = []
-    private var column = 0
-    private var slugs: [String: Int] = [:]
-    /// How many children of the next paragraph are its alert's `[!NOTE]`.
-    private var alertSkip = 0
-    /// In a link, which can't have another one in it.
-    private var inLink = false
+/// Finds the links to notes in the texts of a file, which are asked for in
+/// their order.
+struct NoteLinkReader {
     private let source: String
     /// The file has a `[[` (`WikiLink.mayBe`).
     private let mayHaveNotes: Bool
@@ -220,9 +234,48 @@ private struct HTMLWalker: MarkupWalker {
     /// and how many of each the page has so far.
     private var written: (line: Int, links: [String: [Bool]], seen: [String: Int])?
 
-    init(source: String, highlight: CodeHighlighter?) {
+    init(source: String) {
         self.source = source
         mayHaveNotes = WikiLink.mayBe(in: source)
+    }
+
+    /// `text` with its links apart; nil when it has none.
+    mutating func pieces(of text: Text) -> [WikiLink.Piece]? {
+        let string = text.string
+        guard mayHaveNotes, string.utf8.contains(UInt8(ascii: "[")) else { return nil }
+        return WikiLink.pieces(of: string, isLink: { isWritten($0, in: text) })
+    }
+
+    /// Whether the file has `[[link]]` where `text` is, not `\[[link]]`. It
+    /// is asked for each of them in the order of the line, which tells two
+    /// with the same name apart. (cmark's columns are not exact: they are off
+    /// after a `\|` in a table, and in a paragraph that is indented.)
+    private mutating func isWritten(_ link: String, in text: Text) -> Bool {
+        guard let lines, let line = text.range?.lowerBound.line, lines.indices.contains(line - 1) else { return true }
+        if written?.line != line { written = (line, WikiLink.written(in: lines[line - 1]), [:]) }
+        let seen = written?.seen[link, default: 0] ?? 0
+        written?.seen[link] = seen + 1
+        guard let all = written?.links[link] else { return false }
+        return seen < all.count ? all[seen] : all.contains(true)
+    }
+}
+
+private struct HTMLWalker: MarkupWalker {
+    let highlight: CodeHighlighter?
+    var result = ""
+    var hasMermaid = false
+    private var inTableHead = false
+    private var alignments: [Table.ColumnAlignment?] = []
+    private var column = 0
+    private var slugs: [String: Int] = [:]
+    /// How many children of the next paragraph are its alert's `[!NOTE]`.
+    private var alertSkip = 0
+    /// In a link, which can't have another one in it.
+    private var inLink = false
+    private var links: NoteLinkReader
+
+    init(source: String, highlight: CodeHighlighter?) {
+        links = NoteLinkReader(source: source)
         self.highlight = highlight
     }
 
@@ -234,7 +287,7 @@ private struct HTMLWalker: MarkupWalker {
     // MARK: Blocks
 
     mutating func visitBlockQuote(_ blockQuote: BlockQuote) {
-        if let (kind, skip) = Self.alert(blockQuote) {
+        if let (kind, skip) = MarkdownHTML.alert(blockQuote) {
             result += "<div class=\"alert alert-\(kind)\"\(line(blockQuote))><p class=\"alert-title\">\(kind.capitalized)</p>\n"
             alertSkip = skip
             descendInto(blockQuote)
@@ -245,29 +298,6 @@ private struct HTMLWalker: MarkupWalker {
         result += "<blockquote\(line(blockQuote))>\n"
         descendInto(blockQuote)
         result += "</blockquote>\n"
-    }
-
-    /// GitHub's alerts: a quote whose first line is `[!NOTE]`, `[!TIP]`,
-    /// `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`. Also how many of its
-    /// first paragraph's children the marker takes (with its line break).
-    static func alert(_ quote: BlockQuote) -> (kind: String, skip: Int)? {
-        guard let paragraph = quote.child(at: 0) as? Paragraph else { return nil }
-        var first = ""
-        var count = 0
-        for child in paragraph.children {
-            if child is SoftBreak || child is LineBreak {
-                count += 1
-                break
-            }
-            guard let text = child as? Text else { return nil }
-            first += text.string
-            count += 1
-        }
-        let marker = first.trimmingCharacters(in: .whitespaces).lowercased()
-        for kind in ["note", "tip", "important", "warning", "caution"] where marker == "[!\(kind)]" {
-            return (kind, count)
-        }
-        return nil
     }
 
     mutating func visitCodeBlock(_ codeBlock: CodeBlock) {
@@ -458,8 +488,7 @@ private struct HTMLWalker: MarkupWalker {
 
     mutating func visitText(_ text: Text) {
         let string = text.string
-        let pieces = mayHaveNotes && string.utf8.contains(UInt8(ascii: "["))
-            ? WikiLink.pieces(of: string, isLink: { isWritten($0, in: text) }) : nil
+        let pieces = links.pieces(of: text)
         guard let pieces, !inLink else {
             result += MarkdownHTML.escape(string)
             return
@@ -471,19 +500,6 @@ private struct HTMLWalker: MarkupWalker {
                 result += "<a href=\"\(MarkdownHTML.escape(link.address))\">\(MarkdownHTML.escape(link.label))</a>"
             }
         }
-    }
-
-    /// Whether the file has `[[link]]` where `text` is, not `\[[link]]`. It
-    /// is asked for each of them in the order of the line, which tells two
-    /// with the same name apart. (cmark's columns are not exact: they are off
-    /// after a `\|` in a table, and in a paragraph that is indented.)
-    private mutating func isWritten(_ link: String, in text: Text) -> Bool {
-        guard let lines, let line = text.range?.lowerBound.line, lines.indices.contains(line - 1) else { return true }
-        if written?.line != line { written = (line, WikiLink.written(in: lines[line - 1]), [:]) }
-        let seen = written?.seen[link, default: 0] ?? 0
-        written?.seen[link] = seen + 1
-        guard let all = written?.links[link] else { return false }
-        return seen < all.count ? all[seen] : all.contains(true)
     }
 
     mutating func visitSymbolLink(_ symbolLink: SymbolLink) {

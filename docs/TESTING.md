@@ -70,6 +70,7 @@ cd KiriKit && swift test
 | Indentation: reading it from a text, and the order of its sources | `IndentationTests` |
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
 | Lists, quotes and links in Markdown: Return, Tab, Backspace, Paste, and their speed | `MarkdownEditingTests` |
+| Bold and Italic in Markdown | `MarkdownEditingTests`. `MarkdownEmphasisMeaningTests` compares the marks with the parser of the preview |
 | The formatters: the layout, comments, errors and their place, deep nesting, time limits | `JSONFormatterTests`, `YAMLFormatterTests`, `TOMLXMLFormatterTests` (TOML and XML), `MarkdownFormatterTests` |
 | Markdown says the same after Format Document, for the parser of the preview | `MarkdownFormatterMeaningTests` |
 | Format Document: the selection, the smallest edit, the caret, the text of a problem | `FormatRequestTests` |
@@ -82,6 +83,7 @@ cd KiriKit && swift test
 | The question for feedback: days, time zones, a wrong clock, each reason not to ask. The email address in the form | `FeedbackAskTests` |
 | Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
 | Markdown to HTML, and the widths of the preview | `MarkdownHTMLTests` |
+| The place in the text of a word in the preview: repeated words, tables, links, code, brackets that do not close, and random texts | `MarkdownPlaceTests` |
 | Links to notes: reading them, their address, the file that they mean, and the time for many brackets or files | `WikiLinkTests` |
 | The place that the text and the preview tell each other | `ScrollPlaceTests` |
 | Front matter | `FrontMatterTests` |
@@ -91,7 +93,7 @@ cd KiriKit && swift test
 | The preview of HTML files: the policy, the types of files, the frames, the notice | `HTMLPageTests` |
 | The scripts that Kiri finds in the text of an HTML file | `HTMLScriptsTests` |
 | The help: the rules for its articles, the search with 130 questions, what is sent | `HelpTests`, `HelpQuestions` |
-| Tree-sitter highlighting | `SyntaxTests`, `SyntaxRunTests` (spans as runs, colors that move with an edit) |
+| Tree-sitter highlighting | `SyntaxTests`, `SyntaxRunTests` (spans as runs, the levels of headings, colors that move with an edit) |
 
 The scripts have tests in `scripts/tests`. The `linux` job in CI runs them.
 
@@ -129,12 +131,13 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriFoldTest`](#-kirifoldtest) | Folding in data files |
 | [`-KiriLineNumbersTest`](#-kirilinenumberstest) | Show Line Numbers |
 | [`-KiriFoldPerfTest`](#-kirifoldperftest) | Cost of folding in a large file |
-| [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown |
+| [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown, bold and italic |
 | [`-KiriFormatTest`](#-kiriformattest) | Format Document |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSelectionTest`](#-kiriselectiontest) | Expand Selection and Shrink Selection |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
+| [`-KiriHeadingTest`](#-kiriheadingtest) | The larger headings of a Markdown text |
 | [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, the limits for editing, and drags of the scroller |
 | [`-KiriSlowDiskTest`](#-kirislowdisktest) | Files on a slow disk: tabs, the caret, changes on disk and saves |
 | [`-KiriClosedFilesTest`](#-kiriclosedfilestest) | The memory of files that closed |
@@ -386,6 +389,7 @@ The test writes its own files to the temporary folder. It changes the setting on
 - A web address that is pasted on selected text, on a separate pasteboard.
 - The same keys at several carets.
 - Text that an input method composes, a file that is not Markdown, and the setting off.
+- Bold and Italic with ⌘B and ⌘I: a selection, a word, an empty pair, several lines and several carets. Each is one undo with its name. They work with the setting off, and are off for a file that is not Markdown and while only the preview shows.
 - The cost of Return in a long text, with the setting on and off.
 
 ### `-KiriFormatTest`
@@ -476,6 +480,17 @@ The test writes its own Markdown files to the temporary folder. It posts the eve
 - After an edit, all of the text has its colors again. A code block that opens at the top changes the colors at the end. New colors that change the height of the text do not count as a scroll, so they do not delay the next ones.
 - The window is above all others, almost transparent, and ignores the pointer. If the screen is locked, the test skips its checks.
 
+### `-KiriHeadingTest`
+
+The test writes its own Markdown files to the temporary folder, also in a git repository of its own.
+
+- **Sizes:** `#`, `##` and `###` headings are larger, also in a quote. Smaller headings, headings with `===` and comments in a code block are not. The marks have the regular weight. Sizes are not an edit.
+- **Places:** line numbers, blame, change marks, the caret, its line, find marks and several carets are at the correct text.
+- **Typing:** a letter in a heading is large before the next parse, and the layout has its width. A letter on the line after a heading is small. Undo returns all sizes.
+- **The setting:** off and on again, and another language and back.
+- **The top of the screen:** the text there moves by less than 1 pt when the headings get their size.
+- **Limits:** long texts with Wrap Lines off, and texts above the limit for the colors out of sight, have one size. A text that goes over the limit loses all large headings.
+
 ### `-KiriClosedFilesTest`
 
 The test writes its own files to the temporary folder. It keeps only weak references to the documents and their texts.
@@ -516,6 +531,7 @@ The test checks:
 - **Preview width:** the column at Standard, Wide and Full. The line at the top stays.
 - **Safety:** no script of the file runs. Links do not change the page. A link to an app, a folder or another app's kind of link asks first, and Cancel opens nothing. Pictures from the internet and from outside the folder wait for Accept. Deny, Always Deny and Always Allow work.
 - Another language closes the preview.
+- **A double-click on a word**, with a file of its own: each word that a grid of points over the page finds is where the text has it. Links, buttons, task boxes and diagrams do nothing. With events of the mouse: the preview gives way to the text, and beside the text the caret moves and neither side scrolls. Without Sync Scrolling, only the text scrolls to a word out of sight. For a text that changed, the caret goes to the start of the block. `-KiriMarkdownStage words` runs only this part.
 
 | Picture flag | Effect |
 |---|---|

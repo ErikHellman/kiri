@@ -83,6 +83,8 @@ enum Keys {
     static var shiftLeft: KeyboardShortcut? { ShortcutStore.shared.shortcut(.shiftLeft) }
     static var toggleComment: KeyboardShortcut? { ShortcutStore.shared.shortcut(.toggleComment) }
     static var formatDocument: KeyboardShortcut? { ShortcutStore.shared.shortcut(.formatDocument) }
+    static var bold: KeyboardShortcut? { ShortcutStore.shared.shortcut(.bold) }
+    static var italic: KeyboardShortcut? { ShortcutStore.shared.shortcut(.italic) }
     static var nextTab: KeyboardShortcut? { ShortcutStore.shared.shortcut(.nextTab) }
     static var previousTab: KeyboardShortcut? { ShortcutStore.shared.shortcut(.previousTab) }
     static var moveTabToNewWindow: KeyboardShortcut? { ShortcutStore.shared.shortcut(.moveTabToNewWindow) }
@@ -246,6 +248,8 @@ struct ShortcutGroup: Identifiable {
             Item("Shift lines left", Keys.shiftLeft),
             Item("Comment / uncomment lines", Keys.toggleComment),
             Item("Format JSON, YAML, TOML, XML or Markdown", Keys.formatDocument),
+            Item("Bold text in Markdown", Keys.bold),
+            Item("Italic text in Markdown", Keys.italic),
             Item("Emoji & symbols", "⌃⌘Space"),
         ]),
         ShortcutGroup(title: "Multi-line editing", systemImage: "text.line.first.and.arrowtriangle.forward", items: [

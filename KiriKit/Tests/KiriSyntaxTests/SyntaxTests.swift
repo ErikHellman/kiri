@@ -109,6 +109,36 @@ func text(of span: SyntaxSpan, in s: String) -> String {
     }
 }
 
+/// The levels of Markdown's headings, for their size.
+struct HeadingTests {
+    private func headings(_ text: String) throws -> [String] {
+        let grammar = try #require(SyntaxGrammar.forLanguage(id: "markdown"))
+        let snap = try #require(SyntaxParser(grammar: grammar)?.parse(text as NSString))
+        return snap.look(in: 0..<text.utf16.count).headings.sorted { $0.range.lowerBound < $1.range.lowerBound }
+            .map { "\($0.level):" + (text as NSString).substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count)) }
+    }
+
+    @Test func theWholeLineHasTheLevel() throws {
+        #expect(try headings("# One **b**\n\ntext\n## Two ##\n### Three\n#### Four\n##### Five\n") == ["1:# One **b**", "2:## Two ##", "3:### Three"])
+        #expect(try headings("# One") == ["1:# One"])
+        #expect(try headings("#\ntext\n") == ["1:#"])
+        #expect(try headings("> # Quote\n\n- ## List\n") == ["1:# Quote", "2:## List"])
+    }
+
+    @Test func whatIsNoHeadingHasNone() throws {
+        #expect(try headings("Title\n===\n\nOther\n---\n") == [])
+        #expect(try headings("```\n# code\n```\n\n#tag\n\n\\# no\n") == [])
+    }
+
+    @Test func theMarksOfEmphasisHaveThePlainFace() throws {
+        let grammar = try #require(SyntaxGrammar.forLanguage(id: "markdown"))
+        let text = "a **b** *c* `d`\n"
+        let snap = try #require(SyntaxParser(grammar: grammar)?.parse(text as NSString))
+        let faces = SyntaxRun.runs(of: snap.spans(in: 0..<16), in: 0..<16).filter { $0.face != nil }
+        #expect(faces.map { "\($0.range) \($0.face!)" } == ["4..<5 strong", "9..<10 emphasis"])
+    }
+}
+
 @Suite struct IncrementalTests {
     /// Edits applied to the tree give the same highlights as a fresh parse.
     @Test func editMatchesFreshParse() throws {
@@ -148,8 +178,9 @@ struct SyntaxPiecesTests {
         let grammar = try #require(SyntaxGrammar.forLanguage(id: id))
         let snap = try #require(SyntaxParser(grammar: grammar)?.parse(text)?.copy())
         func looks(_ range: Range<Int>) -> [String] {
-            SyntaxRun.runs(of: snap.spans(in: range), in: range).flatMap { run in
-                run.range.map { "\($0) \(run.color?.rawValue ?? "-") \(run.face?.rawValue ?? "-")" }
+            let found = snap.look(in: range)
+            return SyntaxRun.runs(of: found.spans, headings: found.headings, in: range).flatMap { run in
+                run.range.map { "\($0) \(run.color?.rawValue ?? "-") \(run.face?.rawValue ?? "-") \(run.level)" }
             }
         }
         let whole = 0..<text.length

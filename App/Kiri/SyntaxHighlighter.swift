@@ -26,9 +26,14 @@ final class SyntaxHighlighter {
     /// Parts of the text that have their colors, wherever they are: what the
     /// visible part doesn't have to change when it gets there.
     private var filled = IndexSet()
-    var baseFont: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular)
+    var baseFont: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular) { didSet { fonts = [:] } }
     /// Headings and strong text (`EditorFont`, in the editor's family).
-    var boldFont: NSFont = .monospacedSystemFont(ofSize: 13, weight: .bold)
+    var boldFont: NSFont = .monospacedSystemFont(ofSize: 13, weight: .bold) { didSet { fonts = [:] } }
+    /// Whether the `#` headings of Markdown may be larger than the text: the
+    /// setting, and how the text is laid out.
+    var mayEnlargeHeadings: () -> Bool = { true }
+    /// What the colors in the text were made with.
+    private var enlarged = false
 
     /// Files bigger than this skip Tree-sitter and use the fallback lexer.
     nonisolated static let treeSitterLimit = 10 * 1024 * 1024
@@ -193,6 +198,9 @@ final class SyntaxHighlighter {
 
     // MARK: Coloring
 
+    /// What `mayEnlargeHeadings` says can have changed.
+    func headingsChanged() { setNeedsHighlight() }
+
     private func setNeedsHighlight() {
         guard !scheduled else { return }
         scheduled = true
@@ -226,8 +234,23 @@ final class SyntaxHighlighter {
     /// very many of them between two lines on the screen.
     var visibleParts: (Range<Int>) -> [Range<Int>] = { [$0] }
 
+    /// The headings are larger now. (Not in a text that is colored only
+    /// where it shows: it would move with each new part.)
+    private var enlargesHeadings: Bool {
+        language == .markdown && parser != nil && length <= Self.fillLimit && mayEnlargeHeadings()
+    }
+
     private func highlightVisible() {
         defer { setNeedsFill() }
+        if enlarged != enlargesHeadings {
+            enlarged.toggle()
+            // (All of it: a text that got too long keeps no large heading
+            // out of sight.)
+            if !enlarged { clearColors() }
+            colored = IndexSet()
+            filled = IndexSet()
+            looks += 1
+        }
         guard language != .plainText, !loadingGrammar, let range = visibleRange() else { return }
         for part in visibleParts(range) {
             let needed = IndexSet(integersIn: part).subtracting(colored)
@@ -238,15 +261,17 @@ final class SyntaxHighlighter {
 
     private func highlight(_ target: Range<Int>) {
         let spans: [SyntaxSpan]
+        var headings: [HeadingSpan] = []
         if parser != nil {
             // Only color from a parse that matches the text exactly.
             guard let snapshot, snapshotVersion == version else { return }
-            spans = snapshot.spans(in: target)
+            (spans, headings) = snapshot.look(in: target)
+            if !enlarged { headings = [] }
         } else {
             guard let text = textView?.string else { return }
             spans = FallbackHighlighter.spans(in: text, language: language, range: target)
         }
-        apply(SyntaxRun.runs(of: spans, in: target), in: target, crossfades: true)
+        apply(SyntaxRun.runs(of: spans, headings: headings, in: target), in: target, crossfades: true)
         colored.insert(integersIn: target)
         filled.insert(integersIn: target)
         #if DEBUG || KIRI_SELFTEST
@@ -331,20 +356,21 @@ final class SyntaxHighlighter {
             #endif
             return setNeedsFill()
         }
-        let find: () -> [SyntaxSpan]
+        let find: () -> (spans: [SyntaxSpan], headings: [HeadingSpan])
         if parser != nil {
             // (The next parse asks for it again.)
             guard snapshotVersion == version, let snapshot = snapshot?.copy() else { return }
-            find = { snapshot.spans(in: range) }
+            find = { snapshot.look(in: range) }
         } else {
             let text = textView.string, language = language
-            find = { FallbackHighlighter.spans(in: text, language: language, range: range) }
+            find = { (FallbackHighlighter.spans(in: text, language: language, range: range), []) }
         }
         fillScheduled = true
-        let version = version, looks = looks
+        let version = version, looks = looks, enlarged = enlarged
         nonisolated(unsafe) let work = find
         fillQueue.async { [weak self] in
-            let runs = SyntaxRun.runs(of: work(), in: range)
+            let found = work()
+            let runs = SyntaxRun.runs(of: found.spans, headings: enlarged ? found.headings : [], in: range)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
@@ -375,16 +401,18 @@ final class SyntaxHighlighter {
     private func apply(_ runs: [SyntaxRun], in range: Range<Int>, crossfades: Bool) {
         guard let storage = textView?.textStorage, range.upperBound <= storage.length else { return }
         var changes: [(range: NSRange, color: NSColor?, font: NSFont?)] = []
-        var recolors = false
+        var recolors = false, resizes = false
         for run in runs {
             let color = run.color.map(Self.color) ?? Self.fgColor
-            let font = run.face.map(font(for:)) ?? baseFont
+            let font = font(face: run.face, level: run.level)
             storage.enumerateAttributes(in: NSRange(location: run.range.lowerBound, length: run.range.count),
                                         options: .longestEffectiveRangeNotRequired) { old, part, _ in
                 let newColor = old[.foregroundColor] as? NSColor === color ? nil : color
                 // (Where the font has no such character, the storage puts
                 // another one there and keeps ours beside it.)
-                let newFont = (old[Self.originalFont] ?? old[.font]) as? NSFont == font ? nil : font
+                let oldFont = (old[Self.originalFont] ?? old[.font]) as? NSFont
+                let newFont = oldFont == font ? nil : font
+                if newFont != nil, oldFont?.pointSize != font.pointSize { resizes = true }
                 guard newColor != nil || newFont != nil else { return }
                 changes.append((part, newColor, newFont))
                 if crossfades, crossfade, !recolors, newColor != nil { recolors = isSeen(part, in: storage.mutableString) }
@@ -398,12 +426,80 @@ final class SyntaxHighlighter {
             t.duration = 0.12
             layer.add(t, forKey: "recolor")
         }
-        storage.beginEditing()
-        for change in changes {
-            if let color = change.color { storage.addAttribute(.foregroundColor, value: color, range: change.range) }
-            if let font = change.font { storage.addAttribute(.font, value: font, range: change.range) }
+        let change = {
+            storage.beginEditing()
+            for change in changes {
+                if let color = change.color { storage.addAttribute(.foregroundColor, value: color, range: change.range) }
+                if let font = change.font { storage.addAttribute(.font, value: font, range: change.range) }
+            }
+            storage.endEditing()
         }
-        storage.endEditing()
+        if resizes { keepingTop(change) } else { change() }
+    }
+
+    /// Changes the size of some text, while the line at the top of the
+    /// screen stays where it is.
+    private func keepingTop(_ change: () -> Void) {
+        guard let textView, let clip = textView.enclosingScrollView?.contentView, let tlm = textView.textLayoutManager,
+              clip.bounds.minY > textView.textContainerOrigin.y,
+              let first = tlm.textLayoutFragment(for: CGPoint(x: 0, y: clip.bounds.minY - textView.textContainerOrigin.y))
+        else { return change() }
+        let location = first.rangeInElement.location
+        /// (On the screen: a text of another height can also get another
+        /// origin, and be scrolled.)
+        func place(of fragment: NSTextLayoutFragment) -> CGFloat {
+            fragment.layoutFragmentFrame.minY + textView.textContainerOrigin.y - clip.bounds.minY
+        }
+        let before = place(of: first)
+        change()
+        tlm.textViewportLayoutController.layoutViewport()
+        guard let after = tlm.textLayoutFragment(for: location).map(place), abs(after - before) >= 0.01 else { return }
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY + after - before))
+        textView.enclosingScrollView?.reflectScrolledClipView(clip)
+        // (Not the person's.)
+        lastPlace = clip.bounds.origin
+    }
+
+    /// The size of what was just typed, until the text is parsed again: in a
+    /// heading as large as the heading, on a line after it like other text.
+    /// (AppKit gives it the look of the character before it.)
+    func typed(in range: NSRange, of storage: NSTextStorage) {
+        guard enlarged, range.length > 0, range.length <= Self.margin else { return }
+        let text = storage.mutableString, end = NSMaxRange(range)
+        func font(at place: Int) -> NSFont? {
+            (storage.attribute(Self.originalFont, at: place, effectiveRange: nil)
+                ?? storage.attribute(.font, at: place, effectiveRange: nil)) as? NSFont
+        }
+        var start = range.location
+        while start < end {
+            var lineStart = 0, lineEnd = 0, contentsEnd = 0
+            text.getLineStart(&lineStart, end: &lineEnd, contentsEnd: &contentsEnd, for: NSRange(location: start, length: 0))
+            // (A line feed after a carriage return is past the contents.)
+            let new = start..<max(start, min(end, contentsEnd))
+            var size: CGFloat?
+            if !new.isEmpty, Self.startsHeading(text, from: lineStart, to: contentsEnd) {
+                // (Several carets can type into it at once: any letter that
+                // is large already says so. In a code block, none is.)
+                size = (lineStart..<contentsEnd).lazy.compactMap { font(at: $0)?.pointSize }.first { $0 > self.baseFont.pointSize }
+            }
+            for i in new.lowerBound..<min(end, lineEnd) {
+                guard let old = font(at: i) else { continue }
+                let wanted = (i < contentsEnd ? size : nil) ?? baseFont.pointSize
+                if old.pointSize != wanted {
+                    storage.addAttribute(.font, value: old.withSize(wanted), range: NSRange(location: i, length: 1))
+                }
+            }
+            start = max(lineEnd, start + 1)
+        }
+    }
+
+    /// Whether a line reads like a `#` heading, also one in a list or a quote.
+    private static func startsHeading(_ text: NSString, from start: Int, to end: Int) -> Bool {
+        var i = start
+        while i < end, let c = Unicode.Scalar(text.character(at: i)), " \t>-*+.)0123456789".unicodeScalars.contains(c) { i += 1 }
+        var marks = 0
+        while i < end, text.character(at: i) == 0x23 { i += 1; marks += 1 }
+        return 1...3 ~= marks && (i == end || text.character(at: i) == 0x20 || text.character(at: i) == 0x09)
     }
 
     private static let originalFont = NSAttributedString.Key("NSOriginalFont")
@@ -422,10 +518,12 @@ final class SyntaxHighlighter {
     private func clearColors() {
         guard let storage = textView?.textStorage, storage.length > 0 else { return }
         let all = NSRange(location: 0, length: storage.length)
-        storage.beginEditing()
-        storage.addAttribute(.foregroundColor, value: Self.fgColor, range: all)
-        storage.addAttribute(.font, value: baseFont, range: all)
-        storage.endEditing()
+        keepingTop {
+            storage.beginEditing()
+            storage.addAttribute(.foregroundColor, value: Self.fgColor, range: all)
+            storage.addAttribute(.font, value: baseFont, range: all)
+            storage.endEditing()
+        }
         colored = IndexSet()
         filled = IndexSet()
     }
@@ -445,7 +543,22 @@ final class SyntaxHighlighter {
         return c
     }
 
-    private func font(for kind: SyntaxKind) -> NSFont {
-        kind == .emphasis ? NSFontManager.shared.convert(baseFont, toHaveTrait: .italicFontMask) : boldFont
+    private struct Look: Hashable {
+        let face: SyntaxKind?
+        let level: Int
+    }
+    private var fonts: [Look: NSFont] = [:]
+
+    private func font(face: SyntaxKind?, level: Int) -> NSFont {
+        let look = Look(face: face, level: level)
+        if let font = fonts[look] { return font }
+        var font = switch face {
+        case nil: baseFont
+        case .emphasis: NSFontManager.shared.convert(baseFont, toHaveTrait: .italicFontMask)
+        default: boldFont
+        }
+        if level > 0 { font = font.withSize(baseFont.pointSize * SyntaxRun.scale(ofLevel: level)) }
+        fonts[look] = font
+        return font
     }
 }

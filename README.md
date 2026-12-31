@@ -80,7 +80,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 - **Multi-line editing** with many carets.
 - **Expand and shrink the selection:** from the word to the sentence or the expression, and to each larger part of the file.
 - **Folding** of JSON, YAML, TOML, XML and other data files.
-- **Smart Markdown:** Return continues a list or a quote, Tab nests an item, and a web address pasted on text makes a link.
+- **Smart Markdown:** Return continues a list or a quote, Tab nests an item, and a web address pasted on text makes a link. ⌘B and ⌘I make text bold and italic. Headings are larger than the text.
 - **Find and replace** with regular expressions.
 - **Format Document** for JSON, YAML, TOML, XML and Markdown, with the `.editorconfig` and Prettier rules of the folder.
 - **Command palette** for files, tabs, commands, lines and help.
@@ -135,6 +135,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 |---|---|
 | ⇥ / ⇧⇥ | Indent / outdent, with the indentation of the file. ⌥⇥ types a tab character |
 | ↩ / ⌥↩ | In a Markdown list or quote: the next item / only a line break |
+| ⌘B / ⌘I | In a Markdown text: bold / italic, on and off |
 | ⌘] / ⌘[ | Shift lines right / left |
 | ⌘/ | Comment or uncomment the selected lines |
 | ⌥⌘J | Format the selection, or the whole JSON, YAML, TOML, XML or Markdown file |

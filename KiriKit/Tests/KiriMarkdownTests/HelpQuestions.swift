@@ -49,11 +49,12 @@ enum HelpQuestions {
         remote-login: ssh password prompt; private key authentication
         remote-save: sudo save; upload changes to server
         remote-logs: tail -f on server; monitor production log
-        markdown: live preview; render md file
+        markdown: live preview; render md file; double click preview to edit source
         markdown-more: mermaid; yaml front matter
         wiki-links: obsidian links; double square brackets
         html: preview web page; open html in browser
         markdown-lists: auto bullet on enter; new list item
+        markdown-bold: bold text shortcut; how to write italics
         blocked-images: pictures don't show up in readme; external images privacy
         csv: view csv in columns; tsv file
         csv-filter: sort table; only show matching rows in csv

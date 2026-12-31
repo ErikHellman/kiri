@@ -30,6 +30,9 @@ struct KiriCommands: Commands {
     nonisolated static let printTitle = "Print…"
     /// Format ▸ Choose Language…: the language picker (⌃⌘L).
     nonisolated static let chooseLanguageTitle = "Choose Language…"
+    /// Format ▸ Bold and Italic (`MarkdownEmphasis`).
+    nonisolated static let boldTitle = "Bold"
+    nonisolated static let italicTitle = "Italic"
     /// The menus whose choices the palette shows while the selection is
     /// on one of them (`PaletteController.preview`): where they are in
     /// the menu bar, said once for the menus and for the palette.
@@ -95,6 +98,9 @@ struct KiriCommands: Commands {
     private var showsPDF: Bool { editor?.mediaStatus?.pages != nil }
     /// It shows text that can be edited: no large file, and no preview.
     private var editsText: Bool { editor != nil && showsLines && editor?.largeStatus == nil && tab?.showsTextPreview != true }
+
+    /// It shows a Markdown text that can be changed.
+    private var editsMarkdown: Bool { editsText && editor?.language == .markdown && document?.isReadOnly != true }
 
     /// It shows text of a format that folds.
     private var foldsText: Bool { editsText && editor?.canFold == true }
@@ -458,6 +464,13 @@ struct KiriCommands: Commands {
             Button(EditorController.formatTitle) { editor?.controller?.formatText() }
                 .keyboardShortcut(Keys.formatDocument)
                 .disabled(!editsText || !(editor.map { TextFormatters.canFormat($0.language) || $0.language == .plainText } ?? false))
+            // "**" and "*" in a Markdown text.
+            Button(Self.boldTitle) { editor?.controller?.toggleEmphasis(.bold) }
+                .keyboardShortcut(Keys.bold)
+                .disabled(!editsMarkdown)
+            Button(Self.italicTitle) { editor?.controller?.toggleEmphasis(.italic) }
+                .keyboardShortcut(Keys.italic)
+                .disabled(!editsMarkdown)
             Divider()
             // Marks on a PDF's text: what is selected, or, with nothing
             // selected, what is dragged over next.

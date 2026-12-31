@@ -143,16 +143,20 @@ public struct SyntaxSnapshot: @unchecked Sendable {
     }
 
     /// Highlighted spans that intersect `range` (UTF-16), innermost last.
-    public func spans(in range: Range<Int>) -> [SyntaxSpan] {
-        tree.rootNode.map { spans(in: range, under: $0) } ?? []
+    public func spans(in range: Range<Int>) -> [SyntaxSpan] { look(in: range).spans }
+
+    /// The spans, and the `#` headings of Markdown for their size.
+    public func look(in range: Range<Int>) -> (spans: [SyntaxSpan], headings: [HeadingSpan]) {
+        tree.rootNode.map { look(in: range, under: $0) } ?? ([], [])
     }
 
     /// The same, but only of `root` and the nodes in it. (The highlight query
     /// goes through all nodes from its root to the range.)
-    func spans(in range: Range<Int>, under root: Node) -> [SyntaxSpan] {
+    func look(in range: Range<Int>, under root: Node) -> (spans: [SyntaxSpan], headings: [HeadingSpan]) {
         let clamped = max(0, range.lowerBound)..<min(text.length, range.upperBound)
-        guard !clamped.isEmpty else { return [] }
-        var captures = Self.captures(of: grammar.highlights, root: root, tree: tree, text: text, range: clamped)
+        guard !clamped.isEmpty else { return ([], []) }
+        var headings: [HeadingSpan] = []
+        var captures = Self.captures(of: grammar.highlights, root: root, tree: tree, text: text, range: clamped, headings: &headings)
         if let inline = grammar.inline, let nodes = grammar.inlineNodes {
             captures += inlineCaptures(inline, nodes: nodes, root: root, range: clamped)
         }
@@ -161,17 +165,18 @@ public struct SyntaxSnapshot: @unchecked Sendable {
         captures.sort { a, b in
             a.range.count != b.range.count ? a.range.count > b.range.count : a.order < b.order
         }
-        return captures.map { SyntaxSpan($0.range, $0.kind) }
+        return (captures.map { SyntaxSpan($0.range, $0.kind, isMark: $0.isMark) }, headings)
     }
 
     private struct Capture {
         let range: Range<Int>
         let kind: SyntaxKind
+        let isMark: Bool
         let order: Int
     }
 
     private static func captures(of query: Query, root: Node, tree: Tree, text: NSString,
-                                 range: Range<Int>, orderBase: Int = 0) -> [Capture] {
+                                 range: Range<Int>, orderBase: Int = 0, headings: inout [HeadingSpan]) -> [Capture] {
         let cursor = query.execute(node: root, in: tree)
         cursor.setRange(NSRange(location: range.lowerBound, length: range.count))
         let context = Predicate.Context(textProvider: { r, _ in
@@ -180,10 +185,18 @@ public struct SyntaxSnapshot: @unchecked Sendable {
         var out: [Capture] = []
         for match in cursor.resolve(with: context) {
             for capture in match.captures {
-                guard let name = capture.name, let kind = SyntaxKind(capture: name) else { continue }
+                guard let name = capture.name else { continue }
                 let r = capture.range
                 guard r.length > 0 else { continue }
-                out.append(Capture(range: r.location..<NSMaxRange(r), kind: kind,
+                if name.hasPrefix("size."), let level = Int(name.dropFirst(5)) {
+                    // (The line break is the end of the node.)
+                    let end = NSMaxRange(r)
+                    let breaks = end <= text.length && text.character(at: end - 1) == 0x0A
+                    headings.append(HeadingSpan(r.location..<(breaks ? end - 1 : end), level: level))
+                    continue
+                }
+                guard let kind = SyntaxKind(capture: name) else { continue }
+                out.append(Capture(range: r.location..<NSMaxRange(r), kind: kind, isMark: name == "punctuation.delimiter.emphasis",
                                    order: orderBase + capture.patternIndex))
             }
         }
@@ -204,8 +217,9 @@ public struct SyntaxSnapshot: @unchecked Sendable {
         parser.includedRanges = ranges
         guard let inlineTree = parser.parse(tree: nil as Tree?, readBlock: SyntaxParser.reader(text))?.copy(),
               let inlineRoot = inlineTree.rootNode else { return [] }
+        var headings: [HeadingSpan] = []
         return Self.captures(of: inline.highlights, root: inlineRoot, tree: inlineTree, text: text, range: range,
-                             orderBase: 100_000)
+                             orderBase: 100_000, headings: &headings)
     }
 }
 
