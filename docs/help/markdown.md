@@ -6,7 +6,8 @@ questions:
   - Make the preview wider
   - Read my README
   - Scroll the text and the preview together
-phrases: md, readme, rendered, github, preview, side by side preview, live preview, width, sync scroll
+  - Jump from the preview to the source
+phrases: md, readme, rendered, github, preview, side by side preview, live preview, width, sync scroll, double click, edit this word
 command: previewToSide
 related: [markdown-more, blocked-images, split]
 ---
@@ -18,6 +19,7 @@ Press {markdownPreview} to change between the text and the preview. Press {previ
 ![A Markdown file. The text is on the left and the preview is on the right](images/markdown.webp)
 
 - **Scroll together:** {syncScrolling} is on by default. Turn it off to scroll each side alone.
+- **Go to a word:** double-click it in the preview. The caret goes there in the text.
 - **Width:** Settings ▸ Editor ▸ Preview width has Standard, Wide and Full.
 - **Copy code:** each code block has a Copy button.
 

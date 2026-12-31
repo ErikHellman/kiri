@@ -48,7 +48,7 @@ enum HelpQuestions {
         remote-login: ssh password prompt; private key authentication
         remote-save: sudo save; upload changes to server
         remote-logs: tail -f on server; monitor production log
-        markdown: live preview; render md file
+        markdown: live preview; render md file; double click preview to edit source
         markdown-more: mermaid; yaml front matter
         wiki-links: obsidian links; double square brackets
         html: preview web page; open html in browser

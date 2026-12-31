@@ -8,7 +8,8 @@ extension SelfTest {
     private static var markdownStarted = false
 
     /// The Markdown preview's flags, in a launch with a Markdown file:
-    /// `-KiriMarkdownTest YES` runs its checks (`markdownStage`), and
+    /// `-KiriMarkdownTest YES` runs its checks (`markdownStage`, then
+    /// `previewWordStage`, alone with `-KiriMarkdownStage words`), and
     /// `-KiriMarkdownPreview YES` shows the preview for a picture and stays
     /// (`-KiriMarkdownLine <n>` opens it at line n; `-KiriMarkdownZoom
     /// <percent>` zooms the first diagram, its buttons showing;
@@ -25,7 +26,8 @@ extension SelfTest {
             FrontEditor.shared.selfTestMain(window)
             Task { @MainActor in
                 if test {
-                    await markdownStage(window)
+                    if defaults.string(forKey: "KiriMarkdownStage") != "words" { await markdownStage(window) }
+                    await previewWordStage()
                     reportStayedInTheBackground()
                     print("SELFTEST DONE markdown")
                     fflush(stdout)
@@ -67,7 +69,8 @@ extension SelfTest {
     /// internet and from outside the file's folder wait for Accept
     /// (`externalStage`); ⌃⌘P again
     /// brings the text back at the part the preview was scrolled to; dark
-    /// restyles the page and the diagrams; another language leaves it.
+    /// restyles the page and the diagrams; another language leaves it. A
+    /// double-click on a word goes to it in the text (`previewWordStage`).
     /// `-KiriMarkdownTest YES`, with a Markdown file like the one the
     /// checks expect (front matter with `tags` and a nested map, a Swift
     /// block, an image, two diagrams and a broken one, a link to
