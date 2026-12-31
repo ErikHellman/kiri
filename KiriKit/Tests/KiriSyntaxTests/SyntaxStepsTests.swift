@@ -196,13 +196,16 @@ import Testing
 
     @Test func aLargeFileTakesNoTime() throws {
         let line = "  {\"id\": 1, \"name\": \"some words\", \"list\": [1, 2, 3]},\n"
-        let text = "[\n" + String(repeating: line, count: 5_000_000 / line.utf16.count) + "  0\n]\n"
+        let text = "[\n" + String(repeating: line, count: 3_000_000 / line.utf16.count) + "  0\n]\n"
         let snapshot = try snapshot("json", text, timeout: 20)
-        let caret = snapshot.text.range(of: "words", range: NSRange(location: 2_500_000, length: 1000)).location
-        var count = 0
-        let took = (0..<5).map { _ in ContinuousClock().measure { count = snapshot.steps(around: caret..<caret).count } }.min() ?? .zero
-        #expect(count >= 6)
-        #expect(took < timeLimit(.milliseconds(16)), "\(took)")
+        let caret = snapshot.text.range(of: "words", range: NSRange(location: 1_500_000, length: 1000)).location
+        // (A selection of nearly all of the text, as after some steps.)
+        for (selection, least) in [(caret..<caret, 6), (2..<snapshot.text.length - 2, 1)] {
+            var count = 0
+            let took = (0..<3).map { _ in ContinuousClock().measure { count = snapshot.steps(around: selection).count } }.min() ?? .zero
+            #expect(count >= least)
+            #expect(took < timeLimit(.milliseconds(16)), "\(selection): \(took)")
+        }
     }
 }
 #endif

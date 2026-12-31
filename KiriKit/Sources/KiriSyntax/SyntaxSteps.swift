@@ -171,8 +171,9 @@ extension SyntaxSnapshot {
     /// them, by the highlight query of each grammar, so no list of node names
     /// is needed. `nodes` are those around the selection, from the root down.
     private func prose(around selection: Range<Int>, in nodes: [(node: SyntaxNode, range: Range<Int>)]) -> SyntaxStep? {
-        // With what is on each side of a caret.
-        let near = max(0, selection.lowerBound - 1)..<min(text.length, selection.upperBound + 1)
+        // What contains the selection contains its start: with what is on each
+        // side of that, and no more, as the selection can be most of a large file.
+        let near = max(0, selection.lowerBound - 1)..<min(text.length, selection.lowerBound + 1)
         // A pattern of the query can name a few nodes around the string, not
         // all of them up to the root: there can be thousands.
         guard let last = nodes.lastIndex(where: { $0.range.lowerBound <= near.lowerBound && $0.range.upperBound >= near.upperBound })

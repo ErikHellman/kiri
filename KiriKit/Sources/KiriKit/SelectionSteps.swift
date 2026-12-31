@@ -50,6 +50,11 @@ public enum SelectionSteps {
         }
     }
 
+    /// Whether the unit at `offset` is a letter, a digit or `_`, or half of one.
+    public static func isWord(at offset: Int, in text: NSString) -> Bool {
+        offset < text.length && TextPieces.read(text) { $0.wordCharacter(at: offset) != nil }
+    }
+
     // MARK: Sentences
 
     /// The sentence in `bounds` that contains `selection`, without the white

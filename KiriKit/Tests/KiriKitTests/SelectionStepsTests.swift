@@ -61,6 +61,12 @@ import Testing
         #expect(SelectionSteps.identifier(around: 300_000..<300_000, in: text) == nil)
     }
 
+    @Test func lettersAreWords() {
+        let text = NSString(string: "a_1 é.日𝒳👍")
+        #expect((0...text.length).map { SelectionSteps.isWord(at: $0, in: text) }
+            == [true, true, true, false, true, false, true, true, true, false, false, false])
+    }
+
     // MARK: Sentences
 
     @Test(arguments: [
