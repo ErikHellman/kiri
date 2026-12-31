@@ -137,20 +137,25 @@ import Testing
     /// Texts full of brackets, quotes and backquotes without their other
     /// half: the search ends, at a place that is in the file.
     @Test func anyMarksEnd() {
-        let marks = ["[", "]", "(", ")", "![", "](", "][", "<", ">", "\"", "'", "`", "``", "\\", "*", "**", "_", "~~", "[[", "]]", "|",
+        let marks: [String] = ["[", "]", "(", ")", "![", "](", "][", "<", ">", "\"", "'", "`", "``", "\\", "*", "**", "_", "~~", "[[", "]]", "|",
                      " ", " ", "\n", "\n> ", "\n- ", "\n\n", "\n# ", "\n|-|-|\n", "```", "&", "&amp;", "<b>", "<!--", "😀",
                      "word", "word", "word", "name", "[name]", "[name](", "![name]", "![`[`]("]
         Self.stopping(after: 30) {
             for seed in 1...200 {
                 var maker = TextMaker(seed: UInt64(seed))
-                let text = (0..<40).map { _ in maker.one(of: marks) }.joined() + ["", "\n\n[name]: http://a.com"][seed % 2]
+                var text = ""
+                for _ in 0..<40 { text += maker.one(of: marks) }
+                if seed % 2 == 1 { text += "\n\n[name]: http://a.com" }
                 let lines = text.components(separatedBy: "\n")
                 for line in 1...lines.count {
                     for word in ["word", "name", "("] {
                         for count in 0...2 {
                             let place = MarkdownHTML.place(of: word, after: count, inBlockAt: line, of: text)
-                            let isInFile = (line...lines.count).contains(place.line)
-                                && (1...(lines[place.line - 1].utf16.count + 1)).contains(place.column)
+                            var isInFile = place.line >= line && place.line <= lines.count && place.column >= 1
+                            if isInFile {
+                                let length: Int = lines[place.line - 1].utf16.count
+                                isInFile = place.column <= length + 1
+                            }
                             #expect(isInFile, "seed \(seed), \(word) \(count) in the block at \(line): \(place) of:\n\(text)")
                             guard isInFile else { return }
                         }
@@ -287,36 +292,59 @@ private struct TextMaker {
         case 0, 1: return lines(1 + pick(3))
         case 2: return "# " + inline(2)
         case 3:
-            let fence = ["```", "~~~~", "``` swift"][pick(3)]
-            return fence + "\n" + [word() + " **" + word() + "**", "  " + word(), "", word()].joined(separator: "\n")
-                + "\n" + fence.prefix { $0 != " " }
+            let fences: [String] = ["```", "~~~~", "``` swift"]
+            let fence = fences[pick(3)]
+            let closing = String(fence.prefix { $0 != " " })
+            let first = "\(word()) **\(word())**"
+            let second = "  \(word())"
+            let last = word()
+            return "\(fence)\n\(first)\n\(second)\n\n\(last)\n\(closing)"
         case 4: return "    \(word()) \(word())\n      \(word())"
         case 5:
             let row = "| \(cell()) | \(cell()) |"
             return "\(row)\n|---|:-:|\n| \(cell()) | \(cell()) |\n| \(cell()) |"
         case 6: return indented(block(depth + 1), "> ", "> ")
-        case 7: return "> [!TIP]\n" + indented(lines(2), "> ", "> ")
-        case 8: return indented(block(depth + 1), "- ", "  ") + "\n" + indented(lines(1), "- [x] ", "  ")
-        default: return indented(block(depth + 1) + "\n\n" + block(depth + 1), "1. ", "   ")
+        case 7:
+            let note = indented(lines(2), "> ", "> ")
+            return "> [!TIP]\n\(note)"
+        case 8:
+            let item = indented(block(depth + 1), "- ", "  ")
+            let task = indented(lines(1), "- [x] ", "  ")
+            return "\(item)\n\(task)"
+        default:
+            let first = block(depth + 1)
+            let second = block(depth + 1)
+            return indented("\(first)\n\n\(second)", "1. ", "   ")
         }
     }
 
     private func indented(_ text: String, _ first: String, _ rest: String) -> String {
-        text.components(separatedBy: "\n").enumerated().map { ($0 == 0 ? first : rest) + $1 }.joined(separator: "\n")
+        var out: [String] = []
+        for line in text.components(separatedBy: "\n") { out.append((out.isEmpty ? first : rest) + line) }
+        return out.joined(separator: "\n")
     }
 
     private mutating func lines(_ n: Int) -> String {
-        (0..<n).map { _ in String(repeating: " ", count: pick(3)) + inline(2) }.joined(separator: ["\n", "  \n", "\\\n"][pick(3)])
+        var out: [String] = []
+        for _ in 0..<n {
+            let indentation = String(repeating: " ", count: pick(3))
+            out.append(indentation + inline(2))
+        }
+        let breaks: [String] = ["\n", "  \n", "\\\n"]
+        return out.joined(separator: breaks[pick(3)])
     }
 
     private mutating func cell() -> String {
-        inline(1).replacingOccurrences(of: "|", with: "\\|") + ["", " \\| ", " `\(word()) \\| \(word())`"][pick(3)]
+        let text = inline(1).replacingOccurrences(of: "|", with: "\\|")
+        let ends: [String] = ["", " \\| ", " `\(word()) \\| \(word())`"]
+        return text + ends[pick(3)]
     }
 
     private mutating func inline(_ depth: Int) -> String {
         var out = word()
         for _ in 0...pick(4) {
-            out += [" ", ", ", " \\* ", " &amp; ", " &copy; ", " 😀 ", " \\_ ", " &#35; ", " < ", " \\\\ "][pick(10)]
+            let signs: [String] = [" ", ", ", " \\* ", " &amp; ", " &copy; ", " 😀 ", " \\_ ", " &#35; ", " < ", " \\\\ "]
+            out += signs[pick(10)]
             out += piece(depth)
         }
         return out
