@@ -724,8 +724,9 @@ extension UTType {
     }
 
     /// The text that is being written off the main thread, for the length
-    /// of `writeSafely`.
-    @TaskLocal private nonisolated static var textInSave: TextFile?
+    /// of `writeSafely`. (Not `@TaskLocal`: in the Xcode of CI, what that
+    /// macro makes is on the main actor.)
+    private nonisolated static let textInSave = TaskLocal<TextFile?>(wrappedValue: nil)
 
     /// A save off the main thread (`canAsynchronouslyWrite`): AppKit calls
     /// this on a thread of its own and holds the main thread until it hears
@@ -742,7 +743,7 @@ extension UTType {
         }
         let (file, original, modified) = withMainHeld { (contents(), fileURL, fileModificationDate) }
         unblockUserInteraction()
-        try Self.$textInSave.withValue(file) {
+        try Self.textInSave.withValue(file) {
             try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
         }
         if isRecoveryCopy { KeptCopies.Stamp(of: original, modified: modified).put(on: url) }
@@ -750,7 +751,7 @@ extension UTType {
 
     private nonisolated func writeOffMain(to url: URL, isRecoveryCopy: Bool) throws {
         var file: TextFile
-        if let text = Self.textInSave { file = text } else {
+        if let text = Self.textInSave.get() { file = text } else {
             file = withMainHeld { contents() }
             unblockUserInteraction()
         }
