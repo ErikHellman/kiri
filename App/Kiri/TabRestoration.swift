@@ -53,7 +53,7 @@ enum TabRestoration {
         var record: Record = ["selected": selected, "preview": tab.preview]
         if beside { record["beside"] = true }
         if let url = document.fileURL {
-            record["file"] = (try? url.bookmarkData()) ?? Data()
+            record["file"] = document.fileBookmark
             record["path"] = url.path
         }
         if let remote = document.remote { record["remote"] = remote.location.url.absoluteString }

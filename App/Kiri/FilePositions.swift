@@ -30,19 +30,35 @@ enum FilePositions {
         return SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    static func position(for url: URL) -> FilePosition? { store.position(for: key(for: url)) }
+    /// The keys of the files that were opened in this launch. A key takes a
+    /// look at each folder of the path, and a position is noted after each
+    /// move of the caret: on a slow disk that would hold the app up. So the
+    /// key is made as the file opens, and kept.
+    private static var keys: [URL: String] = [:]
+
+    /// `opening`: the file opens now, and may be another one than before
+    /// (a link that leads elsewhere).
+    private static func keptKey(for url: URL, opening: Bool = false) -> String {
+        if !opening, let kept = keys[url] { return kept }
+        if keys.count >= 1000 { keys = [:] }
+        let made = key(for: url)
+        keys[url] = made
+        return made
+    }
+
+    static func position(for url: URL) -> FilePosition? { store.position(for: keptKey(for: url, opening: true)) }
 
     static func set(_ position: FilePosition, for url: URL) {
         start()
-        if store.set(position, for: key(for: url)) { save() }
+        if store.set(position, for: keptKey(for: url)) { save() }
     }
 
     /// Where a PDF was (`PDFViewer`).
-    static func page(for url: URL) -> PagePosition? { store.page(for: key(for: url)) }
+    static func page(for url: URL) -> PagePosition? { store.page(for: keptKey(for: url, opening: true)) }
 
     static func set(_ page: PagePosition, for url: URL) {
         start()
-        if store.set(page: page, for: key(for: url)) { save() }
+        if store.set(page: page, for: keptKey(for: url)) { save() }
     }
 
     private static func save() {
