@@ -188,6 +188,25 @@ extension SelfTest {
         report(back == Array(steps.dropLast().reversed()) + [""] && t.place == caret, "\(what): Shrink goes the same way back to the caret (\(brief(back)))")
     }
 
+    /// Files without a syntax tree, and what is not in the tree of Markdown.
+    private static let structureSamples: [(name: String, text: String, needle: String, steps: [String])] = [
+        ("steps.toml", "a = 1\n\n[b]\nc = [\"one two\", 3]\n\n[d]\ne = 1\n", "two", [
+            "two", "one two", "\"one two\"", "\"one two\", 3", "[\"one two\", 3]", "c = [\"one two\", 3]", "[b]\nc = [\"one two\", 3]",
+            "a = 1\n\n[b]\nc = [\"one two\", 3]\n\n[d]\ne = 1\n",
+        ]),
+        ("steps.ini", "[b]\nc = one\n\n[d]\ne = 1\n", "one", ["one", "c = one", "[b]\nc = one", "[b]\nc = one\n\n[d]\ne = 1\n"]),
+        ("steps.xml", "<a>\n  <b c=\"one two\">x</b>\n  <d/>\n</a>\n", "two", [
+            "two", "one two", "\"one two\"", "<b c=\"one two\">x</b>", "<b c=\"one two\">x</b>\n  <d/>",
+            "<a>\n  <b c=\"one two\">x</b>\n  <d/>\n</a>", "<a>\n  <b c=\"one two\">x</b>\n  <d/>\n</a>\n",
+        ]),
+        ("Makefile", "all: b\n\techo one\n\techo $(X)\n\nclean:\n\trm y\n", "X", [
+            "X", "(X)", "echo $(X)", "echo one\n\techo $(X)", "all: b\n\techo one\n\techo $(X)", "all: b\n\techo one\n\techo $(X)\n\nclean:\n\trm y\n",
+        ]),
+        ("link.md", "See [the text](a.md) now. More.\n", "text", [
+            "text", "the text", "[the text]", "See [the text](a.md) now.", "See [the text](a.md) now. More.", "See [the text](a.md) now. More.\n",
+        ]),
+    ]
+
     private static func selectionStepChecks(_ folder: URL) async {
         let list = "- one item. It is long.\n- two"
         let part = "## Part A\n\nSome text.\n\n\(list)\n\n### Sub A1\n\nDeep."
@@ -256,9 +275,14 @@ extension SelfTest {
             checkSteps(t, "YAML", "words", ["words", "some words", "note: some words", item, "- \(item)", items, "list:\n  \(items)", all, all + "\n"])
             await closeSelectionTab(t)
         }
+        for (name, text, needle, expected) in structureSamples {
+            guard let t = await openSelectionTab(folder, name, text) else { continue }
+            checkSteps(t, name, needle, expected)
+            await closeSelectionTab(t)
+        }
         let ruby = "class A\n  def b_c(d)\n    e\n  end\nend\n"
         if let t = await openSelectionTab(folder, "steps.rb", ruby) {
-            checkSteps(t, "a file without a grammar", "b_c", ["b_c", "  def b_c(d)", ruby])
+            checkSteps(t, "a file without a grammar", "b_c", ["b_c", "def b_c(d)", "def b_c(d)\n    e\n  end", "class A\n  def b_c(d)\n    e\n  end", ruby])
             await closeSelectionTab(t)
         }
     }
@@ -406,6 +430,12 @@ extension SelfTest {
             ("large.md", "# Title\n\n" + repeated("## Part\n\nSome words here. And more words.\n\n- one\n- two words\n\n", speedSize), true),
             ("deep.json", String(repeating: "[", count: levels) + "\"some words\"" + String(repeating: "]", count: levels), true),
             ("large.log", repeated("2026-12-31 12:00:00 INFO a line of a log, with some words\n", speedSize * 10), false),
+            // Without a tree: a format without a grammar, and a text above the limit of Tree-sitter.
+            ("large.toml", repeated("[part]\nid = 1\nlist = [\"some words\", {a = 1}]\n\n", speedSize), false),
+            ("large.xml", "<a>\n" + repeated("  <b id=\"1\">\n    <c d=\"some words\"/>\n  </b>\n", speedSize) + "</a>\n", false),
+            ("large.rb", "class A\n" + repeated("  def f(a)\n    g(\"some words\", [1, 2])\n  end\n\n", speedSize) + "end\n", false),
+            ("huge.json", "[\n" + repeated("  {\"id\": 1, \"name\": \"some words\", \"list\": [1, 2, 3]},\n", 12_000_000) + "  0\n]\n", false),
+            ("line.rb", repeated("f(\"some words\", [1, 2]); ", 1_000_000), false),
             // (TextKit takes minutes to draw a line of some million units.)
             ("line.txt", repeated("some words without an end, ", 1_000_000), false),
         ]

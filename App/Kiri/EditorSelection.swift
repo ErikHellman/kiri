@@ -107,7 +107,9 @@ final class EditorSelection {
     private func parts(around selection: Range<Int>, in text: NSString, textView: KiriTextView,
                        controller: EditorController) -> (parts: [Range<Int>], word: Range<Int>?) {
         let lines = controller.currentLineIndex
-        let isProse = [Language.plainText.id, Language.markdown.id].contains(controller.model.language.id)
+        let language = controller.model.language
+        let isMarkdown = language.id == Language.markdown.id
+        let isProse = isMarkdown || language.id == Language.plainText.id
         let snapshot = controller.syntax?.currentSnapshot
         let steps = snapshot?.steps(around: selection) ?? []
         /// The comment, the string or the text of Markdown the selection is in.
@@ -122,6 +124,8 @@ final class EditorSelection {
         if let words, words.kind == .prose {
             if isProse {
                 parts += [SelectionSteps.sentence(around: selection, in: text, within: words.range, marks: .quote)].compactMap(\.self)
+                // (`[text]`, `(url)` and inline code are no nodes in this tree.)
+                parts += SelectionSteps.pairs(around: selection, in: text, within: words.range)
             } else {
                 let comment = SelectionSteps.comment(words.range, in: text, lines: lines)
                 if comment.range != words.range { parts.removeAll { $0 == words.range } }
@@ -132,9 +136,12 @@ final class EditorSelection {
         if snapshot == nil {
             // (A log can have no empty line near.)
             let paragraph = isProse ? SelectionSteps.paragraph(around: selection, in: text, lines: lines) : nil
-            let part = paragraph ?? SelectionSteps.lines(around: selection, in: text, lines: lines)
+            let line = SelectionSteps.lines(around: selection, in: text, lines: lines)
+            let part = paragraph ?? (isProse ? line : SelectionSteps.trimmed(line, in: text, keeping: selection))
             parts.append(part)
             if isProse { parts += [SelectionSteps.sentence(around: selection, in: text, within: part)].compactMap(\.self) }
+            if isMarkdown { parts += SelectionSteps.pairs(around: selection, in: text, within: part) }
+            if !isProse { parts += SelectionSteps.structure(around: selection, in: text, lines: lines, language: language) }
         } else {
             let line = SelectionSteps.trimmed(SelectionSteps.lines(around: selection, in: text, lines: lines), in: text, keeping: selection)
             if SyntaxStep.needsLine(line, in: steps) { parts.append(line) }
