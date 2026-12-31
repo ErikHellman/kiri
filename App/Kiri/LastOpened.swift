@@ -88,8 +88,11 @@ enum LastOpened {
     /// that shows (one that can come back), nil when it has neither.
     static func item(of window: DocumentNSWindow) -> Item? {
         let folder = FolderSessions.session(for: window)?.root.url
-        let file = window.tabs.selectedTab.flatMap { tab in reopenable(tab.document) ? tab.document.place : nil }
-        let item = Item(folder: folder, file: file)
+        // (Standardized already: with each change of tab, nothing here
+        // asks the disk, which can be a slow one.)
+        var item = Item()
+        item.folder = folder.map { $0.remote?.url ?? URL(fileURLWithPath: $0.path, isDirectory: true) }
+        item.file = window.tabs.selectedTab.flatMap { tab in reopenable(tab.document) ? tab.document.standardPlace : nil }
         return item.isEmpty ? nil : item
     }
 

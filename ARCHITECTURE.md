@@ -282,12 +282,15 @@ flowchart TD
 
 - `autosavesInPlace` and `preservesVersions` are `false`. **Only a Save command changes the file.**
 - Five seconds after an edit, Kiri writes a recovery copy (`RecoveryCopies`) in `~/Library/Autosave Information`. A save, a revert or a close deletes the copy. After a crash, the next launch opens the document again with its unsaved changes.
-- **A text of 4,194,304 UTF-16 units or more is saved off the main thread** (`canAsynchronouslyWrite`). `writeOffMain` takes a copy of the text and the attributes of the file on the main thread. Then it calls `unblockUserInteraction`, encodes the text and writes it. What the user types during the save stays an unsaved change.
+- **A text of 4,194,304 UTF-16 units or more is saved off the main thread** (`canAsynchronouslyWrite`). `writeSafely` takes a copy of the text while the main thread waits. Then it calls `unblockUserInteraction`, and `writeOffMain` encodes the text and writes it. What the user types during the save stays an unsaved change.
+- **A text on a slow disk is also saved off the main thread** (`isOnSlowDisk`). A disk is slow if it is a network volume, or if a save there held the main thread for more than 0.5 s. This rule also applies to a recovery copy: AppKit gives it the attributes of the file, and `KeptCopies.Stamp` asks for the date and the size of the file. A tab that the user closes during a save waits for the end of the save (`canClose`).
+- **The main thread must not ask the disk again and again.** On a slow disk, each question can take seconds. `standardizedFileURL`, `resolvingSymlinksInPath` and `attributesOfItem` ask the disk. Code that runs with each change of tab uses `KiriDocument.standardPlace`, which asks once for each place. `FilePositions` makes the key of a file when the file opens, and keeps it. `KiriDocument.fileBookmark` keeps the bookmark of a file on a slow disk for `TabRestoration`. Kiri makes it off the main thread, again after each save.
+- **AppKit still asks the disk on the main thread.** Before a save, it checks if the file changed. After a save, after a recovery copy, and when another program changes the file, it reads the date, the name and the tags. Kiri cannot change this.
 - AppKit counts the changes during such a save only for a class with `autosavesInPlace`. For other classes, it clears all changes when the save ends. Thus `KiriDocument` takes the change count token when the save starts (`changesInSave`) and gives it to AppKit when the save ends. A recovery copy does the same.
 - `KiriDocument.text` follows the editor in `textDidChange`. On macOS 27, `NSTextView` with TextKit 2 does not call it after an undo or a redo of typing. Thus `EditorController` also listens to the undo manager (`undoneOrRedone`).
 - A recovery copy that AppKit starts by itself waits while a save is being written. Without this, AppKit holds the main thread until that save is done. For a text of 50 MB or more, Kiri writes such a copy at most once in 30 seconds.
 - Each save, recovery copy and reload ends the undo step of the typing (`KiriDocument.endTyping`). Without this, AppKit does not count the next typed characters as a change.
-- When another program changes the file, `presentedItemDidChange` reloads it if there are no unsaved changes. If there are unsaved changes, the next Save asks before it overwrites the file. After it reloads a text of 50 MB or more, Kiri waits nine times as long as that took before it reloads again.
+- When another program changes the file, `presentedItemDidChange` reads its date off the main thread, and reloads the file if there are no unsaved changes. If there are unsaved changes, the next Save asks before it overwrites the file. After it reloads a text of 50 MB or more, Kiri waits nine times as long as that took before it reloads again.
 - `KiriDocument` has two properties for this. `holdsText` is true for text in the editor. `isReadOnly` is true if nothing can save the document. A PDF that can be annotated holds no text, but it is not read-only.
 - A PDF is saved in a different way. See [section 7](#7-viewers-and-large-files).
 - `CloseQuestion` asks about unsaved changes when a tab or a window closes. It also asks when Kiri quits, but not if Kiri can keep the text. See the next part.
@@ -954,7 +957,8 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Work | Where it runs | How the result returns |
 |---|---|---|
 | Typing, layout, drawing, reading documents and writing short ones | Main thread | – |
-| Writing a long text: a save or a recovery copy | A thread of AppKit (`canAsynchronouslyWrite`) | The completion of `NSDocument` |
+| Writing a long text, or a text on a slow disk (a save or a recovery copy) | A thread of AppKit (`canAsynchronouslyWrite`) | The completion of `NSDocument` |
+| The date of a changed file, the kind of its disk, and the bookmark of a file on a slow disk | `@concurrent` functions | An answer for an old place or an old date is not used |
 | Tree-sitter parsing | Queue `se.hellsoft.kiri.syntax`, one for each editor | A snapshot with a version. An old version is not used |
 | The colors of the text out of sight | Queue `se.hellsoft.kiri.syntax.fill`, one for each editor | Runs for one piece of the text. A version and a number stop an old answer |
 | Find and Replace All in long texts | Queue `se.hellsoft.kiri.find` | Matches, or the new text. A cancel token stops an old search |
@@ -1048,6 +1052,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Largest file that the editor opens | 250 MB, 500 MB with 16 GB of memory, 1 GB with 32 GB | `KiriDocument.editLimit` |
 | Memory for a text in the editor: normal / for a moment in Replace All | about 4 / 15 times the size of the file | measured |
 | Text that is saved off the main thread | 4,194,304 UTF-16 units | `KiriDocument` |
+| A save on the main thread that makes the next one run off it | 0.5 s | `KiriDocument.slowSave` |
 | Time between two recovery copies of a text of 50 MB or more | 30 s | `KiriDocument` |
 | Lines from which Kiri calculates the width of a text that does not wrap | 5,000 | `EditorController` |
 | Text over the caret in which Return looks for a code fence / lines in which it looks for the list, and Bold and Italic for the paragraph | 262,144 UTF-16 units / 500 | `MarkdownEditing` |
