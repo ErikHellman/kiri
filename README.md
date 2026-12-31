@@ -78,6 +78,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 
 - **Syntax highlighting** with Tree-sitter for Swift, JSON, YAML, Markdown, JavaScript, TypeScript, TSX, Python, shell, HTML, CSS, Go, Rust, Java, Kotlin, C#, C, C++, Zig, Terraform, OpenTofu and HCL. A small lexer colors TOML, INI, XML, SQL and more.
 - **Multi-line editing** with many carets.
+- **Expand and shrink the selection:** from the word to the sentence or the expression, and to each larger part of the file.
 - **Folding** of JSON, YAML, TOML, XML and other data files.
 - **Smart Markdown:** Return continues a list or a quote, Tab nests an item, and a web address pasted on text makes a link.
 - **Find and replace** with regular expressions.
@@ -137,6 +138,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 | ⌘] / ⌘[ | Shift lines right / left |
 | ⌘/ | Comment or uncomment the selected lines |
 | ⌥⌘J | Format the selection, or the whole JSON, YAML, TOML, XML or Markdown file |
+| ⌃⌘→ / ⌃⌘← | Expand the selection to the next larger part / shrink it again |
 | ⌃⇧↑ / ⌃⇧↓ | Add a caret on the line above / below. The opposite key removes the last one |
 | ⌃⇧-click | Add or remove a caret at any position |
 | ⌃⌘M | Multi-line editing on / off. When it is on, ⇧↑ and ⇧↓ also add carets. Esc goes back to one caret |

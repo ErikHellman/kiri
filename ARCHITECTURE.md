@@ -110,7 +110,7 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
+| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `SelectionSteps` (the word, sentence, paragraph and lines around a selection, and the way back for Shrink Selection), `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
 | Format Document (`Format/`) | `TextFormatter` (the protocol, `TextFormatters` with one formatter for each language, `FormatRequest`: one run, `FormatProblem`), `FormatRules` (the rules of the folder), `JSONFormatter`, `YAMLParser`, `YAMLFormatter`, `TOMLFormatter`, `XMLFormatter`, `MarkdownBlocks`, `MarkdownFormatter` |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
@@ -458,6 +458,25 @@ The effects are Core Animation layers above or below the text. They never change
 ### Multi-line editing
 
 `EditorCarets` keeps the extra carets. The first caret is the normal selection of the text view. `MultiCaret` and `TextEdits` in KiriKit calculate where the carets go and which edits one key makes. One group of edits is one undo step.
+
+### Expand and shrink the selection
+
+`EditorSelection` does Expand Selection and Shrink Selection. Each press collects the parts of the text around the selection, and `SelectionSteps.next` takes the smallest one that is larger than the selection. Between two presses, only the way back is kept (`SelectionHistory`).
+
+| Source | Gives | Used for |
+|---|---|---|
+| `SyntaxSnapshot.steps` (`SyntaxSteps.swift`) | The nodes of the syntax tree around the selection, the text in their brackets and quotes, and which of them is a comment, a string or the text of Markdown | A file with a grammar |
+| `SelectionSteps` (KiriKit) | The word and the sentence | All files. A sentence only in plain text, Markdown and comments |
+| `SelectionSteps` | The paragraph in plain text and Markdown, the lines in other files | A file without a current tree |
+| The length of the text | All of the text | All files |
+
+- The tree is the one that the colors come from. A press starts no parse, copies no text and keeps no cache. Thus the feature has no cost while the user types, scrolls or moves the caret.
+- **Rule: use the tree only if it is of the text as it is now** (`SyntaxHighlighter.currentSnapshot`). If a parse is on its way, a press waits for it (`whenParsed`) for a short time, and then continues without the tree. If the text or the selection changes in the meantime, Kiri drops the press.
+- **Rule: go down from the root one time with a cursor. Never use `Node.parent` in a loop.** Each call of `parent` starts at the root again, so a deep file takes seconds.
+- The queries for the colors tell which node is a comment or a string. They run under the nearest nodes and only near the start of the selection. Over all of a large selection they take seconds.
+- `SelectionSteps` reads the text in blocks, and only up to `proseLimit` to each side. A paragraph without an end in that distance is no step. Kiri then takes the line.
+- An edit, or a selection that comes from another place, clears the way back.
+- macOS copies each new selection two times. Thus the press that selects all of a very large text takes as long as Select All.
 
 ### Indentation
 
@@ -1058,6 +1077,10 @@ These values are in the code. Search for the name before you change one, and cor
 | Marked matches in the visible area | 3,000 | `EditorMarks` |
 | Text that Kiri reads to find the indentation | 65,536 UTF-16 units or 200 indented lines | `IndentStyle` |
 | Indentation again after typing stops | 0.3 s | `EditorController` |
+| Text to each side of the selection where Expand Selection looks for the end of a word, a sentence or a paragraph | 262,144 UTF-16 units | `SelectionSteps` |
+| Expand Selection waits for the parse of an edit | 0.2 s | `EditorSelection` |
+| One press of Expand Selection: 10 MB of JSON or Markdown / JSON with 20,000 levels / a log of 100 MB | about 0.1 ms / 5 ms / 0.3 ms | measured |
+| Expand Selection or Select All selects all of a text of 100 MB | about 0.1 s | macOS, measured |
 | Largest text that folds. Above it, a text folds again below 95% of the limits | 10,000 lines and 1,000,000 UTF-16 units | `EditorFolding` |
 | Parts that can fold, found again after typing stops / at once for a command, up to | 0.3 s / 300,000 UTF-16 units | `EditorFolding` |
 | Deepest part that can fold | 100,000 levels | `FoldScanner` |
@@ -1158,6 +1181,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the folder sidebar | `FolderSidebar.swift`, `SidebarRows.swift`, `FolderGit.swift`, `FolderExpansion.swift`, `SidebarMenu.swift`, `SidebarFind.swift`, `RemoteTree.swift` |
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the folding, or add a format to it | `FoldRegion.swift`, `FoldedText.swift`, `EditorFolding.swift` |
+| Change what Expand Selection selects | `SyntaxSteps.swift`, `SelectionSteps.swift`, `EditorSelection.swift` |
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change or add a formatter | `KiriKit/Sources/KiriKit/Format/`, `EditorFormat.swift` |

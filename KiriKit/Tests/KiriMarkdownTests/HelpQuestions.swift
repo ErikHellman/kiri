@@ -29,6 +29,7 @@ enum HelpQuestions {
         regex: grep pattern in search box; $1 in replace
         go-to-line: cmd+g line number; goto offset
         move: jump word by word; shortcut for start of file
+        select-more: expand selection like vscode; select the whole function; extend selection by syntax node; select everything between the brackets
         multi-caret: cmd+d select next occurrence; option click to add cursor
         indent: tabs vs spaces; reindent selection
         comment: toggle comment; block comment shortcut

@@ -278,6 +278,27 @@ Kiri does not format these, and says so: JSON Lines, YAML templates with `{{ }}`
 - ⌃⌘M (Edit ▸ Multi-Line Editing) turns the mode on. In this mode ⇧↑ and ⇧↓ also add carets.
 - To go back to one caret, press Esc or ⌃⌘M, or click "Multi-line · 4 lines" in the status bar.
 
+**Expand and shrink the selection**
+
+- ⌃⌘→ (Edit ▸ Expand Selection) selects the word at the caret. Each more press selects the smallest part around the selection that is larger, up to the whole file.
+- ⌃⌘← (Edit ▸ Shrink Selection) goes back the same way, one step for each press. The last step is the caret where it was.
+
+| Format | The steps |
+|---|---|
+| Markdown | Word, sentence, paragraph, list item, list (or quote, code block, table), section, each outer section, document |
+| Plain text, logs | Word, sentence, paragraph, document. A line, if no empty line is near |
+| Code | Word, then each larger part of the code: for example the argument, the call, the statement, the body, the function, the type, the file |
+| JSON, YAML, Terraform, OpenTofu, HCL | Word, value, key with its value, all entries, the object or list with its brackets, each outer level, document |
+| Comments in code | Word, sentence, comment, then the code around it |
+| Strings in code | Word, the text in the quotes, the text with the quotes, then the code around it |
+| Other formats, and files that are too large for the syntax tree (10 MB) | Word, line, document |
+
+- The text in quotes or brackets is one step before the text with them.
+- Shrink Selection does nothing after you select text by hand. After an edit, or a new selection by mouse or key, Expand Selection starts again from there.
+- A sentence ends at `.`, `!`, `?` or `…` before a space, but not before a small letter. Thus "e.g. this" is in one sentence, and "Mr. Smith" is in two.
+- The view does not scroll. A selection that ends in folded lines opens them.
+- The commands are off with two or more carets, while an input method composes a character, and in a tab without a text editor, such as a preview, a PDF or the large-file viewer.
+
 ## Folding
 
 In a data file, Kiri can hide the lines of an object, a list, a key, a section or an element. The first line stays, with "⋯" at its end. If the last line only closes the part, for example `}` or `</dict>`, it stays too.

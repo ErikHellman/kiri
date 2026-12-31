@@ -6,7 +6,7 @@ questions:
   - Move by word
   - Go to the top of the document
 phrases: jump to top, jump to bottom, end of file, beginning of file, end of line, start of line, home, end, page down, select word, select line, select all, arrow keys, navigation
-related: [go-to-line, multi-caret, shortcuts]
+related: [select-more, go-to-line, multi-caret, shortcuts]
 ---
 
 # Move and select with the keyboard
@@ -23,3 +23,4 @@ Hold ⇧ with any of these keys to select the text on the way. For example, ⌘�
 
 - ⌘A selects all text.
 - A double-click selects a word, and a triple-click selects a paragraph.
+- {expandSelection} selects a word, then each larger part.

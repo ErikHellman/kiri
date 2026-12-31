@@ -195,6 +195,12 @@ extension SelfTest {
         if let t = await openSelectionTab(folder, "steps.md", title + "\n") {
             checkSteps(t, "Markdown", "long", ["long", "It is long.", "one item. It is long.", "- one item. It is long.", list, part, title, title + "\n"])
             checkSteps(t, "a Markdown paragraph", "more", ["more", "And more\non two lines.", "Intro here. And more\non two lines.", title, title + "\n"])
+            t.tab.setTextPreview(true)
+            await settle(300)
+            FrontEditor.shared.selfTestMain(t.tab.window)
+            report(selectionItem(KiriCommands.expandSelectionTitle)?.isEnabled == false && selectionItem(KiriCommands.shrinkSelectionTitle)?.isEnabled == false
+                    && !t.controller.canSelectBySteps, "in a preview the menu items are off")
+            t.tab.setTextPreview(false)
             await closeSelectionTab(t)
         }
         let json = #"{"a": {"b": [1, {"c": "hello world"}]}}"#

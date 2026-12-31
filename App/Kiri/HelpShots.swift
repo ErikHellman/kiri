@@ -119,6 +119,12 @@ enum HelpShots {
                                               windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) {
                 NSApp.postEvent(event, atStart: false)
             }
+        case "select-more":
+            let text = tab.container.textView
+            text.setSelectedRange(NSRange(location: (text.string as NSString).range(of: "nectar *").location, length: 0))
+            for _ in 0..<12 where !(text.string as NSString).substring(with: text.selectedRange()).hasPrefix("mutating") {
+                tab.model.controller?.expandSelection()
+            }
         case "git-sidebar":
             func session() -> FolderSession? { DocumentWindow.all.lazy.compactMap { FolderSessions.session(for: $0) }.first }
             guard await wait({ session()?.root.children.isEmpty == false }), let session = session() else { return }

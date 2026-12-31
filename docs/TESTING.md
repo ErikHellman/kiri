@@ -28,6 +28,7 @@ cd KiriKit && swift test
 | The column of the caret: characters, not UTF-16 units | `CharacterCountTests` |
 | Toggle Comment | `CommentToggleTests` |
 | Multi-line editing | `MultiCaretTests` |
+| Expand and Shrink Selection: words, sentences, paragraphs, the way back / the parts of the syntax tree | `SelectionStepsTests` / `SyntaxStepsTests` |
 | Folding | `FoldRegionTests`, `FoldedTextTests` |
 | CSV: records, cells, quotes, the separator, copied text; and speed | `CSVTableTests` |
 | CSV: numbers, and the sort | `TableOrderTests` |
@@ -131,6 +132,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown |
 | [`-KiriFormatTest`](#-kiriformattest) | Format Document |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
+| [`-KiriSelectionTest`](#-kiriselectiontest) | Expand Selection and Shrink Selection |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
 | [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, the limits for editing, and drags of the scroller |
@@ -412,6 +414,17 @@ The test writes its own files to the temporary folder. It changes the setting on
 - The cost of a key with 1,000 carets.
 
 For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriCaretAt <n>`.
+
+### `-KiriSelectionTest`
+
+- The Edit menu items (⌃⌘→, ⌃⌘←). They are off with two carets, in a preview and while text is composed.
+- The steps in Markdown, plain text, Swift, JSON, YAML and a format without a grammar, and the way back.
+- An edit, a click and a hand-made selection clear the steps. A press directly after an edit waits for the parse. A change in the meantime drops the press.
+- A selection that ends in folded lines opens them.
+- The caret at the start, at the end, in an empty text, beside an emoji and in a file with CRLF.
+- The time of a press in 10 MB of JSON and Markdown, in JSON with 20,000 levels, in a log of 100 MB and in one long line. The limit is 16 ms. The press that selects all may take 16 ms more than Select All. The view does not scroll.
+
+The Debug build uses files of 1 MB and a limit of 100 ms, because the grammars there have no optimization. For the real times, make a Release build with the self-tests: `xcodebuild … -configuration Release SWIFT_ACTIVE_COMPILATION_CONDITIONS=KIRI_SELFTEST`. `-KiriSelectionFile <name>` measures only one file: `large.json`, `large.md`, `deep.json`, `large.log` or `line.txt`.
 
 ### `-KiriSplitTest`
 
