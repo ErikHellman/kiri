@@ -495,6 +495,7 @@ enum SelfTest {
         if tableFlags(textView) { return }
         // Fast scrolling (`ScrollSelfTest.swift`).
         if scrollFlags(textView) { return }
+        if headingFlags(textView) { return }
         if longTextFlags() { return }
         // Files on a slow disk (`SlowDiskSelfTest.swift`).
         if slowDiskFlags() { return }

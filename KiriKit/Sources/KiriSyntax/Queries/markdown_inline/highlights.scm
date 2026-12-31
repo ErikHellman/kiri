@@ -4,10 +4,10 @@
   (link_title)
 ] @text.literal
 
-[
-  (emphasis_delimiter)
-  (code_span_delimiter)
-] @punctuation.delimiter
+(code_span_delimiter) @punctuation.delimiter
+
+; Kiri: in the plain typeface.
+(emphasis_delimiter) @punctuation.delimiter.emphasis
 
 (emphasis) @text.emphasis
 

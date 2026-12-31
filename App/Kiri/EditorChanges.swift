@@ -269,7 +269,7 @@ final class EditorChanges {
         guard let changes = current, let container = controller?.container else { return }
         let position = (changes.changes.firstIndex(of: change) ?? 0) + 1
         let content = ChangePeekContent(change: change, original: changes.originalText(of: change), position: position,
-                                        count: changes.changes.count, font: container.textView.font)
+                                        count: changes.changes.count, font: container.textView.textFont)
         gutter.peekChange = change
         peek.show(content, in: container, below: bottom(of: change))
         if spoken { announce(content.spoken) }

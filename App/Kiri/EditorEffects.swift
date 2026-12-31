@@ -232,7 +232,7 @@ extension KiriTextView {
             return false
         }
         guard var r = rect else { return nil }
-        if r.height < 1, let f = font { r.size.height = ceil(f.ascender - f.descender) }
+        if r.height < 1, let f = textFont { r.size.height = ceil(f.ascender - f.descender) }
         r.origin.x += textContainerOrigin.x
         r.origin.y += textContainerOrigin.y
         return r
@@ -244,7 +244,7 @@ extension KiriTextView {
     /// `.infinity` where nothing is drawn: a line's start or end, white space.
     /// `offset` for another caret than the text view's.
     func caretInkGaps(at rect: NSRect, offset: Int? = nil) -> (before: CGFloat, after: CGFloat) {
-        guard let storage = textStorage, let font else { return (.infinity, .infinity) }
+        guard let storage = textStorage, let font = textFont else { return (.infinity, .infinity) }
         let text = storage.string as NSString
         let index = offset ?? selectedRange().location
         /// The glyph's bearings, nil for white space; a character its font

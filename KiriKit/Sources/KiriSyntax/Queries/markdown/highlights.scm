@@ -1,4 +1,9 @@
 ;From nvim-treesitter/nvim-treesitter
+; Kiri: the level of a heading, for its size.
+(atx_heading (atx_h1_marker)) @size.1
+(atx_heading (atx_h2_marker)) @size.2
+(atx_heading (atx_h3_marker)) @size.3
+
 (atx_heading
   (inline) @text.title)
 

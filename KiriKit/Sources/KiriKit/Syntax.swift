@@ -86,10 +86,25 @@ public enum SyntaxKind: String, CaseIterable, Sendable {
 public struct SyntaxSpan: Equatable, Sendable {
     public var range: Range<Int>
     public var kind: SyntaxKind
+    /// The marks around emphasis (`**`): in the plain typeface, whatever they
+    /// are in.
+    public var isMark: Bool
 
-    public init(_ range: Range<Int>, _ kind: SyntaxKind) {
+    public init(_ range: Range<Int>, _ kind: SyntaxKind, isMark: Bool = false) {
         self.range = range
         self.kind = kind
+        self.isMark = isMark
+    }
+}
+
+/// A `#` heading of Markdown: its line without the line break, and its level.
+public struct HeadingSpan: Equatable, Sendable {
+    public var range: Range<Int>
+    public var level: Int
+
+    public init(_ range: Range<Int>, level: Int) {
+        self.range = range
+        self.level = level
     }
 }
 

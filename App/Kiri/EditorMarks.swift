@@ -225,7 +225,7 @@ extension KiriTextView {
         tlm.enumerateTextSegments(in: textRange, type: range.isEmpty ? .selection : .standard,
                                   options: range.isEmpty ? [.rangeNotRequired] : []) { _, frame, _, _ in
             var frame = frame
-            if frame.height < 1, let font = self.font { frame.size.height = ceil(font.ascender - font.descender) }
+            if frame.height < 1, let font = self.textFont { frame.size.height = ceil(font.ascender - font.descender) }
             if !range.isEmpty, frame.width < 1 { return true }
             rects.append(frame.offsetBy(dx: origin.x, dy: origin.y))
             return true

@@ -114,6 +114,8 @@ struct EditorView: NSViewRepresentable {
     let wrapLines: Bool
     /// View ▸ Show Line Numbers.
     let lineNumbers: Bool
+    /// Settings ▸ Editor ▸ Larger Markdown headings.
+    let largerHeadings: Bool
     /// Settings ▸ Editor ▸ Indentation.
     let indent: IndentStyle
     let animation: EditorAnimation
@@ -133,6 +135,7 @@ struct EditorView: NSViewRepresentable {
         c.setFont(family: fontFamily, scale: fontScale)
         c.setLanguage(language)
         c.setWrap(wrapLines)
+        c.setLargerHeadings(largerHeadings)
         tab.container.showsLineNumbers = lineNumbers
         c.setDefaultIndent(indent)
         tab.container.textView.setAnimation(animation)
@@ -443,6 +446,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         gitChanges = EditorChanges(model: model, gutter: view.gutter, controller: self)
         folding = EditorFolding(model: model, controller: self)
         view.gutter.folding = folding
+        highlighter?.mayEnlargeHeadings = { [weak self] in self.map { $0.enlargesHeadings && $0.unwrappedWidth == nil } ?? false }
         highlighter?.visibleParts = { [weak self] range in self?.folding?.folded.visibleParts(of: range) ?? [range] }
         view.onScroll = { [weak self, weak view] in
             self?.highlighter?.visibleRangeChanged()
@@ -548,6 +552,15 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         if model.indentation.language != language.indent { model.indentation.language = language.indent }
     }
 
+    /// Settings ▸ Editor ▸ Larger Markdown headings.
+    private var enlargesHeadings = Prefs.largerHeadings
+
+    func setLargerHeadings(_ on: Bool) {
+        guard on != enlargesHeadings else { return }
+        enlargesHeadings = on
+        highlighter?.headingsChanged()
+    }
+
     func setCrossfade(_ on: Bool) { highlighter?.crossfade = on }
 
     // MARK: Font
@@ -578,6 +591,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard let textView, let storage = textView.textStorage else { return }
         let attrs = textAttributes
         textView.font = font
+        textView.textFont = font
         textView.typingAttributes = attrs
         textView.defaultParagraphStyle = attrs[.paragraphStyle] as? NSParagraphStyle
         if storage.length > 0 {
@@ -619,6 +633,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
                 lineIndex = LineIndex(textStorage.string)
                 highlighter?.textReplaced()
             }
+            highlighter?.typed(in: editedRange, of: textStorage)
             container?.gutter.lineIndex = lineIndex
             container?.blameGutter.lineIndex = lineIndex
             container?.updateGutterWidth()

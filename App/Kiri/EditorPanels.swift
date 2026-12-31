@@ -76,6 +76,7 @@ private struct TabPanel: View {
     @AppStorage(Prefs.textScaleKey) private var textScale = 1.0
     @State private var editorFont = EditorFont.shared
     @AppStorage(Prefs.wrapLinesKey) private var wrapLines = true
+    @AppStorage(Prefs.largerHeadingsKey) private var largerHeadings = true
     @AppStorage(Prefs.lineNumbersKey) private var lineNumbers = true
     @AppStorage(Prefs.indentKey) private var indent = 0
     @AppStorage(Prefs.typingAnimationsKey) private var typingAnimations = true
@@ -159,7 +160,7 @@ private struct TabPanel: View {
     private var previewBeside: some View {
         underNotice(EditorView(tab: tab, slot: panel.slot, previewBeside: true, fontScale: textScale,
                                fontFamily: editorFont.shown, language: model.language, isUntitled: document.place == nil,
-                               wrapLines: wrapLines, lineNumbers: lineNumbers,
+                               wrapLines: wrapLines, lineNumbers: lineNumbers, largerHeadings: largerHeadings,
                                indent: IndentStyle(stored: indent), animation: .none, arrival: .none))
             .honeyPanel()
             .accessibilityElement(children: .contain)
@@ -175,7 +176,7 @@ private struct TabPanel: View {
         // is told in the content, never by the window.
         let text = EditorView(tab: tab, slot: panel.slot, fontScale: textScale, fontFamily: editorFont.shown,
                               language: model.language, isUntitled: document.place == nil, wrapLines: wrapLines,
-                              lineNumbers: lineNumbers, indent: IndentStyle(stored: indent),
+                              lineNumbers: lineNumbers, largerHeadings: largerHeadings, indent: IndentStyle(stored: indent),
                               animation: EditorAnimation.resolve(motion: appearance.motion, systemReduceMotion: reduceMotion,
                                                                  typingAnimations: typingAnimations),
                               arrival: motion.off ? .none : motion.reduced ? .fade : .rise)
