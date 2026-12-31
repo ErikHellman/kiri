@@ -1170,7 +1170,7 @@ These values are in the code. Search for the name before you change one, and cor
 | Brackets and lines that Expand Selection reads to each side / tags of XML. With more, there is no such step | 500,000 / 400,000 | `SelectionSteps.bracketLimit`, `tagLimit` |
 | Expand Selection waits for the parse of an edit | 0.2 s | `EditorSelection` |
 | One press of Expand Selection: 10 MB of JSON or Markdown / JSON with 20,000 levels / a log of 100 MB | about 0.1 ms / 5 ms / 0.3 ms | measured |
-| One press of Expand Selection without a tree: 10 MB of TOML, XML or Ruby, or 12 MB of JSON | 7 to 8 ms | measured |
+| One press of Expand Selection without a tree: 10 MB of TOML, XML or Ruby, or 12 MB of JSON / a text of only brackets or tags | 0.1 to 8 ms / up to 13 ms | measured |
 | Expand Selection or Select All selects all of a text of 100 MB | about 0.1 s | macOS, measured |
 | Largest text that folds. Above it, a text folds again below 95% of the limits | 10,000 lines and 1,000,000 UTF-16 units | `EditorFolding` |
 | Parts that can fold, found again after typing stops / at once for a command, up to | 0.3 s / 300,000 UTF-16 units | `EditorFolding` |
