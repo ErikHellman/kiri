@@ -88,8 +88,8 @@ final class EditorSelection {
         guard let controller, let textView = controller.textView, let storage = textView.textStorage,
               controller.currentLineIndex.length == storage.length else { return }
         let selection = Self.range(textView.selectedRange())
-        let parts = parts(around: selection, in: storage.string as NSString, textView: textView, controller: controller)
-        guard let next = SelectionSteps.next(after: selection, in: parts) else { return }
+        let (parts, word) = parts(around: selection, in: storage.string as NSString, textView: textView, controller: controller)
+        guard let next = SelectionSteps.next(after: selection, in: parts, word: word) else { return }
         select(next, in: textView)
         // (What is selected now, should something have changed it.)
         history.expanded(from: selection, to: Self.range(textView.selectedRange()))
@@ -103,34 +103,45 @@ final class EditorSelection {
         isSelecting = false
     }
 
-    /// What the selection can become, in no order.
+    /// What the selection can become, in no order, and the word.
     private func parts(around selection: Range<Int>, in text: NSString, textView: KiriTextView,
-                       controller: EditorController) -> [Range<Int>] {
+                       controller: EditorController) -> (parts: [Range<Int>], word: Range<Int>?) {
         let lines = controller.currentLineIndex
         let isProse = [Language.plainText.id, Language.markdown.id].contains(controller.model.language.id)
         let snapshot = controller.syntax?.currentSnapshot
         let steps = snapshot?.steps(around: selection) ?? []
         /// The comment, the string or the text of Markdown the selection is in.
-        let words = steps.first { $0.kind == .prose || $0.kind == .string }
+        var words = steps.first { $0.kind == .prose || $0.kind == .string }
+        // (Line comments one below the other are one comment, but the tree has
+        // no node for all of them.)
+        if words == nil, !selection.isEmpty, SelectionSteps.isLineComment(at: selection.lowerBound, in: text, lines: lines) {
+            words = snapshot?.steps(around: selection.lowerBound..<selection.lowerBound).first { $0.kind == .prose }
+        }
 
-        var parts: [Range<Int>?] = steps.map(\.range)
-        parts.append(0..<text.length)
-        parts.append(isProse || words != nil ? word(around: selection, in: text, textView: textView)
-                         : SelectionSteps.identifier(around: selection, in: text))
-        /// Where to look for the sentence.
-        var bounds: Range<Int>?
+        var parts = steps.map(\.range) + [0..<text.length]
         if let words, words.kind == .prose {
-            bounds = isProse ? words.range : SelectionSteps.commentText(words.range, in: text, keeping: selection)
+            if isProse {
+                parts += [SelectionSteps.sentence(around: selection, in: text, within: words.range, marks: .quote)].compactMap(\.self)
+            } else {
+                let comment = SelectionSteps.comment(words.range, in: text, lines: lines)
+                if comment.range != words.range { parts.removeAll { $0 == words.range } }
+                parts.append(comment.range)
+                parts += [SelectionSteps.sentence(around: selection, in: text, within: comment.text, marks: comment.marks)].compactMap(\.self)
+            }
         }
         if snapshot == nil {
             // (A log can have no empty line near.)
             let paragraph = isProse ? SelectionSteps.paragraph(around: selection, in: text, lines: lines) : nil
             let part = paragraph ?? SelectionSteps.lines(around: selection, in: text, lines: lines)
             parts.append(part)
-            if isProse { bounds = part }
+            if isProse { parts += [SelectionSteps.sentence(around: selection, in: text, within: part)].compactMap(\.self) }
+        } else {
+            let line = SelectionSteps.trimmed(SelectionSteps.lines(around: selection, in: text, lines: lines), in: text, keeping: selection)
+            if SyntaxStep.needsLine(line, in: steps) { parts.append(line) }
         }
-        if let bounds { parts.append(SelectionSteps.sentence(around: selection, in: text, within: bounds)) }
-        return parts.compactMap(\.self)
+        let word = isProse || words != nil ? word(around: selection, in: text, textView: textView)
+            : SelectionSteps.identifier(around: selection, in: text)
+        return (parts, word)
     }
 
     /// The word of the language ("don't", a word of Japanese) that touches

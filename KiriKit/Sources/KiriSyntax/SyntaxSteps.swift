@@ -22,6 +22,15 @@ public struct SyntaxStep: Sendable, Equatable {
     /// In UTF-16 units.
     public let range: Range<Int>
     public let kind: Kind
+    /// The parser could not read some of it.
+    let isBroken: Bool
+
+    /// Whether the parser failed around `line`: what it could not read is no
+    /// step, so the next one can be all of the text. Then the line is a step.
+    /// `steps` go from small to large.
+    public static func needsLine(_ line: Range<Int>, in steps: [SyntaxStep]) -> Bool {
+        steps.first { $0.range.lowerBound <= line.lowerBound && $0.range.upperBound >= line.upperBound }?.isBroken ?? true
+    }
 }
 
 extension SyntaxSnapshot {
@@ -79,16 +88,19 @@ extension SyntaxSnapshot {
                      to steps: inout [SyntaxStep]) {
         // A mark such as `(` is no part, and what Tree-sitter could not read
         // can end anywhere.
-        guard node.isNamed, node.symbol != Self.errorSymbol, !range.isEmpty, !isMark(node, range) else { return }
+        guard node.isNamed, node.symbol != Self.errorSymbol, !range.isEmpty else { return }
+        let isWords = words?.range == range
+        guard !isMark(node, range) || isQuoted(range) else { return }
         var kind = SyntaxStep.Kind.node
         if let words, words.range == range {
             kind = words.kind
         } else if grammar.inline != nil, node.nodeType == "inline" {
             kind = .prose
         }
-        append(range, kind, selection: selection, to: &steps)
-        if let inner = inside(node, range), inner.lowerBound <= selection.lowerBound, inner.upperBound >= selection.upperBound {
-            append(inner, .inside, selection: selection, to: &steps)
+        append(range, kind, isBroken: node.hasError, selection: selection, to: &steps)
+        let inner = inside(node, range) ?? (isWords && kind == .string ? insideQuotes(range) : nil)
+        if let inner, inner.lowerBound <= selection.lowerBound, inner.upperBound >= selection.upperBound {
+            append(inner, .inside, isBroken: node.hasError, selection: selection, to: &steps)
         }
     }
 
@@ -101,10 +113,29 @@ extension SyntaxSnapshot {
         }
     }
 
-    private func append(_ range: Range<Int>, _ kind: SyntaxStep.Kind, selection: Range<Int>, to steps: inout [SyntaxStep]) {
-        let range = SelectionSteps.trimmed(range, in: text, keeping: selection)
-        guard let last = steps.last, last.range == range else { return steps.append(SyntaxStep(range: range, kind: kind)) }
-        if kind.rank > last.kind.rank { steps[steps.count - 1] = SyntaxStep(range: range, kind: kind) }
+    private func append(_ range: Range<Int>, _ kind: SyntaxStep.Kind, isBroken: Bool, selection: Range<Int>, to steps: inout [SyntaxStep]) {
+        var range = SelectionSteps.trimmed(range, in: text, keeping: selection)
+        if grammar.inline != nil { range = withoutEmptyQuoteLines(range, keeping: selection) }
+        let step = SyntaxStep(range: range, kind: kind, isBroken: isBroken)
+        guard let last = steps.last else { return steps.append(step) }
+        // (A node can have the range of the string around it, whose text is a step already.)
+        guard last.range.count >= range.count else { return }
+        guard last.range == range else { return steps.append(step) }
+        if kind.rank > last.kind.rank { steps[steps.count - 1] = step }
+    }
+
+    /// In a quote of Markdown, a paragraph goes on to the `>` of the empty
+    /// line after it.
+    private func withoutEmptyQuoteLines(_ range: Range<Int>, keeping selection: Range<Int>) -> Range<Int> {
+        var end = range.upperBound
+        while end > range.lowerBound, text.character(at: end - 1) == 0x3E {
+            var start = end
+            // (An empty line of a quote is short.)
+            while start > range.lowerBound, end - start < 1000, [0x3E, 0x20, 0x09].contains(text.character(at: start - 1)) { start -= 1 }
+            guard start > range.lowerBound, text.character(at: start - 1) == 0x0A else { break }
+            end = SelectionSteps.trimmed(range.lowerBound..<start, in: text, keeping: range.lowerBound..<range.lowerBound).upperBound
+        }
+        return end >= selection.upperBound ? range.lowerBound..<end : range
     }
 
     /// `ts_builtin_sym_error`.
@@ -146,6 +177,26 @@ extension SyntaxSnapshot {
         return first.upperBound..<last.lowerBound
     }
 
+    /// Whether `range` is a whole string, such as `','`, and not `\"\"\"`.
+    private func isQuoted(_ range: Range<Int>) -> Bool {
+        let first = text.character(at: range.lowerBound)
+        guard range.count > 1, Self.isQuote(first), text.character(at: range.upperBound - 1) == first else { return false }
+        return range.count == 2 || !range.allSatisfy { text.character(at: $0) == first }
+    }
+
+    /// The text in the quotes of a string, for a grammar that gives them no
+    /// nodes. There can be marks around the quotes: `$"`, `@"`, `r#"`.
+    private func insideQuotes(_ range: Range<Int>) -> Range<Int>? {
+        var start = range.lowerBound, end = range.upperBound
+        while start < end, start - range.lowerBound < 5, !Self.isQuote(text.character(at: start)) { start += 1 }
+        while end > start, text.character(at: end - 1) == 0x23 { end -= 1 } // #
+        guard end - start > 2 else { return nil }
+        let quote = text.character(at: start)
+        guard Self.isQuote(quote), text.character(at: end - 1) == quote else { return nil }
+        let isTriple = end - start > 6 && [start + 1, start + 2, end - 2, end - 3].allSatisfy { text.character(at: $0) == quote }
+        return isTriple ? start + 3..<end - 3 : start + 1..<end - 1
+    }
+
     private static func units(_ node: SyntaxNode) -> Range<Int> {
         let bytes = node.byteRange
         return Int(bytes.lowerBound / 2)..<Int(bytes.upperBound / 2)
@@ -183,7 +234,7 @@ extension SyntaxSnapshot {
                 // (The quotes of a string can have their own color.)
                 && $0.range.count > 1
                 && $0.range.lowerBound <= selection.lowerBound && $0.range.upperBound >= selection.upperBound
-        }.map { SyntaxStep(range: $0.range, kind: $0.kind == .comment ? .prose : .string) }
+        }.map { SyntaxStep(range: $0.range, kind: $0.kind == .comment ? .prose : .string, isBroken: false) }
     }
 }
 

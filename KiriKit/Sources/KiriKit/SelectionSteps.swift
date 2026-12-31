@@ -14,9 +14,11 @@ public enum SelectionSteps {
     public static let proseLimit = 262_144
 
     /// The smallest of `candidates` that contains `selection` and is longer;
-    /// nil if none is.
-    public static func next(after selection: Range<Int>, in candidates: [Range<Int>]) -> Range<Int>? {
-        candidates.lazy
+    /// nil if none is. A caret takes `word` first: at the end of a name, what
+    /// starts there (`(x)`, `.y`) can be shorter.
+    public static func next(after selection: Range<Int>, in candidates: [Range<Int>], word: Range<Int>? = nil) -> Range<Int>? {
+        if selection.isEmpty, let word, !word.isEmpty { return word }
+        return (candidates + [word].compactMap(\.self)).lazy
             .filter { contains($0, selection) && $0.count > selection.count }
             .min { $0.count < $1.count }
     }
@@ -64,13 +66,17 @@ public enum SelectionSteps {
     /// A sentence ends after `.`, `!`, `?` or `…` and the closing quotes and
     /// brackets after it, if white space follows and then no small letter
     /// ("e.g. this"). The marks of Chinese and Japanese need no white space.
-    public static func sentence(around selection: Range<Int>, in text: NSString, within bounds: Range<Int>) -> Range<Int>? {
+    /// `marks` are at the start of each line in `bounds`, and count as white space.
+    public static func sentence(around selection: Range<Int>, in text: NSString, within bounds: Range<Int>,
+                                marks: LineMarks = .none) -> Range<Int>? {
         guard !bounds.isEmpty, contains(bounds, selection) else { return nil }
         return TextPieces.read(text) { pieces in
+            guard let bounds = marks.isOfComment ? pieces.paragraph(around: selection, in: bounds, marks: marks) : bounds,
+                  contains(bounds, selection) else { return nil }
             var start = bounds.lowerBound
             var at = selection.lowerBound
             while let mark = pieces.lastEndMark(in: max(bounds.lowerBound, selection.lowerBound - proseLimit)..<at) {
-                if let end = pieces.sentenceEnd(after: mark, limit: bounds.upperBound), end.next <= selection.lowerBound {
+                if let end = pieces.sentenceEnd(after: mark, limit: bounds.upperBound, marks: marks), end.next <= selection.lowerBound {
                     start = end.next
                     break
                 }
@@ -86,7 +92,7 @@ public enum SelectionSteps {
             let reach = min(bounds.upperBound, selection.upperBound + proseLimit)
             var found = false
             while let mark = pieces.firstEndMark(in: at..<reach) {
-                if let sentence = pieces.sentenceEnd(after: mark, limit: bounds.upperBound),
+                if let sentence = pieces.sentenceEnd(after: mark, limit: bounds.upperBound, marks: marks),
                    sentence.end >= selection.upperBound, sentence.end > start {
                     end = sentence.end
                     found = true
@@ -101,23 +107,105 @@ public enum SelectionSteps {
         }
     }
 
-    /// The comment `range` without the marks around its text (`//`, `/*`,
-    /// `#`, `--`, `<!--`): its first sentence starts after them. All of
-    /// `range` if `keeping` is in the marks.
-    public static func commentText(_ range: Range<Int>, in text: NSString, keeping: Range<Int>) -> Range<Int> {
+    // MARK: Comments and quotes
+
+    /// What is at the start of each line and is not text.
+    public enum LineMarks: Equatable, Sendable {
+        case none
+        /// `>`, in a quote of Markdown.
+        case quote
+        /// `*`, in `/* */`.
+        case star
+        /// A comment without marks in it, `<!-- -->`.
+        case block
+        /// `//`, `///`, `#` or `--`, by their character.
+        case line(unichar)
+
+        /// In a comment, an empty line ends a sentence.
+        var isOfComment: Bool { self != .none && self != .quote }
+    }
+
+    public struct Comment: Equatable, Sendable {
+        public let range: Range<Int>
+        /// Without the marks at the start and the end.
+        public let text: Range<Int>
+        public let marks: LineMarks
+    }
+
+    /// All of the comment that the comment `range` of the syntax tree is in:
+    /// line comments one below the other are one comment for a reader, but
+    /// not for a grammar.
+    public static func comment(_ range: Range<Int>, in text: NSString, lines: LineIndex) -> Comment {
         TextPieces.read(text) { pieces in
-            func isMark(_ unit: unichar) -> Bool {
-                switch unit {
-                case 0x21, 0x23, 0x2A, 0x2D, 0x2F, 0x3B, 0x3C, 0x3E: true // ! # * - / ; < >
-                default: pieces.isSpace(unit)
+            let range = trimmed(range, pieces: &pieces)
+            guard range.count > 1 else { return Comment(range: range, text: range, marks: .none) }
+            let first = pieces[range.lowerBound], second = pieces[range.lowerBound + 1]
+            var start = range.lowerBound + 2, end = range.upperBound
+            switch (first, second) {
+            case (0x2F, 0x2A): // /*
+                while start < end, pieces[start] == 0x2A { start += 1 }
+                if start < end, pieces[start] == 0x21 { start += 1 } // !
+                if end - start > 1, pieces[end - 1] == 0x2F, pieces[end - 2] == 0x2A {
+                    end -= 2
+                    while end > start, pieces[end - 1] == 0x2A { end -= 1 }
                 }
+                // (The text can start on the next line, after its own mark.)
+                while start < end, isSpace(pieces[start]) {
+                    start += 1
+                    if pieces[start - 1] == 0x0A { start = pieces.textStart(ofLine: start, limit: end, marks: .star) }
+                }
+                return Comment(range: range, text: trimmed(start..<end, pieces: &pieces), marks: .star)
+            case (0x3C, 0x21): // <!
+                while start < end, pieces[start] == 0x2D { start += 1 } // -
+                if end - start > 1, pieces[end - 1] == 0x3E, pieces[end - 2] == 0x2D { // ->
+                    end -= 2
+                    while end > start, pieces[end - 1] == 0x2D { end -= 1 }
+                }
+                return Comment(range: range, text: trimmed(start..<end, pieces: &pieces), marks: .block)
+            case (0x2F, 0x2F), (0x2D, 0x2D), (0x23, _): // // -- #
+                let all = lineComments(around: range, mark: first, lines: lines, pieces: &pieces)
+                let start = pieces.textStart(ofLine: all.lowerBound, limit: all.upperBound, marks: .line(first))
+                return Comment(range: all, text: start..<all.upperBound, marks: .line(first))
+            default:
+                return Comment(range: range, text: range, marks: .none)
             }
-            var start = range.lowerBound, end = range.upperBound
-            while start < end, isMark(pieces[start]) { start += 1 }
-            // (A `!` ends a sentence.)
-            while end > start, pieces[end - 1] != 0x21, isMark(pieces[end - 1]) { end -= 1 }
-            return start < end && contains(start..<end, keeping) ? start..<end : range
         }
+    }
+
+    /// Whether the line of `offset` looks like a line comment and nothing else.
+    public static func isLineComment(at offset: Int, in text: NSString, lines: LineIndex) -> Bool {
+        TextPieces.read(text) { pieces in
+            let line = lines.line(at: offset)
+            return [0x2F, 0x23, 0x2D].contains { lineComment(line, mark: $0, lines: lines, pieces: &pieces) != nil } // / # -
+        }
+    }
+
+    /// Where the comment of a line starts, if there is nothing before it.
+    private static func lineComment(_ line: Int, mark: unichar, lines: LineIndex, pieces: inout TextPieces) -> Int? {
+        let line = lines.range(ofLine: line)
+        var at = line.lowerBound
+        while at < line.upperBound, isSpace(pieces[at]) { at += 1 }
+        guard at < line.upperBound, pieces[at] == mark,
+              mark == 0x23 || at + 1 < line.upperBound && pieces[at + 1] == mark else { return nil }
+        return at
+    }
+
+    /// The line comment `range` with those on the lines directly above and
+    /// below; only `range` if there is code before it, or no end near.
+    private static func lineComments(around range: Range<Int>, mark: unichar, lines: LineIndex, pieces: inout TextPieces) -> Range<Int> {
+        func start(_ line: Int) -> Int? { lineComment(line, mark: mark, lines: lines, pieces: &pieces) }
+        var first = lines.line(at: range.lowerBound), last = lines.line(at: range.upperBound - 1)
+        guard var from = start(first), from == range.lowerBound else { return range }
+        while first > 0, let before = start(first - 1) {
+            first -= 1
+            from = before
+            if range.lowerBound - from > proseLimit { return range }
+        }
+        while last + 1 < lines.lineCount, start(last + 1) != nil {
+            last += 1
+            if lines.starts[last] - range.upperBound > proseLimit { return range }
+        }
+        return trimmed(from..<max(range.upperBound, lines.range(ofLine: last).upperBound), pieces: &pieces)
     }
 
     // MARK: Paragraphs and lines
@@ -360,11 +448,14 @@ struct TextPieces {
 
     /// Where the sentence of the mark at `mark` ends, and where the next one
     /// starts; nil if the mark ends none.
-    mutating func sentenceEnd(after mark: Int, limit: Int) -> (end: Int, next: Int)? {
+    mutating func sentenceEnd(after mark: Int, limit: Int, marks: SelectionSteps.LineMarks) -> (end: Int, next: Int)? {
         var end = mark + 1
         while end < limit, isClosing(self[end]) { end += 1 }
         var next = end
-        while next < limit, isSpace(self[next]) { next += 1 }
+        while next < limit, isSpace(self[next]) {
+            next += 1
+            if marks != .none, self[next - 1] == 0x0A { next = textStart(ofLine: next, limit: limit, marks: marks) }
+        }
         if next == limit || isWideEndMark(self[mark]) {
             // ("。。" is one end.)
             return next < limit && next == end && isEndMark(self[next]) ? nil : (end, next)
@@ -372,5 +463,77 @@ struct TextPieces {
         guard next > end else { return nil }
         if let (scalar, _) = scalar(at: next), CharacterSet.lowercaseLetters.contains(scalar) { return nil }
         return (end, next)
+    }
+
+    // MARK: Comments and quotes
+
+    /// Where the text of the line that starts at `line` is, after its marks.
+    mutating func textStart(ofLine line: Int, limit: Int, marks: SelectionSteps.LineMarks) -> Int {
+        var at = line
+        func skip(_ isSkipped: (unichar) -> Bool) { while at < limit, isSkipped(self[at]) { at += 1 } }
+        func isBlank(_ unit: unichar) -> Bool { unit == 0x20 || unit == 0x09 }
+        if marks == .none { return at }
+        skip(isBlank)
+        switch marks {
+        case .none, .block: break
+        case .quote: skip { isBlank($0) || $0 == 0x3E }
+        case .star:
+            let mark = at
+            skip { $0 == 0x2A }
+            // (Not the `**` of a bold word.)
+            if at - mark > 1, at < limit, !isSpace(self[at]) { return mark }
+        case .line(let mark):
+            skip { $0 == mark }
+            if at < limit, self[at] == 0x21 { at += 1 } // //!
+        }
+        skip(isBlank)
+        return at
+    }
+
+    /// The lines of a comment around `selection` that belong together: up to
+    /// an empty line, a tag (`@param`) or an item of a list. Nil in an empty
+    /// line, or without an end near.
+    mutating func paragraph(around selection: Range<Int>, in bounds: Range<Int>, marks: SelectionSteps.LineMarks) -> Range<Int>? {
+        let limit = SelectionSteps.proseLimit
+        func text(_ line: Int) -> Int {
+            line == bounds.lowerBound ? line : textStart(ofLine: line, limit: bounds.upperBound, marks: marks)
+        }
+        func isEmpty(_ at: Int) -> Bool { at == bounds.upperBound || self[at] == 0x0A || self[at] == 0x0D }
+        func isPart(_ at: Int) -> Bool {
+            switch self[at] {
+            case 0x40: true // @
+            case 0x2D, 0x2A, 0x2B: at + 1 < bounds.upperBound && isSpace(self[at + 1]) // - * +
+            default: false
+            }
+        }
+        func lineStart(_ offset: Int) -> Int? {
+            var at = offset
+            while at > bounds.lowerBound, self[at - 1] != 0x0A {
+                at -= 1
+                if selection.lowerBound - at > limit { return nil }
+            }
+            return at
+        }
+        guard var line = lineStart(selection.lowerBound) else { return nil }
+        var start = text(line)
+        guard !isEmpty(start) else { return nil }
+        while line > bounds.lowerBound, !isPart(start) {
+            guard let before = lineStart(line - 1) else { return nil }
+            let at = text(before)
+            if isEmpty(at) { break }
+            (line, start) = (before, at)
+        }
+        var end = selection.upperBound
+        while true {
+            while end < bounds.upperBound, self[end] != 0x0A {
+                end += 1
+                if end - selection.upperBound > limit { return nil }
+            }
+            guard end < bounds.upperBound else { break }
+            let next = text(end + 1)
+            if isEmpty(next) || isPart(next) { break }
+            end = next
+        }
+        return start <= end ? start..<end : nil
     }
 }

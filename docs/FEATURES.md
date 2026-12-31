@@ -294,6 +294,8 @@ Kiri does not format these, and says so: JSON Lines, YAML templates with `{{ }}`
 | Other formats, and files that are too large for the syntax tree (10 MB) | Word, line, document |
 
 - The text in quotes or brackets is one step before the text with them.
+- Line comments (`//`, `#`) directly one below the other are one comment. A sentence can go over more than one of these lines. An empty comment line, a tag such as `@param` and a list item end it.
+- Where a file has a syntax error, the line is also a step.
 - Shrink Selection does nothing after you select text by hand. After an edit, or a new selection by mouse or key, Expand Selection starts again from there.
 - A sentence ends at `.`, `!`, `?` or `…` before a space, but not before a small letter. Thus "e.g. this" is in one sentence, and "Mr. Smith" is in two.
 - The view does not scroll. A selection that ends in folded lines opens them.

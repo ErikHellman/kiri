@@ -110,7 +110,7 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `SelectionSteps` (the word, sentence, paragraph and lines around a selection, and the way back for Shrink Selection), `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
+| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `SelectionSteps` (the word, sentence, comment, paragraph and lines around a selection, and the way back for Shrink Selection), `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
 | Format Document (`Format/`) | `TextFormatter` (the protocol, `TextFormatters` with one formatter for each language, `FormatRequest`: one run, `FormatProblem`), `FormatRules` (the rules of the folder), `JSONFormatter`, `YAMLParser`, `YAMLFormatter`, `TOMLFormatter`, `XMLFormatter`, `MarkdownBlocks`, `MarkdownFormatter` |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
 | CSV tables | `CSVTable` (records, cells, separator, copied text), `TableNumber` (numbers and the format of a column), `TableOrder` (the sort), `TableColumn` (the different values of a column), `TableFilter` (conditions, value lists and the rows that pass) |
@@ -461,13 +461,14 @@ The effects are Core Animation layers above or below the text. They never change
 
 ### Expand and shrink the selection
 
-`EditorSelection` does Expand Selection and Shrink Selection. Each press collects the parts of the text around the selection, and `SelectionSteps.next` takes the smallest one that is larger than the selection. Between two presses, only the way back is kept (`SelectionHistory`).
+`EditorSelection` does Expand Selection and Shrink Selection. Each press collects the parts of the text around the selection, and `SelectionSteps.next` takes the smallest one that is larger than the selection. A caret that touches a word takes the word first, because the part after a name, such as `(x)`, can be shorter. Between two presses, only the way back is kept (`SelectionHistory`).
 
 | Source | Gives | Used for |
 |---|---|---|
 | `SyntaxSnapshot.steps` (`SyntaxSteps.swift`) | The nodes of the syntax tree around the selection, the text in their brackets and quotes, and which of them is a comment, a string or the text of Markdown | A file with a grammar |
 | `SelectionSteps` (KiriKit) | The word and the sentence | All files. A sentence only in plain text, Markdown and comments |
-| `SelectionSteps` | The paragraph in plain text and Markdown, the lines in other files | A file without a current tree |
+| `SelectionSteps` | All of a comment. For a grammar, each line of a `//` comment is a separate node | Comments in a file with a grammar |
+| `SelectionSteps` | The paragraph in plain text and Markdown, the lines in other files | A file without a current tree. The line also where the parser failed (`SyntaxStep.needsLine`) |
 | The length of the text | All of the text | All files |
 
 - The tree is the one that the colors come from. A press starts no parse, copies no text and keeps no cache. Thus the feature has no cost while the user types, scrolls or moves the caret.

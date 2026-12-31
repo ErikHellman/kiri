@@ -233,6 +233,23 @@ extension SelfTest {
             report(t.selected == "\"some words\"", "a caret after a string selects it (\(t.selected))")
             await closeSelectionTab(t)
         }
+        let doc = "/// Returns the sum of the\n    /// two numbers. More."
+        if let t = await openSelectionTab(folder, "names.swift", "struct A {\n    \(doc)\n    func f() { flower.x; longFunctionName(x) }\n}\n") {
+            t.caret(in: "flower.x", 6)
+            report(Array(t.expandAll().prefix(2)) == ["flower", "flower.x"], "a caret after a name takes the name first, not the shorter .x")
+            t.caret(in: "longFunctionName", 16)
+            report(Array(t.expandAll().prefix(2)) == ["longFunctionName", "longFunctionName(x)"], "nor the (x)")
+            t.caret(in: "numbers")
+            let steps = t.expandAll()
+            report(Array(steps.prefix(3)) == ["numbers", "Returns the sum of the\n    /// two numbers.", doc],
+                   "a comment of more than one line is one comment (\(brief(Array(steps.prefix(3)))))")
+            await closeSelectionTab(t)
+        }
+        if let t = await openSelectionTab(folder, "broken.yaml", "{{- if .a }}\nreplicas: 12\n{{- end }}\nb: 1\n") {
+            t.caret(in: "12")
+            report(Array(t.expandAll().prefix(2)) == ["12", "replicas: 12"], "the line is a step where the parser failed")
+            await closeSelectionTab(t)
+        }
         let item = "id: one\n    note: some words", items = "- \(item)\n  - id: two"
         if let t = await openSelectionTab(folder, "steps.yaml", "list:\n  \(items)\nend: 1\n") {
             let all = "list:\n  \(items)\nend: 1"

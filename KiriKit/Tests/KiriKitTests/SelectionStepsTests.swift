@@ -26,7 +26,22 @@ import Testing
         var sentence: String? { string(SelectionSteps.sentence(around: selection, in: text, within: 0..<text.length)) }
         var paragraph: String? { string(SelectionSteps.paragraph(around: selection, in: text, lines: lines)) }
         var wholeLines: String? { string(SelectionSteps.lines(around: selection, in: text, lines: lines)) }
-        var comment: String? { string(SelectionSteps.commentText(0..<text.length, in: text, keeping: selection)) }
+        /// The comment of the caret: from the first `/*` or `<!--`, or its line.
+        var comment: SelectionSteps.Comment {
+            let line = SelectionSteps.lines(around: selection, in: text, lines: lines)
+            for mark in ["/*", "<!--"] {
+                let found = text.range(of: mark)
+                if found.location != NSNotFound {
+                    return SelectionSteps.comment(found.location..<text.length, in: text, lines: lines)
+                }
+            }
+            let start = ["//", "#", "--"].map { text.range(of: $0, range: NSRange(location: line.lowerBound, length: line.count)).location }.min() ?? 0
+            return SelectionSteps.comment(start..<line.upperBound, in: text, lines: lines)
+        }
+        var commentSentence: String? {
+            let comment = comment
+            return string(SelectionSteps.sentence(around: selection, in: text, within: comment.text, marks: comment.marks))
+        }
     }
 
     // MARK: The next step
@@ -41,6 +56,14 @@ import Testing
         #expect(SelectionSteps.next(after: 0..<30, in: [0..<30, 3..<9]) == nil)
         #expect(SelectionSteps.next(after: 0..<0, in: []) == nil)
         #expect(SelectionSteps.next(after: 0..<0, in: [0..<0]) == nil)
+    }
+
+    /// `flower|.x`: `.x` is shorter than the word.
+    @Test func aCaretTakesTheWordFirst() {
+        #expect(SelectionSteps.next(after: 6..<6, in: [6..<8, 0..<8], word: 0..<6) == 0..<6)
+        #expect(SelectionSteps.next(after: 6..<6, in: [6..<8, 0..<8], word: nil) == 6..<8)
+        #expect(SelectionSteps.next(after: 4..<6, in: [4..<8, 0..<20], word: 0..<6) == 4..<8)
+        #expect(SelectionSteps.next(after: 0..<6, in: [0..<8], word: 0..<6) == 0..<8)
     }
 
     // MARK: Words
@@ -102,11 +125,66 @@ import Testing
     }
 
     @Test(arguments: [
-        ("// One tw|o.", "One two."), ("/* One| */", "One"), ("/// On|e", "One"), ("# On|e", "One"),
-        ("<!-- On|e -->", "One"), ("-- On|e", "One"), ("/|/ One", "// One"), ("//|", "//"),
+        ("// One tw|o.", "One two."), ("/* One| */", "One"), ("/// On|e", "One"), ("# On|e", "One"), ("//! On|e", "One"),
+        ("<!-- On|e -->", "One"), ("-- On|e", "One"), ("/|/ One", nil), ("//|", nil),
+        // Each line of a comment has its marks.
+        ("/**\n * Adds two numbers.\n * Returns the s|um.\n */", "Returns the sum."),
+        ("/**\n * Ad|ds two numbers.\n * Returns the sum.\n */", "Adds two numbers."),
+        ("/**\r\n * Adds two numbers.\r\n * Returns\r\n * the s|um.\r\n */", "Returns\r\n * the sum."),
+        ("/* a\n * b. C|d\n **/", "Cd"),
+        ("/// Returns the sum of the\n/// two num|bers. More.", "Returns the sum of the\n/// two numbers."),
+        ("a\n  // One.\n  // Tw|o.\nb", "Two."),
+        // An empty line, a tag and a list item end a sentence.
+        ("/**\n * Adds\n *\n * @param a The fi|rst\n * @param b The second\n */", "@param a The first"),
+        ("// One\n//\n// Tw|o\n// lines", "Two\n// lines"),
+        ("/// - Parameter a: On|e\n/// - Parameter b: Two", "- Parameter a: One"),
+        ("/**\n *|\n * One\n */", nil),
+        // What is text of the comment stays.
+        ("# --verb|ose prints more.", "--verbose prints more."), ("# Use C|#", "Use C#"),
+        ("/// <summary>Adds two. And mo|re.</summary>", "And more.</summary>"),
+        ("/* - o|ne */", "- one"),
+    ] as [(String, String?)])
+    func aSentenceOfAComment(_ sample: String, _ expected: String?) {
+        #expect(Sample(sample).commentSentence == expected)
+    }
+
+    /// Line comments without other text between them are one comment.
+    @Test(arguments: [
+        ("/// One\n/// tw|o.\nfunc f()", "/// One\n/// two."), ("a\n  # One\n\n  # Tw|o\n  # three\nb", "# Two\n  # three"),
+        ("x = 1 // On|e\n// Two", "// One"), ("// One\nx = 1 // Tw|o", "// Two"), ("/* On|e */", "/* One */"),
+        ("// On|e\r\n// Two\r\n", "// One\r\n// Two"), ("// On|e\nx = 1 // Two", "// One"),
     ])
-    func theTextOfAComment(_ sample: String, _ expected: String) {
-        #expect(Sample(sample).comment == expected)
+    func allOfAComment(_ sample: String, _ expected: String) {
+        let sample = Sample(sample)
+        #expect(sample.string(sample.comment.range) == expected)
+    }
+
+    @Test(arguments: [("a\n  // O|ne", true), ("  # O|ne", true), ("-- O|ne", true), ("a // O|ne", false), ("- o|ne", false), ("/ o|ne", false), ("|", false)])
+    func aLineOfAComment(_ sample: String, _ expected: Bool) {
+        let sample = Sample(sample)
+        #expect(SelectionSteps.isLineComment(at: sample.selection.lowerBound, in: sample.text, lines: sample.lines) == expected)
+    }
+
+    @Test func aSentenceOfAQuote() {
+        let sample = Sample("> One thing here.\n> > Two thi|ng here.")
+        #expect(sample.string(SelectionSteps.sentence(around: sample.selection, in: sample.text, within: 2..<sample.text.length, marks: .quote))
+            == "Two thing here.")
+    }
+
+    /// (Longer than Kiri looks for an end.)
+    @Test func aCommentWithoutEndTakesNoTime() {
+        let text = NSString(string: String(repeating: "// some words\n", count: 300_000))
+        let lines = LineIndex(text as String)
+        let caret = 14 * 150_000 + 5
+        var comment = SelectionSteps.Comment(range: 0..<0, text: 0..<0, marks: .none)
+        let took = (0..<5).map { _ in
+            ContinuousClock().measure {
+                comment = SelectionSteps.comment(caret - 5..<caret + 8, in: text, lines: lines)
+                _ = SelectionSteps.sentence(around: caret..<caret, in: text, within: comment.text, marks: comment.marks)
+            }
+        }.min() ?? .zero
+        #expect(comment.range == caret - 5..<caret + 8)
+        #expect(took < timeLimit(.milliseconds(16)), "\(took)")
     }
 
     // MARK: Paragraphs and lines

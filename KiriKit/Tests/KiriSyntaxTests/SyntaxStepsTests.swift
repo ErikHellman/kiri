@@ -124,6 +124,42 @@ import Testing
         #expect(try texts("python", "(a) + (b)\n", "+") == ["(a) + (b)"])
     }
 
+    /// The text in the quotes, then with them, also if there is only a `,`.
+    @Test(arguments: [
+        ("bash", "IFS=','\n", "'", ",", "','"), ("go", "package a\nvar b = ','\n", "'", nil, "','"),
+        ("java", "class A { char c = ','; }\n", "'", nil, "','"), ("rust", "fn f() { let c = '-'; }\n", "'", "-", "'-'"),
+        ("kotlin", "val e = \",\"\n", "\"", ",", "\",\""), ("swift", "let a = \"\"\n", "\"", nil, "\"\""),
+        ("csharp", "var a = $\"hi {b} there\";\n", " there", "hi {b} there", "$\"hi {b} there\""),
+        ("csharp", "var a = @\"raw text\";\n", "aw", "raw text", "@\"raw text\""),
+        ("swift", "let a = #\"raw text\"#\n", "aw", "raw text", "#\"raw text\"#"),
+        ("kotlin", "val a = \"hi ${b.c} there\"\n", " there", "hi ${b.c} there", "\"hi ${b.c} there\""),
+        ("rust", "fn f() { let c = r#\"raw text\"#; }\n", "aw", "raw text", "r#\"raw text\"#"),
+    ] as [(String, String, String, String?, String)])
+    func strings(_ id: String, _ text: String, _ needle: String, _ inner: String?, _ outer: String) throws {
+        let steps = try texts(id, text, needle, caret: 1)
+        let at = try #require(steps.firstIndex(of: outer), "\(steps)")
+        if let inner { #expect(at > 0 && steps[at - 1] == inner, "\(steps)") }
+    }
+
+    /// The parser counts the `>` of the empty line to the paragraph.
+    @Test func aParagraphInAQuote() throws {
+        let text = "> A quote. Two.\n> More quote.\n>\n> - in a list\n"
+        #expect(try texts("markdown", text, "Two") == ["A quote. Two.\n> More quote.", String(text.dropLast())])
+        #expect(try texts("markdown", "> a <b>\n", "a") == ["a <b>", "> a <b>"])
+    }
+
+    /// Where the parser failed, the line is a step.
+    @Test(arguments: [
+        ("yaml", "{{- if .a }}\nreplicas: 12\n{{- end }}\nb: 1\n", "replicas: 12", true), ("python", "def f():\n    y = g(1, 2\n    z = 3\n", "y = g(1, 2", true),
+        ("yaml", "a: 1\nreplicas: 12\n", "replicas: 12", false), ("swift", "func f( {\n}\nfunc g() {\n  h()\n}\n", "h()", false),
+    ])
+    func linesWhereTheParserFailed(_ id: String, _ text: String, _ line: String, _ expected: Bool) throws {
+        let snapshot = try snapshot(id, text)
+        let found = snapshot.text.range(of: line)
+        let range = found.location..<NSMaxRange(found)
+        #expect(SyntaxStep.needsLine(range, in: snapshot.steps(around: range.upperBound - 1..<range.upperBound - 1)) == expected)
+    }
+
     @Test func aCaretAtABorder() throws {
         let text = "f(g(1), x)\n"
         // After `g(1)`: that call, and no part that is only a mark.

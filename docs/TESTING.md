@@ -419,6 +419,7 @@ For a picture, use `-KiriCaretsBelow <n>` with `-KiriForceCaret YES` and `-KiriC
 
 - The Edit menu items (⌃⌘→, ⌃⌘←). They are off with two carets, in a preview and while text is composed.
 - The steps in Markdown, plain text, Swift, JSON, YAML and a format without a grammar, and the way back.
+- A caret after a name, a comment of more than one line, and a file with a syntax error.
 - An edit, a click and a hand-made selection clear the steps. A press directly after an edit waits for the parse. A change in the meantime drops the press.
 - A selection that ends in folded lines opens them.
 - The caret at the start, at the end, in an empty text, beside an emoji and in a file with CRLF.
