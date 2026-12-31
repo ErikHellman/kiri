@@ -144,8 +144,14 @@ public struct SyntaxSnapshot: @unchecked Sendable {
 
     /// Highlighted spans that intersect `range` (UTF-16), innermost last.
     public func spans(in range: Range<Int>) -> [SyntaxSpan] {
+        tree.rootNode.map { spans(in: range, under: $0) } ?? []
+    }
+
+    /// The same, but only of `root` and the nodes in it. (The highlight query
+    /// goes through all nodes from its root to the range.)
+    func spans(in range: Range<Int>, under root: Node) -> [SyntaxSpan] {
         let clamped = max(0, range.lowerBound)..<min(text.length, range.upperBound)
-        guard !clamped.isEmpty, let root = tree.rootNode else { return [] }
+        guard !clamped.isEmpty else { return [] }
         var captures = Self.captures(of: grammar.highlights, root: root, tree: tree, text: text, range: clamped)
         if let inline = grammar.inline, let nodes = grammar.inlineNodes {
             captures += inlineCaptures(inline, nodes: nodes, root: root, range: clamped)
