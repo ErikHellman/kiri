@@ -69,6 +69,7 @@ cd KiriKit && swift test
 | Indentation: reading it from a text, and the order of its sources | `IndentationTests` |
 | `.editorconfig`: patterns, sections, nearer files | `EditorConfigTests` |
 | Lists, quotes and links in Markdown: Return, Tab, Backspace, Paste, and their speed | `MarkdownEditingTests` |
+| Bold and Italic in Markdown | `MarkdownEditingTests`. `MarkdownEmphasisMeaningTests` compares the marks with the parser of the preview |
 | The formatters: the layout, comments, errors and their place, deep nesting, time limits | `JSONFormatterTests`, `YAMLFormatterTests`, `TOMLXMLFormatterTests` (TOML and XML), `MarkdownFormatterTests` |
 | Markdown says the same after Format Document, for the parser of the preview | `MarkdownFormatterMeaningTests` |
 | Format Document: the selection, the smallest edit, the caret, the text of a problem | `FormatRequestTests` |
@@ -128,7 +129,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriFoldTest`](#-kirifoldtest) | Folding in data files |
 | [`-KiriLineNumbersTest`](#-kirilinenumberstest) | Show Line Numbers |
 | [`-KiriFoldPerfTest`](#-kirifoldperftest) | Cost of folding in a large file |
-| [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown |
+| [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown, bold and italic |
 | [`-KiriFormatTest`](#-kiriformattest) | Format Document |
 | [`-KiriMultiCaretTest`](#-kirimulticarettest) | Multi-line editing |
 | [`-KiriSplitTest`](#-kirisplittest) | Side by side |
@@ -384,6 +385,7 @@ The test writes its own files to the temporary folder. It changes the setting on
 - A web address that is pasted on selected text, on a separate pasteboard.
 - The same keys at several carets.
 - Text that an input method composes, a file that is not Markdown, and the setting off.
+- Bold and Italic with ⌘B and ⌘I: a selection, a word, an empty pair, several lines and several carets. Each is one undo with its name. They work with the setting off, and are off for a file that is not Markdown and while only the preview shows.
 - The cost of Return in a long text, with the setting on and off.
 
 ### `-KiriFormatTest`
