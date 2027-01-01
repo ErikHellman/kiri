@@ -272,7 +272,7 @@ private struct TabPanel: View {
 /// A preview's notice, along the top of its panel: the file's pictures or
 /// media from the internet, or from outside its folder, are held back
 /// (`PreviewExternalContent`). Accept loads them for this document, Deny
-/// leaves them out; either way the notice goes. Settings ▸ Privacy
+/// leaves them out; either way the notice goes. Settings ▸ General ▸ Privacy
 /// answers for every document. An HTML page's scripts are held back too,
 /// and only this notice accepts them (`HTMLPreview`).
 private struct PreviewExternalNotice: View {

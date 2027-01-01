@@ -12,7 +12,7 @@ related: [save, reopen, git-revert]
 
 # Get back unsaved or old text
 
-Start Kiri again. After a crash, it opens the document with the unsaved text, up to about the last five seconds. After you quit, all unsaved text comes back, if Settings ▸ Editor ▸ Reopen at launch is All tabs.
+Start Kiri again. After a crash, it opens the document with the unsaved text, up to about the last five seconds. After you quit, all unsaved text comes back, if Settings ▸ Files ▸ Reopen at launch is All tabs.
 
 **To discard all changes since the last save,** use {revertToSaved}.
 

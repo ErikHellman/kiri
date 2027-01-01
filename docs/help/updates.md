@@ -16,6 +16,6 @@ Use {checkForUpdates} to look for a new version now. Kiri also does this once a 
 
 - **Your version:** {about}.
 - **What changed:** {whatsNew}. It also shows one time after an update.
-- **Turn off the automatic checks:** Settings ▸ Updates.
+- **Turn off the automatic checks:** Settings ▸ General ▸ Updates.
 
 We recommend that you install updates soon, because some of them close security holes.

@@ -152,7 +152,7 @@ struct HelpView: View {
                     .onKeyPress(.downArrow) { model.move(by: 1); return .handled }
                     .onSubmit { model.openHighlighted() }
                 if analytics {
-                    Text("What you type here is sent anonymously, so that we can write better help. You can turn that off in Settings ▸ Privacy.")
+                    Text("What you type here is sent anonymously, so that we can write better help. You can turn that off in Settings ▸ General ▸ Privacy.")
                         .font(.honey(.caption)).foregroundStyle(Color.honeyMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -11,7 +11,7 @@ import KiriMarkdown
 /// file's name, path or text: the events below say what kind of thing
 /// happened, not to what. The one text in them is what a person types in
 /// the search of the help (`helpSearch`). What is collected, and how to turn it off, is on
-/// the website (site/privacy.html) and in Settings ▸ Privacy.
+/// the website (site/privacy.html) and in Settings ▸ General ▸ Privacy.
 ///
 /// Crash reports and analytics have a switch each (`Prefs`), both on until
 /// turned off. Feedback is sent only when the person sends it, so it

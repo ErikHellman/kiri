@@ -179,7 +179,7 @@ extension SelfTest {
         report(FolderExpansion.selfTestSaved(root) == ["beta"], "the last change in either is what is saved, whichever closes last (\(FolderExpansion.selfTestSaved(root)))")
     }
 
-    /// Settings ▸ Editor ▸ Reopen subfolders, off and on again.
+    /// Settings ▸ Files ▸ Reopen subfolders, off and on again.
     private static func expansionOff(_ root: URL) async {
         let closed = ["alpha ▸", "beta ▸", "shut ▸", "top.txt"]
         FolderExpansion.selfTestSave(["alpha", "beta"], for: root)

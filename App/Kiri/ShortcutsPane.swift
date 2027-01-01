@@ -2,18 +2,12 @@ import AppKit
 import KiriKit
 import SwiftUI
 
-/// Settings' panes: everything else, the keys, and Ask AI.
+/// Settings' panes, in the order of the picker.
 enum SettingsPane: String, CaseIterable, Sendable {
-    case general = "General", shortcuts = "Shortcuts", ai = "AI"
+    case general = "General", appearance = "Appearance", editor = "Editor", files = "Files", shortcuts = "Shortcuts", ai = "AI"
 
-    /// ⌘1, ⌘2 and ⌘3 in the Settings window.
-    var number: Int {
-        switch self {
-        case .general: 1
-        case .shortcuts: 2
-        case .ai: 3
-        }
-    }
+    /// ⌘1 to ⌘6 in the Settings window.
+    var number: Int { (Self.allCases.firstIndex(of: self) ?? 0) + 1 }
 }
 
 /// Which pane Settings shows, so other windows can open it at one
@@ -348,7 +342,7 @@ enum SettingsPane: String, CaseIterable, Sendable {
             press(KeyCombo.candidates(event))
             return nil
         }
-        // ⌘1, ⌘2, ⌘3 and ⌃⇥ go from pane to pane.
+        // ⌘1 to ⌘6 and ⌃⇥ go from pane to pane.
         if flags == .command, let n = Int(event.charactersIgnoringModifiers ?? ""),
            let pane = SettingsPane.allCases.first(where: { $0.number == n }) {
             navigation.pane = pane
@@ -411,9 +405,6 @@ enum SettingsPane: String, CaseIterable, Sendable {
 /// by a search, in groups by menu; the keys that can't be changed after
 /// them. A click on a key, or Return on its row, records a new one.
 struct ShortcutsPane: View {
-    /// As tall as the General pane, so the window keeps its size.
-    let height: CGFloat
-
     @State private var model = ShortcutsPaneModel.shared
     @State private var store = ShortcutStore.shared
     @State private var confirmingResetAll = false
@@ -437,7 +428,7 @@ struct ShortcutsPane: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
         }
-        .frame(width: 600, height: max(height, 420))
+        .frame(width: SettingsView.paneWidth)
         .honeyPanel()
         .onChange(of: model.query) { model.queryChanged() }
         .onChange(of: model.conflictsOnly) { model.queryChanged() }

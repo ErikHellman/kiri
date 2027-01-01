@@ -58,13 +58,13 @@ struct LaunchServices: DefaultAppSystem {
     }
 }
 
-/// Settings ▸ Default app: which files a double-click in Finder opens in
+/// Settings ▸ Files ▸ Default app: which files a double-click in Finder opens in
 /// Kiri. Kiri never becomes the default app by itself (Info.plist only
 /// offers it, as an alternate). It changes a type only for a button the
 /// person pressed, and then keeps which app had it, for Undo. The other
 /// apps stay in Finder's Open With.
 ///
-/// Nothing here runs before Settings opens.
+/// Nothing here runs before Settings ▸ Files is shown.
 @Observable final class DefaultApps {
     static let shared = DefaultApps()
     static let kiri = Bundle.main.bundleIdentifier ?? "se.hellsoft.kiri"
@@ -85,10 +85,6 @@ struct LaunchServices: DefaultAppSystem {
     /// Which app each type had before Kiri (bundle identifiers).
     @ObservationIgnored private var history: DefaultAppHistory
     @ObservationIgnored private var observer: Any?
-    /// How many copies of the rows are up. Settings that is too tall for the
-    /// screen moves its panel into a scroll view as it opens: the new rows
-    /// appear before the old ones disappear.
-    @ObservationIgnored private var shown = 0
 
     private init() {
         #if DEBUG || KIRI_SELFTEST
@@ -104,23 +100,21 @@ struct LaunchServices: DefaultAppSystem {
         history = DefaultAppHistory(UserDefaults.standard.dictionary(forKey: Prefs.defaultAppHistoryKey) as? [String: String] ?? [:])
     }
 
-    /// The rows of Settings came up: reads what opens the files, now and
-    /// whenever Kiri comes back to the front (Finder can change it too).
-    func appeared() {
-        shown += 1
-        guard shown == 1 else { return }
-        refresh()
-        observer = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { DefaultApps.shared.refresh() }
+    /// The rows are on the screen (Settings ▸ Files), or not any more:
+    /// reads what opens the files, now and whenever Kiri comes back to the
+    /// front (Finder can change it too).
+    func follow(_ isShown: Bool) {
+        guard isShown != (observer != nil) else { return }
+        if isShown {
+            refresh()
+            observer = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { DefaultApps.shared.refresh() }
+            }
+        } else {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            notes = [:]
         }
-    }
-
-    func disappeared() {
-        shown -= 1
-        guard shown == 0 else { return }
-        if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = nil
-        notes = [:]
     }
 
     func states(of group: DefaultAppGroup) -> [DefaultAppState] { group.files.compactMap { states[$0.id] } }

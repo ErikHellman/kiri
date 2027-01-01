@@ -503,7 +503,7 @@ final class KiriTextView: NSTextView {
         needsDisplay = true
     }
 
-    /// Settings ▸ Theme changed: the colors are dynamic, but layers and the
+    /// Settings ▸ Appearance ▸ Theme changed: the colors are dynamic, but layers and the
     /// rendered text fragments hold the old ones until redrawn.
     func themeDidChange() {
         effects?.updateColors()

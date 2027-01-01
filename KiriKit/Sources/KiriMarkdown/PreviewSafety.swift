@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the preview does with pictures and media a file loads from the
-/// internet or from outside its own folder (Settings ▸ Privacy). Such a
+/// internet or from outside its own folder (Settings ▸ General ▸ Privacy). Such a
 /// load tells a server that the file was opened, and when, or reads a
 /// file the document's author picked, so by default none of it loads
 /// until the person says so.

@@ -12,7 +12,7 @@ related: [open-file, finder]
 
 # Make Kiri the default app for a file type
 
-Open Settings ▸ Default app and press Use Kiri beside a group of files. A double-click in Finder then opens these files in Kiri.
+Open Settings ▸ Files ▸ Default app and press Use Kiri beside a group of files. A double-click in Finder then opens these files in Kiri.
 
 ![Settings, Default app: three groups of files, two with a Use Kiri button](images/default-app.webp)
 

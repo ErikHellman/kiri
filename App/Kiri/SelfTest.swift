@@ -895,7 +895,7 @@ enum SelfTest {
                     report(false, "Settings window opened"); return
                 }
                 // (Shortcuts, chosen, puts the keyboard in its search field.)
-                if SettingsNavigation.shared.pane == .general {
+                if SettingsNavigation.shared.pane != .shortcuts {
                     report(w.firstResponder === w, "Settings opens with no control focused (first responder \(w.firstResponder.map { "\(type(of: $0))" } ?? "nil"))")
                 }
                 shortcutsPictureFlags()
