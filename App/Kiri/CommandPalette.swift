@@ -318,6 +318,7 @@ private struct PaletteRowView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(row.tint.map { Color.honey($0.token) } ?? Color.honeyMuted)
                 .frame(width: 16)
+                .linkBadge(row.link)
             Text(Self.marked(row.title, row.titleMarks, size: .subheadline, ink: .honeyFg, rest: Color.honeyFg.opacity(0.8)))
                 .lineLimit(1)
                 .truncationMode(.middle)

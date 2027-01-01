@@ -25,6 +25,8 @@ enum SidebarMenu {
     enum Target: Equatable {
         case file(URL)
         case folder(URL)
+        /// A symbolic link to a folder.
+        case folderLink(URL)
         /// The empty area and the header: the folder the window shows.
         case root
     }
@@ -57,9 +59,13 @@ enum SidebarMenu {
             return [[SidebarMenuItem(title: openToSide, enabled: window != nil) {
                         if let window { SidebarOpen.open(url, keep: true, from: window, keyboard: .editor, toSide: .sidebar) }
                      },
-                     SidebarMenuItem(title: openInNewWindow) { SidebarFiles.openInNewWindow(url, isDirectory: false) }],
+                     SidebarMenuItem(title: openInNewWindow) { SidebarFiles.openInNewWindow(url, isDirectory: false, from: window) }],
                     finder(url),
                     // A name is the folder's to change.
+                    [SidebarMenuItem(title: rename, enabled: writable(url.deletingLastPathComponent())) { session.beginRename(url, in: window) }]]
+        case .folderLink(let url):
+            return [[SidebarMenuItem(title: openInNewWindow) { SidebarFiles.openInNewWindow(url, isDirectory: false, from: window) }],
+                    finder(url),
                     [SidebarMenuItem(title: rename, enabled: writable(url.deletingLastPathComponent())) { session.beginRename(url, in: window) }]]
         case .folder(let url):
             return [[SidebarMenuItem(title: newFile, enabled: writable(url)) { session.beginNewFile(in: url, in: window) }],
@@ -126,11 +132,26 @@ enum SidebarFiles {
 
     /// A file in a window of its own, without the sidebar, as `kiri -n`
     /// opens it (a tab that shows it already moves out to one); a folder
-    /// in a folder window of its own.
-    static func openInNewWindow(_ url: URL, isDirectory: Bool) {
-        if isDirectory {
+    /// in a folder window of its own. Of a link, what it leads to.
+    /// - Parameter window: the window whose sidebar it was picked in.
+    static func openInNewWindow(_ url: URL, isDirectory: Bool, from window: NSWindow? = nil) {
+        if !isDirectory, SymbolicLinks.isLink(url, in: window) {
+            SymbolicLinks.follow(url, in: window.flatMap(FolderSessions.session(for:)), on: window) { outcome in
+                switch outcome {
+                case .file(let file): openFileInNewWindow(file)
+                case .folder(let folder, _): openInNewWindow(folder, isDirectory: true)
+                case .stopped: break
+                }
+            }
+        } else if isDirectory {
             KiriCLI.open(KiriCLI.Request(entries: [.folder(url)]))
-        } else if let open = NSDocumentController.shared.document(for: url), let tab = DocumentWindow.tab(of: open),
+        } else {
+            openFileInNewWindow(url)
+        }
+    }
+
+    private static func openFileInNewWindow(_ url: URL) {
+        if let open = NSDocumentController.shared.document(for: url), let tab = DocumentWindow.tab(of: open),
                   let window = tab.window {
             PreviewTabs.keep(tab)
             if window.tabs.list.count > 1 {
@@ -154,7 +175,8 @@ enum SidebarFiles {
             return "A name can't be “.” or “..”, or have / or : in it."
         }
         let url = folder.appendingPathComponent(name)
-        if FileManager.default.fileExists(atPath: url.path) {
+        // (A broken link has its name, too.)
+        if SymbolicLink.isLink(url.path) || FileManager.default.fileExists(atPath: url.path) {
             // The same file, as a file system that ignores capitals sees it.
             let same = old.flatMap { identifier($0) }.flatMap { a in identifier(url).map { a.isEqual($0) } } ?? false
             if !same { return "“\(name)” is already in this folder." }
@@ -163,7 +185,10 @@ enum SidebarFiles {
     }
 
     private static func identifier(_ url: URL) -> NSObject? {
-        (try? url.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier as? NSObject
+        // (Of a link, its own and not the target's.)
+        var info = stat()
+        if lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFLNK { return "\(info.st_dev) \(info.st_ino)" as NSString }
+        return (try? url.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier as? NSObject
     }
 
     /// Makes an empty file. Never writes over one that is there.
@@ -176,10 +201,11 @@ enum SidebarFiles {
     /// Gives the file another name in its folder. A document that has it
     /// open moves it itself (`NSDocument.move`), so its tab follows and
     /// its unsaved changes stay unsaved; otherwise the file is moved, and
-    /// never onto another.
+    /// never onto another. Of a link, its own name changes and not that of
+    /// the file it leads to.
     static func rename(_ url: URL, to name: String, then done: @escaping (Result<URL, Error>) -> Void) {
         let target = url.deletingLastPathComponent().appendingPathComponent(name).standardizedFileURL
-        if let document = NSDocumentController.shared.document(for: url) {
+        if !SymbolicLink.isLink(url.path), let document = NSDocumentController.shared.document(for: url) {
             document.move(to: target) { error in
                 DispatchQueue.main.async { done(error.map { .failure($0) } ?? .success(target)) }
             }

@@ -20,7 +20,7 @@ extension SelfTest {
         let stages: [(String, () async -> Void)] = [
             ("open", remoteOpen), ("save", remoteSave), ("conflict", remoteConflict), ("lost", remoteLost),
             ("recovery", remoteRecovery), ("close", remoteClose), ("restore", remoteRestore), ("signin", remoteSignIn),
-            ("panel", remotePanel), ("cli", remoteCommandLine), ("folder", remoteFolder), ("folder-restore", remoteFolderRestore), ("sudo", remoteSudo), ("log", remoteLog),
+            ("panel", remotePanel), ("cli", remoteCommandLine), ("folder", remoteFolder), ("links", remoteLinks), ("folder-restore", remoteFolderRestore), ("sudo", remoteSudo), ("log", remoteLog),
         ]
         for (name, stage) in stages where only == nil || only == name { await stage() }
         if only == "password" { await remotePassword() }
@@ -223,6 +223,7 @@ extension SelfTest {
         func inode() -> Int? { (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? Int }
         let before = inode()
         let doc = await openReady("link.sh")
+        report(doc?.remote?.location.name == "run.sh", "a link opens the real file (\(doc?.remote?.location.description ?? "none"))")
         await insert("# edited\n", in: doc)
         report(doc?.isDocumentEdited == true, "an edit marks it edited")
         doc?.save(nil)
@@ -836,6 +837,81 @@ extension SelfTest {
         _ = await wait { found() != nil }
         guard let window = found(), let session = FolderSessions.session(for: window) else { return nil }
         return (window, session)
+    }
+
+    /// Symbolic links on the host: the same rule as on this Mac.
+    private static func remoteLinks() async {
+        makeTree()
+        try? FileManager.default.createDirectory(at: files.appendingPathComponent("outside"), withIntermediateDirectories: true)
+        put("outside/shared.md", "# Shared\n")
+        let links = ["tree/readme-link.md": "README.md", "tree/out.md": "../outside/shared.md", "tree/gone.md": "nothing.md",
+                     "tree/er": "src/deep/er", "tree/elsewhere": "../outside"]
+        for (name, target) in links {
+            try? FileManager.default.createSymbolicLink(atPath: files.path + "/" + name, withDestinationPath: target)
+        }
+        var notices: [LinkNotice] = [], saysOpen = true
+        func took() -> [LinkNotice] { defer { notices = [] }; return notices }
+        SymbolicLinks.askedForTests = { notices.append($0); return saysOpen }
+        defer { SymbolicLinks.askedForTests = nil }
+        func document(_ name: String) -> KiriDocument? {
+            NSDocumentController.shared.documents.lazy.compactMap { $0 as? KiriDocument }.first { $0.remote?.location.name == name }
+        }
+        let location = place("tree")
+        guard let (window, session) = await openFolder(location), let remote = session.remote,
+              await wait(8, until: { remote.phase == .ready }) else { return report(false, "a folder with links on a host") }
+        func child(_ name: String) -> URL { location.child(name)!.url }
+        let node = session.node(at: child("er"))
+        report(session.node(at: child("out.md"))?.isLink == true && node?.isLink == true && node?.isDirectory == false
+            && session.node(at: child("README.md"))?.isLink == false, "the tree knows the links of a host")
+        let words = ["readme-link.md", "er", "gone.md"].map { session.links.targets[child($0)]?.words(from: session.links.root, home: "") }
+        report(words[0] == "Symbolic link to README.md" && words[1] == "Symbolic link to src/deep/er" && words[2]?.hasPrefix("Broken symbolic link to ") == true,
+               "and where they lead (\(words.map { $0 ?? "none" }))")
+
+        SidebarOpen.open(child("readme-link.md"), keep: true, from: window)
+        let inside = await wait(8) { document("README.md")?.remote?.isReady == true }
+        report(inside && document("README.md")?.remote?.location == location.child("README.md") && took().isEmpty, "a link in the folder opens its file at once")
+        saysOpen = false
+        SidebarOpen.open(child("out.md"), keep: false, from: window)
+        _ = await wait(8) { !notices.isEmpty }
+        let asked = took()
+        report(asked.first?.title == "Open “shared.md” from outside this folder?" && asked.first?.path.hasSuffix("/outside/shared.md") == true
+            && asked.first?.path.hasPrefix(location.hostName + ":") == true && document("shared.md") == nil,
+               "one that leads out asks, with the host and the path (\(asked.map { [$0.title, $0.path] }), \(location.hostName), open \(document("shared.md") != nil))")
+        saysOpen = true
+        SidebarOpen.open(child("out.md"), keep: true, from: window)
+        let outside = await wait(8) { document("shared.md")?.remote?.isReady == true }
+        report(outside && took().count == 1, "and opens the real file, once asked")
+        await insert("New. ", in: document("shared.md"))
+        document("shared.md")?.save(nil)
+        let saved = await wait(8) { onHost("outside/shared.md")?.hasPrefix("New. ") == true && document("shared.md")?.isDocumentEdited == false }
+        report(saved && (try? FileManager.default.destinationOfSymbolicLink(atPath: files.path + "/tree/out.md")) == "../outside/shared.md", "a save keeps the link")
+        await drop(document("shared.md"))
+        SidebarOpen.open(child("gone.md"), keep: false, from: window)
+        _ = await wait(8) { !notices.isEmpty }
+        report(took().first?.asks == false && !FileManager.default.fileExists(atPath: files.path + "/tree/nothing.md"), "a broken link is told")
+        SidebarOpen.open(child("er"), keep: false, from: window)
+        let shown = await wait(8) { session.cursor == location.child("src/deep/er")?.url }
+        report(shown && took().isEmpty && session.expanded.contains(child("src")), "a link to a folder in the tree opens the tree down to it")
+
+        // By name, as `kiri host:/path` does.
+        let count = window.tabs.list.count
+        KiriCLI.open(KiriCLI.Request(entries: [.remote(place("tree/gone.md"), line: 0, column: 0)]), in: window)
+        _ = await wait(8) { !notices.isEmpty }
+        await settle(300)
+        report(took().first?.asks == false && window.tabs.list.count == count, "by name, a broken link is told, and its tab goes")
+        saysOpen = false
+        KiriCLI.open(KiriCLI.Request(entries: [.remote(place("tree/out.md"), line: 0, column: 0)]), in: window)
+        _ = await wait(8) { !notices.isEmpty }
+        await settle(300)
+        report(took().first?.asks == true && window.tabs.list.count == count, "on Cancel, too")
+        saysOpen = true
+        KiriCLI.open(KiriCLI.Request(entries: [.remote(place("tree/out.md"), line: 0, column: 0)]), in: window)
+        let named = await wait(8) { document("shared.md")?.remote?.isReady == true }
+        report(named && took().count == 1, "and on Open its tab is that of the real file")
+        await drop(document("shared.md"))
+        await drop(document("README.md"))
+        window.performClose(nil)
+        await settle(300)
     }
 
     private static func remoteFolder() async {

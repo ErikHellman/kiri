@@ -117,3 +117,26 @@ public struct FileIcon: Hashable, Sendable {
         }
     }
 }
+
+/// The round badge at the bottom left of the icon of a symbolic link. The
+/// icon below it stays that of the file. A broken link has another shape,
+/// too, so the color is not the only sign.
+public struct LinkBadge: Hashable, Sendable {
+    /// An SF Symbol's name.
+    public let symbol: String
+    /// The round, and the symbol on it.
+    public let fill: Honey.Token
+    public let ink: Honey.Token
+
+    public static let link = LinkBadge(symbol: "arrow.turn.up.right", fill: Honey.fg, ink: Honey.surface)
+    public static let broken = LinkBadge(symbol: "xmark", fill: Honey.danger, ink: Honey.surface)
+
+    /// Its width, and the gap that is cut out of the icon around it, in points.
+    public static let size = 9.0
+    public static let gap = 1.0
+
+    public static func of(_ link: SymbolicLink?) -> LinkBadge { link?.isBroken == true ? broken : self.link }
+
+    public static func == (a: LinkBadge, b: LinkBadge) -> Bool { a.symbol == b.symbol }
+    public func hash(into hasher: inout Hasher) { hasher.combine(symbol) }
+}

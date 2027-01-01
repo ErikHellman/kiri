@@ -137,7 +137,8 @@ enum LastOpened {
         let controller = NSDocumentController.shared as? KiriDocumentController
         if let folder = item.folder {
             // (A launch connects to no host.)
-            if folder.remote != nil { controller?.reopensQuietly(folder) }
+            // And it asks nothing about one that is a symbolic link.
+            if folder.remote != nil || SymbolicLinks.isLink(folder) { controller?.reopensQuietly(folder) }
             entries.append(.folder(folder))
         }
         if let file = item.file {

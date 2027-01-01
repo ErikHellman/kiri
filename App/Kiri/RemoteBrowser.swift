@@ -123,12 +123,14 @@ final class RemoteBrowser {
 
     private func fileRows(_ entries: [SFTPEntry], in folder: RemoteLocation, prefix: String, name: String) -> [PaletteRow] {
         func row(_ entry: SFTPEntry, _ marks: [Range<Int>] = []) -> PaletteRow? {
+            let badge = entry.link.map(LinkBadge.of)
             if entry.attributes.kind == .folder {
-                return PaletteRow(action: .remoteText(prefix + entry.name + "/"), symbol: "folder", title: entry.name, titleMarks: marks, detail: "")
+                return PaletteRow(action: .remoteText(prefix + entry.name + "/"), symbol: "folder", title: entry.name, titleMarks: marks, detail: "", link: badge)
             }
             guard let location = folder.child(entry.name) else { return nil }
             let icon = FileIcon.forFile(named: entry.name)
-            return PaletteRow(action: .file(location.url), symbol: icon.symbol, tint: icon.tint, title: entry.name, titleMarks: marks, detail: "")
+            return PaletteRow(action: .file(location.url), symbol: icon.symbol, tint: badge == .broken ? nil : icon.tint, title: entry.name, titleMarks: marks,
+                              detail: "", link: badge)
         }
         if name.isEmpty {
             let open = PaletteRow(action: .folder(folder.folderURL), symbol: "sidebar.left", title: "Open this folder", detail: folder.path)

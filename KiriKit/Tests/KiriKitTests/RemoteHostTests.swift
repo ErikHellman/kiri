@@ -71,6 +71,19 @@ struct RemoteHostTests {
         #expect(Dictionary(uniqueKeysWithValues: list.map { ($0.name, $0.attributes.kind) })
             == ["big.txt": .file, "empty.txt": .file, "sub": .folder, "link": .folder, "broken": .link])
         #expect(try await client.realpath(".").hasPrefix("/"))
+
+        // That it is a link stays known, and where it leads.
+        try FileManager.default.createSymbolicLink(atPath: server.path("far"), withDestinationPath: "no/such/file")
+        try FileManager.default.createSymbolicLink(atPath: server.path("loop"), withDestinationPath: "loop")
+        let links = Dictionary(uniqueKeysWithValues: try await client.list(server.files.path).map { ($0.name, $0.link) })
+        let real = try #require(SymbolicLink.realPath(server.files.path))
+        #expect(links["link"] == SymbolicLink(path: real + "/sub", target: .folder) && links["sub"] == .some(nil))
+        #expect(links["broken"] == SymbolicLink(path: real + "/nothing", target: .missing))
+        #expect(links["far"]??.target == .missing && links["far"]??.path.hasSuffix("/no/such/file") == true)
+        #expect(links["loop"]??.isBroken == true)
+        #expect(try await client.link(at: server.path("link")) == links["link"])
+        #expect(try await client.link(at: server.path("big.txt")) == nil)
+        await #expect(throws: SFTPError.noSuchFile) { try await client.link(at: server.path("none")) }
     }
 
     @Test("A save keeps the file itself: its mode, its links and what it is", arguments: [[], ["-P", "copy-data"]])
@@ -255,13 +268,18 @@ struct RemoteHostTests {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data().write(to: url)
         }
+        for (name, target) in ["link.txt": "a.txt", "gone.txt": "nothing", "folder": "sub"] {
+            try FileManager.default.createSymbolicLink(atPath: server.files.path + "/" + name, withDestinationPath: target)
+        }
         let output = try await connection.run(RemoteScripts.files(under: server.files.path, skipping: ["node_modules"]))
         let found = RemoteScripts.paths(in: output, limit: 100, skipping: [".DS_Store"])
-        #expect(found.paths == ["a.txt", "b.txt", "sub/deep.txt", "sub/line\nbreak"] && !found.cut)
+        #expect(found.paths == ["a.txt", "b.txt", "folder", "gone.txt", "link.txt", "sub/deep.txt", "sub/line\nbreak"] && !found.cut)
+        #expect(found.links == ["link.txt", "gone.txt", "folder"])
         #expect(RemoteScripts.paths(in: output, limit: 2, skipping: [".DS_Store"]).cut)
         let walked = try await RemoteScripts.walk(server.files.path, on: try await connection.files(), limit: 100,
                                                   skipping: ["node_modules"], files: [".DS_Store"])
-        #expect(walked.paths == found.paths && !walked.cut)
+        #expect(walked.paths == found.paths && walked.links == found.links && !walked.cut)
+        #expect(walked.broken == ["gone.txt"])
     }
 
     @Test("Everyone who asks at once gets the same connection, and a lost one comes back")

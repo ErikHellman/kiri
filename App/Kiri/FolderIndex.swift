@@ -17,6 +17,9 @@ import Observation
     /// nearest the top first, and the same prepared for matching.
     private(set) var paths: [String] = []
     @ObservationIgnored private(set) var candidates: [FuzzyCandidate] = []
+    /// Those that are symbolic links, and of these the broken ones.
+    private(set) var links: Set<String> = []
+    private(set) var broken: Set<String> = []
     /// The folder has more files than are kept (`limit`).
     private(set) var isCut = false
     /// A first reading is under way and there is nothing to show yet.
@@ -63,6 +66,9 @@ import Observation
     init(root: URL) {
         self.root = root.remote?.url ?? root.standardizedFileURL
     }
+
+    /// The badge of the file at one of `paths`, if it is a link.
+    func badge(of path: String) -> LinkBadge? { links.contains(path) ? broken.contains(path) ? .broken : .link : nil }
 
     /// The file at one of `paths`.
     func url(for path: String) -> URL { root.below(path) }
@@ -126,13 +132,15 @@ import Observation
     }
 
     /// A reading is in.
-    private func take(_ found: (paths: [String], cut: Bool), _ candidates: [FuzzyCandidate], of reading: Reading) {
+    private func take(_ found: RemoteScripts.Found, _ candidates: [FuzzyCandidate], of reading: Reading) {
         guard self.reading === reading, !reading.isCancelled else { return }
         self.reading = nil
         hasRead = true
         isReading = false
         self.candidates = candidates
         if paths != found.paths { paths = found.paths }
+        if links != found.links { links = found.links }
+        if broken != found.broken { broken = found.broken }
         if isCut != found.cut { isCut = found.cut }
         NotificationCenter.default.post(name: Self.didChange, object: self)
         tellWaiting()
@@ -144,9 +152,10 @@ import Observation
     /// package (an app, a bundle) is not looked into, nor a link to a
     /// folder followed.
     nonisolated static func read(_ root: URL, limit: Int = FolderIndex.limit,
-                                 isCancelled: () -> Bool = { false }) -> (paths: [String], cut: Bool)? {
+                                 isCancelled: () -> Bool = { false }) -> RemoteScripts.Found? {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey]
         var paths: [String] = []
+        var links: Set<String> = [], broken: Set<String> = []
         var folders: [(url: URL, path: String)] = [(root, "")]
         var next = 0
         while next < folders.count {
@@ -163,6 +172,8 @@ import Observation
                 if values?.isSymbolicLink == true {
                     let target = try? item.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey])
                     if target?.isDirectory != false { continue }
+                    links.insert(prefix + name)
+                    if !FileManager.default.fileExists(atPath: item.path) { broken.insert(prefix + name) }
                 }
                 if values?.isDirectory == true, values?.isPackage != true {
                     if !skippedFolders.contains(name) { inside.append((item, prefix + name + "/")) }
@@ -173,11 +184,11 @@ import Observation
             files.sort { $0.localizedStandardCompare($1) == .orderedAscending }
             inside.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
             for file in files {
-                if paths.count == limit { return (paths, true) }
+                if paths.count == limit { return .init(paths: paths, links: links, broken: broken, cut: true) }
                 paths.append(file)
             }
             folders.append(contentsOf: inside)
         }
-        return (paths, false)
+        return .init(paths: paths, links: links, broken: broken, cut: false)
     }
 }

@@ -218,6 +218,44 @@ public final class SFTPClient: @unchecked Sendable {
         return String(decoding: try reader.string(), as: UTF8.self)
     }
 
+    /// What the link at `path` says, as it was written.
+    private func readlink(_ path: String) async throws -> String {
+        var reader = try expect(.name, try await request(.readlink) { $0.string(path) })
+        guard try reader.byte32() >= 1 else { throw SFTPError.badMessage }
+        return String(decoding: try reader.string(), as: UTF8.self)
+    }
+
+    /// Where the link at `path` leads. Nil when it is no link.
+    public func link(at path: String) async throws -> SymbolicLink? {
+        var reader = try expect(.attributes, try await request(.lstat) { $0.string(path) })
+        guard try reader.attributes().kind == .link else { return nil }
+        return try await follow(path).link
+    }
+
+    /// Follows the link at `path`, and says what is at its end.
+    private func follow(_ path: String) async throws -> (link: SymbolicLink, attributes: SFTPAttributes?) {
+        do {
+            let attributes = try await stat(path)
+            // (A server that can't say where it leads: the link still opens.)
+            let real = await orNil { try await self.realpath(path) } ?? path
+            return (SymbolicLink(path: real, target: attributes.kind == .folder ? .folder : .file), attributes)
+        } catch SFTPError.closed(let end) {
+            throw SFTPError.closed(end)
+        } catch SFTPError.permissionDenied {
+            let real = await orNil { try await self.realpath(path) } ?? path
+            return (SymbolicLink(path: real, target: .file), nil)
+        } catch {
+            // OpenSSH follows a link to the end also when only the last name
+            // is missing there. Otherwise what the link itself says has to do.
+            if let real = await orNil({ try await self.realpath(path) }), real != path { return (SymbolicLink(path: real, target: .missing), nil) }
+            let parent = path.lastIndex(of: "/").map { String(path[..<$0]) } ?? ""
+            let end = await orNil { try await self.readlink(path) }
+            return (SymbolicLink(path: end.map { SymbolicLink.joined(parent, $0) } ?? path, target: .missing), nil)
+        }
+    }
+
+    private func orNil<T: Sendable>(_ work: () async throws -> T) async -> T? { try? await work() }
+
     /// What is at `path`, a link followed.
     public func stat(_ path: String) async throws -> SFTPAttributes {
         var reader = try expect(.attributes, try await request(.stat) { $0.string(path) })
@@ -404,7 +442,8 @@ public final class SFTPClient: @unchecked Sendable {
 
     /// What is in the folder at `path`, without "." and "..". A link has
     /// the attributes of what it leads to, so a link to a folder is one; a
-    /// link that leads nowhere stays a link.
+    /// link that leads nowhere stays a link. `SFTPEntry.link` says that it is
+    /// a link, and where it leads.
     ///
     /// Names that are not UTF-8 are left out: Kiri has no way to write them.
     public func list(_ path: String) async throws -> [SFTPEntry] {
@@ -434,18 +473,18 @@ public final class SFTPClient: @unchecked Sendable {
         let links = entries.indices.filter { entries[$0].attributes.kind == .link }
         let base = path.hasSuffix("/") ? path : path + "/"
         let names = links.map { ($0, base + entries[$0].name) }
-        try await withThrowingTaskGroup(of: (Int, SFTPAttributes?).self) { group in
+        try await withThrowingTaskGroup(of: (Int, SymbolicLink, SFTPAttributes?).self) { group in
             var rest = names.makeIterator()
             func add() {
                 guard let (index, path) = rest.next() else { return }
                 group.addTask {
-                    do { return (index, try await self.stat(path)) } catch SFTPError.closed(let end) {
-                        throw SFTPError.closed(end)
-                    } catch { return (index, nil) }
+                    let (link, attributes) = try await self.follow(path)
+                    return (index, link, attributes)
                 }
             }
             for _ in 0..<Self.window { add() }
-            while let (index, attributes) = try await group.next() {
+            while let (index, link, attributes) = try await group.next() {
+                entries[index].link = link
                 if let attributes { entries[index].attributes = attributes }
                 add()
             }

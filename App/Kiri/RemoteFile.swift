@@ -46,6 +46,10 @@ import KiriKit
     /// over whatever is there.
     @ObservationIgnored private(set) var version: RemoteVersion?
     @ObservationIgnored private weak var document: KiriDocument?
+    /// It was asked for by name: if that is a symbolic link out of the open
+    /// folder, the person is asked before it opens (`SymbolicLinks`). What a
+    /// launch brings back opens without a question.
+    @ObservationIgnored var asksAboutLink = false
     /// Told, once, when the text is here.
     @ObservationIgnored private var loaded: [() -> Void] = []
     /// Counts the tries to load: an answer to one that was given up is dropped.
@@ -118,15 +122,58 @@ import KiriKit
         phase = host.isConnected ? .loading : .connecting
         host.window = document.flatMap { DocumentWindow.window(of: $0) } ?? host.window
         let limit = KiriDocument.largeFileThreshold
+        let session = document.flatMap { DocumentWindow.window(of: $0) }.flatMap(FolderSessions.session(for:))
+        let folder = session?.root.url.remote.flatMap { $0.host == location.host ? $0 : nil }, name = folder == nil ? nil : session?.name
         Task.detached {
             let result: Result<Contents, Error>
             do {
                 let client = try await host.files(elevated: isElevated)
                 OnMain.run { if self.attempt == attempt { self.phase = .loading } }
+                // (A link first, so that the file is read under its own name.)
+                if let found = await SymbolicLinks.find(location, from: folder ?? location.parent, named: name, on: client) {
+                    OnMain.run { if self.attempt == attempt { self.follow(found, elevated: elevated) } }
+                    return
+                }
                 result = .success(try await Self.read(location, on: client, limit: limit))
             } catch { result = .failure(error) }
             let offersSudo = await Self.offersSudo(result, on: host)
             OnMain.run { if self.attempt == attempt { self.finishLoading(result, offersSudo: offersSudo) } }
+        }
+    }
+
+    /// It is a symbolic link: the document becomes that of the real file.
+    private func follow(_ found: SymbolicLinks.Found, elevated: Bool) {
+        guard let document else { return }
+        let asks = asksAboutLink
+        asksAboutLink = false
+        func open(_ url: URL, isFolder: Bool) {
+            guard let location = url.remote else { return }
+            if isFolder {
+                // (In the tree, if it is in the folder that the window shows.)
+                if let window = DocumentWindow.window(of: document), window.tabs.list.count > 1, case .inside = found,
+                   let session = FolderSessions.session(for: window), session.reveal(folder: url, in: window) { return document.close() }
+                return document.remoteIsFolder(location)
+            }
+            self.location = location
+            if document.remoteIsOpenAlready() { return }
+            document.remoteLooksChanged()
+            phase = .idle
+            load(elevated: elevated)
+        }
+        switch found {
+        case .inside(let url, let isFolder):
+            open(url, isFolder: isFolder)
+        case .outside(let url, let notice):
+            // (It is in a tab already, or nobody is to be asked.)
+            guard asks, NSDocumentController.shared.document(for: url) == nil else { return open(url, isFolder: notice.isFolder) }
+            SymbolicLinks.ask(notice, on: DocumentWindow.window(of: document)) { isYes in
+                // (The tab can have closed meanwhile.)
+                guard let document = self.document, NSDocumentController.shared.documents.contains(document) else { return }
+                if isYes { open(url, isFolder: notice.isFolder) } else { document.close() }
+            }
+        case .broken(let notice):
+            guard asks else { return phase = .failed(Failure(title: notice.title, text: notice.text + " " + notice.path, canRetry: false)) }
+            SymbolicLinks.ask(notice, on: DocumentWindow.window(of: document)) { _ in self.document?.close() }
         }
     }
 

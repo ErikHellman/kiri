@@ -26,9 +26,9 @@ public enum SFTPError: Error, Equatable, Sendable {
 
 /// The numbers of the messages.
 enum SFTPKind: UInt8 {
-    case initialize = 1, version = 2, open = 3, close = 4, read = 5, write = 6, fstat = 8, fsetstat = 10
+    case initialize = 1, version = 2, open = 3, close = 4, read = 5, write = 6, lstat = 7, fstat = 8, fsetstat = 10
     case opendir = 11, readdir = 12, remove = 13
-    case realpath = 16, stat = 17, rename = 18
+    case realpath = 16, stat = 17, rename = 18, readlink = 19
     case status = 101, handle = 102, data = 103, name = 104, attributes = 105
     case extended = 200, extendedReply = 201
 }
@@ -76,11 +76,15 @@ public struct SFTPAttributes: Equatable, Sendable {
 /// A name in a folder on the host.
 public struct SFTPEntry: Equatable, Sendable {
     public var name: String
+    /// Those of the target, for a link that leads somewhere.
     public var attributes: SFTPAttributes
+    /// It is a symbolic link, and leads there.
+    public var link: SymbolicLink?
 
-    public init(name: String, attributes: SFTPAttributes) {
+    public init(name: String, attributes: SFTPAttributes, link: SymbolicLink? = nil) {
         self.name = name
         self.attributes = attributes
+        self.link = link
     }
 }
 

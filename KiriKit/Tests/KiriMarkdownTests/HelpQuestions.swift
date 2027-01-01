@@ -25,6 +25,7 @@ enum HelpQuestions {
         preview-tab: tab gets replaced when i click another file; pin a tab
         find-file: fuzzy file search (also palette); cmd+p go to file
         manage-files: new file in sidebar; reveal in finder
+        symbolic-links: symlink; what is the arrow on the icon; broken link
         find: search and replace; highlight all occurrences
         regex: grep pattern in search box; $1 in replace
         go-to-line: cmd+g line number; goto offset
