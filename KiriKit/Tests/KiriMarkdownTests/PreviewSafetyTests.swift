@@ -69,6 +69,8 @@ import Testing
         #expect(!MarkdownPage.isInside(URL(fileURLWithPath: "/Users/me/Notes/a.png"), folder: nil))
         #expect(MarkdownPage.folderPrefix(folder) == "/Users/me/Notes/")
         #expect(MarkdownPage.folderPrefix(nil) == nil)
+        #expect(MarkdownPage.baseURL(folderPrefix: "/Users/me/Notes/") == MarkdownPage.baseURL(folder: folder))
+        #expect(MarkdownPage.baseURL(folderPrefix: nil) == MarkdownPage.baseURL(folder: nil))
         // What a URL of the page stands for.
         let base = MarkdownPage.baseURL(folder: folder)
         let up = try #require(URL(string: "../Secret/a.png", relativeTo: base)?.absoluteURL)

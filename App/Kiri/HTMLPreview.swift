@@ -28,6 +28,9 @@ final class HTMLPreview: NSObject, TextPreview {
     /// The document shown: another one has an answer of its own.
     private weak var document: KiriDocument?
     private let files: HTMLPageFiles
+    /// The file (and name) that `files.page` was made for: once for each,
+    /// because that asks the disk, and a slow one takes long to answer.
+    private var pageOf: (file: URL?, name: String)?
     /// The page is loaded with its scripts and the internet.
     private var accepted = false
     /// What the notice says is held back, and what this loading has told of
@@ -102,7 +105,10 @@ final class HTMLPreview: NSObject, TextPreview {
         }
         hasRestarted = false
         let name = document?.place?.lastPathComponent ?? "Untitled.html"
-        files.page = HTMLPage.url(file: file, name: name)
+        if pageOf == nil || pageOf?.file != file || pageOf?.name != name {
+            pageOf = (file, name)
+            files.page = HTMLPage.url(file: file, name: name)
+        }
         files.text = Data(text.utf8)
         files.type = HTMLPage.pageType(name)
         files.folder = file?.deletingLastPathComponent()

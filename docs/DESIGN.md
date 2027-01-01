@@ -138,12 +138,14 @@ Annotations on a PDF are in the file, on a page that is white in all themes. Thu
 
 ## 4. Type
 
-- **Nunito** for the interface: `Font.honey(.body, weight:)`. The license is OFL. The weights 400, 600, 700 and 800 are in `KiriKit/Sources/KiriKit/Fonts`.
+- **Nunito** for the interface and the previews: `Font.honey(.body, weight:)`, and `NSFont.honey(size:weight:)` in AppKit. The license is OFL. The weights 400, 600, 700 and 800 are in `KiriKit/Sources/KiriKit/Fonts`.
+- **The font of macOS** (San Francisco) replaces Nunito if the user selects System in Settings ▸ Appearance ▸ Interface font (`Honey.Typeface`). The sizes are the same. The weight 800 becomes 700, because 800 is too dark in San Francisco. Where this document says Nunito, it means the font of the interface. Never name a font in a view: use the functions above, and `--text-font` and `--title-weight` in the page of a preview.
+- A number that changes in place needs `monospacedDigit()`. In Nunito all digits have one width, so a missing one shows only with the font of macOS.
 - **Sizes (pt):** 12 caption, 13 meta, 15 body, 17 panel title, 20 view title, 26 heading.
 - **Weights:** 400 body, 600 secondary emphasis, 700 buttons and tab titles, 800 titles and section labels. A section label is 11.5 pt, uppercase, with +0.06 em spacing.
 - **SF Mono, 13 pt,** for the editor and for code. The user can select another font in Settings ▸ Font. The list has each installed family whose letters all have the same width.
 - `EditorFont` makes all fonts of the editor: the text, bold headings and the line numbers. A missing family becomes SF Mono. `Font.honeyMono()`, for code in the interface, is always SF Mono.
-- **Slanted text** (`Font.honeyOblique`) means that something is temporary. Today only the title of a preview tab uses it. Nunito has no italic, so the code shears the upright font by `Honey.obliqueShear` (0.2, about 11°).
+- **Slanted text** (`Font.honeyOblique`) means that something is temporary. Today only the title of a preview tab uses it. The font of macOS has an italic. Nunito has none, so the code shears the upright font by `Honey.obliqueShear` (0.2, about 11°).
 - `Honey.textScale` scales all text, because macOS has no Dynamic Type.
 
 ## 5. Shape and layout
@@ -263,7 +265,7 @@ Settings ▸ Typing animations controls them. They are on by default. They never
 WindowGroup {
     ContentView()
         .honeyCanvas()
-        .honeyRoot(appearance)   // theme, motion, Nunito, amber tint
+        .honeyRoot(appearance)   // theme, motion, font, amber tint
 }
 .windowStyle(.hiddenTitleBar)
 ```
@@ -408,7 +410,7 @@ Settings (⌘,) is one window. Its size follows its content, up to the height of
 
 | Group | Rows |
 |---|---|
-| Appearance | Theme (the swatches), Light or dark (System, Light, Dark) |
+| Appearance | Theme (the swatches), Light or dark (System, Light, Dark), Interface font (Nunito, System) |
 | Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Show line numbers; Preview width (Standard, Wide, Full); Indentation (Tabs, 2, 4 or 8 spaces); Reopen at launch (All tabs, Last file or folder, Nothing); Reopen subfolders |
 | Motion | Motion (System, Full, Reduced, Off); Typing animations |
 | Default app | One row for each group of files (`DefaultAppsRows`): what opens them now, Use Kiri or Undo, and Choose… |
@@ -604,7 +606,7 @@ The marks are 3 pt wide, at the right edge of the line-number gutter. The shape 
 ### Markdown preview
 
 - The page has a transparent background, so the paper of the editor panel shows through. Its colors are the tokens of the theme.
-- Text is Nunito, 15 pt at 100%. The text size of the editor scales it.
+- Text is in the font of the interface, 15 pt at 100%. The text size of the editor scales it.
 - The column has the maximum width of Settings ▸ Editor ▸ Preview width: Standard is 50 rem, Wide is 75% of the panel but not less than 50 rem, and Full is the panel without its margins.
 - Code blocks use the syntax tokens and have a Copy button.
 - The notice about external pictures is at the top of the preview. The message that a linked note is missing is there too, for 6 seconds. It has the look of the notice of a table.

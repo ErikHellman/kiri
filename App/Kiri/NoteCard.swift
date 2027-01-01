@@ -50,12 +50,12 @@ final class NoteCard: NSView {
         layer?.shadowOffset = CGSize(width: 0, height: -4)
 
         text.string = content.text
-        text.font = .honeyNunito(size: 15)
+        text.font = .honey(size: 15)
         text.textColor = .honey(Honey.fg)
         text.insertionPointColor = .honey(Honey.caret)
         text.isEditable = content.editable
         text.placeholder = !content.editable ? nil : NSAttributedString(string: "Write a note", attributes: [
-            .font: NSFont.honeyNunito(size: 15), .foregroundColor: NSColor.honey(Honey.fgMuted)])
+            .font: NSFont.honey(size: 15), .foregroundColor: NSColor.honey(Honey.fgMuted)])
         text.setAccessibilityLabel("Note")
         text.setAccessibilityHelp(content.editable ? "Escape closes it" : content.reason ?? "Can’t be changed. Escape closes it")
         text.onText = { [weak self] in
@@ -65,11 +65,11 @@ final class NoteCard: NSView {
         Self.put(text, in: scroll)
         addSubview(scroll)
 
-        if let name = content.author, !name.isEmpty { author = label(name, .honeyNunito(size: 13, weight: .bold), Honey.fg) }
+        if let name = content.author, !name.isEmpty { author = label(name, .honey(size: 13, weight: .bold), Honey.fg) }
         author?.lineBreakMode = .byTruncatingTail
         author?.maximumNumberOfLines = 1
         if !content.replies.isEmpty { replies = answers(content.replies) }
-        if let why = content.reason { reason = label(why, .honeyNunito(size: 13), Honey.fgMuted) }
+        if let why = content.reason { reason = label(why, .honey(size: 13), Honey.fgMuted) }
 
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -114,10 +114,10 @@ final class NoteCard: NSView {
             if words.length > 0 { words.append(NSAttributedString(string: "\n\n")) }
             if !reply.author.isEmpty {
                 words.append(NSAttributedString(string: reply.author + "\n", attributes: [
-                    .font: NSFont.honeyNunito(size: 13, weight: .bold), .foregroundColor: NSColor.honey(Honey.fg)]))
+                    .font: NSFont.honey(size: 13, weight: .bold), .foregroundColor: NSColor.honey(Honey.fg)]))
             }
             words.append(NSAttributedString(string: reply.text, attributes: [
-                .font: NSFont.honeyNunito(size: 13), .foregroundColor: NSColor.honey(Honey.fgMuted)]))
+                .font: NSFont.honey(size: 13), .foregroundColor: NSColor.honey(Honey.fgMuted)]))
         }
         // (Measured with a layout manager, as `text` is.)
         let text = NSTextView(usingTextLayoutManager: false)
@@ -215,14 +215,4 @@ final class NoteCard: NSView {
     override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(text) }
     override func rightMouseDown(with event: NSEvent) {}
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
-}
-
-extension NSFont {
-    /// Nunito at `size` of Honey's scale (docs/DESIGN.md §4), for AppKit's
-    /// own text.
-    static func honeyNunito(size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
-        let descriptor = NSFontDescriptor(fontAttributes: [.family: "Nunito"])
-            .addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: weight.rawValue]])
-        return NSFont(descriptor: descriptor, size: size * Honey.textScale) ?? .systemFont(ofSize: size * Honey.textScale, weight: weight)
-    }
 }

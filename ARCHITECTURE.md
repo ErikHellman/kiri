@@ -141,7 +141,7 @@ sequenceDiagram
     participant LD as LaunchDocument
     participant Win as DocumentNSWindow
 
-    Main->>Main: Telemetry.start, register fonts, ThemeController.start
+    Main->>Main: Telemetry.start, register fonts, ThemeController.start, InterfaceFont.start
     AK->>Del: applicationWillFinishLaunching
     Del->>Del: KiriDocumentController is the shared controller
     Del->>Del: Install the kiri:// handler, FrontEditor, LastOpened, WhatsNew
@@ -290,7 +290,7 @@ flowchart TD
 - Five seconds after an edit, Kiri writes a recovery copy (`RecoveryCopies`) in `~/Library/Autosave Information`. A save, a revert or a close deletes the copy. After a crash, the next launch opens the document again with its unsaved changes.
 - **A text of 4,194,304 UTF-16 units or more is saved off the main thread** (`canAsynchronouslyWrite`). `writeSafely` takes a copy of the text while the main thread waits. Then it calls `unblockUserInteraction`, and `writeOffMain` encodes the text and writes it. What the user types during the save stays an unsaved change.
 - **A text on a slow disk is also saved off the main thread** (`isOnSlowDisk`). A disk is slow if it is a network volume, or if a save there held the main thread for more than 0.5 s. This rule also applies to a recovery copy: AppKit gives it the attributes of the file, and `KeptCopies.Stamp` asks for the date and the size of the file. A tab that the user closes during a save waits for the end of the save (`canClose`).
-- **The main thread must not ask the disk again and again.** On a slow disk, each question can take seconds. `standardizedFileURL`, `resolvingSymlinksInPath` and `attributesOfItem` ask the disk. Code that runs with each change of tab uses `KiriDocument.standardPlace`, which asks once for each place. `FilePositions` makes the key of a file when the file opens, and keeps it. `KiriDocument.fileBookmark` keeps the bookmark of a file on a slow disk for `TabRestoration`. Kiri makes it off the main thread, again after each save.
+- **The main thread must not ask the disk again and again.** On a slow disk, each question can take seconds. `standardizedFileURL`, `resolvingSymlinksInPath` and `attributesOfItem` ask the disk. Code that runs with each change of tab uses `KiriDocument.standardPlace`, which asks once for each place. `FilePositions` makes the key of a file when the file opens, and keeps it. The previews ask for the folder of a file once, not with each rendering. `KiriDocument.fileBookmark` keeps the bookmark of a file on a slow disk for `TabRestoration`. Kiri makes it off the main thread, again after each save.
 - **AppKit still asks the disk on the main thread.** Before a save, it checks if the file changed. After a save, after a recovery copy, and when another program changes the file, it reads the date, the name and the tags. Kiri cannot change this.
 - AppKit counts the changes during such a save only for a class with `autosavesInPlace`. For other classes, it clears all changes when the save ends. Thus `KiriDocument` takes the change count token when the save starts (`changesInSave`) and gives it to AppKit when the save ends. A recovery copy does the same.
 - `KiriDocument.text` follows the editor in `textDidChange`. On macOS 27, `NSTextView` with TextKit 2 does not call it after an undo or a redo of typing. Thus `EditorController` also listens to the undo manager (`undoneOrRedone`).
@@ -1037,6 +1037,7 @@ sequenceDiagram
 
 - `Honey.swift` has the design tokens. `HoneyThemes.swift` has the six themes. **`scripts/themes/make-themes.py` generates `HoneyThemes.swift`. Do not edit it by hand.**
 - `ThemeController` watches the two theme preferences and sets `Honey.theme`. `ThemeFade` crossfades the windows. `ThemePreview` shows a theme without a change to the preference.
+- `InterfaceFont` reads and saves the font of the interface, and sets `Honey.typeface`. SwiftUI views read it through `Font.honey` and draw again. AppKit views that keep a font, and the pages of the previews, listen to `honeyTypefaceDidChange`.
 - `Prefs` in `Settings.swift` has the names and defaults of the preferences. Views read them with `@AppStorage`.
 - The Shortcuts pane has a row for each command. `SettingsView` makes it a moment after the rest of the window, or when the user selects it. `EditorFont` reads the list of fonts off the main thread when Settings opens.
 - `DefaultApps` makes Kiri the default app for a type of file, but only when the user presses a button in Settings ▸ Default app. `Info.plist` declares all types with the rank Alternate or None, so Kiri never takes a type by itself. This includes folders, which are declared so that the Dock icon accepts them. `DefaultApps` finds the type of an extension when Settings opens, because it depends on the installed apps. It changes one type after the other, because macOS can ask the user about each. It reads the result back, and keeps the previous app for Undo. Test launches use `PretendApps` in place of `LaunchServices`.
@@ -1074,6 +1075,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Find and Replace All in long texts | Queue `se.hellsoft.kiri.find` | Matches, or the new text. A cancel token stops an old search |
 | Line count and search in large files | Queue `se.hellsoft.kiri.large-file` and all cores | Progress and results in steps |
 | Markdown, a calendar or a mail to HTML | Detached task | HTML for the web view |
+| Reading Mermaid and DOMPurify from the app, for the first diagram | Detached task, one for the app | The scripts go into the page. A page that loads again cancels the wait |
 | Finding a word of the Markdown preview in the text | `@concurrent` function | A line and a column. A number stops an old answer |
 | Finding the note of a link, and its heading | Detached task | The file, or a message. A number stops an old answer |
 | The symbols of a program | Queue `se.hellsoft.kiri.program` | A list, or the reason that there is none. A cancel token stops an old reading |

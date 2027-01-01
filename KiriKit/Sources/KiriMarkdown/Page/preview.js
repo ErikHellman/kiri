@@ -242,12 +242,12 @@
     return css(name);
   };
 
-  /** Mermaid in Honey: the theme's tokens (read with `css`) as its theme variables. */
+  /** Mermaid in Honey: the theme's tokens and the page's font (read with `css`) as its theme variables. */
   const mermaidConfig = (css, dark) => {
     const v = {
       darkMode: dark,
       background: "transparent",
-      fontFamily: "Nunito, system-ui, sans-serif",
+      fontFamily: css("--text-font"),
       fontSize: "14px",
       primaryColor: css("--surface-2"),
       primaryTextColor: css("--fg"),
@@ -780,7 +780,7 @@
       const place = syncing && line === null ? placeNow() : null;
       const stay = () => { if (place) goTo(place); else scrollToLine(keep); };
       // Only the text size or the width changed (a pinch, many times a
-      // second): the diagrams, drawn in the theme's colors, stay as they are.
+      // second): the diagrams, drawn in the theme's colors and the page's font, stay as they are.
       const recolored = style !== null && colorsOf(style) !== colorsOf(document.getElementById("kiri-style").textContent);
       if (style !== null) document.getElementById("kiri-style").textContent = style;
       if (html !== null) {
@@ -794,6 +794,12 @@
       }
       marks = null;
       stay();
+      if (recolored && html === null) {
+        // Another font: its lines break elsewhere once its faces are here.
+        try { await document.fonts.ready; } catch (e) { /* as it is */ }
+        marks = null;
+        stay();
+      }
       if (window.mermaid && document.querySelector("figure.mermaid") && (html !== null || recolored)) {
         await drawMermaid();
         prepareZoomables(page);

@@ -45,10 +45,16 @@ final class MarkdownPreview: NSObject, TextPreview {
     /// The document's file (nil until it has one): its folder is what
     /// pictures load from without a question.
     private var file: URL?
+    /// `MarkdownPage.folderPrefix` of that folder: asked once for each file,
+    /// and not with each rendering, because a slow disk takes long to answer.
+    private var inFolder: String?
     /// The document shown, and its place (`KiriDocument.place`): what the
     /// person's answer belongs to. A file on a host has no `file`.
     private weak var document: KiriDocument?
     private var place: URL?
+    /// What the answer is kept by: the place, standardized if it is a file.
+    /// (On a host, only the host knows where a ".." leads.)
+    private var answerKey: URL?
     private let files = PreviewFiles()
     /// The page is loaded letting the web, and files outside the folder, in.
     private var loadsExternal = false
@@ -59,7 +65,8 @@ final class MarkdownPreview: NSObject, TextPreview {
     /// The answer for a document that has no place yet.
     private var untitledAnswer: Bool?
     private var shellLoaded = false
-    private var mermaidLoaded = false
+    /// Mermaid on its way into this page, or there (nil: no diagram yet).
+    private var mermaidLoad: Task<Void, Never>?
     private var style: MarkdownPage.Style
     /// The text rendered (and as what), and its HTML.
     private var renderedText: String?
@@ -107,6 +114,7 @@ final class MarkdownPreview: NSObject, TextPreview {
         webView.onAppearanceChange = { [weak self] in self?.restyle() }
         webView.onZoomGesture = { [weak self] event in self?.zoomGesture(event) }
         NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: .honeyThemeDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: .honeyTypefaceDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: UserDefaults.didChangeNotification, object: nil)
     }
@@ -125,20 +133,24 @@ final class MarkdownPreview: NSObject, TextPreview {
         if let ready { waiting.append(ready) }
         pendingLine = line
         style = currentStyle()
-        self.file = file
+        let folder = file?.deletingLastPathComponent()
+        if file != self.file {
+            self.file = file
+            inFolder = MarkdownPage.folderPrefix(folder)
+        }
         if tab?.document !== document || tab?.document.place != place {
             // Another document: its own answer, and nothing held back yet.
             // The rendering of the one before goes, so that it never shows
             // on a page loaded with this one's answer.
             document = tab?.document
             place = document?.place
+            answerKey = place?.isFileURL == true ? document?.standardPlace : place
             html = nil
             untitledAnswer = nil
             counted = PreviewHeldBack()
             refused = PreviewHeldBack()
         }
-        let folder = file?.deletingLastPathComponent()
-        let base = MarkdownPage.baseURL(folder: folder)
+        let base = MarkdownPage.baseURL(folderPrefix: inFolder)
         let loads = Self.policy.loads(answer: answer)
         if base != baseURL || loads != loadsExternal {
             baseURL = base
@@ -194,7 +206,7 @@ final class MarkdownPreview: NSObject, TextPreview {
     private func loadShell() {
         shellLoaded = false
         tab?.scrollSync.pageStarts()
-        mermaidLoaded = false
+        forgetMermaid()
         refused = PreviewHeldBack()
         webView.loadHTMLString(MarkdownPage.shell(style: style, allowsRemote: loadsExternal), baseURL: baseURL)
     }
@@ -204,7 +216,6 @@ final class MarkdownPreview: NSObject, TextPreview {
         guard shellLoaded, let html else { return }
         let line = pendingLine
         pendingLine = nil
-        let inFolder = MarkdownPage.folderPrefix(file?.deletingLastPathComponent())
         call("return await kiriPreview.show(html, style, line, inFolder)",
              ["html": html, "style": style.css, "line": line.map { $0 as Any } ?? NSNull(),
               "inFolder": inFolder.map { $0 as Any } ?? NSNull()], scrolled: line != nil)
@@ -263,24 +274,37 @@ final class MarkdownPreview: NSObject, TextPreview {
 
     /// Mermaid, into the page's Kiri world, then the diagrams drawn.
     private func loadMermaid() {
-        guard !mermaidLoaded, let source = Self.mermaidSource else { return }
-        mermaidLoaded = true
-        webView.evaluateJavaScript(source, in: nil, in: .defaultClient) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.shellLoaded else { return }
-                self.call("return await kiriPreview.redraw(null)", [:])
+        guard mermaidLoad == nil else { return }
+        mermaidLoad = Task { [weak self] in
+            let source = await Self.mermaidSource.value
+            guard !Task.isCancelled, let self, let source else { return }
+            webView.evaluateJavaScript(source, in: nil, in: .defaultClient) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.shellLoaded else { return }
+                    self.call("return await kiriPreview.redraw(null)", [:])
+                }
             }
         }
     }
 
+    /// Another page: it has no Mermaid, and gets none that was for the page
+    /// before it.
+    private func forgetMermaid() {
+        mermaidLoad?.cancel()
+        mermaidLoad = nil
+    }
+
     /// DOMPurify, then Mermaid's script (5 MB), read the first time a file
     /// has a diagram; the page script cleans each drawing with DOMPurify.
+    /// Read off the main thread: the disk can take seconds.
     /// (`;true`: its value, Mermaid itself, can't come back to the app.)
-    private static let mermaidSource: String? = {
+    private static let mermaidSource = Task.detached(priority: .userInitiated) { readMermaid() }
+
+    private nonisolated static func readMermaid() -> String? {
         let read = { (url: URL?) in url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
         guard let purify = read(MarkdownPage.purifyURL), let mermaid = read(MarkdownPage.mermaidURL) else { return nil }
         return purify + "\n;\n" + mermaid + "\n;true"
-    }()
+    }
 
     private func currentStyle() -> MarkdownPage.Style {
         .current(tab?.window?.effectiveAppearance ?? webView.effectiveAppearance, width: Self.width)
@@ -378,17 +402,14 @@ final class MarkdownPreview: NSObject, TextPreview {
 
     private var answer: Bool? {
         get {
-            guard let place else { return untitledAnswer }
-            return Self.answers[Self.key(place)]
+            guard let answerKey else { return untitledAnswer }
+            return Self.answers[answerKey]
         }
         set {
-            guard let place else { untitledAnswer = newValue; return }
-            Self.answers[Self.key(place)] = newValue
+            guard let answerKey else { untitledAnswer = newValue; return }
+            Self.answers[answerKey] = newValue
         }
     }
-
-    /// (On a host, only the host knows where a ".." leads.)
-    private static func key(_ place: URL) -> URL { place.isFileURL ? place.standardizedFileURL : place }
 
     /// The notice's Accept (the page loads again, with what it held back)
     /// or Deny (the notice goes, and nothing loads), for this document.
@@ -515,8 +536,8 @@ final class MarkdownPreview: NSObject, TextPreview {
 }
 
 extension MarkdownPage.Style {
-    /// How a page looks now, in `appearance`: the theme, and the editor's
-    /// text size and font.
+    /// How a page looks now, in `appearance`: the theme, the interface's
+    /// font, and the editor's text size and font.
     static func current(_ appearance: NSAppearance, width: PreviewWidth) -> MarkdownPage.Style {
         let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua,
                                                 .accessibilityHighContrastDarkAqua])
@@ -525,7 +546,7 @@ extension MarkdownPage.Style {
                                   dark: match == .darkAqua || match == .accessibilityHighContrastDarkAqua,
                                   highContrast: match == .accessibilityHighContrastAqua
                                       || match == .accessibilityHighContrastDarkAqua,
-                                  textScale: scale, codeFont: EditorFont.shared.shown, width: width)
+                                  typeface: Honey.typeface, textScale: scale, codeFont: EditorFont.shared.shown, width: width)
     }
 }
 
@@ -551,7 +572,7 @@ extension MarkdownPreview: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // (Also after a reload from the page's menu.)
         shellLoaded = true
-        mermaidLoaded = false
+        forgetMermaid()
         // The page is filled again, where it was.
         if pendingLine == nil, isReady { pendingLine = topLine }
         fill()

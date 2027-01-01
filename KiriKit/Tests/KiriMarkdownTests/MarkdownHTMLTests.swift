@@ -154,6 +154,19 @@ import Testing
         #expect(MarkdownPage.Style(codeFont: "JetBrains Mono").css.contains("--mono: \"JetBrains Mono\", ui-monospace"))
     }
 
+    /// The text is in the interface's font, and the diagrams read it from
+    /// the rule for the screen and from the one for paper.
+    @Test func textHasTheInterfaceFont() {
+        for (typeface, family, weight) in [(Honey.Typeface.nunito, "Nunito, -apple-system", 800), (.system, "-apple-system", 700)] {
+            let parts = MarkdownPage.Style(typeface: typeface).css.components(separatedBy: "@media print")
+            #expect(parts.count == 2)
+            for css in parts { #expect(css.contains("--text-font: \(family), system-ui") && css.contains("--title-weight: \(weight);")) }
+        }
+        #expect(MarkdownPage.Style(typeface: .system) != MarkdownPage.Style())
+        // Only the faces of the app, and the fallback of the font, name it.
+        #expect(!MarkdownPage.stylesheet.contains("Nunito") && !MarkdownPage.stylesheet.contains("font-weight: 800"))
+    }
+
     /// Paper is white: a dark theme prints in its light colors, and at the
     /// same size whatever the editor's text size is.
     @Test func paperHasTheLightColors() throws {

@@ -82,7 +82,7 @@ final class RichTextPreview: NSObject, TextPreview, NSTextViewDelegate {
 
     private static var message: NSAttributedString {
         NSAttributedString(string: "This RTF is damaged, and can’t be shown. Its text is under Text.",
-                           attributes: [.font: NSFont.honeyNunito(size: 14, weight: .semibold), .foregroundColor: NSColor.honey(Honey.fg)])
+                           attributes: [.font: NSFont.honey(size: 14, weight: .semibold), .foregroundColor: NSColor.honey(Honey.fg)])
     }
 
     private func finish() {

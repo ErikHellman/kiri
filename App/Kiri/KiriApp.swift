@@ -16,6 +16,7 @@ struct KiriApp: App {
         Telemetry.start()
         Honey.registerFonts()
         ThemeController.start()
+        InterfaceFont.start()
     }
 
     var body: some Scene {

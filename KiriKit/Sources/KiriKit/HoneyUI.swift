@@ -44,11 +44,13 @@ extension Honey.Token {
 
 // MARK: Colors
 
-/// The color theme in use. Views read it through the `honey…` colors, so
-/// SwiftUI redraws them when it changes (Observation tracks the read).
+/// The color theme and the typeface in use. Views read them through the
+/// `honey…` colors and fonts, so SwiftUI redraws them when one changes
+/// (Observation tracks the read).
 @Observable public final class HoneyThemeState: @unchecked Sendable {
     public static let shared = HoneyThemeState()
     public var theme: Honey.Theme = .honey
+    public var typeface = Honey.Typeface.nunito
 }
 
 public extension Honey {
@@ -61,12 +63,25 @@ public extension Honey {
             NotificationCenter.default.post(name: .honeyThemeDidChange, object: nil)
         }
     }
+
+    /// The font of the interface in use; setting it changes every window.
+    static var typeface: Typeface {
+        get { HoneyThemeState.shared.typeface }
+        set {
+            guard newValue != HoneyThemeState.shared.typeface else { return }
+            HoneyThemeState.shared.typeface = newValue
+            NotificationCenter.default.post(name: .honeyTypefaceDidChange, object: nil)
+        }
+    }
 }
 
 public extension Notification.Name {
     /// Posted after `Honey.theme` changes. AppKit views that cache colors
     /// (layers, rendered text) redraw on it.
     static let honeyThemeDidChange = Notification.Name("HoneyThemeDidChange")
+    /// Posted after `Honey.typeface` changes. AppKit views that keep a font
+    /// of the interface make it again on it.
+    static let honeyTypefaceDidChange = Notification.Name("HoneyTypefaceDidChange")
 }
 
 public extension Color {
@@ -119,20 +134,31 @@ public extension NSColor {
 // MARK: Type
 
 public extension Font {
-    /// Nunito at a text style's Honey size (§4), `scale` times larger
-    /// (a viewer that follows the editor's text size).
+    /// The interface's font (`Honey.typeface`) at a text style's Honey size
+    /// (§4), `scale` times larger (a viewer that follows the editor's text
+    /// size).
     static func honey(_ style: Font.TextStyle = .body, weight: Font.Weight = .regular, scale: CGFloat = 1) -> Font {
-        .custom("Nunito", size: honeySize(style) * Honey.textScale * scale, relativeTo: style).weight(weight)
+        honeyFace(size: honeySize(style) * Honey.textScale * scale, relativeTo: style, weight: weight)
     }
 
-    /// Nunito slanted, for a title that is provisional (a preview tab).
-    /// The family has no italic face, so the upright one is sheared, as a
-    /// browser does for a font without italics.
+    /// Titles are `.heavy` in Nunito, and as heavy as
+    /// `Honey.Typeface.titleWeight` says in the system's font.
+    private static func honeyFace(size: CGFloat, relativeTo style: Font.TextStyle, weight: Font.Weight) -> Font {
+        switch Honey.typeface {
+        case .nunito: .custom("Nunito", size: size, relativeTo: style).weight(weight)
+        case .system: .system(size: size, weight: weight == .heavy ? .bold : weight)
+        }
+    }
+
+    /// The interface's font slanted, for a title that is provisional (a
+    /// preview tab). The system's font has an italic. Nunito has none, so
+    /// the upright face is sheared, as a browser does for a font without
+    /// italics.
     static func honeyOblique(_ style: Font.TextStyle = .body, weight: NSFont.Weight = .regular) -> Font {
-        let descriptor = NSFontDescriptor(fontAttributes: [.family: "Nunito"])
-            .addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: weight.rawValue]])
+        let upright = NSFont.honey(size: honeySize(style), weight: weight)
+        if Honey.typeface == .system { return Font(upright).italic() }
         var shear = CGAffineTransform(a: 1, b: 0, c: Honey.obliqueShear, d: 1, tx: 0, ty: 0)
-        return Font(CTFontCreateWithFontDescriptor(descriptor, honeySize(style) * Honey.textScale, &shear))
+        return Font(CTFontCreateWithFontDescriptor(upright.fontDescriptor, upright.pointSize, &shear))
     }
 
     /// Section labels: 11.5 pt, heavy; pair with `.textCase(.uppercase)` and `.tracking(0.7)`.
@@ -140,7 +166,7 @@ public extension Font {
 
     /// Section labels, `scale` times larger.
     static func honeySectionLabel(scale: CGFloat) -> Font {
-        .custom("Nunito", size: 11.5 * Honey.textScale * scale).weight(.heavy)
+        honeyFace(size: 11.5 * Honey.textScale * scale, relativeTo: .body, weight: .heavy)
     }
 
     /// The editor and code font: the platform monospace (SF Mono).
@@ -158,6 +184,20 @@ public extension Font {
         case .caption, .caption2: 12
         default: 15
         }
+    }
+}
+
+public extension NSFont {
+    /// The interface's font (`Honey.typeface`) at `size` of Honey's scale
+    /// (docs/DESIGN.md §4), for AppKit's own text. A view that keeps it
+    /// makes it again on `honeyTypefaceDidChange`.
+    static func honey(size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        let size = size * Honey.textScale
+        let system = NSFont.systemFont(ofSize: size, weight: weight == .heavy ? .bold : weight)
+        guard Honey.typeface == .nunito else { return system }
+        let descriptor = NSFontDescriptor(fontAttributes: [.family: "Nunito"])
+            .addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: weight.rawValue]])
+        return NSFont(descriptor: descriptor, size: size) ?? system
     }
 }
 
@@ -209,7 +249,7 @@ public extension HoneyTheme {
 
 public extension View {
     /// The root of a Honey window: preferences in the environment, the chosen
-    /// theme, Nunito as the default font and amber as the control tint.
+    /// theme, the interface's font (`Honey.typeface`) and amber as the control tint.
     /// Motion Off turns every animation below it off.
     func honeyRoot(_ appearance: HoneyAppearance = HoneyAppearance()) -> some View {
         environment(\.honeyAppearance, appearance)

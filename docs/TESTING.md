@@ -17,7 +17,7 @@ cd KiriKit && swift test
 
 | Subject | Test file |
 |---|---|
-| Color tokens, contrast, themes, the Save button's shape | `HoneyTests` |
+| Color tokens, contrast, themes, the font of the interface, the Save button's shape | `HoneyTests` |
 | Encodings, line endings, line index, line widths, languages, fallback lexer | `DocumentModelTests` |
 | Find and replace | `TextSearchTests` |
 | Find in a PDF | `PageSearchTests` |
@@ -144,7 +144,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
 | [`-KiriHeadingTest`](#-kiriheadingtest) | The larger headings of a Markdown text |
 | [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, the limits for editing, and drags of the scroller |
-| [`-KiriSlowDiskTest`](#-kirislowdisktest) | Files on a slow disk: tabs, the caret, changes on disk and saves |
+| [`-KiriSlowDiskTest`](#-kirislowdisktest) | Files on a slow disk: tabs, the caret, changes on disk, saves and previews |
 | [`-KiriClosedFilesTest`](#-kiriclosedfilestest) | The memory of files that closed |
 | [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
@@ -249,6 +249,7 @@ Each of these flags runs one part alone.
 - Default app: Use Kiri, Keep in the question of macOS, Undo, the sheet of Choose…, a type that Finder changed, an app that is gone. It reads the apps again when Kiri comes to the front, but only while Settings is open. **All test launches use `PretendApps` in place of macOS**, so no test changes the default apps of your Mac.
 - The switch Reopen subfolders.
 - The switch Show line numbers follows the setting.
+- Interface font: each choice changes the open window and the fonts of the AppKit views. To run any self-test in the font of macOS, add `-interfaceFont system`.
 - The theme swatches: a theme shows under the pointer or the keyboard, and the chosen theme comes back. A press selects one. The window closes with the pointer on a swatch.
 - The Font menu has only monospaced families. The open window follows a new font. A missing font becomes SF Mono.
 
@@ -480,7 +481,7 @@ The Debug build uses files of 1 MB (`large.log`: 10 MB, `huge.json`: 12 MB) and 
 
 ### `-KiriSlowDiskTest`
 
-Run it with `scripts/test-slow-disk.sh <path of Kiri.app>`. The script builds a library (`scripts/slow-disk.c`) and loads it into Kiri. The library holds up each question about the test's files for 0.3 s. It counts the questions of the main thread, and separately those that Kiri's own code asks. Build Kiri with `ENABLE_HARDENED_RUNTIME=NO`, or macOS does not load the library. `KIRI_SLOW_DISK_LOG=1` prints the stack of each question. `-KiriSlowDiskFolder <folder>` puts the files of the test in another folder, for example on a network volume.
+Run it with `scripts/test-slow-disk.sh <path of Kiri.app>`. The script builds a library (`scripts/slow-disk.c`) and loads it into Kiri. The library holds up each question about the test's files, and about the preview scripts in the app, for 0.3 s. It counts the questions of the main thread, and separately those that Kiri's own code asks. Build Kiri with `ENABLE_HARDENED_RUNTIME=NO`, or macOS does not load the library. `KIRI_SLOW_DISK_LOG=1` prints the stack of each question. `-KiriSlowDiskFolder <folder>` puts the files of the test in another folder, for example on a network volume.
 
 - Another tab and a move of the caret ask the disk nothing on the main thread.
 - News of a file that did not change makes only AppKit ask: at most 8 questions. Kiri still reloads a file that did change.
@@ -488,6 +489,7 @@ Run it with `scripts/test-slow-disk.sh <path of Kiri.app>`. The script builds a 
 - A recovery copy is written in the background, and only AppKit asks the disk on the main thread. A key that is pressed at any moment of a copy or a save is in it, or stays to be written.
 - During slow saves: undo and redo, a second save, Save As and closing the tab lose no text. A tab that is closed during a save asks only about text that is typed after the start of the save. A save that fails leaves the file and the changes. The file keeps its permissions and extended attributes.
 - A save by Kiri does not reload the file. The undo steps stay.
+- A change of the text in a Markdown preview, with its first Mermaid diagram, asks the disk nothing on the main thread, and the diagram is drawn. A change in the preview of an HTML file also asks nothing there.
 
 ### `-KiriLongTextTest`
 
@@ -557,10 +559,11 @@ The Markdown file must have:
 The test checks:
 
 - **Switching:** ⌃⌘P, the menu item, and the position in the file in both directions, also after Mermaid draws.
-- **The page:** front matter first, Nunito, colored code with a Copy button, GitHub's table, tasks, alert and strikethrough, a picture from the folder, and a transparent background. Dark mode changes the page and the diagrams.
+- **The page:** front matter first, the font of the interface, colored code with a Copy button, GitHub's table, tasks, alert and strikethrough, a picture from the folder, and a transparent background. Dark mode changes the page and the diagrams.
 - **Task boxes:** a click and Space tick a box only in the page. A new rendering keeps the tick.
 - **Diagrams:** two are drawn, and the broken one shows its error. Each one zooms separately, with a pinch, ⌘-scroll, the buttons and the keyboard. A new rendering keeps the zoom. A double-click and the percentage restore it. A pinch over the text changes the text size.
 - **Preview width:** the column at Standard, Wide and Full. The line at the top stays.
+- **Interface font:** the text, the titles and the diagrams change to the other font and back. The line at the top stays.
 - **Safety:** no script of the file runs. Links do not change the page. A link to an app, a folder or another app's kind of link asks first, and Cancel opens nothing. Pictures from the internet and from outside the folder wait for Accept. Deny, Always Deny and Always Allow work.
 - Another language closes the preview.
 - **A double-click on a word**, with a file of its own: each word that a grid of points over the page finds is where the text has it. Links, buttons, task boxes and diagrams do nothing. With events of the mouse: the preview gives way to the text, and beside the text the caret moves and neither side scrolls. Without Sync Scrolling, only the text scrolls to a word out of sight. For a text that changed, the caret goes to the start of the block. `-KiriMarkdownStage words` runs only this part.

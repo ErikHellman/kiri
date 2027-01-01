@@ -95,6 +95,7 @@ Markdown with the preview beside the text: View ▸ Preview to the Side (⌥⌃�
 **Look and settings**
 
 - **Six color themes.** Each theme has a light mode and a dark mode, and both have a high-contrast version.
+- **Nunito or the font of macOS** for the windows and the previews.
 - **Line numbers** that you can hide.
 - **Right-to-left text** such as Hebrew, Arabic, Persian and Urdu. Each line follows its first letter, code stays left to right, and you can choose the direction for a file.
 - **Zoom** with a pinch, or with ⌘ and a scroll, for text, pictures, PDFs and diagrams.

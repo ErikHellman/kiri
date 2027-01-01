@@ -237,3 +237,18 @@ struct FallbackHighlighterTests {
     }
     #endif
 }
+
+struct HoneyTypefaceTests {
+    @Test func savedName() {
+        #expect(Honey.Typeface(saved: nil) == .nunito)
+        #expect(Honey.Typeface(saved: "system") == .system)
+        // From a later version, or changed by hand.
+        #expect(Honey.Typeface(saved: "Comic Sans") == .nunito)
+        for typeface in Honey.Typeface.allCases { #expect(Honey.Typeface(saved: typeface.rawValue) == typeface) }
+    }
+
+    @Test func fontsForPages() {
+        #expect(Honey.Typeface.nunito.titleWeight == 800 && Honey.Typeface.nunito.css.hasPrefix("Nunito, "))
+        #expect(Honey.Typeface.system.titleWeight == 700 && Honey.Typeface.system.css.hasPrefix("-apple-system, "))
+    }
+}
