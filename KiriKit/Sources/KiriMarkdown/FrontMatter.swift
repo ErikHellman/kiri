@@ -99,9 +99,14 @@ enum YAMLSubset {
         return entries
     }
 
+    /// Maps and lists in one another, at most. The parser and the table of
+    /// the preview call themselves for each, and a task has a small stack.
+    fileprivate static let maxLevels = 50
+
     fileprivate struct Parser {
         let lines: [Line]
         var i = 0
+        private var levels = 0
 
         init(lines: [Line]) { self.lines = lines }
 
@@ -121,6 +126,9 @@ enum YAMLSubset {
 
         /// `key: value` lines at `indent`, until a line at less.
         mutating func map(indent: Int, first: String? = nil) -> [FrontMatter.Entry]? {
+            levels += 1
+            defer { levels -= 1 }
+            guard levels <= maxLevels else { return nil }
             var entries: [FrontMatter.Entry] = []
             var pending = first
             while true {
@@ -165,6 +173,9 @@ enum YAMLSubset {
 
         /// `- item` lines at `indent`.
         mutating func list(indent: Int) -> FrontMatter.Value? {
+            levels += 1
+            defer { levels -= 1 }
+            guard levels <= maxLevels else { return nil }
             var items: [FrontMatter.Value] = []
             while let line = next(), line.indent == indent, line.text == "-" || line.text.hasPrefix("- ") {
                 i += 1
@@ -262,11 +273,12 @@ enum YAMLSubset {
         }
 
         /// A value on one line: a flow list, a quoted or a plain scalar.
-        static func inline(_ text: String) -> FrontMatter.Value {
-            if text.hasPrefix("["), text.hasSuffix("]") {
+        /// A list in too many others (`levels`) is a plain one.
+        static func inline(_ text: String, levels: Int = 1) -> FrontMatter.Value {
+            if levels <= maxLevels, text.hasPrefix("["), text.hasSuffix("]") {
                 let inner = text.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
                 if inner.isEmpty { return .list([]) }
-                return .list(splitFlow(inner).map { inline($0.trimmingCharacters(in: .whitespaces)) })
+                return .list(splitFlow(inner).map { inline($0.trimmingCharacters(in: .whitespaces), levels: levels + 1) })
             }
             return .scalar(unquote(text))
         }

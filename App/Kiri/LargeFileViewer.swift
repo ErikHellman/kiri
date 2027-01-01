@@ -64,6 +64,7 @@ final class LargeFileViewer {
         view.applyFont(family: EditorFont.shared.shown, scale: defaults.object(forKey: Prefs.textScaleKey) as? Double ?? 1)
         view.setWrap(defaults.object(forKey: Prefs.wrapLinesKey) as? Bool ?? true)
         view.setLineNumbers(Prefs.lineNumbers)
+        directionChanged()
         model.large = self
         document.largeViewer = self
         lastCount = file.lineCount
@@ -95,6 +96,13 @@ final class LargeFileViewer {
     }
 
     var file: LargeFile { view.file }
+
+    /// Another View ▸ Text Direction, or another name of the file. (A large
+    /// file is plain text for everything else: nothing colors it.)
+    func directionChanged() {
+        let language = Language.detect(fileName: document?.remote?.location.name ?? document?.fileURL?.lastPathComponent, firstLine: nil)
+        view.setDirection((model?.direction ?? .automatic).lines(in: language), isProse: language.isProse)
+    }
 
     /// Counts the lines of what hasn't been counted yet.
     private func count() {

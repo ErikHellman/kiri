@@ -28,12 +28,15 @@ extension MarkdownHTML {
         let start = MarkdownPlace(line: max(1, line))
         guard !word.isEmpty, count >= 0 else { return start }
         let body = FrontMatter.split(text).body
-        var finder = BlockFinder(line: line)
-        finder.visit(Document(parsing: body, options: [.disableSmartOpts]))
-        guard let block = finder.block else { return start }
-        var reader = BlockReader(source: body, line: line)
-        reader.read(block)
-        return reader.place(of: word, after: count) ?? start
+        let place = MarkdownDepth.read(body) { document -> MarkdownPlace? in
+            var finder = BlockFinder(line: line)
+            finder.visit(document)
+            guard let block = finder.block else { return nil }
+            var reader = BlockReader(source: body, line: line)
+            reader.read(block)
+            return reader.place(of: word, after: count)
+        }.flatMap(\.self)
+        return place ?? start
     }
 }
 

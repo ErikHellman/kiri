@@ -42,6 +42,7 @@ extension SelfTest {
         setArgument(Prefs.lineNumbersKey, plist: true)
 
         await printTextStage(folder)
+        await printRightToLeftStage(folder)
         await printMarkdownStage(folder)
         await printPagesStage(folder)
         await printPDFStage(folder)
@@ -127,6 +128,20 @@ extension SelfTest {
             var box = CGRect.null
             for y in 0..<high { for x in 0..<wide where !Self.near(self[x, y], 0xFFFFFF, 6) { box = box.union(CGRect(x: x, y: y, width: 1, height: 1)) } }
             return box
+        }
+
+        /// Around the ink of each row of text, from the top: a row without any is between two.
+        var rows: [CGRect] {
+            var found: [CGRect] = [], isInRow = false
+            for y in 0..<high {
+                let inked = (0..<wide).filter { !Self.near(self[$0, y], 0xFFFFFF, 40) }
+                if let first = inked.first, let last = inked.last {
+                    let line = CGRect(x: first, y: y, width: last - first + 1, height: 1)
+                    if isInRow { found[found.count - 1] = found[found.count - 1].union(line) } else { found.append(line) }
+                }
+                isInRow = !inked.isEmpty
+            }
+            return found
         }
 
         static func near(_ a: UInt32, _ b: UInt32, _ within: Int) -> Bool {
@@ -239,6 +254,26 @@ extension SelfTest {
     }
 
     // MARK: Previews
+
+    /// Hebrew lines are at the right side of the paper, and so is each row of
+    /// one that wraps, also a row that starts with an English word.
+    private static func printRightToLeftStage(_ folder: URL) async {
+        setArgument(Prefs.lineNumbersKey, plist: false)
+        defer { setArgument(Prefs.lineNumbersKey, plist: true) }
+        let long = Array(repeating: "מילה English words", count: 14).joined(separator: " ")
+        let text = "שלום עולם\nHello world\n\(long)\n"
+        for (name, direction, sides) in [("hebrew.txt", TextDirection.automatic, "RLRRR"), ("hebrew.swift", .automatic, "LLLLL"), ("right.swift", .rightToLeft, "RRRRR")] {
+            guard let tab = await openLongText(text, name, in: folder) else { report(false, "\(name) opens"); continue }
+            tab.controller.setDirection(direction)
+            guard let pdf = await printed(tab, name, in: folder), let page = pdf.page(at: 0) else { report(false, "\(name) prints"); continue }
+            let rows = Picture(page).rows.dropFirst()
+            let found = rows.map { abs($0.maxX - 550) <= 4 && $0.minX > 50 ? "R" : abs($0.minX - 45) <= 3 ? "L" : "?" }.joined()
+            report(found.count >= 4 && sides.hasPrefix(found), "\(name) prints with its lines at their sides (\(found), \(rows.map { "\($0.minX)-\($0.maxX)" }))")
+            tab.document.updateChangeCount(.changeCleared)
+            closeTab(of: tab.document)
+            await settle(60)
+        }
+    }
 
     private static func showPreview(_ tab: DocumentTab) async -> Bool {
         tab.setTextPreview(true)
@@ -558,7 +593,7 @@ extension SelfTest {
             let reading = clock.now - start
             let info = NSPrintInfo()
             info.paperSize = NSSize(width: 595, height: 842)
-            let view = TextPrintView(read, name: "long", tab: 4, numbers: true)
+            let view = TextPrintView(read, name: "long", tab: 4, numbers: true, direction: .leftToRight, systemLetters: false)
             let laying = clock.measure { view.layOut(for: info) }
             report(laying < .seconds(megabytes == 1 ? 1 : 3), "\(megabytes) MB: colors \(reading), \(view.pageCount) pages in \(laying)")
             closeTab(of: tab.document)

@@ -60,6 +60,8 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter/swift-tree-sitter", exact: "0.10.0"),
         // CommonMark + GitHub tables, task lists and strikethrough (cmark-gfm), for the Markdown preview.
         .package(url: "https://github.com/swiftlang/swift-markdown", exact: "0.9.0"),
+        // The parser in swift-markdown, which tells how deep a text goes (`MarkdownDepth`).
+        .package(url: "https://github.com/swiftlang/swift-cmark.git", exact: "0.9.0"),
     ] + grammars.map { .package(url: $0.url, exact: $0.version) },
     targets: [
         .target(name: "KiriKit", resources: [
@@ -81,7 +83,9 @@ let package = Package(
         // shows in a web view. Plain Foundation, so it tests on Linux.
         .target(
             name: "KiriMarkdown",
-            dependencies: ["KiriKit", .product(name: "Markdown", package: "swift-markdown")],
+            dependencies: ["KiriKit", .product(name: "Markdown", package: "swift-markdown"),
+                           .product(name: "cmark-gfm", package: "swift-cmark"),
+                           .product(name: "cmark-gfm-extensions", package: "swift-cmark")],
             resources: [
                 // Mermaid and DOMPurify, read only for a diagram.
                 .copy("Web"),

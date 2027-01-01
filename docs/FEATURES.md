@@ -204,7 +204,8 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
   - **Left to Right** and **Right to Left** apply to all lines of the file, in any language.
   - With Wrap Lines off, lines start at the left edge. With Right to Left, they start at the right edge, and the editor shows that edge first.
   - Kiri keeps the choice with the position in the file, and does not change the file. The command palette also has the three choices. They have no keys.
-  - The line numbers, the sidebar and the tabs stay on the left. Large files that open read-only have no choice.
+  - The line numbers, the sidebar and the tabs stay on the left.
+  - Large files that open read-only and printed text follow the same rules.
 - In plain text and Markdown, Hebrew and Arabic letters use the system font.
 - Tab types one level of indentation: a tab, or the spaces to the next level. If the selection holds a whole line or more than one line, Tab indents these lines.
 - ⇧Tab removes one level from each selected line: one tab, or up to that number of spaces.
@@ -512,6 +513,8 @@ Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃�
 - Front matter shows as a table at the top: YAML between `---` lines, or TOML between `+++` lines.
 - ```` ```mermaid ```` blocks become diagrams in the colors of the theme. Mermaid is part of the app. It loads only when a file has a diagram.
 - When you switch, Kiri keeps your position in the file.
+- A heading, a paragraph, a list, a quote, an alert or a table whose first letter is Hebrew or Arabic goes from right to left, with its bullets, boxes, border and columns. Code stays left to right. The values of front matter, mails and calendars do the same. View ▸ Text Direction does not change the preview.
+- A file with about 500 quotes, lists or marks in one another is too deep for the preview. The preview then shows its text as it is in the file.
 - Double-click a word in the preview of a Markdown file to go to it in the text. If only the preview shows, Kiri switches to the text first. Beside the preview, the text scrolls only if the word is not in sight.
   - The caret goes to the start of the word, and the text gets the keyboard.
   - In front matter, the caret goes to line 1. In HTML of the file, it goes to the block before it.
@@ -585,6 +588,7 @@ A CSV or TSV file opens as text. Use the Text / Table switch in the top bar, Vie
 - While a filter is on, its button is filled. The status bar shows "499 of 1,204 rows" and **Clear Filters**.
 - **Keyboard:** ⌥↓ goes from the rows to the filter buttons. ← and → select a button, and Space opens the panel. ↓ in the search field goes to the list, and Space changes a checkbox. Escape closes the panel.
 - **Numbers** can have thousands separators, and a decimal point or a decimal comma. A column with only numbers aligns right. A cell always shows the exact text of the file.
+- A cell or a header whose first letter is Hebrew or Arabic aligns right. The columns keep their order.
 - Each row has one line. A cell with line breaks shows its first line and "…". The tooltip has the full text.
 - Drag the edge of a header to change the width of a column. Double-click the edge to fit the cells.
 - Select rows with a click, ⇧-click, ⌘-click, a drag, or the arrow keys. ⌘C copies them with tabs between the cells, for a spreadsheet. Rows that a filter hides are not selected and not copied. A right-click has Copy Row and Copy Cell.
@@ -768,7 +772,7 @@ Kiri does not annotate these PDFs. The annotation bar shows the reason.
 
 File ▸ Print… (⌘P) prints what the front tab shows. The print window is the one of macOS. It shows the pages before they print, and has the printer, the paper, the direction of the paper, the scale, the pages, and Save as PDF. The paper is white and has the colors of the light theme, also when Kiri is dark.
 
-- **Text and code:** with the syntax colors, in the font of the editor at 9 pt. Each page has the name of the file and the number of the page at the top. A long line wraps at the margin. Folded parts print too. The line numbers print if View ▸ Show Line Numbers is on.
+- **Text and code:** with the syntax colors, in the font of the editor at 9 pt. Each page has the name of the file and the number of the page at the top. A long line wraps at the margin. Folded parts print too. The line numbers print if View ▸ Show Line Numbers is on. Each line starts at the same side as in the editor.
 - **Previews** of Markdown, HTML, SVG, calendars, mails and RTF: the page as it shows, also with the tasks that you ticked in it. Code wraps. Mermaid diagrams print whole and at their own size, also if you zoomed them. A picture or a diagram stays on one page if it fits. A wide table breaks its lines, so that all of its columns are on the paper. A table row can continue on the next page. The size of the text in the editor changes nothing on the paper of a Markdown preview. An HTML file uses its own styles for print, and prints no background colors, as in a browser.
 - **The preview beside the text:** the side that has the keyboard prints.
 - **PDFs** print page by page, with their marks, notes, text boxes and drawings, also those that you did not save yet. A page keeps its size. A page that is larger than the paper becomes smaller, and a wide page is turned on tall paper. If the author of the PDF does not permit it, Print… is off.

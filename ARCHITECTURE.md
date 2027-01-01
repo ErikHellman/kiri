@@ -446,6 +446,13 @@ flowchart LR
 - **Without line wrapping:** lines that follow their letters are aligned left, because the right edge of the text can be far out of sight. With Right to Left, the lines start at the right edge. The text container of AppKit has no right edge then, so Kiri calculates the width also for a short text. `EditorContainerView` keeps the distance from the right edge when a width changes.
 - **Fonts:** in plain text and Markdown, Hebrew and Arabic letters come from the system font (`EditorFont.withSystemLetters`). To find these fonts takes a few milliseconds, so Kiri does it only for a text that has such letters (`TextDirection.usesHebrewOrArabic`). In code, macOS selects the font.
 - The choice is a part of `FilePosition`. Kiri does not change the text or the file for it. The menu Writing Direction of AppKit, which changes one paragraph, is not in the context menu.
+- **Large files:** `LargeFileViewer.directionChanged` gives the direction to `LargeFileView`. It finds the language from the file name, because a large file is plain text for the rest of Kiri. `LargeFileView` finds the direction of a line when it lays out the line.
+  - A selection or a mark of find in a line with both directions has one rectangle for each part (`VisualLine.pieces`).
+  - With Right to Left and no line wrapping, `scrollX` is the distance from the right edge. Thus nothing moves when a longer line comes into sight.
+  - `FilePosition` keeps only the direction of a large file, not its position.
+- **CSV table:** `TableBody` and `TableHeader` align a cell or a title right if its first letter is Hebrew or Arabic. They do not use the choice.
+- **Print:** `TextPrintView` gets the direction from the look of the editor. Each row of a wrapped line has the direction of the whole line.
+- Core Text puts the spaces at the end of a right-to-left line left of 0. The three views that draw with Core Text take this into account (`CTLineGetTrailingWhitespaceWidth`).
 
 ### Overlays
 
@@ -794,6 +801,7 @@ flowchart LR
 
 - `MarkdownPreview.swift` owns the web view. `KiriMarkdown` makes the HTML and holds the page's stylesheet and script (`Page/`) and Mermaid and DOMPurify (`Web/`). The files of `Page/` are compiled into the program, so a preview needs no file of the app.
 - The page loads once. Later changes replace the content through `kiriPreview.show`, so the scroll position and the zoom stay.
+- `MarkdownDepth` asks cmark how deep the text goes before swift-markdown reads it. swift-markdown and the walkers of its tree call themselves for each level, and a full stack ends the app. A deep text is read on a thread with a large stack. A text past the limit shows as it is in the file. **Rule: parse Markdown only through `MarkdownDepth.read`.** `FrontMatter` has a limit of its own.
 - Each block has a `data-line` attribute. Kiri uses it to keep the position when the user switches between text and preview.
 - A preview beside its text renders again after a short pause in typing.
 - `ScrollSync` makes a Markdown text and the preview beside it scroll together. The two sides send each other a `ScrollPlace`: the line at the top, with a fraction, and the distance to the end. The side that the person scrolled last leads, and a scroll that Kiri makes is never sent back. The page gets one place at a time, and only the latest place waits.
@@ -807,6 +815,12 @@ flowchart LR
   - The text of cmark has no backslashes. To keep `\[[Note]]` as text, `WikiLink.written` reads the line of the file, and the links of the line are compared in their order.
   - The rendering does not look at the disk. A click calls `NoteLink`: it looks beside the file, and then `WikiLink.find` looks in the paths of `FolderIndex`. Thus a preview costs no more memory or time in a large folder.
   - The first click in a folder window reads the index, if nothing else did. A name that is not in the index makes `NoteLink` read it again once (`FolderIndex.refreshed`).
+- **Right to left:** `PreviewDirection` (KiriMarkdown) finds the first letter of each block. `MarkdownHTML` writes `dir` only on a block whose direction differs from the block around it. Thus a file without Hebrew or Arabic letters gives no `dir`.
+  - A list and the lists in it have one direction, because their bullets are on one side.
+  - Code, pictures and raw HTML do not count as a first letter.
+  - `preview.css` uses logical properties (`padding-inline-start`), so the borders, bullets and boxes change sides. Code is always left to right.
+  - The lines of plain text in a mail or a calendar use `unicode-bidi: plaintext`: each line follows its own first letter.
+  - The previews do not use the choice in View ▸ Text Direction.
 - `PreviewWidth` gives the maximum width of the page's column. A new width changes only the style of the page, and the line at the top stays.
 - Section 17 lists the security rules of the preview.
 
@@ -1194,6 +1208,8 @@ These values are in the code. Search for the name before you change one, and cor
 | Largest text that folds. Above it, a text folds again below 95% of the limits | 10,000 lines and 1,000,000 UTF-16 units | `EditorFolding` |
 | Parts that can fold, found again after typing stops / at once for a command, up to | 0.3 s / 300,000 UTF-16 units | `EditorFolding` |
 | Deepest part that can fold | 100,000 levels | `FoldScanner` |
+| Levels of a Markdown text (quotes, lists, marks) that the preview reads: on the thread that asks / at most | 24 / 500 | `MarkdownDepth` |
+| Maps and lists in one another in front matter | 50 | `FrontMatter` |
 | Largest `.editorconfig` or Prettier configuration / longest pattern in it | 128 KB / 1,024 characters | `EditorConfig` |
 | Largest text that Format Document takes | 32 MB | `FormatRequest` |
 | Lists in lists that it takes: JSON and XML / YAML | 200 / 100 | `JSONParser`, `XMLParts`, `YAMLParser` |
@@ -1297,7 +1313,8 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the folding, or add a format to it | `FoldRegion.swift`, `FoldedText.swift`, `EditorFolding.swift` |
 | Change what Expand Selection selects | `SyntaxSteps.swift`, `SelectionSteps.swift`, `SelectionStructure.swift`, `EditorSelection.swift` |
-| Change the direction of the lines | `TextDirection.swift`, `EditorDirection.swift`, `EditorView.swift` |
+| Change the direction of the lines | `TextDirection.swift`, `EditorDirection.swift`, `EditorView.swift`, `LargeFileView.swift`, `TableBody.swift`, `TextPrintView.swift` |
+| Change the direction of the blocks in a preview | `KiriMarkdown/PreviewDirection.swift`, `KiriMarkdown/Page/preview.css` |
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change Bold and Italic in Markdown | `MarkdownEmphasis.swift`, `EditorView.swift`, `EditorCarets.swift` |

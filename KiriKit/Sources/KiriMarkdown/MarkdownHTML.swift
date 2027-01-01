@@ -31,13 +31,21 @@ public typealias CodeHighlighter = @Sendable (_ code: String, _ language: Langua
 public enum MarkdownHTML {
     public static func render(_ text: String, highlight: CodeHighlighter? = nil) -> MarkdownRendering {
         let (frontMatter, body) = FrontMatter.split(text)
-        let document = Document(parsing: body, options: [.disableSmartOpts])
-        var walker = HTMLWalker(source: body, highlight: highlight)
-        walker.visit(document)
+        let page = MarkdownDepth.read(body) { document in
+            var walker = HTMLWalker(source: body, highlight: highlight)
+            walker.visit(document)
+            return (html: walker.result, hasMermaid: walker.hasMermaid)
+        } ?? (html: tooDeep(body), hasMermaid: false)
         var html = ""
         if let frontMatter { html += FrontMatterHTML.table(frontMatter) }
-        html += walker.result
-        return MarkdownRendering(frontMatter: frontMatter, html: html, hasMermaid: walker.hasMermaid)
+        html += page.html
+        return MarkdownRendering(frontMatter: frontMatter, html: html, hasMermaid: page.hasMermaid)
+    }
+
+    /// A text past `MarkdownDepth.limit`, as it is in the file.
+    private static func tooDeep(_ body: String) -> String {
+        "<p data-line=\"1\">This file has too many quotes, lists or marks in one another to show it as Markdown. This is its text.</p>\n"
+            + "<div class=\"code\" data-line=\"1\"><pre><code>\(escape(body))</code></pre></div>\n"
     }
 
     /// `text` with `&`, `<`, `>` and quotes escaped, for HTML text and attributes.
@@ -72,9 +80,11 @@ public enum MarkdownHTML {
     /// to it says (`WikiLink`): told by its anchor, so that capitals and
     /// punctuation don't matter.
     public static func line(ofHeading heading: String, in text: String) -> Int? {
-        var finder = HeadingFinder(slug: slug(heading))
-        finder.visit(Document(parsing: FrontMatter.split(text).1, options: [.disableSmartOpts]))
-        return finder.line
+        MarkdownDepth.read(FrontMatter.split(text).1) { document in
+            var finder = HeadingFinder(slug: slug(heading))
+            finder.visit(document)
+            return finder.line
+        }.flatMap(\.self)
     }
 
     /// GitHub's alerts: a quote whose first line is `[!NOTE]`, `[!TIP]`,
@@ -162,9 +172,14 @@ enum FrontMatterHTML {
     static func map(_ entries: [FrontMatter.Entry]) -> String {
         var out = "<table><tbody>"
         for entry in entries {
-            out += "<tr><th scope=\"row\">\(MarkdownHTML.escape(entry.key))</th><td>\(value(entry.value))</td></tr>"
+            out += "<tr><th scope=\"row\">\(MarkdownHTML.escape(entry.key))</th><td\(direction(entry.value))>\(value(entry.value))</td></tr>"
         }
         return out + "</tbody></table>"
+    }
+
+    /// Of a text. The ones in a map or a list each have their own.
+    private static func direction(_ value: FrontMatter.Value) -> String {
+        if case .scalar(let text) = value { PreviewDirection.attribute(text) } else { "" }
     }
 
     static func value(_ value: FrontMatter.Value) -> String {
@@ -179,9 +194,9 @@ enum FrontMatterHTML {
                 return nil
             }
             if words.count == items.count {
-                return "<ul class=\"chips\">" + words.map { "<li>\(scalar($0))</li>" }.joined() + "</ul>"
+                return "<ul class=\"chips\">" + words.map { "<li\(PreviewDirection.attribute($0))>\(scalar($0))</li>" }.joined() + "</ul>"
             }
-            return "<ol class=\"items\">" + items.map { "<li>\(self.value($0))</li>" }.joined() + "</ol>"
+            return "<ol class=\"items\">" + items.map { "<li\(direction($0))>\(self.value($0))</li>" }.joined() + "</ol>"
         }
     }
 
@@ -273,6 +288,8 @@ private struct HTMLWalker: MarkupWalker {
     /// In a link, which can't have another one in it.
     private var inLink = false
     private var links: NoteLinkReader
+    /// The direction of the block that the next one is in.
+    private var direction = PreviewDirection.Outside()
 
     init(source: String, highlight: CodeHighlighter?) {
         links = NoteLinkReader(source: source)
@@ -284,18 +301,28 @@ private struct HTMLWalker: MarkupWalker {
         return " data-line=\"\(line)\""
     }
 
+    /// The `dir` of a block, which is then the one that the next blocks are in.
+    private mutating func enter(_ block: Markup, skip: Int = 0) -> String {
+        direction.hasLetters ? direction.enter(PreviewDirection.firstLetter(in: block, skip: skip)) : ""
+    }
+
     // MARK: Blocks
 
     mutating func visitBlockQuote(_ blockQuote: BlockQuote) {
+        let outside = direction
+        defer { direction = outside }
         if let (kind, skip) = MarkdownHTML.alert(blockQuote) {
-            result += "<div class=\"alert alert-\(kind)\"\(line(blockQuote))><p class=\"alert-title\">\(kind.capitalized)</p>\n"
+            // (By its text: `[!NOTE]` has letters of its own.)
+            let text = blockQuote.children.lazy.enumerated().compactMap { PreviewDirection.firstLetter(in: $1, skip: $0 == 0 ? skip : 0) }.first
+            let dir = direction.hasLetters ? direction.enter(text) : ""
+            result += "<div class=\"alert alert-\(kind)\"\(line(blockQuote))\(dir)><p class=\"alert-title\">\(kind.capitalized)</p>\n"
             alertSkip = skip
             descendInto(blockQuote)
             alertSkip = 0
             result += "</div>\n"
             return
         }
-        result += "<blockquote\(line(blockQuote))>\n"
+        result += "<blockquote\(line(blockQuote))\(enter(blockQuote))>\n"
         descendInto(blockQuote)
         result += "</blockquote>\n"
     }
@@ -329,7 +356,9 @@ private struct HTMLWalker: MarkupWalker {
         } else {
             slugs[slug] = 0
         }
-        result += "<h\(heading.level) id=\"\(MarkdownHTML.escape(slug))\"\(line(heading))>"
+        let outside = direction
+        defer { direction = outside }
+        result += "<h\(heading.level) id=\"\(MarkdownHTML.escape(slug))\"\(line(heading))\(enter(heading))>"
         descendInto(heading)
         result += "</h\(heading.level)>\n"
     }
@@ -354,39 +383,52 @@ private struct HTMLWalker: MarkupWalker {
         result += "</li>\n"
     }
 
+    /// The bullets of a list and of the lists in it are on one side.
+    private mutating func enterList(_ list: Markup) -> String {
+        list.parent is ListItem ? "" : enter(list)
+    }
+
     mutating func visitOrderedList(_ orderedList: OrderedList) {
+        let outside = direction
+        defer { direction = outside }
         let start = orderedList.startIndex != 1 ? " start=\"\(orderedList.startIndex)\"" : ""
-        result += "<ol\(start)\(line(orderedList))>\n"
+        result += "<ol\(start)\(line(orderedList))\(enterList(orderedList))>\n"
         descendInto(orderedList)
         result += "</ol>\n"
     }
 
     mutating func visitUnorderedList(_ unorderedList: UnorderedList) {
+        let outside = direction
+        defer { direction = outside }
         let tasks = unorderedList.listItems.contains { $0.checkbox != nil }
-        result += "<ul\(tasks ? " class=\"tasks\"" : "")\(line(unorderedList))>\n"
+        result += "<ul\(tasks ? " class=\"tasks\"" : "")\(line(unorderedList))\(enterList(unorderedList))>\n"
         descendInto(unorderedList)
         result += "</ul>\n"
     }
 
     mutating func visitParagraph(_ paragraph: Paragraph) {
+        let outside = direction
+        defer { direction = outside }
         // An alert's first paragraph, without its `[!NOTE]` line.
         if alertSkip > 0 {
             let skip = alertSkip
             alertSkip = 0
             guard paragraph.childCount > skip else { return }
-            result += "<p\(line(paragraph))>"
+            result += "<p\(line(paragraph))\(enter(paragraph, skip: skip))>"
             for child in paragraph.children.dropFirst(skip) { visit(child) }
             result += "</p>\n"
             return
         }
-        result += "<p\(line(paragraph))>"
+        result += "<p\(line(paragraph))\(enter(paragraph))>"
         descendInto(paragraph)
         result += "</p>\n"
     }
 
     mutating func visitTable(_ table: Table) {
+        let outside = direction
+        defer { direction = outside }
         alignments = table.columnAlignments
-        result += "<div class=\"table\"\(line(table))><table>\n"
+        result += "<div class=\"table\"\(line(table))\(enter(table))><table>\n"
         descendInto(table)
         result += "</table></div>\n"
         alignments = []
@@ -430,7 +472,9 @@ private struct HTMLWalker: MarkupWalker {
         column += Int(tableCell.colspan)
         if tableCell.rowspan > 1 { result += " rowspan=\"\(tableCell.rowspan)\"" }
         if tableCell.colspan > 1 { result += " colspan=\"\(tableCell.colspan)\"" }
-        result += ">"
+        let outside = direction
+        defer { direction = outside }
+        result += "\(enter(tableCell))>"
         descendInto(tableCell)
         result += "</\(element)>\n"
     }

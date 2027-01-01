@@ -86,10 +86,12 @@ cd KiriKit && swift test
 | The question for feedback: days, time zones, a wrong clock, each reason not to ask. The email address in the form | `FeedbackAskTests` |
 | Command line help, compared with `kiri --help` | `CommandLineHelpTests` |
 | Markdown to HTML, and the widths of the preview | `MarkdownHTMLTests` |
+| Markdown and front matter with many parts in one another: quotes, lists, emphasis, pictures | `MarkdownDepthTests` |
 | The place in the text of a word in the preview: repeated words, tables, links, code, brackets that do not close, and random texts | `MarkdownPlaceTests` |
 | Links to notes: reading them, their address, the file that they mean, and the time for many brackets or files | `WikiLinkTests` |
 | The place that the text and the preview tell each other | `ScrollPlaceTests` |
 | Front matter | `FrontMatterTests` |
+| The direction of the blocks in the previews | `PreviewDirectionTests` |
 | Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
 | Mails: parts, encodings, attachments, safety | `MailPageTests` |
 | Safety of the preview: links, pictures, raw HTML | `PreviewSafetyTests` |
@@ -394,6 +396,8 @@ The test writes its own files to the temporary folder. It changes Wrap Lines onl
 - **Edits:** undo, redo, paste, Replace All, Format Document, a change of the theme and a file that another program writes keep the direction.
 - **Wrap Lines off**, with fewer and with more than 5,000 lines: the side of the lines, and that they are in sight. A match at the end of a long line, a narrower window, and typing at the right edge.
 - **The choice** comes back when the file opens again and when the window comes back. Another file in the same tab is automatic.
+- **Large files:** the side of each line and of all its visual lines, and the pixels that are drawn there. Clicks, double-clicks and drags on Hebrew words, a selection over both directions, the marks of find, and ← and ⌘←. The three choices, the wheel with Wrap Lines off, and the choice when the file or the window comes back.
+- **CSV table:** the side of Hebrew, English and number cells, of a cell that is cut, and of the headers.
 - The text, the file and the preferences stay as they are. The context menu has no Writing Direction.
 
 ### `-KiriFoldPerfTest`
@@ -567,6 +571,7 @@ The test checks:
 - **Safety:** no script of the file runs. Links do not change the page. A link to an app, a folder or another app's kind of link asks first, and Cancel opens nothing. Pictures from the internet and from outside the folder wait for Accept. Deny, Always Deny and Always Allow work.
 - Another language closes the preview.
 - **A double-click on a word**, with a file of its own: each word that a grid of points over the page finds is where the text has it. Links, buttons, task boxes and diagrams do nothing. With events of the mouse: the preview gives way to the text, and beside the text the caret moves and neither side scrolls. Without Sync Scrolling, only the text scrolls to a word out of sight. For a text that changed, the caret goes to the start of the block. `-KiriMarkdownStage words` runs only this part.
+- **A Hebrew file,** of its own: the side of each kind of block, of bullets, task boxes, borders and columns. Code and its tokens go from left to right. A click ticks a box. Each word is where the text has it, a double-click moves the caret to it, and Sync Scrolling works. The lines of a mail. `-KiriMarkdownStage direction` runs only this part.
 
 | Picture flag | Effect |
 |---|---|
@@ -596,7 +601,7 @@ The test makes a small site in the temporary folder. A server in the test, on `1
 
 The test makes its own files in the temporary folder and prints each one to a PDF there, as Save as PDF does. It shows no print window and uses no printer. It reads the text and the pixels of the pages.
 
-- **Text:** the number of pages, all of the words, the line numbers, the name and the page number, the light colors on white paper from a dark window, the margins, a long line, tabs and other scripts. Wide paper, half the size, and one page. An empty text.
+- **Text:** the number of pages, all of the words, the line numbers, the name and the page number, the light colors on white paper from a dark window, the margins, a long line, tabs and other scripts. Wide paper, half the size, and one page. An empty text. Hebrew text and code: the side of each row, also of the rows of a long line.
 - **Markdown** in a light and a dark window: all of the page, the colors, the diagram, no buttons. The preview is the same after that. Beside the text, the side with the keyboard prints.
 - **HTML, SVG, a calendar, a long mail and RTF:** all of the text on white paper.
 - **PDFs:** pages of different sizes, a turned page, the marks, a note, and the words under a highlight. A PDF that forbids printing.

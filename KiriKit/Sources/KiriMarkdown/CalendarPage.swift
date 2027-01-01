@@ -68,7 +68,7 @@ public enum CalendarPage {
             var facts = [kind].compactMap(\.self)
             if events > 0 { facts.append(events == 1 ? "1 event" : "\(events.formatted(.number.locale(locale))) events") }
             if tasks > 0 { facts.append(tasks == 1 ? "1 to-do" : "\(tasks.formatted(.number.locale(locale))) to-dos") }
-            return "<header class=\"file-head\"><h1>\(escape(name ?? kind ?? "Calendar"))</h1><p class=\"quiet\">\(escape((name == nil && kind != nil ? Array(facts.dropFirst()) : facts).joined(separator: " · ")))</p></header>"
+            return "<header class=\"file-head\"><h1\(PreviewDirection.attribute(name ?? ""))>\(escape(name ?? kind ?? "Calendar"))</h1><p class=\"quiet\">\(escape((name == nil && kind != nil ? Array(facts.dropFirst()) : facts).joined(separator: " · ")))</p></header>"
         }
 
         private func entry(_ item: CalendarFile.Component) -> Entry {
@@ -150,12 +150,12 @@ public enum CalendarPage {
                 out += "<div class=\"cal-day\" aria-hidden=\"true\"><span>\(escape(format(start.date, zone, pattern: "MMM")))</span>"
                     + "<b>\(escape(format(start.date, zone, pattern: "d").filter(\.isNumber)))</b><span>\(escape(format(start.date, zone, pattern: "EEE")))</span></div>"
             }
-            out += "<div class=\"cal-body\"><h2>\(escape(item.text("SUMMARY") ?? "Untitled event"))"
+            out += "<div class=\"cal-body\"><h2\(PreviewDirection.attribute(item.text("SUMMARY") ?? ""))>\(escape(item.text("SUMMARY") ?? "Untitled event"))"
             if cancelled { out += " <span class=\"badge\">Cancelled</span>" }
             if item.text("STATUS")?.uppercased() == "TENTATIVE" { out += " <span class=\"badge\">Tentative</span>" }
             if item.has("RECURRENCE-ID") { out += " <span class=\"badge\">Changed date</span>" }
             out += "</h2>"
-            if let when = when(entry) { out += "<p class=\"cal-when\">\(escape(when))</p>" }
+            if let when = when(entry) { out += "<p class=\"cal-when\"\(PreviewDirection.attribute(when))>\(escape(when))</p>" }
             if let elsewhere = elsewhere(entry) { out += "<p class=\"quiet\">\(escape(elsewhere))</p>" }
             var facts = Facts()
             facts.add("Repeats", recurrence(entry).map(escape))
@@ -223,7 +223,7 @@ public enum CalendarPage {
         private func row(_ task: CalendarFile.Component) -> String {
             let done = task.text("STATUS")?.uppercased() == "COMPLETED" || task.has("COMPLETED")
             var out = "<li class=\"cal-task\(done ? " done" : "")\" data-line=\"\(task.line)\"><span class=\"mark\" role=\"img\" aria-label=\"\(done ? "Done" : "Not done")\"></span><div>"
-            out += "<b>\(escape(task.text("SUMMARY") ?? "Untitled to-do"))</b>"
+            out += "<b\(PreviewDirection.attribute(task.text("SUMMARY") ?? ""))>\(escape(task.text("SUMMARY") ?? "Untitled to-do"))</b>"
             if let due = task.first("DUE").flatMap({ CalendarDates.moment($0, zones: zones) }) {
                 let zone = shownZone(due)
                 out += "<p class=\"quiet\">Due \(escape(due.isDay ? format(due.date, zone, day: .full) : span(due.date, nil, zone)))</p>"
@@ -243,7 +243,7 @@ public enum CalendarPage {
         mutating func add(_ name: String, _ value: String?) {
             guard let value, !value.isEmpty else { return }
             if html.isEmpty { html = "<dl class=\"facts\"></dl>" }
-            html = html.dropLast(5) + "<dt>\(name)</dt><dd>\(value)</dd></dl>"
+            html = html.dropLast(5) + "<dt>\(name)</dt><dd\(PreviewDirection.attribute(ofHTML: value))>\(value)</dd></dl>"
         }
     }
 }
