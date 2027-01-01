@@ -217,6 +217,9 @@ public enum Honey {
             self = name.flatMap(Typeface.init(rawValue:)) ?? .nunito
         }
 
+        /// The name in Settings.
+        public var label: String { rawValue.capitalized }
+
         /// The weight of titles and section labels. San Francisco's 800 is
         /// much darker than Nunito's, so its titles are bold.
         public var titleWeight: Int {
