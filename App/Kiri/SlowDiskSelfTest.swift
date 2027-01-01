@@ -5,8 +5,9 @@ import KiriKit
 /// `-KiriSlowDiskTest YES`, with the library of `scripts/test-slow-disk.sh`:
 /// files in a folder where each question to the disk takes 0.3 s. Another
 /// tab, a move of the caret and news of a change on disk ask nothing on the
-/// main thread, and a save holds it only for the questions of AppKit before
-/// it writes. No text is lost in such a save, whatever comes meanwhile.
+/// main thread, nor does a change in a preview, and a save holds it
+/// only for the questions of AppKit before it writes. No text is lost in such
+/// a save, whatever comes meanwhile.
 /// -KiriSlowDiskFolder <folder> puts the files there: on a network volume.
 extension SelfTest {
     private static var slowDiskStarted = false
@@ -129,6 +130,35 @@ extension SelfTest {
         for _ in 0..<500 where first.document.isWriting { await settle(20) }
 
         await slowDiskSaves(second, disk, url, say)
+        await slowDiskPreview(folder, disk, say)
+    }
+
+    /// A change of the text that a preview shows, with its first diagram:
+    /// Mermaid is read from the app, whose disk can be slow too.
+    private static func slowDiskPreview(_ folder: URL, _ disk: SlowDisk, _ say: (Held) -> String) async {
+        guard let tab = await openLongText("# Title\n\nText.\n", "diagram.md", in: folder) else { return report(false, "a Markdown file opens") }
+        tab.setTextPreview(true)
+        for _ in 0..<400 where tab.markdownPreview?.isReady != true { await settle(20) }
+        guard let preview = tab.markdownPreview, preview.isReady else { return report(false, "its preview shows") }
+        let text = "# Title\n\n```mermaid\ngraph TD\n  A --> B\n```\n"
+        let result = await disk.during(3) { preview.show(text: text, file: tab.document.fileURL, line: nil) }
+        report(result.own == 0, "a change in a preview, with its first diagram, asks the disk nothing on the main thread (\(say(result)))")
+        func drawn() async -> Int? {
+            await pageJSON(preview.webView, "return { drawn: document.querySelectorAll('figure.mermaid.drawn > svg').length };")?["drawn"] as? Int
+        }
+        var count = await drawn()
+        for _ in 0..<100 where count != 1 {
+            await settle(100)
+            count = await drawn()
+        }
+        report(count == 1, "and it is drawn")
+
+        guard let page = await openLongText("<p>Text</p>\n", "page.html", in: folder) else { return report(false, "an HTML file opens") }
+        page.setTextPreview(true)
+        for _ in 0..<400 where page.textPreview?.isReady != true { await settle(20) }
+        guard let shown = page.textPreview as? HTMLPreview, shown.isReady else { return report(false, "its preview shows") }
+        let change = await disk.during(2) { shown.show(text: "<p>Changed</p>\n", file: page.document.fileURL, line: nil, ready: nil) }
+        report(change.own == 0, "a change in the preview of an HTML file asks nothing there either (\(say(change)))")
     }
 
     private static func slowDiskSaves(_ tab: DocumentTab, _ disk: SlowDisk, _ url: URL, _ say: (Held) -> String) async {

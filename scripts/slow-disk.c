@@ -1,6 +1,7 @@
 // A slow disk for a self-test (scripts/test-slow-disk.sh): a library that is
 // loaded into Kiri (DYLD_INSERT_LIBRARIES) and holds up each call that asks
-// the disk about a file in a folder named "kiri-slow-disk-…". It counts the
+// the disk about a file in a folder named "kiri-slow-disk-…", or about the
+// scripts of the Markdown preview in the app. It counts the
 // calls of the main thread, and those that Kiri's own code asked for (the
 // nearest code of an app in the stack is Kiri's, not AppKit's). With KIRI_SLOW_DISK_LOG=1 it prints where each of
 // them came from.
@@ -45,9 +46,13 @@ static int is_own(void *const *stack, int count) {
   return 0;
 }
 
+static int is_slow(const char *path) {
+  return strstr(path, "kiri-slow-disk-") != NULL || strstr(path, "/KiriKit_KiriMarkdown.bundle") != NULL;
+}
+
 static void hold(const char *name, const char *path) {
   int ms = atomic_load(&delay);
-  if (ms == 0 || path == NULL || strstr(path, "kiri-slow-disk-") == NULL) return;
+  if (ms == 0 || path == NULL || !is_slow(path)) return;
   if (pthread_main_np()) {
     atomic_fetch_add(&calls, 1);
     void *stack[40];
