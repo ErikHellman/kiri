@@ -99,7 +99,10 @@ struct KiriCommands: Commands {
     /// It shows a PDF that can be read.
     private var showsPDF: Bool { editor?.mediaStatus?.pages != nil }
     /// It shows text that can be edited: no large file, and no preview.
-    private var editsText: Bool { editor != nil && showsLines && editor?.largeStatus == nil && tab?.showsTextPreview != true }
+    private var editsText: Bool { showsText && editor?.largeStatus == nil }
+
+    /// It shows its text, to edit or (a large file) to read, and no preview.
+    private var showsText: Bool { editor != nil && showsLines && tab?.showsTextPreview != true }
 
     /// It shows a Markdown text that can be changed.
     private var editsMarkdown: Bool { editsText && editor?.language == .markdown && document?.isReadOnly != true }
@@ -336,7 +339,7 @@ struct KiriCommands: Commands {
                                                               set: { editor?.controller?.setDirection($0) })) {
                 ForEach(TextDirection.allCases, id: \.self) { Text($0.label).tag($0) }
             }
-            .disabled(!editsText)
+            .disabled(!showsText)
             // A Markdown file rendered, an HTML page or an SVG drawn, a CSV file as a table,
             // a calendar's events or a mail as it reads, or its text (the top bar's Text / Preview).
             Toggle((tab?.previewKind ?? .markdown).title, isOn: Binding(get: { tab?.showsTextPreview ?? false },

@@ -62,7 +62,9 @@ extension DocumentTab {
             guard let textView = controller.textView else { return nil }
             info.setMargins(sides: 45, ends: 50)
             let text = await PrintedText.read(textView.string, language: model.language)
-            return NSPrintOperation(view: TextPrintView(text, name: printName, tab: textView.tabColumns, numbers: Prefs.lineNumbers), printInfo: info)
+            let view = TextPrintView(text, name: printName, tab: textView.tabColumns, numbers: Prefs.lineNumbers,
+                                     direction: controller.look.lines, systemLetters: controller.look.systemLetters)
+            return NSPrintOperation(view: view, printInfo: info)
         case .preview:
             guard let textPreview, textPreview.isReady else { return nil }
             info.setMargins(sides: 54, ends: 54)

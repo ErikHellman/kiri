@@ -446,6 +446,13 @@ flowchart LR
 - **Without line wrapping:** lines that follow their letters are aligned left, because the right edge of the text can be far out of sight. With Right to Left, the lines start at the right edge. The text container of AppKit has no right edge then, so Kiri calculates the width also for a short text. `EditorContainerView` keeps the distance from the right edge when a width changes.
 - **Fonts:** in plain text and Markdown, Hebrew and Arabic letters come from the system font (`EditorFont.withSystemLetters`). To find these fonts takes a few milliseconds, so Kiri does it only for a text that has such letters (`TextDirection.usesHebrewOrArabic`). In code, macOS selects the font.
 - The choice is a part of `FilePosition`. Kiri does not change the text or the file for it. The menu Writing Direction of AppKit, which changes one paragraph, is not in the context menu.
+- **Large files:** `LargeFileViewer.directionChanged` gives the direction to `LargeFileView`. It finds the language from the file name, because a large file is plain text for the rest of Kiri. `LargeFileView` finds the direction of a line when it lays out the line.
+  - A selection or a mark of find in a line with both directions has one rectangle for each part (`VisualLine.pieces`).
+  - With Right to Left and no line wrapping, `scrollX` is the distance from the right edge. Thus nothing moves when a longer line comes into sight.
+  - `FilePosition` keeps only the direction of a large file, not its position.
+- **CSV table:** `TableBody` and `TableHeader` align a cell or a title right if its first letter is Hebrew or Arabic. They do not use the choice.
+- **Print:** `TextPrintView` gets the direction from the look of the editor. Each row of a wrapped line has the direction of the whole line.
+- Core Text puts the spaces at the end of a right-to-left line left of 0. The three views that draw with Core Text take this into account (`CTLineGetTrailingWhitespaceWidth`).
 
 ### Overlays
 
@@ -1302,7 +1309,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the folding, or add a format to it | `FoldRegion.swift`, `FoldedText.swift`, `EditorFolding.swift` |
 | Change what Expand Selection selects | `SyntaxSteps.swift`, `SelectionSteps.swift`, `SelectionStructure.swift`, `EditorSelection.swift` |
-| Change the direction of the lines | `TextDirection.swift`, `EditorDirection.swift`, `EditorView.swift` |
+| Change the direction of the lines | `TextDirection.swift`, `EditorDirection.swift`, `EditorView.swift`, `LargeFileView.swift`, `TableBody.swift`, `TextPrintView.swift` |
 | Change the direction of the blocks in a preview | `KiriMarkdown/PreviewDirection.swift`, `KiriMarkdown/Page/preview.css` |
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |

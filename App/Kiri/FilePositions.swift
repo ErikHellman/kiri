@@ -53,6 +53,15 @@ enum FilePositions {
         if store.set(position, for: keptKey(for: url)) { save() }
     }
 
+    /// The direction of a large file, which has no other place kept here. (One
+    /// from when the editor had it stays.)
+    static func set(_ direction: TextDirection, for url: URL) {
+        var position = store.position(for: keptKey(for: url)) ?? .top
+        guard position.direction != direction else { return }
+        position.direction = direction
+        set(position, for: url)
+    }
+
     /// Where a PDF was (`PDFViewer`).
     static func page(for url: URL) -> PagePosition? { store.page(for: keptKey(for: url, opening: true)) }
 
@@ -133,7 +142,8 @@ extension EditorController {
     /// Notes where the document is, for the next time it opens.
     func rememberPosition() {
         tab?.mediaViewer?.pdf?.rememberPosition()
-        // (A large file shows in its own viewer: the editor has nothing of it.)
+        // (A large file shows in its own viewer: the editor has nothing else of it.)
+        if document?.isLargeFile == true, let url = document?.place { return FilePositions.set(model.direction, for: url) }
         guard document?.holdsText != false, document?.remote?.isReady != false, let url = document?.place, let position = currentPosition() else { return }
         FilePositions.set(position, for: url)
     }
@@ -142,6 +152,9 @@ extension EditorController {
     /// selection goes back where it was the last time it was open, now,
     /// and the scroll once the editor has its size (`applyPendingPosition`).
     func restorePosition() {
+        if document?.isLargeFile == true, let url = document?.place {
+            return setDirection(FilePositions.position(for: url)?.direction ?? model.direction)
+        }
         guard document?.holdsText != false, document?.remote?.isReady != false, let url = document?.place,
               let position = FilePositions.position(for: url) else { return }
         restore(position)

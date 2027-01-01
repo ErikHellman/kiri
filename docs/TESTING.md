@@ -395,6 +395,8 @@ The test writes its own files to the temporary folder. It changes Wrap Lines onl
 - **Edits:** undo, redo, paste, Replace All, Format Document, a change of the theme and a file that another program writes keep the direction.
 - **Wrap Lines off**, with fewer and with more than 5,000 lines: the side of the lines, and that they are in sight. A match at the end of a long line, a narrower window, and typing at the right edge.
 - **The choice** comes back when the file opens again and when the window comes back. Another file in the same tab is automatic.
+- **Large files:** the side of each line and of all its visual lines, and the pixels that are drawn there. Clicks, double-clicks and drags on Hebrew words, a selection over both directions, the marks of find, and ← and ⌘←. The three choices, the wheel with Wrap Lines off, and the choice when the file or the window comes back.
+- **CSV table:** the side of Hebrew, English and number cells, of a cell that is cut, and of the headers.
 - The text, the file and the preferences stay as they are. The context menu has no Writing Direction.
 
 ### `-KiriFoldPerfTest`
@@ -598,7 +600,7 @@ The test makes a small site in the temporary folder. A server in the test, on `1
 
 The test makes its own files in the temporary folder and prints each one to a PDF there, as Save as PDF does. It shows no print window and uses no printer. It reads the text and the pixels of the pages.
 
-- **Text:** the number of pages, all of the words, the line numbers, the name and the page number, the light colors on white paper from a dark window, the margins, a long line, tabs and other scripts. Wide paper, half the size, and one page. An empty text.
+- **Text:** the number of pages, all of the words, the line numbers, the name and the page number, the light colors on white paper from a dark window, the margins, a long line, tabs and other scripts. Wide paper, half the size, and one page. An empty text. Hebrew text and code: the side of each row, also of the rows of a long line.
 - **Markdown** in a light and a dark window: all of the page, the colors, the diagram, no buttons. The preview is the same after that. Beside the text, the side with the keyboard prints.
 - **HTML, SVG, a calendar, a long mail and RTF:** all of the text on white paper.
 - **PDFs:** pages of different sizes, a turned page, the marks, a note, and the words under a highlight. A PDF that forbids printing.

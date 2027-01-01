@@ -63,7 +63,7 @@ enum TabRestoration {
             return nil
         }
         if let language = tab.chosenLanguage { record["language"] = language.id }
-        if document.holdsText, tab.model.direction != .automatic { record["direction"] = tab.model.direction.rawValue }
+        if document.holdsText || document.isLargeFile, tab.model.direction != .automatic { record["direction"] = tab.model.direction.rawValue }
         if document.place == nil, document.holdsText, let position = tab.controller.currentPosition() {
             record["position"] = try? JSONEncoder().encode(position)
         }
