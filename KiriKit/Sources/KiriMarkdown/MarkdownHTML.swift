@@ -84,7 +84,7 @@ public enum MarkdownHTML {
             var finder = HeadingFinder(slug: slug(heading))
             finder.visit(document)
             return finder.line
-        } ?? nil
+        }.flatMap(\.self)
     }
 
     /// GitHub's alerts: a quote whose first line is `[!NOTE]`, `[!TIP]`,

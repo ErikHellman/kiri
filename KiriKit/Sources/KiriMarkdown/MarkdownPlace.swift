@@ -35,7 +35,7 @@ extension MarkdownHTML {
             var reader = BlockReader(source: body, line: line)
             reader.read(block)
             return reader.place(of: word, after: count)
-        } ?? nil
+        }.flatMap(\.self)
         return place ?? start
     }
 }

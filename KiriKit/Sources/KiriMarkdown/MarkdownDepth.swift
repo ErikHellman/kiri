@@ -57,7 +57,7 @@ enum MarkdownDepth {
     }
 
     /// Runs `work` on a thread with a large stack, and waits for it.
-    private static func onLargeStack<T>(_ work: @escaping () -> T) -> T {
+    private static func onLargeStack<T>(_ work: @escaping () -> T) -> T? {
         // (Only the thread touches them until it is done.)
         nonisolated(unsafe) let work = work
         nonisolated(unsafe) var result: T?
@@ -70,6 +70,6 @@ enum MarkdownDepth {
         thread.qualityOfService = .userInitiated
         thread.start()
         done.wait()
-        return result!
+        return result
     }
 }
