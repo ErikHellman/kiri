@@ -132,6 +132,7 @@ enum Telemetry {
         track("launch", [
             "color_theme": d.string(forKey: Prefs.colorThemeKey) ?? Honey.Theme.honey.id,
             "appearance": d.string(forKey: Prefs.themeKey) ?? "system",
+            "interface_font": Honey.Typeface(saved: d.string(forKey: Prefs.interfaceFontKey)).rawValue,
             "motion": d.string(forKey: Prefs.motionKey) ?? "system",
             "wrap_lines": d.object(forKey: Prefs.wrapLinesKey) as? Bool ?? true,
             "typing_animations": d.object(forKey: Prefs.typingAnimationsKey) as? Bool ?? true,

@@ -8,6 +8,9 @@ enum Prefs {
     static let themeKey = "theme"
     /// The color theme's id (`Honey.Theme`), e.g. "honey" or "tide".
     static let colorThemeKey = "colorTheme"
+    /// The font of the interface and the previews (`InterfaceFont`,
+    /// `Honey.Typeface`), absent for Nunito.
+    static let interfaceFontKey = "interfaceFont"
     static let motionKey = "motion"
     static let textScaleKey = "textScale"
     static let wrapLinesKey = "wrapLines"
@@ -94,7 +97,7 @@ enum Prefs {
 }
 
 /// Kiri ▸ Settings…, in three panes. General has seven groups: Appearance
-/// (the color theme, light or dark), Editor (font, text size, wrapping,
+/// (the color theme, light or dark, the interface's font), Editor (font, text size, wrapping,
 /// line numbers, the width of previews, indentation, reopening at launch,
 /// reopening subfolders), Motion, Default app (which files Finder opens in Kiri),
 /// Updates, Privacy (crash reports, analytics, what previews load from
@@ -285,6 +288,10 @@ struct SettingsView: View {
             }
             row("Light or dark", detail: "Follow macOS, or always light or always dark.") {
                 HoneySegmentedPicker(selection: $theme).accessibilityLabel("Light or dark")
+            }
+            row("Interface font", detail: "For windows and previews. The editor has its own font.") {
+                HoneySegmentedPicker(selection: Binding(get: { Honey.typeface }, set: { InterfaceFont.choose($0) }))
+                    .accessibilityLabel("Interface font")
             }
         }
     }

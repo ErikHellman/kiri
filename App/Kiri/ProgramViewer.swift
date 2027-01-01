@@ -389,6 +389,7 @@ final class ProgramView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         ])
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(redraw), name: .honeyThemeDidChange, object: nil)
+        center.addObserver(self, selector: #selector(redraw), name: .honeyTypefaceDidChange, object: nil)
         center.addObserver(self, selector: #selector(defaultsChanged), name: UserDefaults.didChangeNotification, object: nil)
         applyScale()
         update()
@@ -502,7 +503,7 @@ final class ProgramView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let cell = tableView.makeView(withIdentifier: tableColumn.identifier, owner: nil) as? SymbolCell ?? SymbolCell(column, tableColumn.identifier)
         let field = cell.label
         let isMono = column == .name || column == .address
-        field.font = isMono ? EditorFont.font("", size: 12 * scale) : .honeyNunito(size: 12 * scale, weight: .semibold)
+        field.font = isMono ? EditorFont.font("", size: 12 * scale) : .honey(size: 12 * scale, weight: .semibold)
         field.textColor = .honey(column == .name ? Honey.fg : Honey.fgMuted)
         switch column {
         case .name:
@@ -645,7 +646,7 @@ private final class SymbolHeaderCell: NSTableHeaderCell {
         frame.fill()
         let ink = NSColor.honey(sort == nil ? Honey.fgMuted : Honey.accentInk)
         let title = stringValue.uppercased() + (sort.map { $0 ? "  ↑" : "  ↓" } ?? "")
-        let text = NSAttributedString(string: title, attributes: [.font: NSFont.honeyNunito(size: 11, weight: .bold), .foregroundColor: ink, .kern: 0.7])
+        let text = NSAttributedString(string: title, attributes: [.font: NSFont.honey(size: 11, weight: .bold), .foregroundColor: ink, .kern: 0.7])
         text.draw(at: NSPoint(x: frame.minX + 9, y: frame.midY - text.size().height / 2))
         NSColor.honey(Honey.line).setFill()
         NSRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1).fill()

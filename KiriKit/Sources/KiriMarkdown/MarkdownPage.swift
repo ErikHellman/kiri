@@ -16,40 +16,46 @@ public enum MarkdownPage {
     /// `kiri-preview://app/fonts/<name>` for Nunito.
     public static let scheme = "kiri-preview"
 
-    /// How the page looks: the theme's colors, and the editor's text size
-    /// and font.
+    /// How the page looks: the theme's colors, the interface's font, and
+    /// the editor's text size and font.
     public struct Style: Equatable, Sendable {
         public var theme: Honey.Theme
         public var dark: Bool
         public var highContrast: Bool
+        /// The font of the text, as the interface has it.
+        public var typeface: Honey.Typeface
         /// The editor's text size, 1 = 100%.
         public var textScale: Double
         /// The editor's font family, "" for SF Mono.
         public var codeFont: String
         public var width: PreviewWidth
 
-        public init(theme: Honey.Theme = .honey, dark: Bool = false, highContrast: Bool = false, textScale: Double = 1,
-                    codeFont: String = "", width: PreviewWidth = .standard) {
+        public init(theme: Honey.Theme = .honey, dark: Bool = false, highContrast: Bool = false,
+                    typeface: Honey.Typeface = .nunito, textScale: Double = 1, codeFont: String = "", width: PreviewWidth = .standard) {
             self.theme = theme
             self.dark = dark
             self.highContrast = highContrast
+            self.typeface = typeface
             self.textScale = textScale
             self.codeFont = codeFont
             self.width = width
         }
 
-        /// The CSS that sets the page's colors (`--fg`, `--syn-keyword`…)
-        /// and sizes. On paper the colors are always the light ones, and
+        /// The CSS that sets the page's colors (`--fg`, `--syn-keyword`…),
+        /// fonts and sizes. On paper the colors are always the light ones, and
         /// the text is the same size whatever the editor's is.
         public var css: String {
-            var out = ":root {\n" + colors(dark: dark)
+            var out = ":root {\n" + colors(dark: dark) + font
             let family = codeFont.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "\\", with: "")
             out += "  --mono: \(family.isEmpty ? "" : "\"\(family)\", ")ui-monospace, \"SF Mono\", Menlo, monospace;\n"
             out += "  --page-width: \(width.css);\n"
             out += "  --scale: \(textScale);\n}\n"
-            out += "@media print {\n:root {\n" + colors(dark: false) + "  --page-width: none;\n  --scale: 1;\n}\n}\n"
+            out += "@media print {\n:root {\n" + colors(dark: false) + font + "  --page-width: none;\n  --scale: 1;\n}\n}\n"
             return out
         }
+
+        /// (On paper too: the diagrams read their font from there.)
+        private var font: String { "  --text-font: \(typeface.css);\n  --title-weight: \(typeface.titleWeight);\n" }
 
         private func colors(dark: Bool) -> String {
             var out = "  color-scheme: \(dark ? "dark" : "light");\n"

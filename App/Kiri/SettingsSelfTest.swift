@@ -89,6 +89,8 @@ extension SelfTest {
         await settle(50)
         report(values == ["1", "0"], "Settings has the switch Show line numbers, which follows the setting (\(values))")
 
+        await interfaceFontChecks(settings)
+
         await defaultAppChecks(settings)
 
         // The pointer: on a swatch its theme shows, on the next one that
@@ -159,6 +161,38 @@ extension SelfTest {
 
         let after = UserDefaults.standard.persistentDomain(forName: domain) ?? [:]
         report(NSDictionary(dictionary: saved).isEqual(to: after), "nothing in Settings' checks wrote a saved preference")
+    }
+
+    /// Settings ▸ Interface font: its two choices. The open window follows
+    /// at once (the segments take the width of their labels), and so do the
+    /// fonts of AppKit's views and the widths of the tabs.
+    private static func interfaceFontChecks(_ settings: NSWindow) async {
+        let givenFont = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Prefs.interfaceFontKey]
+        let chosen = Honey.typeface
+        /// "System" is also a choice of two other rows: the one after Nunito.
+        func segment(_ typeface: Honey.Typeface) -> AccessibilityElement? {
+            let elements = accessibilityElements(of: settings)
+            guard let first = elements.firstIndex(where: { $0.name == Honey.Typeface.nunito.label }) else { return nil }
+            return typeface == .nunito ? elements[first] : elements[first...].first { $0.name == typeface.label }
+        }
+        /// How wide a button of the window is, in the font that shows.
+        func buttonWidth() -> CGFloat { accessibilityElements(of: settings).first { $0.name == "Send Feedback…" }?.frame.width ?? 0 }
+        var widths: [Honey.Typeface: CGFloat] = [chosen: buttonWidth()]
+        for typeface in Honey.Typeface.allCases.filter({ $0 != chosen }) + [chosen] {
+            guard let button = segment(typeface) else { report(false, "Settings has the row Interface font with \(typeface.label)"); return }
+            button.press()
+            await settle(250)
+            let width = buttonWidth()
+            let same = widths[typeface].map { abs($0 - width) < 0.01 } ?? !widths.values.contains { abs($0 - width) < 0.01 }
+            widths[typeface] = width
+            let font = NSFont.honey(size: 13, weight: .bold)
+            let isNunito = font.familyName == "Nunito"
+            let saved = UserDefaults.standard.string(forKey: Prefs.interfaceFontKey)
+            report(Honey.typeface == typeface && same && width > 0 && isNunito == (typeface == .nunito) && font.pointSize == 13
+                   && Honey.Typeface(saved: saved) == typeface && segment(typeface)?.selected == true,
+                   "pressing \(typeface.label) in Interface font changes the open window and AppKit's fonts to it at once (\(font.fontName), a button \(width) pt wide, all \(widths))")
+        }
+        setArgument(Prefs.interfaceFontKey, plist: givenFont)
     }
 
     /// Settings ▸ Font: what the menu lists, and every window's editor

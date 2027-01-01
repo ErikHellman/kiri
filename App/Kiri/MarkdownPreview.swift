@@ -114,6 +114,7 @@ final class MarkdownPreview: NSObject, TextPreview {
         webView.onAppearanceChange = { [weak self] in self?.restyle() }
         webView.onZoomGesture = { [weak self] event in self?.zoomGesture(event) }
         NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: .honeyThemeDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: .honeyTypefaceDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: UserDefaults.didChangeNotification, object: nil)
     }
@@ -535,8 +536,8 @@ final class MarkdownPreview: NSObject, TextPreview {
 }
 
 extension MarkdownPage.Style {
-    /// How a page looks now, in `appearance`: the theme, and the editor's
-    /// text size and font.
+    /// How a page looks now, in `appearance`: the theme, the interface's
+    /// font, and the editor's text size and font.
     static func current(_ appearance: NSAppearance, width: PreviewWidth) -> MarkdownPage.Style {
         let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua,
                                                 .accessibilityHighContrastDarkAqua])
@@ -545,7 +546,7 @@ extension MarkdownPage.Style {
                                   dark: match == .darkAqua || match == .accessibilityHighContrastDarkAqua,
                                   highContrast: match == .accessibilityHighContrastAqua
                                       || match == .accessibilityHighContrastDarkAqua,
-                                  textScale: scale, codeFont: EditorFont.shared.shown, width: width)
+                                  typeface: Honey.typeface, textScale: scale, codeFont: EditorFont.shared.shown, width: width)
     }
 }
 

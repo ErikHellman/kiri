@@ -17,7 +17,7 @@ cd KiriKit && swift test
 
 | Subject | Test file |
 |---|---|
-| Color tokens, contrast, themes, the Save button's shape | `HoneyTests` |
+| Color tokens, contrast, themes, the font of the interface, the Save button's shape | `HoneyTests` |
 | Encodings, line endings, line index, line widths, languages, fallback lexer | `DocumentModelTests` |
 | Find and replace | `TextSearchTests` |
 | Find in a PDF | `PageSearchTests` |
@@ -247,6 +247,7 @@ Each of these flags runs one part alone.
 - Default app: Use Kiri, Keep in the question of macOS, Undo, the sheet of Choose…, a type that Finder changed, an app that is gone. It reads the apps again when Kiri comes to the front, but only while Settings is open. **All test launches use `PretendApps` in place of macOS**, so no test changes the default apps of your Mac.
 - The switch Reopen subfolders.
 - The switch Show line numbers follows the setting.
+- Interface font: each choice changes the open window and the fonts of the AppKit views. To run any self-test in the font of macOS, add `-interfaceFont system`.
 - The theme swatches: a theme shows under the pointer or the keyboard, and the chosen theme comes back. A press selects one. The window closes with the pointer on a swatch.
 - The Font menu has only monospaced families. The open window follows a new font. A missing font becomes SF Mono.
 
@@ -544,10 +545,11 @@ The Markdown file must have:
 The test checks:
 
 - **Switching:** ⌃⌘P, the menu item, and the position in the file in both directions, also after Mermaid draws.
-- **The page:** front matter first, Nunito, colored code with a Copy button, GitHub's table, tasks, alert and strikethrough, a picture from the folder, and a transparent background. Dark mode changes the page and the diagrams.
+- **The page:** front matter first, the font of the interface, colored code with a Copy button, GitHub's table, tasks, alert and strikethrough, a picture from the folder, and a transparent background. Dark mode changes the page and the diagrams.
 - **Task boxes:** a click and Space tick a box only in the page. A new rendering keeps the tick.
 - **Diagrams:** two are drawn, and the broken one shows its error. Each one zooms separately, with a pinch, ⌘-scroll, the buttons and the keyboard. A new rendering keeps the zoom. A double-click and the percentage restore it. A pinch over the text changes the text size.
 - **Preview width:** the column at Standard, Wide and Full. The line at the top stays.
+- **Interface font:** the text, the titles and the diagrams change to the other font and back. The line at the top stays.
 - **Safety:** no script of the file runs. Links do not change the page. A link to an app, a folder or another app's kind of link asks first, and Cancel opens nothing. Pictures from the internet and from outside the folder wait for Accept. Deny, Always Deny and Always Allow work.
 - Another language closes the preview.
 - **A double-click on a word**, with a file of its own: each word that a grid of points over the page finds is where the text has it. Links, buttons, task boxes and diagrams do nothing. With events of the mouse: the preview gives way to the text, and beside the text the caret moves and neither side scrolls. Without Sync Scrolling, only the text scrolls to a word out of sight. For a text that changed, the caret goes to the start of the block. `-KiriMarkdownStage words` runs only this part.

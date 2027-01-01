@@ -141,7 +141,7 @@ sequenceDiagram
     participant LD as LaunchDocument
     participant Win as DocumentNSWindow
 
-    Main->>Main: Telemetry.start, register fonts, ThemeController.start
+    Main->>Main: Telemetry.start, register fonts, ThemeController.start, InterfaceFont.start
     AK->>Del: applicationWillFinishLaunching
     Del->>Del: KiriDocumentController is the shared controller
     Del->>Del: Install the kiri:// handler, FrontEditor, LastOpened, WhatsNew
@@ -1021,6 +1021,7 @@ sequenceDiagram
 
 - `Honey.swift` has the design tokens. `HoneyThemes.swift` has the six themes. **`scripts/themes/make-themes.py` generates `HoneyThemes.swift`. Do not edit it by hand.**
 - `ThemeController` watches the two theme preferences and sets `Honey.theme`. `ThemeFade` crossfades the windows. `ThemePreview` shows a theme without a change to the preference.
+- `InterfaceFont` reads and saves the font of the interface, and sets `Honey.typeface`. SwiftUI views read it through `Font.honey` and draw again. AppKit views that keep a font, and the pages of the previews, listen to `honeyTypefaceDidChange`.
 - `Prefs` in `Settings.swift` has the names and defaults of the preferences. Views read them with `@AppStorage`.
 - The Shortcuts pane has a row for each command. `SettingsView` makes it a moment after the rest of the window, or when the user selects it. `EditorFont` reads the list of fonts off the main thread when Settings opens.
 - `DefaultApps` makes Kiri the default app for a type of file, but only when the user presses a button in Settings ▸ Default app. `Info.plist` declares all types with the rank Alternate or None, so Kiri never takes a type by itself. This includes folders, which are declared so that the Dock icon accepts them. `DefaultApps` finds the type of an extension when Settings opens, because it depends on the installed apps. It changes one type after the other, because macOS can ask the user about each. It reads the result back, and keeps the previous app for Undo. Test launches use `PretendApps` in place of `LaunchServices`.
