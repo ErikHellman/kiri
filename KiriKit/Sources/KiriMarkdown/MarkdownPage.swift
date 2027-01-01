@@ -64,17 +64,22 @@ public enum MarkdownPage {
 
     /// The URL the page is loaded at, for a document in `folder` (nil when
     /// it has no file yet): images with relative paths resolve against it.
-    public static func baseURL(folder: URL?) -> URL {
+    public static func baseURL(folder: URL?) -> URL { baseURL(folderPrefix: folderPrefix(folder)) }
+
+    /// The same for a folder whose `folderPrefix` is known: it asks the disk
+    /// nothing.
+    public static func baseURL(folderPrefix: String?) -> URL {
         var components = URLComponents()
         components.scheme = scheme
         components.host = "file"
-        components.path = folderPrefix(folder) ?? "/"
+        components.path = folderPrefix ?? "/"
         // swiftlint:disable:next force_unwrapping - the scheme and host make a URL
         return components.url ?? URL(string: "\(scheme)://file/")!
     }
 
     /// What the path of every file in `folder` starts with (nil without a
-    /// folder): the page script tells files outside it by this.
+    /// folder): the page script tells files outside it by this. It asks the
+    /// disk, which can take long: keep it.
     public static func folderPrefix(_ folder: URL?) -> String? {
         guard var path = folder?.standardizedFileURL.path else { return nil }
         if !path.hasSuffix("/") { path += "/" }
