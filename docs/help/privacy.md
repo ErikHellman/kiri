@@ -25,4 +25,4 @@ Kiri never sends us your files, their names, paths or text. The reports have a r
 
 Feedback is sent only when you press Send, with your email address only if you type it.
 
-[What Kiri collects](https://kiri.hellsoft.se/privacy.html) has all the details.
+[What Kiri collects](https://kiri.hellsoft.se/privacy.html) has the details.
