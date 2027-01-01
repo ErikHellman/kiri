@@ -12,7 +12,7 @@ related: [feedback, blocked-images, updates, ask-ai]
 
 # What Kiri sends, and how to turn it off
 
-Open Settings ▸ General ▸ Privacy. Crash reports and usage analytics each have a switch.
+Open Settings ▸ General. Crash reports and usage analytics each have a switch.
 
 ![Privacy settings with two switches](images/privacy.webp)
 
@@ -25,4 +25,4 @@ Kiri never sends us your files, their names, paths or text. The reports have a r
 
 Feedback is sent only when you press Send, with your email address only if you type it.
 
-[What Kiri collects](https://kiri.hellsoft.se/privacy.html) has the details.
+[What Kiri collects](https://kiri.hellsoft.se/privacy.html) has all the details.
