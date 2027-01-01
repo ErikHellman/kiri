@@ -25,7 +25,7 @@ makes it. It does not replace an IDE.
 Facts
 Name            Kiri
 Kind of app     Text editor and file viewer
-Version         1.3, released on 30 December 2026
+Version         1.4, released on 1 January 2027
                 (1.0 came on 23 December 2026)
 Price           Free
 License         MIT or Apache 2.0, source on GitHub
@@ -33,7 +33,7 @@ Requires        macOS 26 Tahoe or later, Apple silicon or Intel
 Made with       SwiftUI, AppKit and TextKit 2. Not Electron
 Made by         Erik Hellman, Hellman Software AB, Sweden
 Data            Anonymous crash reports and usage counts, each with a switch.
-                Kiri never sends files, file names or the text in them
+                Kiri never sends us files, file names or the text in them
 
 Links
 Website         https://kiri.hellsoft.se
