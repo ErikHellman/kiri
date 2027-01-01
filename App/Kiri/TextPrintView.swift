@@ -53,7 +53,9 @@ final class TextPrintView: NSView {
     private let letter: CGFloat
     private let numbersWidth: CGFloat
     private let rowHeight: CGFloat
-    private let paragraph: CTParagraphStyle
+    private let paragraph: CTParagraphStyle, rightToLeft: CTParagraphStyle
+    /// How the lines run, as in the editor.
+    private let direction: LineDirection
 
     /// The room for the text on a page. At a smaller scale it is larger than
     /// the paper: `draw` makes it as large as the paper again. (macOS scales
@@ -74,15 +76,17 @@ final class TextPrintView: NSView {
     /// The room for the name and the page's number.
     private static let headHeight: CGFloat = 26
 
-    init(_ text: PrintedText, name: String, tab: Int, numbers: Bool) {
+    init(_ text: PrintedText, name: String, tab: Int, numbers: Bool, direction: LineDirection, systemLetters: Bool) {
         self.text = text
         self.name = name
         self.tab = tab
         let family = EditorFont.shared.shown
-        let font = EditorFont.font(family, size: Self.fontSize)
-        let bold = EditorFont.font(family, size: Self.fontSize, weight: .bold)
+        func face(_ font: NSFont) -> NSFont { systemLetters ? EditorFont.withSystemLetters(font) : font }
+        let font = face(EditorFont.font(family, size: Self.fontSize))
+        let bold = face(EditorFont.font(family, size: Self.fontSize, weight: .bold))
         self.font = font
-        faces = [.heading: bold, .strong: bold, .emphasis: NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)]
+        self.direction = direction
+        faces = [.heading: bold, .strong: bold, .emphasis: face(NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask))]
         let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         func color(_ token: Honey.Token) -> NSColor {
             NSColor(honeyRGB: Honey.theme[token].value(dark: false, highContrast: contrast))
@@ -96,7 +100,8 @@ final class TextPrintView: NSView {
         let digits = CGFloat(max(2, String(text.lines.lineCount).count))
         numbersWidth = numbers ? ceil(digits * ("0" as NSString).size(withAttributes: [.font: numberFont]).width) + 12 : 0
         rowHeight = ceil((font.ascender - font.descender + font.leading) * 1.15)
-        paragraph = Self.paragraph(tab: letter * CGFloat(tab))
+        paragraph = Self.paragraph(tab: letter * CGFloat(tab), .leftToRight)
+        rightToLeft = Self.paragraph(tab: letter * CGFloat(tab), .rightToLeft)
         super.init(frame: .zero)
     }
 
@@ -154,6 +159,7 @@ final class TextPrintView: NSView {
         drawHead(page: page)
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         let start = page * rowsPerPage
+        var direction: (line: Int, isRightToLeft: Bool)?
         for index in start..<max(start, min(rows.count, start + rowsPerPage)) {
             let row = rows[index]
             let baseline = Self.headHeight + CGFloat(index - start) * rowHeight + ceil(font.ascender)
@@ -164,9 +170,21 @@ final class TextPrintView: NSView {
                 CTLineDraw(line, context)
             }
             guard !row.range.isEmpty else { continue }
-            context.textPosition = CGPoint(x: numbersWidth, y: baseline)
-            CTLineDraw(CTLineCreateWithAttributedString(attributed(row.range)), context)
+            // (Of the whole line: a row in the middle of it can start with a word of the other direction.)
+            if direction?.line != row.line { direction = (row.line, isRightToLeft(line: row.line)) }
+            let isRightToLeft = direction?.isRightToLeft == true
+            let line = CTLineCreateWithAttributedString(attributed(row.range, isRightToLeft: isRightToLeft))
+            // (The spaces that it ends with are left of 0.)
+            let x = isRightToLeft ? paper.width - CTLineGetTypographicBounds(line, nil, nil, nil) + CTLineGetTrailingWhitespaceWidth(line) : numbersWidth
+            context.textPosition = CGPoint(x: x, y: baseline)
+            CTLineDraw(line, context)
         }
+    }
+
+    private func isRightToLeft(line: Int) -> Bool {
+        guard direction == .byFirstLetter else { return direction == .rightToLeft }
+        let range = text.lines.range(ofLine: line)
+        return direction.isRightToLeft(String(decoding: text.units[range].prefix(1000), as: UTF16.self))
     }
 
     private func drawHead(page: Int) {
@@ -181,9 +199,9 @@ final class TextPrintView: NSView {
     }
 
     /// A part of the text, with its colors.
-    private func attributed(_ range: Range<Int>) -> NSAttributedString {
+    private func attributed(_ range: Range<Int>, isRightToLeft: Bool = false) -> NSAttributedString {
         let string = NSMutableAttributedString(string: String(decoding: text.units[range], as: UTF16.self),
-                                               attributes: [.font: font, .foregroundColor: ink, Self.paragraphKey: paragraph])
+                                               attributes: [.font: font, .foregroundColor: ink, Self.paragraphKey: isRightToLeft ? rightToLeft : paragraph])
         for run in text.runs(in: range) {
             let part = run.range.clamped(to: range)
             let place = NSRange(location: part.lowerBound - range.lowerBound, length: part.count)
@@ -196,14 +214,17 @@ final class TextPrintView: NSView {
     private static let paragraphKey = NSAttributedString.Key(kCTParagraphStyleAttributeName as String)
 
     /// Tabs stop each `tab` points, as `PrintRow` counts them.
-    private static func paragraph(tab: CGFloat) -> CTParagraphStyle {
+    private static func paragraph(tab: CGFloat, _ direction: CTWritingDirection) -> CTParagraphStyle {
+        func setting(_ spec: CTParagraphStyleSpecifier, _ value: UnsafeRawBufferPointer) -> CTParagraphStyleSetting? {
+            value.baseAddress.map { CTParagraphStyleSetting(spec: spec, valueSize: value.count, value: $0) }
+        }
         let none = [] as CFArray
-        return withUnsafePointer(to: tab) { tab in
-            withUnsafePointer(to: none) { none in
-                CTParagraphStyleCreate([
-                    CTParagraphStyleSetting(spec: .defaultTabInterval, valueSize: MemoryLayout<CGFloat>.size, value: tab),
-                    CTParagraphStyleSetting(spec: .tabStops, valueSize: MemoryLayout<CFArray>.size, value: none),
-                ], 2)
+        return withUnsafeBytes(of: tab) { tab in
+            withUnsafeBytes(of: none) { none in
+                withUnsafeBytes(of: direction) { direction in
+                    let all = [setting(.defaultTabInterval, tab), setting(.tabStops, none), setting(.baseWritingDirection, direction)].compactMap(\.self)
+                    return CTParagraphStyleCreate(all, all.count)
+                }
             }
         }
     }

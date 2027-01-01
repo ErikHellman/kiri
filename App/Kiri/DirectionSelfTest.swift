@@ -7,7 +7,8 @@ import KiriKit
 /// files of the test's own. The side of each line in prose and in code, with
 /// and without Wrap Lines, in a short and in a long text; the caret, the find
 /// marks and the badge of a fold; a change of the language; that edits of all
-/// kinds keep the direction; and that it is kept with the file. Wrap Lines is
+/// kinds keep the direction; and that it is kept with the file. Then large
+/// files and tables (`DirectionViewersSelfTest.swift`). Wrap Lines is
 /// changed among the launch's arguments, so nothing is saved.
 extension SelfTest {
     private enum Side: String { case left, right, both, none }
@@ -75,13 +76,15 @@ extension SelfTest {
             await settle(60)
         }
         /// As the person picks it.
-        func choose(_ direction: TextDirection) async {
-            guard let menu = directionMenu(tab), let item = menu.items.first(where: { $0.title == direction.label }), item.isEnabled else {
-                return report(false, "View ▸ Text Direction ▸ \(direction.label) is there and on")
-            }
-            menu.performActionForItem(at: menu.index(of: item))
-            await settle(80)
+        func choose(_ direction: TextDirection) async { await chooseDirection(direction, in: tab) }
+    }
+
+    static func chooseDirection(_ direction: TextDirection, in tab: DocumentTab) async {
+        guard let menu = directionMenu(tab), let item = menu.items.first(where: { $0.title == direction.label }), item.isEnabled else {
+            return report(false, "View ▸ Text Direction ▸ \(direction.label) is there and on")
         }
+        menu.performActionForItem(at: menu.index(of: item))
+        await settle(80)
     }
 
     private static func directionMenu(_ tab: DocumentTab) -> NSMenu? {
@@ -125,6 +128,8 @@ extension SelfTest {
         await directionOfEdits(folder)
         await directionWithoutWrapping(folder)
         await directionIsKept(folder)
+        await directionInLargeFiles(folder)
+        await directionInTables(folder)
         report(saved() == before, "no setting is saved")
     }
 

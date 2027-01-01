@@ -59,6 +59,8 @@ final class TableBody: NSView, NSMenuItemValidation, NSViewToolTipOwner {
         let width: CGFloat
         /// Not all of the cell shows.
         let isCut: Bool
+        /// Its first letter is Hebrew or Arabic.
+        let isRightToLeft: Bool
     }
 
     /// The cells of `record`, `count` of them if it has that many.
@@ -89,7 +91,10 @@ final class TableBody: NSView, NSMenuItemValidation, NSViewToolTipOwner {
             width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
             isCut = true
         }
-        let made = Line(line: line, width: width, isCut: isCut)
+        let isRightToLeft = TextDirection.isRightToLeft(text) == true
+        // (Core Text puts the spaces that it ends with left of 0.)
+        if isRightToLeft { width -= CGFloat(CTLineGetTrailingWhitespaceWidth(line)) }
+        let made = Line(line: line, width: width, isCut: isCut, isRightToLeft: isRightToLeft)
         if lines.count > 8_000 { lines = [:] }
         lines[cell.lowerBound] = made
         return made
@@ -141,7 +146,7 @@ final class TableBody: NSView, NSMenuItemValidation, NSViewToolTipOwner {
             for column in columns where column < cells.count && !cells[column].isEmpty {
                 let room = table.width(ofColumn: column) - 2 * padding
                 let line = line(cells[column], room: room, in: content, style)
-                let x = content.formats[column].isNumeric ? table.edges[column + 1] - padding - line.width : table.edges[column] + padding
+                let x = content.formats[column].isNumeric || line.isRightToLeft ? table.edges[column + 1] - padding - line.width : table.edges[column] + padding
                 context.textPosition = CGPoint(x: x, y: baseline)
                 CTLineDraw(line.line, context)
             }
