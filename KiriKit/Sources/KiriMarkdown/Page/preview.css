@@ -97,6 +97,21 @@ kbd {
 img, video { max-width: 100%; height: auto; border-radius: 8px; }
 img:not([src]) { display: none; }
 
+/* MARK: Right to left. A block in Hebrew or Arabic has dir="rtl"
+   (PreviewDirection), and so its sides are its start and its end here. */
+
+/* The lines of plain text: each as its own first letter says, as in the editor. */
+.mail-text .lines, .notes.plain, .front-matter .multiline { unicode-bidi: plaintext; }
+/* A text of the other direction stays beside the bullet of its list: the
+   letters run their way (plaintext), and the block as the list does. */
+li > :is(p, h1, h2, h3, h4, h5, h6)[dir] { direction: inherit; unicode-bidi: plaintext; text-align: match-parent; }
+/* Code runs from left to right, also in a Hebrew sentence. */
+code, kbd, pre, .code, figure.mermaid { direction: ltr; }
+code, kbd { unicode-bidi: isolate; }
+pre, .code { text-align: left; }
+/* A Hebrew comment or string doesn't pull the code around it along. */
+.syn-string, .syn-comment { unicode-bidi: isolate; }
+
 /* MARK: Code */
 
 code, pre {
@@ -172,20 +187,20 @@ code, pre {
 
 /* MARK: Lists */
 
-ul, ol { padding-left: 1.6em; }
+ul, ol { padding-inline-start: 1.6em; }
 li { margin: 0.2em 0; }
 li > p { margin: 0.25em 0; }
 li > ul, li > ol { margin: 0.2em 0 0.3em; }
 ul > li::marker { color: var(--accent); }
 ol > li::marker { color: var(--fg-muted); font-weight: 700; font-variant-numeric: tabular-nums; }
 
-ul.tasks { list-style: none; padding-left: 0.3em; }
-ul.tasks ul.tasks { padding-left: 1.6em; }
-li.task { position: relative; padding-left: 1.75em; }
+ul.tasks { list-style: none; padding-inline-start: 0.3em; }
+ul.tasks ul.tasks { padding-inline-start: 1.6em; }
+li.task { position: relative; padding-inline-start: 1.75em; }
 li.task > p:first-of-type { display: inline; }
 li.task .check {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0.32em;
   width: 1.05em;
   height: 1.05em;
@@ -217,13 +232,14 @@ li.task.done.ticked .check::after { animation: kiri-tick 160ms ease-out; }
 }
 
 dt { font-weight: var(--title-weight); }
-dd { margin: 0 0 0.5em 1.4em; }
+dd { margin: 0 0 0.5em; margin-inline-start: 1.4em; }
 
 /* MARK: Quotes and alerts */
 
 blockquote {
-  padding: 0.1rem 0 0.1rem 1.1rem;
-  border-left: 3px solid var(--accent);
+  padding: 0.1rem 0;
+  padding-inline-start: 1.1rem;
+  border-inline-start: 3px solid var(--accent);
   color: var(--fg-muted);
 }
 blockquote > :last-child, .alert > :last-child { margin-bottom: 0; }
@@ -231,8 +247,9 @@ blockquote > :last-child, .alert > :last-child { margin-bottom: 0; }
 .alert {
   --tone: var(--syn-function);
   padding: 0.75rem 1.1rem 0.8rem;
-  border-left: 3px solid var(--tone);
-  border-radius: 0 12px 12px 0;
+  border-inline-start: 3px solid var(--tone);
+  border-start-end-radius: 12px;
+  border-end-end-radius: 12px;
   background: color-mix(in srgb, var(--tone) 9%, var(--surface));
 }
 .alert-title {
@@ -262,8 +279,8 @@ blockquote > :last-child, .alert > :last-child { margin-bottom: 0; }
 .table { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
 .table table { margin: 0; }
 table { border-collapse: collapse; border-spacing: 0; min-width: 100%; font-variant-numeric: tabular-nums; }
-th, td { padding: 0.5rem 0.85rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
-.table th + th, .table td + td { border-left: 1px solid var(--line); }
+th, td { padding: 0.5rem 0.85rem; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
+.table th + th, .table td + td { border-inline-start: 1px solid var(--line); }
 .table thead th { background: var(--surface-2); font-weight: var(--title-weight); }
 .table tbody tr:last-child td { border-bottom: 0; }
 
@@ -303,7 +320,7 @@ th, td { padding: 0.5rem 0.85rem; text-align: left; vertical-align: top; border-
   font-size: 0.86rem;
   font-weight: 700;
 }
-.front-matter .items { margin: 0; padding-left: 1.3em; }
+.front-matter .items { margin: 0; padding-inline-start: 1.3em; }
 .front-matter .empty { color: var(--fg-muted); }
 .front-matter .bool { font-weight: 700; }
 .front-matter .bool.yes { color: var(--ok); }
@@ -449,7 +466,7 @@ figure.zoomable:hover > .zoom-controls, figure.zoomable:focus-within > .zoom-con
 }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .facts a { font-weight: 600; }
-.facts .person { margin-right: 0.8rem; }
+.facts .person { margin-inline-end: 0.8rem; }
 .facts .people { list-style: none; margin: 0; padding: 0; }
 .facts .people li { margin: 0; }
 .notes > :last-child { margin-bottom: 0; }

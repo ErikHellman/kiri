@@ -90,6 +90,7 @@ cd KiriKit && swift test
 | Links to notes: reading them, their address, the file that they mean, and the time for many brackets or files | `WikiLinkTests` |
 | The place that the text and the preview tell each other | `ScrollPlaceTests` |
 | Front matter | `FrontMatterTests` |
+| The direction of the blocks in the previews | `PreviewDirectionTests` |
 | Calendars: dates, time zones, how an event repeats | `CalendarPageTests` |
 | Mails: parts, encodings, attachments, safety | `MailPageTests` |
 | Safety of the preview: links, pictures, raw HTML | `PreviewSafetyTests` |
@@ -567,6 +568,7 @@ The test checks:
 - **Safety:** no script of the file runs. Links do not change the page. A link to an app, a folder or another app's kind of link asks first, and Cancel opens nothing. Pictures from the internet and from outside the folder wait for Accept. Deny, Always Deny and Always Allow work.
 - Another language closes the preview.
 - **A double-click on a word**, with a file of its own: each word that a grid of points over the page finds is where the text has it. Links, buttons, task boxes and diagrams do nothing. With events of the mouse: the preview gives way to the text, and beside the text the caret moves and neither side scrolls. Without Sync Scrolling, only the text scrolls to a word out of sight. For a text that changed, the caret goes to the start of the block. `-KiriMarkdownStage words` runs only this part.
+- **A Hebrew file,** of its own: the side of each kind of block, of bullets, task boxes, borders and columns. Code and its tokens go from left to right. A click ticks a box. Each word is where the text has it, a double-click moves the caret to it, and Sync Scrolling works. The lines of a mail. `-KiriMarkdownStage direction` runs only this part.
 
 | Picture flag | Effect |
 |---|---|

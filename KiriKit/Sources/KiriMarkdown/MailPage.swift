@@ -1,4 +1,5 @@
 import Foundation
+import KiriKit
 
 /// A mail as the preview shows it: the subject, who it is from and to, when,
 /// what is attached, and the message.
@@ -75,7 +76,7 @@ public enum MailPage {
             formatter.timeStyle = .short
             return MarkdownHTML.escape(formatter.string(from: date))
         })
-        return "<header class=\"file-head\" data-line=\"1\"><h1>\(subject.isEmpty ? "No subject" : MarkdownHTML.escape(subject))</h1>\(facts.html)</header>"
+        return "<header class=\"file-head\" data-line=\"1\"><h1\(PreviewDirection.attribute(subject))>\(subject.isEmpty ? "No subject" : MarkdownHTML.escape(subject))</h1>\(facts.html)</header>"
     }
 
     private static func people(_ field: String?) -> String? {
@@ -94,7 +95,7 @@ public enum MailPage {
         for part in parts.prefix(200) {
             let subject = part.type == "message/rfc822" ? MailMessage(String(decoding: mail.bytes[part.content], as: UTF8.self)).root.field("subject").map(MailText.decodeWords) : nil
             let name = part.fileName ?? subject ?? (part.type == "text/calendar" ? "Invitation" : "Without a name")
-            out += "<li data-line=\"\(mail.line(at: part.content.lowerBound))\"><b>\(MarkdownHTML.escape(name))</b> "
+            out += "<li data-line=\"\(mail.line(at: part.content.lowerBound))\"\(PreviewDirection.attribute(name))><b>\(MarkdownHTML.escape(name))</b> "
                 + "<span class=\"quiet\">\(MarkdownHTML.escape(part.type)) · \(size(mail.size(part)))</span></li>"
         }
         return out + "</ul></section>"
@@ -169,12 +170,25 @@ public enum MailPage {
             if !block.isEmpty { out += "<div class=\"lines\">\(PreviewText.linked(block.joined(separator: "\n")))</div>" }
             block = []
         }
-        for line in lines + [(0, "")] {
+        // The direction of what the next line is in, and of each quote around it.
+        var directions = [PreviewDirection.Outside()]
+        for (index, line) in (lines + [(0, "")]).enumerated() {
             let wanted = min(line.depth, 6)
             if wanted != depth {
                 flush()
-                out += String(repeating: "<blockquote>", count: max(0, wanted - depth)) + String(repeating: "</blockquote>", count: max(0, depth - wanted))
-                depth = wanted
+                while depth > wanted {
+                    out += "</blockquote>"
+                    directions.removeLast()
+                    depth -= 1
+                }
+                while depth < wanted {
+                    depth += 1
+                    // (Each line has its own, and the quote the one of its first letter.)
+                    let first = lines[index...].lazy.prefix { min($0.depth, 6) >= depth }.compactMap { TextDirection.isRightToLeft($0.text) }.first
+                    var inside = directions[directions.count - 1]
+                    out += "<blockquote\(inside.enter(first))>"
+                    directions.append(inside)
+                }
             }
             block.append(line.text)
         }

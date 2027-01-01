@@ -807,6 +807,12 @@ flowchart LR
   - The text of cmark has no backslashes. To keep `\[[Note]]` as text, `WikiLink.written` reads the line of the file, and the links of the line are compared in their order.
   - The rendering does not look at the disk. A click calls `NoteLink`: it looks beside the file, and then `WikiLink.find` looks in the paths of `FolderIndex`. Thus a preview costs no more memory or time in a large folder.
   - The first click in a folder window reads the index, if nothing else did. A name that is not in the index makes `NoteLink` read it again once (`FolderIndex.refreshed`).
+- **Right to left:** `PreviewDirection` (KiriMarkdown) finds the first letter of each block. `MarkdownHTML` writes `dir` only on a block whose direction differs from the block around it. Thus a file without Hebrew or Arabic letters gives no `dir`.
+  - A list and the lists in it have one direction, because their bullets are on one side.
+  - Code, pictures and raw HTML do not count as a first letter.
+  - `preview.css` uses logical properties (`padding-inline-start`), so the borders, bullets and boxes change sides. Code is always left to right.
+  - The lines of plain text in a mail or a calendar use `unicode-bidi: plaintext`: each line follows its own first letter.
+  - The previews do not use the choice in View ▸ Text Direction.
 - `PreviewWidth` gives the maximum width of the page's column. A new width changes only the style of the page, and the line at the top stays.
 - Section 17 lists the security rules of the preview.
 
@@ -1297,6 +1303,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the folding, or add a format to it | `FoldRegion.swift`, `FoldedText.swift`, `EditorFolding.swift` |
 | Change what Expand Selection selects | `SyntaxSteps.swift`, `SelectionSteps.swift`, `SelectionStructure.swift`, `EditorSelection.swift` |
 | Change the direction of the lines | `TextDirection.swift`, `EditorDirection.swift`, `EditorView.swift` |
+| Change the direction of the blocks in a preview | `KiriMarkdown/PreviewDirection.swift`, `KiriMarkdown/Page/preview.css` |
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change Bold and Italic in Markdown | `MarkdownEmphasis.swift`, `EditorView.swift`, `EditorCarets.swift` |
