@@ -59,7 +59,8 @@ final class MarkdownPreview: NSObject, TextPreview {
     /// The answer for a document that has no place yet.
     private var untitledAnswer: Bool?
     private var shellLoaded = false
-    private var mermaidLoaded = false
+    /// Mermaid on its way into this page, or there (nil: no diagram yet).
+    private var mermaidLoad: Task<Void, Never>?
     private var style: MarkdownPage.Style
     /// The text rendered (and as what), and its HTML.
     private var renderedText: String?
@@ -194,7 +195,7 @@ final class MarkdownPreview: NSObject, TextPreview {
     private func loadShell() {
         shellLoaded = false
         tab?.scrollSync.pageStarts()
-        mermaidLoaded = false
+        forgetMermaid()
         refused = PreviewHeldBack()
         webView.loadHTMLString(MarkdownPage.shell(style: style, allowsRemote: loadsExternal), baseURL: baseURL)
     }
@@ -263,24 +264,37 @@ final class MarkdownPreview: NSObject, TextPreview {
 
     /// Mermaid, into the page's Kiri world, then the diagrams drawn.
     private func loadMermaid() {
-        guard !mermaidLoaded, let source = Self.mermaidSource else { return }
-        mermaidLoaded = true
-        webView.evaluateJavaScript(source, in: nil, in: .defaultClient) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.shellLoaded else { return }
-                self.call("return await kiriPreview.redraw(null)", [:])
+        guard mermaidLoad == nil else { return }
+        mermaidLoad = Task { [weak self] in
+            let source = await Self.mermaidSource.value
+            guard !Task.isCancelled, let self, let source else { return }
+            webView.evaluateJavaScript(source, in: nil, in: .defaultClient) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.shellLoaded else { return }
+                    self.call("return await kiriPreview.redraw(null)", [:])
+                }
             }
         }
     }
 
+    /// Another page: it has no Mermaid, and gets none that was for the page
+    /// before it.
+    private func forgetMermaid() {
+        mermaidLoad?.cancel()
+        mermaidLoad = nil
+    }
+
     /// DOMPurify, then Mermaid's script (5 MB), read the first time a file
     /// has a diagram; the page script cleans each drawing with DOMPurify.
+    /// Read off the main thread: the disk can take seconds.
     /// (`;true`: its value, Mermaid itself, can't come back to the app.)
-    private static let mermaidSource: String? = {
+    private static let mermaidSource = Task.detached(priority: .userInitiated) { readMermaid() }
+
+    private nonisolated static func readMermaid() -> String? {
         let read = { (url: URL?) in url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
         guard let purify = read(MarkdownPage.purifyURL), let mermaid = read(MarkdownPage.mermaidURL) else { return nil }
         return purify + "\n;\n" + mermaid + "\n;true"
-    }()
+    }
 
     private func currentStyle() -> MarkdownPage.Style {
         .current(tab?.window?.effectiveAppearance ?? webView.effectiveAppearance, width: Self.width)
@@ -551,7 +565,7 @@ extension MarkdownPreview: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // (Also after a reload from the page's menu.)
         shellLoaded = true
-        mermaidLoaded = false
+        forgetMermaid()
         // The page is filled again, where it was.
         if pendingLine == nil, isReady { pendingLine = topLine }
         fill()

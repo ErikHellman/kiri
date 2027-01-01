@@ -1058,6 +1058,7 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Find and Replace All in long texts | Queue `se.hellsoft.kiri.find` | Matches, or the new text. A cancel token stops an old search |
 | Line count and search in large files | Queue `se.hellsoft.kiri.large-file` and all cores | Progress and results in steps |
 | Markdown, a calendar or a mail to HTML | Detached task | HTML for the web view |
+| Reading Mermaid and DOMPurify from the app, for the first diagram | Detached task, one for the app | The scripts go into the page. A page that loads again cancels the wait |
 | Finding a word of the Markdown preview in the text | `@concurrent` function | A line and a column. A number stops an old answer |
 | Finding the note of a link, and its heading | Detached task | The file, or a message. A number stops an old answer |
 | The symbols of a program | Queue `se.hellsoft.kiri.program` | A list, or the reason that there is none. A cancel token stops an old reading |

@@ -142,7 +142,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriScrollTest`](#-kiriscrolltest) | A fast mouse wheel in a long file, and the colors out of sight |
 | [`-KiriHeadingTest`](#-kiriheadingtest) | The larger headings of a Markdown text |
 | [`-KiriLongTextTest`](#-kirilongtexttest) | Long texts: going to the end, lines that do not wrap, saving, find, the limits for editing, and drags of the scroller |
-| [`-KiriSlowDiskTest`](#-kirislowdisktest) | Files on a slow disk: tabs, the caret, changes on disk and saves |
+| [`-KiriSlowDiskTest`](#-kirislowdisktest) | Files on a slow disk: tabs, the caret, changes on disk, saves and the first diagram |
 | [`-KiriClosedFilesTest`](#-kiriclosedfilestest) | The memory of files that closed |
 | [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
@@ -466,7 +466,7 @@ The Debug build uses files of 1 MB (`large.log`: 10 MB, `huge.json`: 12 MB) and 
 
 ### `-KiriSlowDiskTest`
 
-Run it with `scripts/test-slow-disk.sh <path of Kiri.app>`. The script builds a library (`scripts/slow-disk.c`) and loads it into Kiri. The library holds up each question about the test's files for 0.3 s. It counts the questions of the main thread, and separately those that Kiri's own code asks. Build Kiri with `ENABLE_HARDENED_RUNTIME=NO`, or macOS does not load the library. `KIRI_SLOW_DISK_LOG=1` prints the stack of each question. `-KiriSlowDiskFolder <folder>` puts the files of the test in another folder, for example on a network volume.
+Run it with `scripts/test-slow-disk.sh <path of Kiri.app>`. The script builds a library (`scripts/slow-disk.c`) and loads it into Kiri. The library holds up each question about the test's files, and about the preview scripts in the app, for 0.3 s. It counts the questions of the main thread, and separately those that Kiri's own code asks. Build Kiri with `ENABLE_HARDENED_RUNTIME=NO`, or macOS does not load the library. `KIRI_SLOW_DISK_LOG=1` prints the stack of each question. `-KiriSlowDiskFolder <folder>` puts the files of the test in another folder, for example on a network volume.
 
 - Another tab and a move of the caret ask the disk nothing on the main thread.
 - News of a file that did not change makes only AppKit ask: at most 8 questions. Kiri still reloads a file that did change.
@@ -474,6 +474,7 @@ Run it with `scripts/test-slow-disk.sh <path of Kiri.app>`. The script builds a 
 - A recovery copy is written in the background, and only AppKit asks the disk on the main thread. A key that is pressed at any moment of a copy or a save is in it, or stays to be written.
 - During slow saves: undo and redo, a second save, Save As and closing the tab lose no text. A tab that is closed during a save asks only about text that is typed after the start of the save. A save that fails leaves the file and the changes. The file keeps its permissions and extended attributes.
 - A save by Kiri does not reload the file. The undo steps stay.
+- The first Mermaid diagram of a preview asks the disk nothing on the main thread, and it is drawn.
 
 ### `-KiriLongTextTest`
 
