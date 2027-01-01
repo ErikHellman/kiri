@@ -31,13 +31,21 @@ public typealias CodeHighlighter = @Sendable (_ code: String, _ language: Langua
 public enum MarkdownHTML {
     public static func render(_ text: String, highlight: CodeHighlighter? = nil) -> MarkdownRendering {
         let (frontMatter, body) = FrontMatter.split(text)
-        let document = Document(parsing: body, options: [.disableSmartOpts])
-        var walker = HTMLWalker(source: body, highlight: highlight)
-        walker.visit(document)
+        let page = MarkdownDepth.read(body) { document in
+            var walker = HTMLWalker(source: body, highlight: highlight)
+            walker.visit(document)
+            return (html: walker.result, hasMermaid: walker.hasMermaid)
+        } ?? (html: tooDeep(body), hasMermaid: false)
         var html = ""
         if let frontMatter { html += FrontMatterHTML.table(frontMatter) }
-        html += walker.result
-        return MarkdownRendering(frontMatter: frontMatter, html: html, hasMermaid: walker.hasMermaid)
+        html += page.html
+        return MarkdownRendering(frontMatter: frontMatter, html: html, hasMermaid: page.hasMermaid)
+    }
+
+    /// A text past `MarkdownDepth.limit`, as it is in the file.
+    private static func tooDeep(_ body: String) -> String {
+        "<p data-line=\"1\">This file has too many quotes, lists or marks in one another to show it as Markdown. This is its text.</p>\n"
+            + "<div class=\"code\" data-line=\"1\"><pre><code>\(escape(body))</code></pre></div>\n"
     }
 
     /// `text` with `&`, `<`, `>` and quotes escaped, for HTML text and attributes.
@@ -72,9 +80,11 @@ public enum MarkdownHTML {
     /// to it says (`WikiLink`): told by its anchor, so that capitals and
     /// punctuation don't matter.
     public static func line(ofHeading heading: String, in text: String) -> Int? {
-        var finder = HeadingFinder(slug: slug(heading))
-        finder.visit(Document(parsing: FrontMatter.split(text).1, options: [.disableSmartOpts]))
-        return finder.line
+        MarkdownDepth.read(FrontMatter.split(text).1) { document in
+            var finder = HeadingFinder(slug: slug(heading))
+            finder.visit(document)
+            return finder.line
+        }.flatMap(\.self)
     }
 
     /// GitHub's alerts: a quote whose first line is `[!NOTE]`, `[!TIP]`,

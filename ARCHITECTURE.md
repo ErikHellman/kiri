@@ -801,6 +801,7 @@ flowchart LR
 
 - `MarkdownPreview.swift` owns the web view. `KiriMarkdown` makes the HTML and holds the page's stylesheet and script (`Page/`) and Mermaid and DOMPurify (`Web/`). The files of `Page/` are compiled into the program, so a preview needs no file of the app.
 - The page loads once. Later changes replace the content through `kiriPreview.show`, so the scroll position and the zoom stay.
+- `MarkdownDepth` asks cmark how deep the text goes before swift-markdown reads it. swift-markdown and the walkers of its tree call themselves for each level, and a full stack ends the app. A deep text is read on a thread with a large stack. A text past the limit shows as it is in the file. **Rule: parse Markdown only through `MarkdownDepth.read`.** `FrontMatter` has a limit of its own.
 - Each block has a `data-line` attribute. Kiri uses it to keep the position when the user switches between text and preview.
 - A preview beside its text renders again after a short pause in typing.
 - `ScrollSync` makes a Markdown text and the preview beside it scroll together. The two sides send each other a `ScrollPlace`: the line at the top, with a fraction, and the distance to the end. The side that the person scrolled last leads, and a scroll that Kiri makes is never sent back. The page gets one place at a time, and only the latest place waits.
@@ -1206,6 +1207,8 @@ These values are in the code. Search for the name before you change one, and cor
 | Largest text that folds. Above it, a text folds again below 95% of the limits | 10,000 lines and 1,000,000 UTF-16 units | `EditorFolding` |
 | Parts that can fold, found again after typing stops / at once for a command, up to | 0.3 s / 300,000 UTF-16 units | `EditorFolding` |
 | Deepest part that can fold | 100,000 levels | `FoldScanner` |
+| Levels of a Markdown text (quotes, lists, marks) that the preview reads: on the thread that asks / at most | 24 / 500 | `MarkdownDepth` |
+| Maps and lists in one another in front matter | 50 | `FrontMatter` |
 | Largest `.editorconfig` or Prettier configuration / longest pattern in it | 128 KB / 1,024 characters | `EditorConfig` |
 | Largest text that Format Document takes | 32 MB | `FormatRequest` |
 | Lists in lists that it takes: JSON and XML / YAML | 200 / 100 | `JSONParser`, `XMLParts`, `YAMLParser` |
