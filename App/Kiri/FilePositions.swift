@@ -96,7 +96,10 @@ extension EditorController {
     /// The position to keep for the document: the one still waiting to be
     /// put back if the editor hasn't been laid out since, or where it is.
     func currentPosition() -> FilePosition? {
-        if let pendingPosition { return pendingPosition }
+        if var pendingPosition {
+            pendingPosition.direction = model.direction
+            return pendingPosition
+        }
         guard let textView, let scroll = textView.enclosingScrollView, let tlm = textView.textLayoutManager,
               scroll.contentView.bounds.height > 0 else { return nil }
         let index = currentLineIndex
@@ -122,8 +125,9 @@ extension EditorController {
             }
         }
         let wraps = textView.textContainer?.widthTracksTextView == true
+        let scrollX = wraps ? 0 : look.lines == .rightToLeft ? container?.scrolledFromRight ?? 0 : max(0, clip.minX)
         return FilePosition(selection: sel.location..<NSMaxRange(sel), topLine: topLine, topDelta: topDelta,
-                            scrollX: wraps ? 0 : max(0, clip.minX), in: index)
+                            scrollX: scrollX, direction: model.direction, in: index)
     }
 
     /// Notes where the document is, for the next time it opens.
@@ -146,6 +150,7 @@ extension EditorController {
     /// The same for a place that is known (`TabRestoration`).
     func restore(_ position: FilePosition) {
         guard let textView else { return }
+        setDirection(position.direction)
         let index = currentLineIndex
         let sel = position.selection(in: index)
         restoringSelection = true
@@ -184,7 +189,8 @@ extension EditorController {
         if textView.textContainer?.widthTracksTextView == true {
             origin.x = 0
         } else {
-            origin.x = min(max(0, position.scrollX), max(0, textView.frame.width - clip.bounds.width))
+            let room = max(0, textView.frame.width - clip.bounds.width), x = min(max(0, position.scrollX), room)
+            origin.x = look.lines == .rightToLeft ? room - x : x
         }
         if origin != clip.bounds.origin {
             clip.scroll(to: origin)

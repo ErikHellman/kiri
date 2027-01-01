@@ -13,6 +13,9 @@ import SwiftUI
     /// (`EditorCarets`), nil while it is off.
     var multiLineCount: Int?
     var language = Language.plainText
+    /// The side that the lines start from, as chosen for this file (View ▸
+    /// Text Direction). `EditorController.setDirection` changes it.
+    var direction = TextDirection.automatic
     /// The room the status bar keeps for the position, so it doesn't change
     /// width as the caret moves.
     var positionReserve = StatusText.Reserve()
@@ -372,6 +375,17 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private(set) weak var container: EditorContainerView?
     private var fontScale = 1.0
     private var fontFamily = ""
+    /// The font and the paragraphs of the text (`updateLook`).
+    private var font = NSFont.monospacedSystemFont(ofSize: Honey.editorFontSize, weight: .regular)
+    private var paragraph = NSParagraphStyle.default
+    /// What they were made for, besides the family and the scale.
+    private(set) var look = EditorLook()
+    /// The language of the text (`setLanguage`).
+    private var textLanguage = Language.plainText
+    /// The text has Hebrew or Arabic letters. (Only looked for in prose.)
+    private var usesHebrewOrArabic = false
+    /// Long lines wrap (`setWrap`).
+    private var wraps = Prefs.wrapLines
     private var lineIndex = LineIndex()
     private var highlighter: SyntaxHighlighter?
     #if DEBUG || KIRI_SELFTEST
@@ -454,7 +468,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         gitChanges = EditorChanges(model: model, gutter: view.gutter, controller: self)
         folding = EditorFolding(model: model, controller: self)
         view.gutter.folding = folding
-        highlighter?.mayEnlargeHeadings = { [weak self] in self.map { $0.enlargesHeadings && $0.unwrappedWidth == nil } ?? false }
+        highlighter?.mayEnlargeHeadings = { [weak self] in self.map { $0.enlargesHeadings && !($0.unwrappedWidth != nil && $0.isLong) } ?? false }
         highlighter?.visibleParts = { [weak self] range in self?.folding?.folded.visibleParts(of: range) ?? [range] }
         view.onScroll = { [weak self, weak view] in
             self?.highlighter?.visibleRangeChanged()
@@ -483,6 +497,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             self?.tab?.scrollSync.textMoved(byHand: true)
         }
         view.onPointer = { [weak self] point, size in self?.model.statusRest.pointerMoved(to: point, in: size) }
+        // (The file that loads next, so that the look is made once.)
+        if let tab { textLanguage = tab.document.detectedLanguage }
         applyFont()
     }
 
@@ -497,12 +513,21 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         // An indentation picked, or given by a folder, was the other file's.
         if self.document !== document { model.indentation = Indentation(setting: Prefs.indent) }
         if let old = self.document, old !== document, old.editor === self { old.editor = nil }
+        // The direction too (`restore` puts the one kept for this file back).
+        // The text gets its look with its characters: all of it at once costs
+        // nothing, while a change of a text with colors does.
+        if self.document !== document {
+            if model.direction != .automatic { model.direction = .automatic }
+            textLanguage = document.detectedLanguage
+        }
         self.document = document
+        let text = document.text
+        usesHebrewOrArabic = textLanguage.isProse && TextDirection.usesHebrewOrArabic(text)
+        if wantedLook != look { updateLook() }
         document.editor = self
         // (The text of a file on a host may still be on its way.)
         textView.isEditable = document.remote?.isReady != false
         pendingPosition = nil
-        let text = document.text
         // The storage delegate fills the index in from this edit: replacing
         // everything (old length) with `text`.
         lineIndex = LineIndex(storage.string)
@@ -557,6 +582,10 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     }
 
     func setLanguage(_ language: Language) {
+        if language.isProse, !textLanguage.isProse, let text = textView?.string { usesHebrewOrArabic = TextDirection.usesHebrewOrArabic(text) }
+        textLanguage = language
+        // (Before the colors: they come to a text that has none then.)
+        lookMayHaveChanged()
         highlighter?.setLanguage(language)
         folding?.setLanguage(language)
         if model.indentation.language != language.indent { model.indentation.language = language.indent }
@@ -579,38 +608,105 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard scale != fontScale || family != fontFamily else { return }
         // The line at the top stays at the top (a pinch changes the size
         // many times a second).
-        let place = textView?.window != nil ? currentPosition() : nil
-        fontScale = scale
-        fontFamily = family
-        applyFont()
-        if let place, pendingPosition == nil {
-            pendingPosition = place
-            applyPendingPosition()
+        keepingLine {
+            fontScale = scale
+            fontFamily = family
+            applyFont()
         }
     }
 
-    private var font: NSFont { EditorFont.font(fontFamily, size: Honey.editorFontSize * fontScale) }
+    private func keepingLine(_ change: () -> Void) {
+        let place = textView?.window != nil ? currentPosition() : nil
+        let side = look.lines == .rightToLeft
+        change()
+        guard var place, pendingPosition == nil else { return }
+        // (From the other side, the start of the lines.)
+        if side != (look.lines == .rightToLeft) { place.scrollX = 0 }
+        // (The head of the text has room above its first line.)
+        guard !place.scrolledToTop else { return }
+        pendingPosition = place
+        applyPendingPosition()
+    }
 
     var textAttributes: [NSAttributedString.Key: Any] {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineHeightMultiple = 1.18
-        return [.font: font, .foregroundColor: SyntaxHighlighter.fgColor, .paragraphStyle: paragraph]
+        [.font: font, .foregroundColor: SyntaxHighlighter.fgColor, .paragraphStyle: paragraph]
+    }
+
+    // MARK: Direction
+
+    /// View ▸ Text Direction. Kept with the file, as its position is.
+    func setDirection(_ direction: TextDirection) {
+        guard direction != model.direction else { return }
+        model.direction = direction
+        lookMayHaveChanged()
+        positionChanged()
+        tab?.window?.invalidateRestorableState()
+    }
+
+    private var wantedLook: EditorLook {
+        EditorLook(lines: model.direction.lines(in: textLanguage), wraps: wraps, systemLetters: textLanguage.isProse && usesHebrewOrArabic)
+    }
+
+    /// The direction, the language or Wrap Lines may be another: the text
+    /// takes the look for that, if it is another look.
+    private func lookMayHaveChanged() {
+        if wantedLook != look { keepingLine(applyFont) }
+    }
+
+    /// Makes the font and the paragraphs, and gives them to what is typed.
+    private func updateLook() {
+        guard let textView else { return }
+        look = wantedLook
+        let plain = EditorFont.font(fontFamily, size: Honey.editorFontSize * fontScale)
+        font = look.systemLetters ? EditorFont.withSystemLetters(plain) : plain
+        paragraph = look.paragraph
+        textView.font = font
+        textView.textFont = font
+        textView.typingAttributes = textAttributes
+        textView.defaultParagraphStyle = paragraph
+        highlighter?.systemLetters = look.systemLetters
+        highlighter?.baseFont = font
+        highlighter?.boldFont = EditorFont.font(fontFamily, size: font.pointSize, weight: .bold)
+    }
+
+    /// Text that comes with a look of its own takes this text's: what an
+    /// undo puts back is as it was when it was deleted, and the direction,
+    /// the language or the font may have changed since. (The colors, and the
+    /// fonts of a text that has any, are the highlighter's.)
+    nonisolated func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorageEditActions,
+                                 range editedRange: NSRange, changeInLength delta: Int) {
+        guard editedMask.contains(.editedCharacters), editedRange.length > 0 else { return }
+        nonisolated(unsafe) let textStorage = textStorage
+        MainActor.assumeIsolated {
+            guard !loading else { return }
+            if textLanguage.isProse, !usesHebrewOrArabic,
+               TextDirection.usesHebrewOrArabic(textStorage.mutableString.substring(with: editedRange)) {
+                usesHebrewOrArabic = true
+                // (The first of them: after this edit, all of the text takes the font.)
+                DispatchQueue.main.async { [weak self] in self?.lookMayHaveChanged() }
+            }
+            var others: [NSRange] = []
+            textStorage.enumerateAttributes(in: editedRange, options: []) { old, range, _ in
+                let isOther = old[.paragraphStyle] as? NSParagraphStyle != paragraph
+                    || textLanguage == .plainText && (old[SyntaxHighlighter.originalFont] ?? old[.font]) as? NSFont != font
+                if isOther { others.append(range) }
+            }
+            for range in others {
+                textStorage.addAttribute(.paragraphStyle, value: paragraph, range: range)
+                if textLanguage == .plainText { textStorage.addAttribute(.font, value: font, range: range) }
+            }
+        }
     }
 
     private func applyFont() {
         guard let textView, let storage = textView.textStorage else { return }
+        updateLook()
         let attrs = textAttributes
-        textView.font = font
-        textView.textFont = font
-        textView.typingAttributes = attrs
-        textView.defaultParagraphStyle = attrs[.paragraphStyle] as? NSParagraphStyle
         if storage.length > 0 {
             storage.beginEditing()
             storage.setAttributes(attrs, range: NSRange(location: 0, length: storage.length))
             storage.endEditing()
         }
-        highlighter?.baseFont = font
-        highlighter?.boldFont = EditorFont.font(fontFamily, size: font.pointSize, weight: .bold)
         highlighter?.invalidateColors()
         updateUnwrappedWidth()
         container?.gutter.font = EditorFont.gutterFont(fontFamily, size: max(9, 11 * fontScale))
@@ -877,6 +973,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     func setWrap(_ wrap: Bool) {
         guard let textView, let container = textView.textContainer, let scroll = textView.enclosingScrollView,
               container.widthTracksTextView != wrap else { return }
+        wraps = wrap
         container.widthTracksTextView = wrap
         scroll.hasHorizontalScroller = !wrap
         if wrap {
@@ -888,12 +985,17 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         } else {
             updateUnwrappedWidth()
         }
+        lookMayHaveChanged()
         highlighter?.visibleRangeChanged()
     }
 
     /// From this many lines on, Kiri says how wide the text is while its
     /// lines don't wrap (`updateUnwrappedWidth`).
     static let ownWidthLines = 5000
+    private var isLong: Bool { lineIndex.lineCount >= Self.ownWidthLines }
+    /// Also in a short text from right to left: AppKit's container has no
+    /// right edge that its lines could start from.
+    private var needsOwnWidth: Bool { isLong || look.lines == .rightToLeft }
 
     /// Lines that don't wrap: how wide the text is. AppKit finds that out
     /// by laying out every line, again after each key, which takes seconds
@@ -906,12 +1008,13 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
               let text = textView.textStorage?.string as NSString? else { return }
         var lines = 0...(lineIndex.lineCount - 1)
         if let edited {
-            guard unwrappedWidth != nil || lineIndex.lineCount >= Self.ownWidthLines else { return }
+            guard unwrappedWidth != nil || needsOwnWidth else { return }
             if unwrappedWidth != nil { lines = edited }
         } else {
             unwrappedWidth = nil
         }
-        guard unwrappedWidth != nil || lineIndex.lineCount >= Self.ownWidthLines else {
+        container?.startsAtRight = look.lines == .rightToLeft
+        guard unwrappedWidth != nil || needsOwnWidth else {
             textView.isHorizontallyResizable = true
             layout.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
             container?.unwrappedWidth = nil
@@ -919,7 +1022,9 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         }
         let letter = ("0" as NSString).size(withAttributes: [.font: font]).width
         let range = lineIndex.starts[lines.lowerBound]..<lineIndex.range(ofLine: lines.upperBound).upperBound
-        let widest = LineWidth.widest(in: text, range: range, letter: letter, tabStop: textView.tabStop)
+        var widest = LineWidth.widest(in: text, range: range, letter: letter, tabStop: textView.tabStop)
+        // (A long text has no larger headings.)
+        if textLanguage == .markdown, !isLong { widest *= SyntaxRun.scale(ofLevel: 1) }
         // (Room for the caret after the last letter, and for rounding.)
         let width = (widest + 2 * letter + 2 * layout.lineFragmentPadding).rounded(.up)
         guard width > unwrappedWidth ?? 0 else { return }
@@ -927,6 +1032,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         textView.isHorizontallyResizable = false
         layout.size = NSSize(width: width, height: .greatestFiniteMagnitude)
         container?.unwrappedWidth = width + 2 * textView.textContainerInset.width
+        // (Also when it is the same width as before: the size above isn't the view's.)
+        if look.lines == .rightToLeft { container?.fitUnwrappedWidth() }
     }
 
     /// (A PDF's pages, which Go to Line goes to.)

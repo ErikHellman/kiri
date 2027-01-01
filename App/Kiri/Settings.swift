@@ -14,6 +14,7 @@ enum Prefs {
     static let motionKey = "motion"
     static let textScaleKey = "textScale"
     static let wrapLinesKey = "wrapLines"
+    static var wrapLines: Bool { UserDefaults.standard.object(forKey: wrapLinesKey) as? Bool ?? true }
     /// The line numbers left of a text (View ▸ Show Line Numbers); absent
     /// means on. The marks of git changes and the arrows of folding stay.
     static let lineNumbersKey = "lineNumbers"

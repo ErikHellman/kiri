@@ -41,6 +41,8 @@ struct KiriCommands: Commands {
     static let languageMenu = ["Format", "Language"]
     /// View ▸ Show Line Numbers (`LineNumberGutter.showsNumbers`).
     nonisolated static let lineNumbersTitle = "Show Line Numbers"
+    /// View ▸ Text Direction (`TextDirection`).
+    nonisolated static let textDirectionMenu = "Text Direction"
     /// View ▸ Split Editor, Close Split, Preview to the Side; Window ▸
     /// Move Tab to Other Side.
     nonisolated static let splitEditorTitle = "Split Editor"
@@ -329,6 +331,12 @@ struct KiriCommands: Commands {
                 .keyboardShortcut(Keys.wrapLines)
             Toggle(Self.lineNumbersTitle, isOn: $lineNumbers)
                 .keyboardShortcut(Keys.lineNumbers)
+            // For this file, and kept with it.
+            Picker(Self.textDirectionMenu, selection: Binding(get: { editor?.direction ?? .automatic },
+                                                              set: { editor?.controller?.setDirection($0) })) {
+                ForEach(TextDirection.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .disabled(!editsText)
             // A Markdown file rendered, an HTML page or an SVG drawn, a CSV file as a table,
             // a calendar's events or a mail as it reads, or its text (the top bar's Text / Preview).
             Toggle((tab?.previewKind ?? .markdown).title, isOn: Binding(get: { tab?.showsTextPreview ?? false },

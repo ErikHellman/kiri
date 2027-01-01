@@ -103,6 +103,27 @@ import Observation
         return regular(family, size: size) ?? system
     }
 
+    /// `font` for prose: Hebrew, Arabic, Persian and Urdu in the letters of
+    /// the system font. Few fonts for code have them, and macOS then takes
+    /// Courier New, which is thin. (Code keeps that: its letters are as wide
+    /// as the others.)
+    static func withSystemLetters(_ font: NSFont) -> NSFont {
+        let weight = font.fontDescriptor.symbolicTraits.contains(.bold) ? NSFont.Weight.bold : .regular
+        let system = NSFont.systemFont(ofSize: font.pointSize, weight: weight)
+        // The fonts that have the letters, one of each script. (The system
+        // font itself has none of them: as the next font it draws boxes.)
+        let letters = ["\u{05D0}", "\u{0627}"].map {
+            (CTFontCreateForString(system, $0 as CFString, CFRange(location: 0, length: 1)) as NSFont).fontDescriptor
+        }
+        return NSFont(descriptor: font.fontDescriptor.addingAttributes([.cascadeList: letters]), size: font.pointSize) ?? font
+    }
+
+    /// `font` in another size. (`withSize` alone forgets what `withSystemLetters` added.)
+    static func resized(_ font: NSFont, to size: CGFloat) -> NSFont {
+        let resized = font.withSize(size)
+        return font.fontDescriptor.object(forKey: .cascadeList) == nil ? resized : withSystemLetters(resized)
+    }
+
     /// The line numbers' font: SF's digits for SF Mono (as wide as each
     /// other, and lighter than the text's), the family's own otherwise.
     static func gutterFont(_ family: String, size: CGFloat) -> NSFont {

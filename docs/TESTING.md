@@ -58,6 +58,7 @@ cd KiriKit && swift test
 | Documents of Office and iWork: their formats, damaged and old files | `OfficeDocumentTests` |
 | Missing rows, columns and charts of a document, also in damaged files | `DocumentGapsTests` |
 | Kept file positions, and pages of PDFs | `FilePositionTests` |
+| Text direction: the rule for each language, the first letter of a line, Hebrew and Arabic letters in a text | `TextDirectionTests` |
 | Files on a host: SFTP messages, and a server that answers incorrectly or slowly | `SFTPClientTests` |
 | Files on a host: places, quoting, questions of ssh, names in `ssh_config`, scripts | `RemoteTextTests` |
 | Files on a host: reading, saving, conflicts, the shared connection, sudo, following a file. They start `scripts/test-sshd.sh` | `RemoteHostTests` |
@@ -132,6 +133,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriIndentTest`](#-kiriindenttest) | Tab, ⇧Tab and the indentation of a file |
 | [`-KiriFoldTest`](#-kirifoldtest) | Folding in data files |
 | [`-KiriLineNumbersTest`](#-kirilinenumberstest) | Show Line Numbers |
+| [`-KiriTextDirectionTest`](#-kiritextdirectiontest) | Text Direction: Hebrew and Arabic text |
 | [`-KiriFoldPerfTest`](#-kirifoldperftest) | Cost of folding in a large file |
 | [`-KiriMarkdownEditingTest`](#-kirimarkdowneditingtest) | Lists, quotes and links in Markdown, bold and italic |
 | [`-KiriFormatTest`](#-kiriformattest) | Format Document |
@@ -381,6 +383,18 @@ The test writes its own files to the temporary folder. It changes the setting on
 - The line at the top of the text stays there.
 - The arrows of folding are still beside the text.
 - A file that opens while the setting is off shows no numbers.
+
+### `-KiriTextDirectionTest`
+
+The test writes its own files to the temporary folder. It changes Wrap Lines only for the launch, and keeps the positions of the files in memory.
+
+- **Prose:** the side of each line, the caret at both ends of a line and on the last empty line, the mark of find, and the three choices of View ▸ Text Direction. The letters come from the system font, no letter is a box, and the lines have the same height. An empty file.
+- **Code and data** in Swift, YAML, CSV, HTML and shell: each line is on the left. The same text as plain text and as Swift again.
+- **Folding:** the badge is beside the text of its line, on the correct side.
+- **Edits:** undo, redo, paste, Replace All, Format Document, a change of the theme and a file that another program writes keep the direction.
+- **Wrap Lines off**, with fewer and with more than 5,000 lines: the side of the lines, and that they are in sight. A match at the end of a long line, a narrower window, and typing at the right edge.
+- **The choice** comes back when the file opens again and when the window comes back. Another file in the same tab is automatic.
+- The text, the file and the preferences stay as they are. The context menu has no Writing Direction.
 
 ### `-KiriFoldPerfTest`
 

@@ -29,6 +29,9 @@ final class SyntaxHighlighter {
     var baseFont: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular) { didSet { fonts = [:] } }
     /// Headings and strong text (`EditorFont`, in the editor's family).
     var boldFont: NSFont = .monospacedSystemFont(ofSize: 13, weight: .bold) { didSet { fonts = [:] } }
+    /// The text is prose: its fonts have the letters of `EditorFont.withSystemLetters`.
+    /// (Set before `baseFont`, which has them already.)
+    var systemLetters = false
     /// Whether the `#` headings of Markdown may be larger than the text: the
     /// setting, and how the text is laid out.
     var mayEnlargeHeadings: () -> Bool = { true }
@@ -486,7 +489,7 @@ final class SyntaxHighlighter {
                 guard let old = font(at: i) else { continue }
                 let wanted = (i < contentsEnd ? size : nil) ?? baseFont.pointSize
                 if old.pointSize != wanted {
-                    storage.addAttribute(.font, value: old.withSize(wanted), range: NSRange(location: i, length: 1))
+                    storage.addAttribute(.font, value: EditorFont.resized(old, to: wanted), range: NSRange(location: i, length: 1))
                 }
             }
             start = max(lineEnd, start + 1)
@@ -502,7 +505,7 @@ final class SyntaxHighlighter {
         return 1...3 ~= marks && (i == end || text.character(at: i) == 0x20 || text.character(at: i) == 0x09)
     }
 
-    private static let originalFont = NSAttributedString.Key("NSOriginalFont")
+    static let originalFont = NSAttributedString.Key("NSOriginalFont")
 
     /// Whether a new color shows in `range`: some of it is outside the latest
     /// edit and not white space.
@@ -558,6 +561,7 @@ final class SyntaxHighlighter {
         default: boldFont
         }
         if level > 0 { font = font.withSize(baseFont.pointSize * SyntaxRun.scale(ofLevel: level)) }
+        if systemLetters { font = EditorFont.withSystemLetters(font) }
         fonts[look] = font
         return font
     }
