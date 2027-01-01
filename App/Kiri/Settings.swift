@@ -193,9 +193,14 @@ struct SettingsView: View {
             }
     }
 
-    private func panel(_ pane: SettingsPane, _ motion: HoneyMotion, @ViewBuilder _ content: () -> some View) -> some View {
-        SettingsPanel(scrolls: scrolls, content: content)
-            .modifier(PaneVisibility(shown: navigation.pane == pane, motion: motion))
+    @ViewBuilder private func panel(_ pane: SettingsPane, _ motion: HoneyMotion, @ViewBuilder _ content: () -> some View) -> some View {
+        let panel = SettingsPanel(scrolls: scrolls, content: content)
+        if scrolls || navigation.pane == pane {
+            panel.modifier(PaneVisibility(shown: navigation.pane == pane, motion: motion))
+        } else {
+            // (`ImageRenderer` draws glass with no opacity all the same.)
+            panel.hidden()
+        }
     }
 
     /// The tallest the panel may be: the screen's visible height less the
