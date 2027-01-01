@@ -586,6 +586,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         textLanguage = language
         // (Before the colors: they come to a text that has none then.)
         lookMayHaveChanged()
+        tab?.largeViewer?.directionChanged()
         highlighter?.setLanguage(language)
         folding?.setLanguage(language)
         if model.indentation.language != language.indent { model.indentation.language = language.indent }
@@ -639,6 +640,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard direction != model.direction else { return }
         model.direction = direction
         lookMayHaveChanged()
+        tab?.largeViewer?.directionChanged()
         positionChanged()
         tab?.window?.invalidateRestorableState()
     }

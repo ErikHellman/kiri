@@ -18,6 +18,8 @@ To change this for a file, choose View ▸ Text Direction:
 - **Automatic** follows the letters, as above.
 - **Left to Right** and **Right to Left** set all lines of the file.
 
+The Markdown preview always follows the letters.
+
 Kiri remembers the choice for each file. It changes only how the text looks, not the file.
 
 The line numbers, the sidebar and the tabs stay on the left.

@@ -61,22 +61,24 @@ extension SelfTest {
             ScrollSync.isOnForTests = nil
             try? FileManager.default.removeItem(at: folder)
         }
-        guard let document = await openForTest(url), let tab = DocumentWindow.tab(of: document) else {
+        guard let document = await openPreviewForTest(url), let tab = DocumentWindow.tab(of: document) else {
             return report(false, "a Markdown file for the double-click on a word")
         }
         tab.setTextPreview(true)
-        await until { tab.markdownPreview?.isReady == true && tab.markdownPreview?.webView.window != nil }
+        await untilPreview { tab.markdownPreview?.isReady == true && tab.markdownPreview?.webView.window != nil }
         guard let preview = tab.markdownPreview, let text = tab.controller.textView else {
             return report(false, "the preview of a file, for the double-click on a word")
         }
-        await wordsOfPage(preview)
+        let words = await wrongWords(of: preview, text: wordsText)
+        report(words.told > 150 && words.wrong.isEmpty, "each word of the page is in the text where the page says (\(words.told) words, wrong: \(words.wrong.prefix(5)))")
+        await blocksWithoutWords(preview)
         await clicksInPlace(tab, preview, text)
         await clicksBeside(tab, preview, text)
         tab.window?.tabs.close(tab.id)
         await settle(300)
     }
 
-    private static func openForTest(_ url: URL) async -> KiriDocument? {
+    static func openPreviewForTest(_ url: URL) async -> KiriDocument? {
         await withCheckedContinuation { done in
             NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { document, _, _ in
                 done.resume(returning: document as? KiriDocument)
@@ -84,14 +86,15 @@ extension SelfTest {
         }
     }
 
-    private static func until(_ isDone: () -> Bool) async {
+    static func untilPreview(_ isDone: () -> Bool) async {
         for _ in 0..<160 where !isDone() { await settle(50) }
     }
 
-    /// What the page tells about a place, and where that is in the text.
-    private static func wordsOfPage(_ preview: MarkdownPreview) async {
+    /// How many words a grid of points over the page of `text` finds, and the
+    /// ones that are not where the page says.
+    static func wrongWords(of preview: MarkdownPreview, text: String) async -> (told: Int, wrong: [String]) {
         let web = preview.webView
-        let lines = wordsText.components(separatedBy: "\n")
+        let lines = text.components(separatedBy: "\n")
         var told = Set<String>(), wrong: [String] = []
         for y in stride(from: 0, through: 2400, by: 400) {
             let found = await pageJSON(web, """
@@ -99,19 +102,23 @@ extension SelfTest {
                 const seen = new Map();
                 for (let y = 2; y < window.innerHeight; y += 7) for (let x = 2; x < window.innerWidth; x += 9) {
                   const at = kiriPreview.clicked(x, y);
-                  if (at && /^[\\p{L}\\p{N}]+$/u.test(at.word)) seen.set([at.line, at.word, at.before].join(" "), at);
+                  if (at && /^[\\p{L}\\p{M}\\p{N}]+$/u.test(at.word)) seen.set([at.line, at.word, at.before].join(" "), at);
                 }
                 return { words: [...seen.values()] };
                 """)
             for at in found?["words"] as? [[String: Any]] ?? [] {
                 guard let line = at["line"] as? Int, let word = at["word"] as? String, let before = at["before"] as? Int,
                       told.insert("\(line) \(word) \(before)").inserted else { continue }
-                let place = MarkdownHTML.place(of: word, after: before, inBlockAt: line, of: wordsText)
+                let place = MarkdownHTML.place(of: word, after: before, inBlockAt: line, of: text)
                 let rest = (lines[place.line - 1] as NSString).substring(from: place.column - 1)
                 if !rest.hasPrefix(word) || (place == MarkdownPlace(line: line) && !lines[line - 1].hasPrefix(word)) { wrong.append("\(at) → \(place)") }
             }
         }
-        report(told.count > 150 && wrong.isEmpty, "each word of the page is in the text where the page says (\(told.count) words, wrong: \(wrong.prefix(5)))")
+        return (told.count, wrong)
+    }
+
+    private static func blocksWithoutWords(_ preview: MarkdownPreview) async {
+        let web = preview.webView, lines = wordsText.components(separatedBy: "\n")
         let others = await pageJSON(web, """
             const at = (what) => {
               const el = document.querySelector(what);
@@ -134,13 +141,13 @@ extension SelfTest {
 
     /// Double-clicks the `n`th `word` of the page as the mouse does, once it
     /// is in sight. The page's scroll place then.
-    private static func doubleClick(_ word: String, _ n: Int = 0, in web: WKWebView, scroll: Bool = true) async -> Double? {
+    static func doubleClick(_ word: String, _ n: Int = 0, in web: WKWebView, scroll: Bool = true) async -> Double? {
         let at = await pageJSON(web, """
             const tree = document.createTreeWalker(document.getElementById("kiri-page"), NodeFilter.SHOW_TEXT);
             let left = \(n);
             while (tree.nextNode()) {
               const text = tree.currentNode;
-              for (const match of text.data.matchAll(/\\b\(word)\\b/g)) {
+              for (const match of text.data.matchAll(/(?<!\\p{L})\(word)(?!\\p{L})/gu)) {
                 if (left-- > 0) continue;
                 if (\(scroll)) text.parentElement.scrollIntoView({ block: "center" });
                 await new Promise((r) => setTimeout(r, 300));
@@ -171,7 +178,7 @@ extension SelfTest {
     private static func place(of part: String) -> Int { (wordsText as NSString).range(of: part).location }
 
     /// The caret is at `place` and in sight, and the text has the keyboard.
-    private static func isThere(_ text: KiriTextView, _ place: Int) -> Bool {
+    static func isThere(_ text: KiriTextView, _ place: Int) -> Bool {
         text.selectedRange() == NSRange(location: place, length: 0) && text.window?.firstResponder === text
             && text.visibleCharacters()?.range.contains(place) == true
     }
@@ -197,7 +204,7 @@ extension SelfTest {
 
         let far = place(of: "word of its own: n70.")
         _ = await doubleClick("word", await count(before: "n70.", in: web), in: web)
-        await until { !tab.showsTextPreview }
+        await untilPreview { !tab.showsTextPreview }
         await settle(400)
         report(!tab.showsTextPreview && tab.container.window != nil && isThere(text, far),
                "a double-click on a word in the preview shows the text there (at \(text.selectedRange()), expected \(far), shown \(!tab.showsTextPreview))")
@@ -224,7 +231,7 @@ extension SelfTest {
         tab.controller.scroll(toTopLine: 0)
         await settle(200)
         report(tab.window?.tabs.togglePreviewBeside(source: .menu) == true, "the preview shows beside the text")
-        await until { tab.previewsBeside && web.window != nil && preview.isReady }
+        await untilPreview { tab.previewsBeside && web.window != nil && preview.isReady }
         await settle(800)
         guard let clip = text.enclosingScrollView?.contentView else { return report(false, "the text beside the preview") }
         func scrolled() async -> Double { await pageJSON(web, "return { y: window.scrollY };")?["y"] as? Double ?? -1 }
@@ -233,7 +240,7 @@ extension SelfTest {
         var word = place(of: "word** again")
         let top = clip.bounds.minY
         var page = await doubleClick("word", 5, in: web, scroll: false)
-        await until { text.selectedRange().location == word }
+        await untilPreview { text.selectedRange().location == word }
         await settle(700)
         var after = await scrolled()
         report(isThere(text, word) && clip.bounds.minY == top && page == after,
@@ -242,7 +249,7 @@ extension SelfTest {
         // Scrolled by hand, the text with it.
         word = place(of: "word of its own: n40.")
         page = await doubleClick("word", await count(before: "n40.", in: web), in: web)
-        await until { text.selectedRange().location == word }
+        await untilPreview { text.selectedRange().location == word }
         await settle(700)
         after = await scrolled()
         report(isThere(text, word) && page == after,
@@ -253,7 +260,7 @@ extension SelfTest {
         word = place(of: "word of its own: n85.")
         let away = text.visibleCharacters()?.range.contains(word) == false
         page = await doubleClick("word", await count(before: "n85.", in: web), in: web)
-        await until { text.selectedRange().location == word }
+        await untilPreview { text.selectedRange().location == word }
         await settle(700)
         after = await scrolled()
         report(away && isThere(text, word) && page == after,
@@ -264,7 +271,7 @@ extension SelfTest {
         await settle(700)
         _ = await doubleClick("word", await count(before: "n85.", in: web), in: web)
         word = place(of: "Paragraph 85 has")
-        await until { text.selectedRange().location == word }
+        await untilPreview { text.selectedRange().location == word }
         report(isThere(text, word), "when the text is not the one of the page, the start of the block (at \(text.selectedRange()), expected \(word))")
         report(!tab.document.isDocumentEdited && text.string == wordsText, "none of it changed the file")
         tab.window?.tabs.endSplit()

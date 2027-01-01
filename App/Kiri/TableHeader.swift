@@ -112,19 +112,20 @@ final class TableHeader: NSView, NSViewToolTipOwner {
             let sort = table.sort?.column == column ? table.sort : nil
             let ink = NSColor.honey(sort != nil ? Honey.accentInk : Honey.fg)
             let arrow = sort == nil ? 0 : TableMeasure.arrow * scale
-            let isNumeric = content.formats[column].isNumeric
+            let name = content.title(ofColumn: column)
+            let isAtRight = content.formats[column].isNumeric || TextDirection.isRightToLeft(name) == true
             let button = button(ofColumn: column), end = button.minX - TableMeasure.buttonGap * scale
-            let (line, width) = title(content.title(ofColumn: column), room: end - frame.minX - padding - arrow, font: style.headerFont)
+            let (line, width) = title(name, room: end - frame.minX - padding - arrow, font: style.headerFont)
             // On the side of the cells: the arrow is on the inner side of
             // the title, which stays where it is when the arrow comes.
-            let x = isNumeric ? end - width : frame.minX + padding
+            let x = isAtRight ? end - width : frame.minX + padding
             ink.setFill()
             context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
             let height = style.headerFont.ascender - style.headerFont.descender
             context.textPosition = CGPoint(x: x, y: ((bounds.height - height) / 2 + style.headerFont.ascender).rounded())
             CTLineDraw(line, context)
             if let sort {
-                let center = isNumeric ? x - arrow / 2 - scale : x + width + arrow / 2 + scale
+                let center = isAtRight ? x - arrow / 2 - scale : x + width + arrow / 2 + scale
                 draw(arrowUp: sort.ascending, at: NSPoint(x: center, y: bounds.midY), scale: scale, ink)
             }
             draw(button: button, ofColumn: column, scale: scale)

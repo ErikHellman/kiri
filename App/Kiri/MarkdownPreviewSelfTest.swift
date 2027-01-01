@@ -9,7 +9,8 @@ extension SelfTest {
 
     /// The Markdown preview's flags, in a launch with a Markdown file:
     /// `-KiriMarkdownTest YES` runs its checks (`markdownStage`, then
-    /// `previewWordStage`, alone with `-KiriMarkdownStage words`), and
+    /// `previewWordStage` and `previewDirectionStage`; one of them alone with
+    /// `-KiriMarkdownStage words` or `direction`), and
     /// `-KiriMarkdownPreview YES` shows the preview for a picture and stays
     /// (`-KiriMarkdownLine <n>` opens it at line n; `-KiriMarkdownZoom
     /// <percent>` zooms the first diagram, its buttons showing;
@@ -26,8 +27,10 @@ extension SelfTest {
             FrontEditor.shared.selfTestMain(window)
             Task { @MainActor in
                 if test {
-                    if defaults.string(forKey: "KiriMarkdownStage") != "words" { await markdownStage(window) }
-                    await previewWordStage()
+                    let only = defaults.string(forKey: "KiriMarkdownStage")
+                    if only == nil { await markdownStage(window) }
+                    if only != "direction" { await previewWordStage() }
+                    if only != "words" { await previewDirectionStage() }
                     reportStayedInTheBackground()
                     print("SELFTEST DONE markdown")
                     fflush(stdout)
