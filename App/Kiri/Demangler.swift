@@ -1,20 +1,27 @@
 import Foundation
 import KiriKit
+#if KIRI_APPSTORE && canImport(Runtime) && compiler(>=6.4)
+import Runtime
+#endif
 
 /// Names of symbols as a person wrote them: `_$s4Kiri11DocumentTabC` is
 /// "Kiri.DocumentTab", `__ZN3app4openEv` is "app::open()".
 ///
 /// The work is done by the runtimes of C++ and Swift, which are part of
 /// macOS. Both functions are looked up when the first program opens; Swift's
-/// isn't documented, so a macOS without it shows the names as they are.
+/// isn't documented, so a macOS without it shows the names as they are. The
+/// App Store edition uses Swift's public function instead, which macOS has
+/// since version 27.
 nonisolated enum Demangler {
     private typealias CXXDemangle = @convention(c) (UnsafePointer<CChar>, UnsafeMutablePointer<CChar>?, UnsafeMutablePointer<Int>?,
                                                     UnsafeMutablePointer<Int32>?) -> UnsafeMutablePointer<CChar>?
+    #if !KIRI_APPSTORE
     private typealias SwiftDemangle = @convention(c) (UnsafePointer<CChar>, Int, UnsafeMutablePointer<CChar>?, UnsafeMutablePointer<Int>?,
                                                       UInt32) -> UnsafeMutablePointer<CChar>?
+    private static let swift: SwiftDemangle? = function("swift_demangle")
+    #endif
 
     private static let cxx: CXXDemangle? = function("__cxa_demangle")
-    private static let swift: SwiftDemangle? = function("swift_demangle")
 
     private static func function<F>(_ name: String) -> F? {
         // (RTLD_DEFAULT: in whatever library of the process has it.)
@@ -33,10 +40,22 @@ nonisolated enum Demangler {
             return text(cxx(plain, nil, nil, &status)).map(SymbolName.rust) ?? plain
         }
         if plain.hasPrefix("$s") || plain.hasPrefix("$S") || plain.hasPrefix("$e") || plain.hasPrefix("_T0") {
-            guard let swift else { return plain }
-            return text(swift(plain, plain.utf8.count, nil, nil, 0)) ?? plain
+            return swiftName(plain) ?? plain
         }
         return plain
+    }
+
+    /// A Swift name, or nil where nothing can read it.
+    private static func swiftName(_ name: String) -> String? {
+        #if KIRI_APPSTORE
+        #if canImport(Runtime) && compiler(>=6.4)
+        if #available(macOS 27, *) { return try? demangle(name) }
+        #endif
+        return nil
+        #else
+        guard let swift else { return nil }
+        return text(swift(name, name.utf8.count, nil, nil, 0))
+        #endif
     }
 
     private static func text(_ result: UnsafeMutablePointer<CChar>?) -> String? {

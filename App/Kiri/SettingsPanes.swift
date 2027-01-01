@@ -11,7 +11,9 @@ struct GeneralPane: View {
     @AppStorage(Prefs.analyticsKey) private var analytics = true
     @AppStorage(Prefs.previewExternalKey) private var previewExternal = PreviewExternalContent.ask
     @AppStorage(Prefs.whatsNewKey) private var whatsNew = true
+    #if !KIRI_APPSTORE
     @State private var updater = Updater.shared
+    #endif
 
     var body: some View {
         SettingsGroup("Updates") { updatesGroup }
@@ -22,13 +24,16 @@ struct GeneralPane: View {
     /// Updates, and what Kiri shows after one.
     private var updatesGroup: some View {
         VStack(alignment: .leading, spacing: 14) {
+            #if !KIRI_APPSTORE
             updatesRow
+            #endif
             SettingsRow("What's new", detail: "After an update, the first editor shows what changed, once. Help ▸ What's New in Kiri shows it any time.") {
                 Toggle("Show what's new after updates", isOn: $whatsNew).toggleStyle(.switch).labelsHidden()
             }
         }
     }
 
+    #if !KIRI_APPSTORE
     /// Sparkle's daily check (`Updater`), a button for one now, and which
     /// version this is.
     @ViewBuilder private var updatesRow: some View {
@@ -49,6 +54,7 @@ struct GeneralPane: View {
             }
         }
     }
+    #endif
 
     /// Vaka's two switches (`Telemetry`), what a preview loads from
     /// elsewhere, where to read what Kiri sends, and the feedback window.

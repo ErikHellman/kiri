@@ -67,6 +67,11 @@ extension SelfTest {
             window.frame.width >= screen.visibleFrame.width * 0.9 && window.frame.height >= screen.visibleFrame.height * 0.9
         }
 
+        #if KIRI_APPSTORE
+        let staysBig: Set<String> = [] // (Fill has no public method: that edition zooms.)
+        #else
+        let staysBig: Set = ["Fill"]
+        #endif
         // The size to come back to, smaller than any screen.
         var small = start
         small.size = NSSize(width: 700, height: 480)
@@ -78,7 +83,7 @@ extension SelfTest {
             await click(2)
             report(await wait(until: isBig), "a double-click on the top bar \(name) the window (\(size()))")
             await click(2)
-            if setting == "Fill" {
+            if staysBig.contains(setting) {
                 // macOS does the same with the title bar of any window.
                 report(isBig(), "another one leaves it filled (\(size()))")
             } else {

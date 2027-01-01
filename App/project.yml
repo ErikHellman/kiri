@@ -34,12 +34,18 @@ packages:
   Vaka:
     url: https://github.com/ErikHellman/vaka
     exactVersion: 0.9.3
-targets:
-  Kiri:
+# The two editions of the app, from one template, so that they can't drift
+# apart: `Kiri` (GitHub, updates itself with Sparkle) and `KiriAppStore` (the
+# App Store, in the App Sandbox). What only one of them has is in its target.
+targetTemplates:
+  KiriApp:
     type: application
     platform: macOS
     sources:
-      - Kiri
+      - path: Kiri
+        # Generated, the GitHub edition's: without this, the other edition
+        # would have it as a resource.
+        excludes: [Info.plist]
       # How the app and KiriAI.framework talk: in both.
       - path: KiriAI/AIModelBridge.swift
       # The `kiri` command (Contents/Resources/kiri).
@@ -59,7 +65,6 @@ targets:
         type: folder
         buildPhase: resources
     info:
-      path: Kiri/Info.plist
       properties:
         # ssh runs as a part of Kiri, so macOS asks about Kiri when a host is
         # on the local network.
@@ -184,19 +189,6 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: se.hellsoft.kiri.cli
             CFBundleURLSchemes: [kiri]
-        # Sparkle: where new versions are announced (the release workflow
-        # publishes it) and the EdDSA key their signatures are checked with.
-        # With either empty, Kiri doesn't update itself (see Updater.swift).
-        SUFeedURL: $(KIRI_FEED_URL)
-        SUPublicEDKey: $(KIRI_SPARKLE_PUBLIC_KEY)
-        SUEnableAutomaticChecks: true
-        SUScheduledCheckInterval: 86400
-        SUAutomaticallyUpdate: true
-        # The stricter checks (Sparkle 2.9+): the disk image's signature is
-        # checked before it is opened, and the appcast, release notes
-        # included, must be signed too (sign_update in release.yml).
-        SUVerifyUpdateBeforeExtraction: true
-        SURequireSignedFeed: true
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: net.daringfireball.markdown
             UTTypeDescription: Markdown Document
@@ -212,11 +204,6 @@ targets:
         # large-file index, highlighting, find) is marked `nonisolated`.
         # KiriKit isn't: it's plain logic that also builds on Linux.
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
-        # The appcast on this repo's newest release (docs/RELEASING.md).
-        KIRI_FEED_URL: https://github.com/ErikHellman/kiri/releases/latest/download/appcast.xml
-        # The public half of the update signing key, as Sparkle's
-        # generate_keys prints it (docs/RELEASING.md). Public, so it lives here.
-        KIRI_SPARKLE_PUBLIC_KEY: "B++wAVUb3kXZuhu8zgZ3TH+kUlfdEgtysqLbXkoWoWA="
         PRODUCT_NAME: Kiri
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kiri
@@ -245,7 +232,6 @@ targets:
       # The Markdown preview's page (App/Kiri/MarkdownPreview.swift).
       - package: KiriKit
         product: KiriMarkdown
-      - package: Sparkle
       - package: Vaka
       # The video player (App/KiriVideo): embedded, not linked, so AVKit
       # loads only when a video opens (App/Kiri/VideoViewer.swift).
@@ -257,6 +243,48 @@ targets:
       - target: KiriAI
         link: false
         embed: true
+targets:
+  # The edition on GitHub and the website.
+  Kiri:
+    templates: [KiriApp]
+    info:
+      path: Kiri/Info.plist
+      properties:
+        # Sparkle: where new versions are announced (the release workflow
+        # publishes it) and the EdDSA key their signatures are checked with.
+        # With either empty, Kiri doesn't update itself (see Updater.swift).
+        SUFeedURL: $(KIRI_FEED_URL)
+        SUPublicEDKey: $(KIRI_SPARKLE_PUBLIC_KEY)
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
+        SUAutomaticallyUpdate: true
+        # The stricter checks (Sparkle 2.9+): the disk image's signature is
+        # checked before it is opened, and the appcast, release notes
+        # included, must be signed too (sign_update in release.yml).
+        SUVerifyUpdateBeforeExtraction: true
+        SURequireSignedFeed: true
+    settings:
+      base:
+        # The appcast on this repo's newest release (docs/RELEASING.md).
+        KIRI_FEED_URL: https://github.com/ErikHellman/kiri/releases/latest/download/appcast.xml
+        # The public half of the update signing key, as Sparkle's
+        # generate_keys prints it (docs/RELEASING.md). Public, so it lives here.
+        KIRI_SPARKLE_PUBLIC_KEY: "B++wAVUb3kXZuhu8zgZ3TH+kUlfdEgtysqLbXkoWoWA="
+    dependencies:
+      - package: Sparkle
+    scheme: {}
+  # The edition for the App Store (scripts/build.sh --app-store). The same
+  # code with KIRI_APPSTORE: the store updates it, so it has no Sparkle, and
+  # it makes no private calls. scripts/check-appstore.py checks the result.
+  KiriAppStore:
+    templates: [KiriApp]
+    info:
+      path: AppStore/Info.plist
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KIRI_APPSTORE
+        CODE_SIGN_ENTITLEMENTS: AppStore/KiriAppStore.entitlements
+    scheme: {}
   # The video viewer's player, with AVKit, loaded by the app the first
   # time a video opens. It knows nothing of the app: they talk by name.
   KiriVideo:

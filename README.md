@@ -257,6 +257,7 @@ You need macOS 26, Xcode 26 or later, and XcodeGen.
 brew install xcodegen
 scripts/build.sh            # Release build in build/Kiri.app, ad-hoc signed
 scripts/build.sh --install  # also copy it to /Applications
+scripts/build.sh --app-store  # the App Store edition, in build/AppStore/Kiri.app
 scripts/dmg.sh --build      # also pack it into build/Kiri-<version>.dmg
 ```
 
@@ -268,7 +269,8 @@ To develop, generate the project and open it in Xcode:
 cd App && xcodegen && ../scripts/packages.sh lock && open Kiri.xcodeproj
 ```
 
-- **Generated files:** `Kiri.xcodeproj` and `Info.plist` come from `App/project.yml`. They are not in git.
+- **Generated files:** `Kiri.xcodeproj` and the `Info.plist` files come from `App/project.yml`. They are not in git.
+- **Two editions:** the scheme `Kiri` is the edition on GitHub. The scheme `KiriAppStore` is the same app for the App Store: in the App Sandbox, without Sparkle. It is not released yet, and some features do not work in the sandbox. See [ARCHITECTURE.md](ARCHITECTURE.md#two-editions-of-the-app).
 - **Signing:** set `DEVELOPMENT_TEAM` in `App/project.yml` for Xcode, or `SIGN_IDENTITY` for `scripts/build.sh`.
 - **Locked packages:** `App/Package.resolved` and `KiriKit/Package.resolved` lock each Swift package to a commit. A build fails if it needs a different commit. Thus a moved version tag cannot change the build. After you change a version in `App/project.yml` or `KiriKit/Package.swift`, run `scripts/packages.sh update`, review the result and commit both files.
 - **Disk image:** `scripts/dmg.sh` needs Python 3.10 or later. It installs a pinned [dmgbuild](https://github.com/dmgbuild/dmgbuild) into `build/dmg-venv`. `--open` mounts the result.

@@ -2,7 +2,10 @@
 # Signs Kiri.app from the inside out: Sparkle's helpers, then the frameworks,
 # then the app. Used by scripts/build.sh and scripts/dmg.sh.
 #
-#   scripts/codesign-app.sh <Kiri.app> <identity>
+#   scripts/codesign-app.sh <Kiri.app> <identity> [<entitlements>]
+#
+# The entitlements, if given, are the app's own (the App Store edition's:
+# App/AppStore/KiriAppStore.entitlements). The code in it gets none.
 #
 # Identity "-" signs ad hoc, for local builds. A real one, such as a Developer
 # ID, also gets the hardened runtime and the secure timestamp that
@@ -17,6 +20,7 @@ set -eu
 
 APP=$1
 IDENTITY=$2
+ENTITLEMENTS=${3:-}
 TIMESTAMP=--timestamp=none
 RUNTIME=
 if [ "$IDENTITY" != "-" ]; then
@@ -48,5 +52,9 @@ if [ -d "$FRAMEWORKS" ]; then
     done
 fi
 
-sign "$APP"
+if [ -n "$ENTITLEMENTS" ]; then
+    sign --entitlements "$ENTITLEMENTS" "$APP"
+else
+    sign "$APP"
+fi
 codesign --verify --deep --strict "$APP"

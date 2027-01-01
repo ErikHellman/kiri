@@ -79,7 +79,7 @@ flowchart TD
     Kiri --> KiriKit
     Kiri --> KiriSyntax
     Kiri --> KiriMarkdown
-    Kiri --> Sparkle
+    Kiri -- "not in the App Store edition" --> Sparkle
     Kiri --> Vaka
     Kiri -. "loads at run time" .-> Video
     Kiri -. "loads at run time" .-> AI
@@ -107,9 +107,28 @@ Rules for dependencies:
 
 - `KiriKit` does not depend on another module or on a third-party package.
 - The app target links `KiriKit`, `KiriSyntax` and `KiriMarkdown`. It embeds `KiriVideo.framework` and `KiriAI.framework`, but **does not link them**. CI fails if a binary that loads at launch links one of them, `AVKit` or `FoundationModels`.
-- `App/project.yml` (XcodeGen) defines the app project. `Kiri.xcodeproj` and `Info.plist` are generated and are not in git.
+- `App/project.yml` (XcodeGen) defines the app project. `Kiri.xcodeproj` and both `Info.plist` files are generated and are not in git.
 - `App/Package.resolved` and `KiriKit/Package.resolved` lock each package to a commit. `scripts/packages.sh` manages them.
 - **Rule: a resource that is read after the launch comes from `ResourceBundle`, not from `Bundle.module`.** The user can move or delete the app while it runs, and an update can take it away. `Bundle.module` stops the app when its bundle is gone. `ResourceBundle` gives nil, and the feature works without the file: a diagram shows as text, and the fallback lexer colors the code.
+
+### Two editions of the app
+
+`App/project.yml` has two app targets. Both get their sources, resources, document types and frameworks from the target template `KiriApp`. Thus a change of the template changes both. Each product is `Kiri.app` with the bundle identifier `se.hellsoft.kiri`, so each edition builds into its own folder.
+
+| | `Kiri` | `KiriAppStore` |
+|---|---|---|
+| For | GitHub and the website | The App Store. It is not released yet |
+| Compile condition | None | `KIRI_APPSTORE` |
+| App Sandbox | No | Yes, with the entitlements in `App/AppStore/KiriAppStore.entitlements` |
+| Updates | Sparkle, with the `SU…` keys in `Info.plist` | The App Store. There is no Sparkle, no Check for Updates… and no switch in Settings |
+| Double-click on the top bar with the setting Fill | `_zoomFill:` | Zoom |
+| Names of Swift symbols in programs | `swift_demangle` | `demangle` of the module `Runtime` on macOS 27 or later, if the SDK has it. If not, the names as they are in the file |
+| Picture in the feedback form | The window (`CGWindowListCreateImage`) | The editor |
+
+- **Rule: the App Store edition makes no private calls.** Put such a call in `#if !KIRI_APPSTORE`, with a public call or nothing for the other edition.
+- `scripts/check-appstore.py` checks the finished app: Sparkle, the private names and the entitlements. `scripts/build.sh --app-store` and the nightly build run it.
+- Vaka imports `swift_demangle` itself. The check prints a note about it and does not fail.
+- Git, the `kiri` command and the previews of Office documents do not work in the sandbox yet. For the previews, macOS refuses Quick Look to a sandboxed app that does not link `QuickLookUI`. `DocumentViewer` loads it by name.
 
 ### Files in KiriKit
 
@@ -792,7 +811,7 @@ flowchart TD
 **Programs** (`ProgramViewer.swift`)
 
 - `ProgramFile` (KiriKit) reads the headers and the symbol table of Mach-O, ELF, PE and COFF files and of static libraries. It never loads or runs a file. It treats each offset and size in the file as wrong until it has checked it.
-- `Demangler` (app) makes the names of Swift and C++ readable. It uses the functions of the Swift and C++ libraries that every app has.
+- `Demangler` (app) makes the names of Swift and C++ readable. It uses the functions of the Swift and C++ libraries that every app has. The App Store edition uses a public function for Swift names ([section 2](#two-editions-of-the-app)).
 - `SymbolList` (KiriKit) filters and sorts off the main thread.
 
 **Fonts and certificates**
@@ -1092,7 +1111,7 @@ sequenceDiagram
 | `FeedbackWindow` | Vaka | The user's note, plus an email address and a screenshot if the user adds them. The address is only in the feedback, never in an event or in the preferences |
 | `AboutWindow` | None | Kiri ▸ About Kiri. Shows the version and opens the website, the issues on GitHub or `FeedbackWindow` |
 | `FeedbackAsk` | None | Asks "What is missing in Kiri?" one time, over the editor. The answer goes through `FeedbackWindow`, with the tag `prompt = missing` |
-| `Updater` | Sparkle, from GitHub releases | Checks once a day. The feed and the disk image must have a valid signature |
+| `Updater` | Sparkle, from GitHub releases | Checks once a day. The feed and the disk image must have a valid signature. In the App Store edition it has only the version |
 | `WhatsNew` | None | Shows the bundled release notes once after an update |
 
 `FeedbackAskPlan` in KiriKit has the rules of the question. It counts the days on which a file opens, also a file on a host. On the third day, `FeedbackAsk` waits 20 s after a file opens. Then it shows the question if the moment is suitable. If not, the next file that opens tries again. The question counts as asked when it shows, so it never shows two times.
@@ -1310,7 +1329,7 @@ There are two kinds of tests. [docs/TESTING.md](docs/TESTING.md) has the details
 flowchart TD
     PR["Pull request"] --> CI["ci.yml<br/>lint, linux, macos"]
     CI --> Main["main"]
-    Main --> Night["nightly.yml<br/>universal Release build"]
+    Main --> Night["nightly.yml<br/>universal Release build<br/>of both editions"]
     Main -- "site/ or docs/promo/ changed" --> Pages["pages.yml<br/>kiri.hellsoft.se"]
     Main -- "tag vX.Y.Z" --> Prep["release.yml<br/>prepare"]
     Prep --> Build["build<br/>no secrets"]
@@ -1330,6 +1349,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 
 | Task | Start here |
 |---|---|
+| Change what only one edition has | `App/project.yml`, `#if KIRI_APPSTORE`, `scripts/check-appstore.py` |
 | Add a menu command or a key | `Shortcuts.swift`, `ShortcutStore.swift`, `KiriCommands.swift` |
 | Add or change an article of the help | `docs/help/`. The rules are in [AGENTS.md](AGENTS.md#help-articles) |
 | Change the help window or its search | `HelpWindow.swift`, `HelpPage.swift`, `HelpLibrary.swift`, `HelpSearch.swift` |

@@ -82,7 +82,7 @@ Comments in the code are plain prose that says what a thing is for and why.
 
 ## Lint and warnings
 
-- Warnings are errors in CI: in the Debug build, in the nightly Release build and in the tests of KiriKit. To do the same on your machine:
+- Warnings are errors in CI: in the Debug build, in the nightly Release builds of both editions and in the tests of KiriKit. To do the same on your machine:
   - `KIRI_WARNINGS_AS_ERRORS=YES scripts/build.sh`
   - `KIRI_WARNINGS_AS_ERRORS=YES swift test` in `KiriKit/`
   - `xcodebuild … KIRI_WARNINGS_AS_ERRORS=YES`. Here it must be a build setting argument, because `App/project.yml` sets it to NO.

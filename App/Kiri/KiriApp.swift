@@ -112,7 +112,9 @@ final class KiriAppDelegate: NSObject, NSApplicationDelegate {
         // A quit that macOS asks for writes the recovery copies first.
         SessionQuit.start()
         // Sparkle: a check once a day, the first a moment after launch.
+        #if !KIRI_APPSTORE
         Updater.start()
+        #endif
         // The articles of the help in the Help menu's search.
         HelpMenuSearch.start()
         // Pinch and ⌘-scroll zoom.

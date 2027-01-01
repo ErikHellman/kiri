@@ -1,6 +1,6 @@
 name: nightly
 
-# A Release build of the app every night, with warnings as errors, so what
+# A Release build of both editions every night, with warnings as errors, so what
 # only a Release build warns about (whole-module optimization) turns up the
 # next morning instead of when a version is tagged. Skipped when main hasn't
 # changed since the last nightly. A PR that changes this file runs it too.
@@ -78,3 +78,18 @@ jobs:
           # Fail if nothing was built (an empty scheme also "succeeds").
           test -x build/Build/Products/Release/Kiri.app/Contents/MacOS/Kiri
           lipo -archs build/Build/Products/Release/Kiri.app/Contents/MacOS/Kiri
+      # Not on each PR, because it takes as long again. Its own products: both
+      # editions are a Kiri.app. Ad hoc signed, for the check of the sandbox.
+      - name: build and check the App Store edition (Release, arm64 and x86_64)
+        working-directory: App
+        run: |
+          xcodebuild build -project Kiri.xcodeproj -scheme KiriAppStore -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath build/AppStore \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            -disableAutomaticPackageResolution \
+            ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO KIRI_WARNINGS_AS_ERRORS=YES -quiet
+          app=build/AppStore/Build/Products/Release/Kiri.app
+          lipo -archs "$app/Contents/MacOS/Kiri"
+          ../scripts/codesign-app.sh "$app" - AppStore/KiriAppStore.entitlements
+          ../scripts/check-appstore.py "$app"
