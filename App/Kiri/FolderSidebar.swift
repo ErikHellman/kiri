@@ -37,6 +37,10 @@ import SwiftUI
     @ObservationIgnored private(set) var expansion: FolderExpansion!
     /// What differs from the last commit. Nil for a folder on a host.
     @ObservationIgnored private(set) var git: FolderGit?
+    /// Where the symbolic links of the tree lead.
+    @ObservationIgnored let links: FolderLinks
+    /// Bumped when the row of `cursor` is to come into view.
+    private(set) var revealRequest = 0
 
     /// Files made, renamed and deleted outside Kiri: the folders the tree
     /// shows read again, and the index too (`follow(_:)`).
@@ -51,6 +55,7 @@ import SwiftUI
         let location = url.remote
         root = FileNode(url: location?.url ?? url.standardizedFileURL, isDirectory: true)
         index = FolderIndex(root: root.url)
+        links = FolderLinks(isRemote: location != nil)
         find = SidebarFind(session: self)
         expansion = FolderExpansion(session: self)
         if let location {
@@ -90,6 +95,50 @@ import SwiftUI
         generation += 1
         index.refreshIfInUse()
         git?.refresh()
+        links.refresh()
+    }
+
+    /// Whether the tree, or the list of all files, knows `url` as a symbolic link.
+    func isLink(_ url: URL) -> Bool {
+        if let row = rows.row(at: url) { return row.node.isLink }
+        guard let root = root.url.remote, let path = url.remote?.path else { return false }
+        return SymbolicLink.path(path, from: root.path).map(index.links.contains) ?? false
+    }
+
+    /// Opens the folders down to `folder`, which is under this one, and puts
+    /// the keyboard on its row. The folder itself stays as it is. False when
+    /// the tree doesn't show it (`FileNode.hidden`).
+    func reveal(folder: URL, in window: NSWindow) -> Bool {
+        func show(_ url: URL?) {
+            sidebarVisible = true
+            cursor = url
+            revealRequest += 1
+            if let editor = FrontEditor.shared.editor(in: window), !editor.sidebarHasFocus { editor.sidebarFocusRequest += 1 }
+        }
+        guard let path = SymbolicLink.path(folder.remote?.path ?? folder.path, from: root.url.remote?.path ?? root.url.path) else { return false }
+        // (The folder of the window itself: it has no row.)
+        if path.isEmpty { show(rows.all.first?.node.url); return true }
+        let names = path.split(separator: "/").map(String.init)
+        guard !names.contains(where: FileNode.hidden.contains) else { return false }
+        if let remote {
+            remote.open(downTo: path) { show(folder) }
+            return true
+        }
+        var node = root
+        for (depth, name) in names.enumerated() {
+            var child = node.children.first { $0.name == name }
+            if child == nil {
+                // Made since the folder was last read in the tree.
+                node.reload()
+                treeChanged()
+                child = node.children.first { $0.name == name }
+            }
+            guard let child, child.isDirectory else { return false }
+            if depth < names.count - 1, !expanded.contains(child.url) { toggle(child) }
+            node = child
+        }
+        show(node.url)
+        return true
     }
 
     // MARK: Changes outside Kiri
@@ -103,6 +152,7 @@ import SwiftUI
             return String(cString: pointer)
         }
         roots = [real, path].compactMap { $0 }
+        links.setRoot(real)
         let changed = changed
         watcher = FolderWatcher(path: real ?? path, onChange: changed)
     }
@@ -147,6 +197,7 @@ import SwiftUI
         expansion.hold(changes)
         if changes.reachesIndex { indexSoon() }
         if changes.affectsGit { git?.refresh() }
+        links.refresh()
         let nodes = changedFolders(in: changes)
         guard !nodes.isEmpty else { return }
         let before = nodes.map(\.revision)
@@ -187,7 +238,7 @@ import SwiftUI
     @concurrent private nonisolated static func changedContents(of folders: [(url: URL, had: FileNode.Contents)]) async -> [FileNode.Contents?] {
         folders.map { url, had in
             let now = FileNode.contents(of: url) ?? []
-            return now.count == had.count && zip(now, had).allSatisfy { $0.isFolder == $1.isFolder && $0.url == $1.url } ? nil : now
+            return now == had ? nil : now
         }
     }
 
@@ -549,6 +600,9 @@ struct SidebarEdge: View {
 final class FileNode: Identifiable {
     let url: URL
     let isDirectory: Bool
+    /// It is a symbolic link. A link to a folder is no folder of the tree:
+    /// it leads to another place, which opens there.
+    let isLink: Bool
     private var loaded: [FileNode]? {
         didSet {
             Self.changes += 1
@@ -569,12 +623,15 @@ final class FileNode: Identifiable {
     nonisolated var id: URL { url }
     let name: String
 
-    init(url: URL, isDirectory: Bool) {
+    init(url: URL, isDirectory: Bool, isLink: Bool = false) {
         self.url = url
+        self.isLink = isLink
         name = url.remote?.name ?? url.lastPathComponent
         self.isDirectory = isDirectory
         isRemote = url.scheme == RemoteLocation.scheme
     }
+
+    convenience init(_ item: Item) { self.init(url: item.url, isDirectory: item.isFolder, isLink: item.isLink) }
 
     var hasRead: Bool { loaded != nil }
 
@@ -593,7 +650,7 @@ final class FileNode: Identifiable {
         #else
         let found = Self.contents(of: url) ?? []
         #endif
-        let list = found.map { FileNode(url: $0.url, isDirectory: $0.isFolder) }
+        let list = found.map(FileNode.init)
         loaded = list
         return list
     }
@@ -607,13 +664,13 @@ final class FileNode: Identifiable {
     var readFolders: [FileNode] { loaded?.filter { $0.isDirectory && $0.hasRead } ?? [] }
 
     /// What was read in it.
-    var contents: Contents { loaded?.map { ($0.url, $0.isDirectory) } ?? [] }
+    var contents: Contents { loaded?.map { Item(url: $0.url, isFolder: $0.isDirectory, isLink: $0.isLink) } ?? [] }
 
     /// Takes over what is in it now. A folder that is still there stays as
     /// it is, with what was read in it.
     func update(_ found: Contents) {
         let folders = Dictionary((loaded ?? []).filter(\.isDirectory).map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
-        take(found.map { item in (item.isFolder ? folders[item.url] : nil) ?? FileNode(url: item.url, isDirectory: item.isFolder) })
+        take(found.map { item in (item.isFolder ? folders[item.url] : nil) ?? FileNode(item) })
     }
     enum Place {
         case found(FileNode)
@@ -639,19 +696,30 @@ final class FileNode: Identifiable {
     /// noise nobody edits by hand.
     nonisolated static let hidden: Set<String> = [".git", ".DS_Store", ".build", "node_modules", "DerivedData", ".svn", ".hg"]
 
-    typealias Contents = [(url: URL, isFolder: Bool)]
+    /// What reading its folder says of a file or a folder.
+    nonisolated struct Item: Equatable, Sendable {
+        let url: URL
+        let isFolder: Bool
+        var isLink = false
+    }
+
+    typealias Contents = [Item]
 
     /// What is in the folder at `url` on this Mac, in the tree's order. Nil
     /// if it can't be read.
     nonisolated static func contents(of url: URL) -> Contents? {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey]
         guard let items = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys) else { return nil }
         return items
             .filter { !hidden.contains($0.lastPathComponent) }
             .map { item in
                 let values = try? item.resourceValues(forKeys: Set(keys))
+                // (By name: standardizing it would ask the disk of the target.)
+                if values?.isSymbolicLink == true {
+                    return Item(url: url.appendingPathComponent(item.lastPathComponent, isDirectory: false), isFolder: false, isLink: true)
+                }
                 let dir = (values?.isDirectory ?? false) && !(values?.isPackage ?? false)
-                return (item.standardizedFileURL, dir)
+                return Item(url: item.standardizedFileURL, isFolder: dir)
             }
             .sorted { a, b in
                 if a.isFolder != b.isFolder { return a.isFolder }
@@ -756,6 +824,10 @@ struct FolderSidebar: View {
                 .onChange(of: session.find.scrollRequest) {
                     guard let url = session.cursor, session.find.belongs(to: tabs.window) else { return }
                     scrollToMatch(url, proxy)
+                }
+                // A link led to a folder of the tree.
+                .onChange(of: session.revealRequest) {
+                    if let url = session.cursor { scrollToMatch(url, proxy) }
                 }
                 // ⌘F with the last query goes to its match as the field
                 // comes in, while the list is still making room for it:
@@ -1020,16 +1092,23 @@ private struct SidebarList: View {
                 switch line {
                 case .row(let row):
                     let url = row.node.url, isFolder = row.node.isDirectory
+                    let link = row.node.isLink ? list.session.links.targets[url] : nil
                     FileRow(node: row.node, depth: row.depth, session: list.session, tabs: list.tabs,
                             isExpanded: isFolder && list.session.expanded.contains(url), isCurrent: url == list.currentFile,
                             hasCursor: list.showsKeyboard && url == list.session.cursor, isRenamed: url == list.renamed,
-                            mark: isFolder ? nil : list.marks[url], git: list.session.git?.mark(of: row.node))
+                            mark: isFolder ? nil : list.marks[url], git: list.session.git?.mark(of: row.node),
+                            link: link, linkWords: row.node.isLink ? words(for: link) : nil)
                 case .newFile(let depth):
                     NameRow(session: list.session, depth: depth)
                 case .state(let words, _, let depth):
                     RemoteNodeState(words: words, depth: depth)
                 }
             }
+        }
+
+        private func words(for link: SymbolicLink?) -> String {
+            let isRemote = list.session.remote != nil
+            return link?.words(from: list.session.links.root, home: isRemote ? "" : NSHomeDirectory()) ?? SymbolicLink.words
         }
     }
 }
@@ -1058,9 +1137,18 @@ private struct FileRow: View {
     /// with a letter at the end of a file's row and a ring at the end of a
     /// folder's.
     let git: GitStatus.Mark?
+    /// Of a symbolic link: where it leads, once that is known, and that in
+    /// words.
+    let link: SymbolicLink?
+    let linkWords: String?
     @State private var hovering = false
     @Environment(\.honeyAppearance) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduce
+
+    /// It leads to a folder, which is not in the tree here: the row has no chevron.
+    private var isFolderLink: Bool { link?.target == .folder }
+    private var isBroken: Bool { link?.isBroken == true }
+    private var badge: LinkBadge? { node.isLink ? .of(link) : nil }
 
     var body: some View {
         #if DEBUG || KIRI_SELFTEST
@@ -1071,7 +1159,7 @@ private struct FileRow: View {
             // Rename…: a field in the row's place (not in the button: a
             // click in the field is the field's).
             NameRow(session: session, depth: depth, icon: FileIcon.forFile(named: node.name),
-                    name: node.name, label: "Name of \(node.name)")
+                    isFolder: isFolderLink, badge: badge, name: node.name, label: "Name of \(node.name)")
         } else {
             row
         }
@@ -1103,15 +1191,26 @@ private struct FileRow: View {
                 .frame(width: 10)
                 // A folder is amber; a file has its kind's shape in its
                 // language's syntax color (`FileIcon`), from its name alone.
-                let icon = node.isDirectory ? nil : FileIcon.forFile(named: node.name)
+                let icon = node.isDirectory || isFolderLink ? nil : FileIcon.forFile(named: node.name)
+                let tint = icon == nil ? Color.honeyAccentInk : isBroken ? nil : icon?.tint.map { Color.honey($0.token) }
                 Image(systemName: icon?.symbol ?? "folder.fill")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(node.isDirectory ? Color.honeyAccentInk : icon?.tint.map { Color.honey($0.token) } ?? Color.honeyMuted)
+                    .foregroundStyle(tint ?? Color.honeyMuted)
                     .frame(width: 16)
+                    .linkBadge(badge)
+                    .background {
+                        // (Only a link's row has this: it asks where it leads
+                        // while it is on the screen.)
+                        if node.isLink {
+                            Color.clear
+                                .onAppear { session.links.appeared(node.url) }
+                                .onDisappear { session.links.disappeared(node.url) }
+                        }
+                    }
                 Text(node.name)
                     .font(mark?.preview == true ? .honeyOblique(.subheadline, weight: .bold)
                           : .honey(.subheadline, weight: isOpen ? .bold : .semibold))
-                    .foregroundStyle(ink ?? (isOpen ? Color.honeyFg : Color.honeyFg.opacity(0.85)))
+                    .foregroundStyle(isBroken ? Color.honeyMuted : ink ?? (isOpen ? Color.honeyFg : Color.honeyFg.opacity(0.85)))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
@@ -1154,20 +1253,20 @@ private struct FileRow: View {
         // A double-click keeps the file's tab. Beside the button, not in
         // its place: the first click shows the file at once.
         .simultaneousGesture(TapGesture(count: 2).onEnded { if !node.isDirectory { open(keep: true) } })
-        .modifier(KeepOpenAction(isFile: !node.isDirectory, keep: { open(keep: true) },
+        .modifier(KeepOpenAction(isFile: !node.isDirectory && !isFolderLink, keep: { open(keep: true) },
                                  toSide: { open(keep: true, toSide: true) }))
         .contextMenu {
-            SidebarMenuItems(groups: SidebarMenu.groups(for: node.isDirectory ? .folder(node.url) : .file(node.url),
+            SidebarMenuItems(groups: SidebarMenu.groups(for: node.isDirectory ? .folder(node.url) : isFolderLink ? .folderLink(node.url) : .file(node.url),
                                                         session: session, window: tabs.window))
         }
         .focusable(false) // the sidebar takes the keys, not each row
         .onHover { hovering = $0 }
-        .help((node.url.remote?.description ?? node.url.path) + (git.map { "\nGit: \($0.words(isFolder: node.isDirectory))" } ?? ""))
+        .help((node.url.remote?.description ?? node.url.path) + (linkWords.map { "\n" + $0 } ?? "") + (git.map { "\nGit: \($0.words(isFolder: node.isDirectory))" } ?? ""))
         // The tree in words, since SwiftUI has no outline to say
         // it is: a folder is open or closed, and a row inside one
         // says how deep it is.
-        .accessibilityLabel(node.isDirectory ? "\(node.name), folder" : node.name)
-        .accessibilityValue(Self.spokenState(folderExpanded: node.isDirectory ? isExpanded : nil, mark: mark, git: git, depth: depth))
+        .accessibilityLabel(node.isDirectory || isFolderLink ? "\(node.name), folder" : node.name)
+        .accessibilityValue(Self.spokenState(folderExpanded: node.isDirectory ? isExpanded : nil, mark: mark, git: git, link: linkWords, depth: depth))
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 
@@ -1190,9 +1289,10 @@ extension FileRow {
     /// What VoiceOver hears after a row's name: "expanded" or "collapsed"
     /// for a folder, "Open", "Open, edited" or "Preview" for a file in a
     /// tab, "modified" and so on for one that differs from the last commit,
-    /// and "level 2" and deeper for a row inside a folder.
-    static func spokenState(folderExpanded: Bool?, mark: WindowTabs.FileMark?, git: GitStatus.Mark?, depth: Int) -> String {
-        var parts: [String] = []
+    /// where a symbolic link leads, and "level 2" and deeper for a row inside
+    /// a folder.
+    static func spokenState(folderExpanded: Bool?, mark: WindowTabs.FileMark?, git: GitStatus.Mark?, link: String? = nil, depth: Int) -> String {
+        var parts = [link].compactMap { $0 }
         if let folderExpanded { parts.append(folderExpanded ? "expanded" : "collapsed") }
         if let mark { parts.append(mark.preview ? "Preview" : mark.edited ? "Open, edited" : "Open") }
         if let git { parts.append(git.words(isFolder: folderExpanded != nil)) }
@@ -1258,6 +1358,9 @@ private struct NameRow: View {
     let session: FolderSession
     let depth: Int
     var icon = FileIcon.document
+    /// A link to a folder.
+    var isFolder = false
+    var badge: LinkBadge?
     var name = ""
     var label = "Name of the new file"
 
@@ -1265,10 +1368,11 @@ private struct NameRow: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
                 Color.clear.frame(width: 10)
-                Image(systemName: icon.symbol)
+                Image(systemName: isFolder ? "folder.fill" : icon.symbol)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(icon.tint.map { Color.honey($0.token) } ?? Color.honeyMuted)
+                    .foregroundStyle(isFolder ? Color.honeyAccentInk : icon.tint.map { Color.honey($0.token) } ?? Color.honeyMuted)
                     .frame(width: 16)
+                    .linkBadge(badge)
                 NameField(session: session, name: name, label: label)
             }
             .padding(.leading, 6 + CGFloat(depth) * 14)

@@ -91,6 +91,14 @@ extension RemoteLocation {
     static var selfTestDelay: Duration?
     #endif
 
+    /// What one reading of a folder found.
+    nonisolated private struct Reading: Sendable {
+        var items: FileNode.Contents = []
+        var links: [URL: SymbolicLink] = [:]
+        /// Of the folder that the window shows: its path without links.
+        var root: String?
+    }
+
     /// Reads one folder of the tree. `then` runs once that is done, and gets
     /// why the folder could not be read, if it couldn't.
     func read(_ node: FileNode, then: ((Error?) -> Void)? = nil) {
@@ -99,7 +107,7 @@ extension RemoteLocation {
         waiting[node.url, default: []] += then.map { [$0] } ?? []
         guard !isRead else { return }
         node.isReading = true
-        let host = host, hidden = FileNode.hidden, session = session
+        let host = host, hidden = FileNode.hidden, session = session, isRoot = node === session.root
         #if DEBUG || KIRI_SELFTEST
         let delay = Self.selfTestDelay
         #endif
@@ -107,29 +115,41 @@ extension RemoteLocation {
             #if DEBUG || KIRI_SELFTEST
             if let delay { try? await Task.sleep(for: delay) }
             #endif
-            let result: Result<[(url: URL, isFolder: Bool)], Error>
+            let result: Result<Reading, Error>
             do {
                 let client = try await host.files()
                 let at = try await RemoteFiles.resolve(folder, on: client)
-                result = .success(try await client.list(at.path).filter { !hidden.contains($0.name) }.sorted(by: RemoteBrowser.order)
-                    .compactMap { entry in folder.child(entry.name).map { ($0.url, entry.attributes.kind == .folder) } })
+                var found = Reading()
+                for entry in try await client.list(at.path).filter({ !hidden.contains($0.name) }).sorted(by: RemoteBrowser.order) {
+                    guard let url = folder.child(entry.name)?.url else { continue }
+                    // (A link to a folder stays with the folders, and is none itself.)
+                    let isLink = entry.link != nil
+                    found.items.append(.init(url: url, isFolder: entry.attributes.kind == .folder && !isLink, isLink: isLink))
+                    if let link = entry.link { found.links[url] = link }
+                }
+                if isRoot { found.root = try? await client.realpath(at.path) }
+                result = .success(found)
             } catch { result = .failure(error) }
             OnMain.run { withExtendedLifetime(session) { self.finish(node, result) } }
         }
     }
 
-    private func finish(_ node: FileNode, _ result: Result<[(url: URL, isFolder: Bool)], Error>) {
+    private func finish(_ node: FileNode, _ result: Result<Reading, Error>) {
         node.isReading = false
         let isRoot = node === session.root
         var problem: Error?
         switch result {
-        case .success(let entries):
-            if isRoot { saysProblem = false }
+        case .success(let found):
+            if isRoot {
+                saysProblem = false
+                session.links.setRoot(found.root)
+            }
+            session.links.take(found.links)
             // (A folder that is still there keeps what it has read.)
             let old = Dictionary(node.children.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
-            node.take(entries.map { entry in
-                if let same = old[entry.url], same.isDirectory == entry.isFolder { return same }
-                return FileNode(url: entry.url, isDirectory: entry.isFolder)
+            node.take(found.items.map { item in
+                if let same = old[item.url], same.isDirectory == item.isFolder, same.isLink == item.isLink { return same }
+                return FileNode(item)
             })
             if isRoot, phase != .ready { phase = .ready }
         case .failure(let error):
@@ -182,7 +202,7 @@ extension RemoteLocation {
     /// Every file under the folder, for the palette and the sidebar's find
     /// (`FolderIndex`): with `find` on the host, or when that can't be had
     /// (or prints too much), over SFTP from the top.
-    nonisolated static func files(under folder: RemoteLocation, on host: RemoteHost) async throws -> (paths: [String], cut: Bool) {
+    nonisolated static func files(under folder: RemoteLocation, on host: RemoteHost) async throws -> RemoteScripts.Found {
         let client = try await host.files()
         let root = try await RemoteFiles.resolve(folder, on: client).path
         let skipped = FolderIndex.skippedFolders, skippedFiles = FolderIndex.skippedFiles, most = 8 << 20

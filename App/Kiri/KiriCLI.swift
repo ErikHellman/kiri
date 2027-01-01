@@ -136,10 +136,37 @@ enum KiriCLI {
     ///   - completion: called when every entry has been opened.
     static func open(_ request: Request, in window: NSWindow? = nil, then completion: (() -> Void)? = nil) {
         hasOpenedSomething = true
-        let opener = Opener(request)
-        opener.target = window
-        opener.completion = completion
-        opener.run()
+        followFolders(of: request, in: window) { request in
+            let opener = Opener(request)
+            opener.target = window
+            opener.completion = completion
+            opener.run()
+        }
+    }
+
+    /// The folders of `request` that are symbolic links, one after another:
+    /// each becomes the real folder, or goes if the person says no. (Before
+    /// anything opens, because a folder says where the files go. A folder
+    /// that a launch brings back opens as it was.)
+    private static func followFolders(of request: Request, in window: NSWindow?, from first: Int = 0, then: @escaping (Request) -> Void) {
+        let controller = NSDocumentController.shared as? KiriDocumentController
+        for index in request.entries.indices.dropFirst(first) {
+            guard case .folder(let url) = request.entries[index], url.isFileURL, SymbolicLinks.isLink(url),
+                  controller?.isLaunching(url) != true else { continue }
+            let front = window ?? DocumentWindow.front
+            let session = request.newWindow ? nil : front.flatMap(FolderSessions.session(for:))
+            SymbolicLinks.follow(url, in: session, on: front) { outcome in
+                var request = request
+                switch outcome {
+                case .folder(let folder, _): request.entries[index] = .folder(folder)
+                case .file(let file): request.entries[index] = .file(file, line: 0, column: 0)
+                case .stopped: request.entries.remove(at: index)
+                }
+                followFolders(of: request, in: window, from: outcome == .stopped ? index : index + 1, then: then)
+            }
+            return
+        }
+        then(request)
     }
 
     /// A request has arrived: one that launched Kiri opens what it asks
@@ -275,7 +302,26 @@ enum KiriCLI {
             continueAfterPlacement()
         }
 
+        /// What a symbolic link leads to. The link itself is never made into
+        /// a file, also when it is broken. On Cancel the next entry has its
+        /// turn, and at the end a `kiri -w` has one tab less to wait for.
+        private func openLink(_ url: URL, line: Int, column: Int) {
+            let window = filling ?? target ?? DocumentWindow.front
+            let session = standalone ? folder : window.flatMap(FolderSessions.session(for:))
+            let asks = (NSDocumentController.shared as? KiriDocumentController)?.isLaunching(url) != true
+            SymbolicLinks.follow(url, in: session, on: window, asks: asks) { outcome in
+                switch outcome {
+                case .file(let file) where !SymbolicLinks.isLink(file): self.openFile(file, line: line, column: column)
+                case .folder(let folder, _):
+                    self.queue.insert(.folder(folder), at: 0)
+                    self.run()
+                case .file, .stopped: self.run()
+                }
+            }
+        }
+
         private func openFile(_ url: URL, line: Int, column: Int) {
+            if SymbolicLinks.isLink(url) { return openLink(url, line: line, column: column) }
             let url = url.standardizedFileURL
             if !FileManager.default.fileExists(atPath: url.path) {
                 // Opens empty; NewFiles deletes it again if it's closed unsaved.

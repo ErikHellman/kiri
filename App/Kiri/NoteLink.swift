@@ -74,7 +74,9 @@ enum NoteLink {
         // (Off the main thread: a disk can be asleep, or on the network.)
         return await Task.detached(priority: .userInitiated) {
             let here = place.deletingLastPathComponent()
-            return names.lazy.map { here.appendingPathComponent($0).standardizedFileURL }.first(where: isFile)
+            let files = names.map { here.appendingPathComponent($0) }
+            // (A link that leads nowhere has its own message.)
+            return files.first(where: isFile)?.standardizedFileURL ?? files.first { SymbolicLink.isLink($0.path) && SymbolicLink(at: $0.path)?.isBroken == true }
         }.value
     }
 
@@ -97,10 +99,10 @@ enum NoteLink {
         guard file.remote != nil || Language.markdown.extensions.contains(file.pathExtension.lowercased()) else {
             return DocumentLink.open(file, from: window)
         }
-        NSDocumentController.shared.openDocument(withContentsOf: file, display: true) { document, wasOpen, error in
+        (NSDocumentController.shared as? KiriDocumentController)?.openDocument(withContentsOf: file, from: window) { document, wasOpen, error in
             MainActor.assumeIsolated {
                 if let error {
-                    _ = NSApp.presentError(error)
+                    if (error as? CocoaError)?.code != .userCancelled { _ = NSApp.presentError(error) }
                     return
                 }
                 guard let document = document as? KiriDocument else { return }

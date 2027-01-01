@@ -45,7 +45,8 @@ cd KiriKit && swift test
 | Find in the sidebar | `SidebarSearchTests` |
 | Folder changes from outside Kiri | `FolderChangesTests` |
 | Kept open folders of the sidebar | `ExpandedFoldersTests` |
-| File icons | `FileIconTests` |
+| File icons, and the badge of a link | `FileIconTests` |
+| Symbolic links: the rule, the texts of the question, names with control characters | `SymbolicLinkTests` |
 | Large files: index and search | `LargeFileTests` |
 | Large files: scrolling through wrapped lines | `LineScrollTests` |
 | File kinds and archives | `MediaTests` |
@@ -151,6 +152,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriAppMovedTest`](#-kiriappmovedtest) | The app is moved away while it runs. Needs a copy of the app in the temporary folder |
 | [`-KiriMarkdownTest`](#-kirimarkdowntest) | Markdown preview. Needs a special Markdown file |
 | [`-KiriNoteLinkTest`](#-kirinotelinktest) | Links to notes in the Markdown preview |
+| [`-KiriLinksTest`](#-kirilinkstest) | Symbolic links |
 | [`-KiriHTMLTest`](#-kirihtmltest) | HTML preview |
 | [`-KiriPrintTest`](#-kiriprinttest) | Print… |
 | [`-KiriTableTest`](#-kiritabletest) | CSV files as a table |
@@ -586,6 +588,19 @@ The test makes a folder of notes in the temporary folder and clicks links in the
 - **A file without a folder:** a link opens the note beside the file, on its preview and in the same window. A link to a heading opens the note there, also if the note is already open. A heading of the same file scrolls the page. A note in another folder is not found, and the message shows. A PDF asks first.
 - **A folder window:** nothing reads the files of the folder before the first click. A click finds a note in a subfolder, and a link there leads back. A link cannot leave the folder. The message shows for a missing note. A note that was made a moment ago is found.
 
+### `-KiriLinksTest`
+
+The test makes a folder with links in the temporary folder. A hook (`SymbolicLinks.askedForTests`) answers the questions, and one part shows the real sheet.
+
+- **In the folder:** a link opens the real file without a question. A link to a folder opens the tree down to it.
+- **Outside the folder:** Kiri asks once, also for a double-click. Cancel opens nothing. Open opens the path that the question showed. A file that is open already gets no question.
+- **Broken links and loops:** a message, and no new file.
+- **All the other ways in:** the palette, the document controller, `kiri`, `kiri --wait` (also with Cancel and a broken link), a drop, links in a preview, and Open in New Window.
+- **The link itself:** a save keeps it, and a rename does not move the real file.
+- **The sheet:** its buttons and their keys. A test launch stays in the background, where a window gets no Return. Thus the test clicks the default button.
+
+For a picture, use `-KiriLinksShow sidebar|file|folder|broken|palette`. It makes sample files, shows the state and prints `SHOW <window> <sheet>`, the numbers of its windows. It deletes the files when it quits.
+
 ### `-KiriHTMLTest`
 
 The test makes a small site in the temporary folder. A server in the test, on `127.0.0.1`, takes the place of the internet and counts the connections.
@@ -807,6 +822,7 @@ scripts/test-remote.sh <path of Kiri.app> folder   # one stage
 | `panel` | Open Remote: hosts, folders, typing a path, recent places |
 | `cli` | Requests of `kiri host:/path` |
 | `folder` | The sidebar: reading, create, rename, find, the palette, a lost connection. The answer to the notice of a Markdown preview belongs to one file. The state of a folder on the screen: "Reading…", the reason of a failure, and its rows |
+| `links` | Symbolic links in a folder on the host: the badge, in the folder, out of it with Open and Cancel, a broken link, a link to a folder, a save, and links by name |
 | `folder-restore` | A restored folder window does not connect by itself. Then its subfolders open again: at most 8 reads at a time, a refused and a deleted subfolder, a lost connection, Cancel, and the setting Reopen subfolders off |
 | `sudo` | Open and save with sudo, a wrong password, Cancel |
 | `log` | The last 10 MB, new lines, rotation, Load Whole File, Follow File, a lost connection, the private copy |

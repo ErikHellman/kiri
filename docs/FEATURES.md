@@ -120,6 +120,17 @@ Open a folder with `kiri <folder>` or File ▸ Open Folder…. Its files show in
 - The context menu has Open in New Window, Reveal in Finder, Copy Path and Copy Relative Path. A file also has Open to the Side and Rename…. A folder and the empty area have New File….
 - You type a new name in the row itself. Return accepts the name and Escape cancels. Kiri refuses a name that exists. The tab of a renamed file changes with it.
 
+**Symbolic links**
+
+- An arrow on the icon marks a symbolic link. The help tag of the row says where the link goes. A broken link has a red cross, and its name is gray.
+- Kiri opens the real file. The tab has the name of that file, a save keeps the link, and a file never has two tabs.
+- If the real file is in the open folder or in a subfolder, it opens immediately. If it is in any other place, Kiri shows its full path and asks first. If the file is already open, Kiri selects its tab and does not ask.
+- A link to a folder in the open folder shows that folder in the sidebar. For a folder in any other place, Kiri asks, and then opens it in a new window.
+- For a broken link, and for links that go in a circle, Kiri shows a message.
+- The same rule applies to the command palette, Open…, a drop, links in a preview and the `kiri` command. Without an open folder, the folder of the link counts. For example, `kiri ~/.zshrc` asks if the real file is in `~/dotfiles`.
+- Kiri does not ask if only a folder above the file is a link, as in `/tmp`.
+- Rename…, Copy Path and Reveal in Finder act on the link itself.
+
 **Keyboard**
 
 - If you open a folder together with a file, the keyboard is in the editor. If you open only a folder, the keyboard is in the sidebar.
@@ -178,6 +189,7 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 
 - The sidebar works as for a folder on your Mac: the preview tab, find, New File… and Rename…. Reveal in Finder is not available.
 - ⌘K finds the files of the folder by name.
+- [Symbolic links](#folder-sidebar) have the same badge and the same rule as on your Mac. The host says where a link goes.
 - After a restart, a folder window comes back without a connection. When you select Connect, the folder shows, and then the subfolders that were open open again.
 - If the host refuses to show a subfolder, that subfolder stays closed. Open it to see the reason. If the connection is lost or you cancel the sign-in, the subfolders open after the next successful connection.
 - Kiri does not see changes on the host immediately. It reads the open folders again when you return to Kiri, or with the button at the top of the sidebar. If you use the button and the host is not available, a message tells you why, and the rows stay.

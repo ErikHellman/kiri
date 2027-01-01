@@ -519,7 +519,8 @@ enum FileDrop {
     /// The files and folders a drag carries.
     static func urls(_ pasteboard: NSPasteboard) -> [URL] {
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
-        return (urls ?? []).map(\.standardizedFileURL)
+        // (A link stays as it was given: standardizing it asks the disk of its target.)
+        return (urls ?? []).map { SymbolicLink.isLink($0.path) ? $0 : $0.standardizedFileURL }
     }
 
     /// What dropping would do: a copy (the pointer shows the green plus)
@@ -539,8 +540,8 @@ enum FileDrop {
         // Once the drag is over: opening shows windows, and may ask.
         DispatchQueue.main.async {
             var isDirectory: ObjCBool = false
-            if let side, let first = urls.first(where: { FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDirectory)
-                                                         && !isDirectory.boolValue }) {
+            if let side, let first = urls.first(where: { SymbolicLinks.isLink($0)
+                || FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDirectory) && !isDirectory.boolValue }) {
                 SidebarOpen.open(first, keep: true, from: window, keyboard: .editor, toSide: .drag, side: side)
                 let rest = urls.filter { $0 != first }
                 if !rest.isEmpty { open(rest, in: window) }
@@ -552,10 +553,11 @@ enum FileDrop {
     }
 
     /// Opens `urls` as dropped on `window`: the files as its tabs, then
-    /// each folder in a window of its own.
+    /// each folder in a window of its own. (What a symbolic link leads to is
+    /// found when its turn comes: it goes with the files.)
     static func open(_ urls: [URL], in window: NSWindow) {
         var isDirectory: ObjCBool = false
-        let folders = urls.filter { FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDirectory) && isDirectory.boolValue }
+        let folders = urls.filter { !SymbolicLinks.isLink($0) && FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDirectory) && isDirectory.boolValue }
         let files = urls.filter { !folders.contains($0) }
         var requests = folders.map { (KiriCLI.Request(entries: [.folder($0)]), nil as NSWindow?) }
         if !files.isEmpty {

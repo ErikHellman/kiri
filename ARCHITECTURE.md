@@ -126,7 +126,7 @@ Rules for dependencies:
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff), `GitState` (branch and uncommitted changes), `GitStatus` (parser, the mark of each file and folder), `GitFilters` (the programs that a repository names) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `ScrollPlace` (a place in a text and in its preview), `LineScroll` (scrolling through wrapped lines in the viewer for large files), `SidebarLayout`, `TextZoomScale`, `StatusText`, `TitleBarAction` (what a double-click on a title bar does), `PrintLayout` (the place of a page on paper, and the rows of a printed text) |
-| Folder and position | `FolderChanges`, `FolderChangeSet`, `RecentList`, `ExpandedFolders`, `FilePosition` (the selection, the scroll and the text direction of a file), `FileIcon` |
+| Folder and position | `FolderChanges`, `FolderChangeSet`, `RecentList`, `ExpandedFolders`, `FilePosition` (the selection, the scroll and the text direction of a file), `FileIcon` and `LinkBadge`, `SymbolicLink` (where a link goes), `LinkNotice` (the question about it) |
 | Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes`, `DefaultAppFiles` (the files that Kiri can become the default app for, and the apps for Undo) |
 | Resources | `ResourceBundle` (the resource bundle of a module, or nil when the app is gone from its place) |
 | Honey design system | `Honey` (tokens), `HoneyThemes` (generated), `HoneyUI`, `HoneyGlass`, `HoneyComponents`, `StyleGallery`, `Fonts/` |
@@ -269,6 +269,30 @@ flowchart TD
     TF -- text --> Ed["Editor"]
     TF -- "binary file" --> Hex["HexViewer"]
 ```
+
+### Symbolic links
+
+`NSDocument` cannot open a symbolic link, and a save would replace it. Thus Kiri follows a link first and opens the real file. `KiriDocument.fileURL` is never a link that the user opened.
+
+- **The rule** is in KiriKit (`SymbolicLink`). It compares the real paths of the target and of the open folder, by path components.
+
+  | Target | What Kiri does |
+  |---|---|
+  | In the open folder | Opens it |
+  | Open in a tab already | Selects the tab |
+  | In any other place | Asks (`LinkNotice`), then opens the path that the question showed. It does not follow the link again |
+  | A folder in the open folder | Shows it in the tree (`FolderSession.reveal`) |
+  | A folder in any other place | Asks, then opens a folder window |
+  | Missing, or a loop | Shows a message. `kiri` makes no file there |
+
+- **One function** does this for all places: `SymbolicLinks.follow`. The sidebar, the palette, `KiriCLI`, drops, `NoteLink` and `DocumentLink` use it. `KiriDocumentController.openDocument` also uses it, so that no other way in can reach the error of AppKit.
+- Without an open folder, the folder of the link counts. Only the last part of a path counts as a link: `/tmp/a.txt` gives no question.
+- The launch never asks. Files that the `kiri` script made keep their own checks.
+- **Use `SymbolicLink.isLink` (`lstat`) before `standardizedFileURL`.** `standardizedFileURL` can ask the disk for the target.
+- **The badge:** the read of a folder says which rows are links. `FolderLinks` finds where a link goes only for the rows on the screen, off the main thread. It asks again after a change on disk and when Kiri becomes active. A new answer draws only that row.
+- **On a host:** SFTP says which entries are links, and the host says where they go (`SFTPClient.link`). `RemoteFile` and `RemoteTree` apply the same rule. The location of the document becomes the real path.
+
+### Reading a file
 
 - `KiriDocument` reads files of this Mac on the main thread. A text of 250 MB takes about 2 seconds.
 - `KiriDocument.openLargeFile` decides how a file of 50 MB or more opens. It asks, with these exceptions:
@@ -958,6 +982,7 @@ flowchart LR
   - `FolderSession` goes through the folders that the tree has read, and not through the changes. It reads the changed ones that show off the main thread. A closed one forgets its content and reads it when it opens.
   - The rows are made again only if the content of a folder is different.
 - A click on a link to a note uses the index too (`NoteLink`).
+- For symbolic links, see [section 5](#symbolic-links). `FolderLinks` belongs to the session, and the list of rows does not use it.
 - The palette and the find of the sidebar also refresh the index when they open. The old index stays in use until the new one is ready.
 - `SidebarMenu` has the context menu, New File and Rename.
 - `FolderExpansion` opens the subfolders again that were open the last time, and saves the ones that are open. Each session has one. `ExpandedFolderStore` (KiriKit) keeps the paths.
@@ -1103,6 +1128,8 @@ The app targets use Swift 6 with the main actor as the default isolation. Code t
 | Requests of Ask AI | `URLSession`, or the task of `KiriAI` | Parts of the text on the main actor. A cancelled task gives no result |
 | Keychain | Queue `se.hellsoft.kiri.keychain` | `OnMain.run` |
 | Folder index | Background task | Paths for the palette and for find |
+| Where a symbolic link goes, when it opens | Queue `se.hellsoft.kiri.links` | The real file, or the question. A request for a closed window is not used |
+| Where the links of the sidebar go | Operation queue of `FolderLinks`, 4 at a time | The badge of a row |
 | Saved open subfolders on this Mac: the list and their content | `@concurrent` functions | One change of the tree |
 | Pictures | Decoded off the main thread | An image for the viewer |
 | The check of a document of Office or iWork, and the search for missing parts | `@concurrent` functions | The problem or the notice, or none. The task is canceled when the tab closes |
@@ -1155,6 +1182,7 @@ Kiri opens files that the user did not write. Treat their content as untrusted.
 | Files that an HTML page asks for | `HTMLPageFiles` serves only the types in `HTMLPage.type(of:)`, up to 64 MB. A file outside the folder needs the user's permission. A document without a folder gets no files |
 | Mails | The same page and rules as the Markdown preview. The scripts, forms and frames of a mail are removed. Pictures from the internet wait for the user |
 | Programs, fonts, certificates and other files that Kiri reads itself | The readers check each offset, size and count, and have limits. The unit tests give them damaged files. A program never runs. Fonts go to CoreText, which is part of macOS |
+| Symbolic links | A link that leads out of the open folder asks first, with the full path of the real file. Kiri opens exactly that path. The question shows control characters and direction marks as `�` |
 | Links in a preview | A link that opens another app, or a program, asks first (`DocumentLink`). A link to a note (`[[Note]]`) finds only files beside the document and in the folder of the window. If the file is not Markdown, the rules of `DocumentLink` apply |
 | PDFs | Kiri never changes a signed, encrypted or restricted PDF. It writes no user name into an annotation. A web link opens in the browser. A link to a file or an app asks first. Scripts, forms to send, programs and print commands of the PDF never run. Kiri respects the permissions to copy and to print. It never stores a password |
 | Documents of Office and iWork | Quick Look draws them, and macOS decides what it loads. In tests it loaded no picture and no template from the network. A web link opens in the browser without a question. Links to files, to mail and to other apps did nothing. Kiri opens the web links that its listener sees (`http` and `https` only, and only after a real click). Kiri does not see other links before they open, because the public API has no call for it. An iWork file from before 2013 shows a PDF in another process: `DocumentShield` takes all clicks on it. Kiri does not get the password |
@@ -1322,6 +1350,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change or add a formatter | `KiriKit/Sources/KiriKit/Format/`, `EditorFormat.swift` |
 | Change the Markdown page | `KiriMarkdown/MarkdownHTML.swift`, `KiriMarkdown/Page/` |
 | Change where a double-click in the Markdown preview goes | `KiriMarkdown/MarkdownPlace.swift`, `KiriMarkdown/Page/preview.js`, `MarkdownPreview.swift` |
+| Change how symbolic links open, or their badge | `SymbolicLink.swift`, `SymbolicLinks.swift`, `FolderLinks.swift`, `LinkBadgeView.swift`, `RemoteFile.swift` |
 | Change the links to notes | `KiriMarkdown/WikiLink.swift`, `NoteLink.swift` |
 | Change the preview of HTML files | `HTMLPreview.swift`, `KiriMarkdown/HTMLPage.swift`, `KiriMarkdown/HTMLScripts.swift`, `KiriMarkdown/Page/html.js` |
 | Change what prints, and how | `Printing.swift`, `TextPrintView.swift`, `SheetPrintView.swift`, `PrintLayout.swift`, the `@media print` rules of `KiriMarkdown/Page/preview.css` |

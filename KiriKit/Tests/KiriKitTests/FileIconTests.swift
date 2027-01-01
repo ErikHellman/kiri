@@ -51,4 +51,26 @@ struct FileIconTests {
             }
         }
     }
+
+    /// The badge of a symbolic link is a graphic too: the round on the fills
+    /// of a row, and the symbol on the round.
+    @Test(arguments: Honey.Theme.all) func theBadgeOfALinkShowsOnEveryRow(_ theme: Honey.Theme) {
+        for m in HoneyContrastTests.modes {
+            func contrast(_ a: Honey.Token, _ b: Honey.Token) -> Double {
+                Honey.contrast(theme[a].value(dark: m.dark, highContrast: m.hc), theme[b].value(dark: m.dark, highContrast: m.hc))
+            }
+            for badge in [LinkBadge.link, .broken] {
+                for bg in [Honey.surface2, Honey.canvas, Honey.surface, Honey.accentSoft] {
+                    #expect(contrast(badge.fill, bg) >= 3, "\(theme.id) \(badge.symbol) on \(bg.name) in \(m): \(contrast(badge.fill, bg))")
+                }
+                #expect(contrast(badge.ink, badge.fill) >= 4.5, "\(theme.id) \(badge.symbol) in \(m): \(contrast(badge.ink, badge.fill))")
+            }
+        }
+        #expect(LinkBadge.link.symbol != LinkBadge.broken.symbol)
+    }
+
+    @Test func aBrokenLinkHasTheOtherBadge() {
+        #expect(LinkBadge.of(nil) == .link && LinkBadge.of(SymbolicLink(path: "/a", target: .folder)) == .link)
+        #expect(LinkBadge.of(SymbolicLink(path: "/a", target: .missing)) == .broken && LinkBadge.of(SymbolicLink(path: "/a", target: .loop)) == .broken)
+    }
 }

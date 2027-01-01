@@ -34,6 +34,7 @@ The articles of the help in Kiri (Help ▸ Kiri Help). This list gives the secti
 - [Look through files with one tab](preview-tab.md)
 - [Find a file in a folder by its name](find-file.md)
 - [Make and rename files](manage-files.md)
+- [Open symbolic links](symbolic-links.md)
 
 ## Write and edit
 

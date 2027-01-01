@@ -36,6 +36,8 @@ struct PaletteRow: Equatable, Identifiable {
     var detailMarks: [Range<Int>] = []
     /// A command's key.
     var shortcut: KeyboardShortcut?
+    /// The file is a symbolic link: its icon has the badge.
+    var link: LinkBadge?
     /// The language in force, checked at the trailing edge (the language
     /// picker).
     var isCurrent = false
@@ -77,6 +79,7 @@ struct PaletteRow: Equatable, Identifiable {
         case .language: if isCurrent { parts.append("current") }
         case .remoteText(let text): parts.append(text.hasSuffix(":~/") ? "host" : "folder")
         }
+        if let link { parts.append(link == .broken ? "broken symbolic link" : "symbolic link") }
         if !detail.isEmpty, shortcut == nil { parts.append(detail) }
         if let shortcut { parts.append(shortcut.spoken) }
         return parts.joined(separator: ", ")
@@ -85,7 +88,7 @@ struct PaletteRow: Equatable, Identifiable {
     /// A row for a file or a tab at `path` (as it is matched and shown:
     /// from the folder, or from the home folder): the name is the title
     /// and the folders the detail, each with its share of the marks.
-    static func file(_ action: Action, path: String, marks: [Range<Int>] = [], tab: Bool = false) -> PaletteRow {
+    static func file(_ action: Action, path: String, marks: [Range<Int>] = [], tab: Bool = false, link: LinkBadge? = nil) -> PaletteRow {
         var isFolder: Bool { if case .folder = action { true } else { false } }
         let units = path.utf16
         let nameStart = (units.lastIndex(of: 0x2F).map { units.distance(from: units.startIndex, to: $0) + 1 }) ?? 0
@@ -94,10 +97,10 @@ struct PaletteRow: Equatable, Identifiable {
         let match = FuzzyMatch(score: 0, ranges: marks)
         let icon = FileIcon.forFile(named: name)
         let plain = tab || isFolder
-        return PaletteRow(action: action, symbol: tab ? "rectangle.stack" : isFolder ? "folder" : icon.symbol, tint: plain ? nil : icon.tint,
+        return PaletteRow(action: action, symbol: tab ? "rectangle.stack" : isFolder ? "folder" : icon.symbol, tint: plain || link == .broken ? nil : icon.tint,
                           title: name,
                           titleMarks: match.ranges(in: nameStart..<units.count), detail: folder,
-                          detailMarks: nameStart > 1 ? match.ranges(in: 0..<(nameStart - 1)) : [])
+                          detailMarks: nameStart > 1 ? match.ranges(in: 0..<(nameStart - 1)) : [], link: link)
     }
 }
 
@@ -838,7 +841,8 @@ struct PaletteRow: Equatable, Identifiable {
                     for entry in fuzzy.rank(folder.candidates, limit: limit + listed.count) ?? [] where entry.index < paths.count {
                         let url = folder.url(for: paths[entry.index])
                         guard listed.insert(url).inserted else { continue }
-                        ranked.append((entry.match.score, 1, .file(.file(url), path: paths[entry.index], marks: entry.match.ranges)))
+                        ranked.append((entry.match.score, 1, .file(.file(url), path: paths[entry.index], marks: entry.match.ranges,
+                                                                       link: folder.badge(of: paths[entry.index]))))
                     }
                 }
                 for entry in fuzzy.rank(recentCandidates, limit: limit) ?? [] {

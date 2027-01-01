@@ -272,6 +272,19 @@ final class KiriDocumentController: NSDocumentController {
 
     override func reopenDocument(for urlOrNil: URL?, withContentsOf contentsURL: URL, display displayDocument: Bool,
                                  completionHandler: @escaping (NSDocument?, Bool, (any Error)?) -> Void) {
+        if let urlOrNil, SymbolicLinks.isLink(urlOrNil) {
+            // (A link has taken the place of the file that was open.) It
+            // opens what it leads to, as ever, and a launch asks nothing.
+            SymbolicLinks.follow(urlOrNil, in: nil, on: nil, asks: false) { outcome in
+                if case .file(let file) = outcome, !SymbolicLinks.isLink(file) {
+                    self.reopenDocument(for: file, withContentsOf: contentsURL == urlOrNil ? file : contentsURL, display: displayDocument,
+                                        completionHandler: completionHandler)
+                } else {
+                    completionHandler(nil, false, CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: urlOrNil.path]))
+                }
+            }
+            return
+        }
         let url = contentsURL.standardizedFileURL
         let added = reopening.insert(url).inserted
         super.reopenDocument(for: urlOrNil, withContentsOf: contentsURL, display: displayDocument) { document, alreadyOpen, error in
@@ -382,6 +395,13 @@ final class KiriDocumentController: NSDocumentController {
             openRemote(location, display: displayDocument, completionHandler: completionHandler)
             return
         }
+        // A link that AppKit, or anything that opens a file by its name, asks
+        // for. macOS opens none itself ("cannot open files in the “symbolic
+        // link” format").
+        if url.isFileURL, SymbolicLinks.isLink(url) {
+            openLink(url, display: displayDocument, from: DocumentWindow.front, completionHandler: completionHandler)
+            return
+        }
         // A recent folder (Open Recent, the Dock's menu) opens as Open
         // Folder… does: in a window of its own, with its sidebar.
         if displayDocument, Self.isFolder(url) {
@@ -402,6 +422,44 @@ final class KiriDocumentController: NSDocumentController {
         }
     }
 
+    /// Opens a file that something in `window` leads to: a link in its text.
+    /// The folder of that window is the one that a symbolic link may lead
+    /// into without a question.
+    func openDocument(withContentsOf url: URL, from window: NSWindow?,
+                      completionHandler: @escaping (NSDocument?, Bool, (any Error)?) -> Void) {
+        if url.isFileURL, SymbolicLinks.isLink(url) {
+            openLink(url, display: true, from: window, completionHandler: completionHandler)
+        } else {
+            openDocument(withContentsOf: url, display: true, completionHandler: completionHandler)
+        }
+    }
+
+    /// Opens what the symbolic link at `url` leads to. A no to the question,
+    /// and a link that leads nowhere, is `userCancelled`: the person has
+    /// been told.
+    private func openLink(_ url: URL, display: Bool, from window: NSWindow?,
+                          completionHandler: @escaping (NSDocument?, Bool, (any Error)?) -> Void) {
+        let isBack = launching.contains(url.standardizedFileURL)
+        SymbolicLinks.follow(url, in: window.flatMap(FolderSessions.session(for:)), on: window, asks: !isBack) { outcome in
+            switch outcome {
+            case .file(let file) where !SymbolicLinks.isLink(file):
+                if isBack { self.reopensQuietly(file) }
+                self.openDocument(withContentsOf: file, display: display) { document, alreadyOpen, error in
+                    if isBack { MainActor.assumeIsolated { self.reopened(file) } }
+                    completionHandler(document, alreadyOpen, error)
+                }
+            case .folder(let folder, let isInside):
+                SymbolicLinks.open(folder: folder, isInside: isInside, from: window)
+                completionHandler(nil, false, nil)
+            case .file, .stopped:
+                completionHandler(nil, false, CocoaError(.userCancelled))
+            }
+        }
+    }
+
+    /// What `LastOpened` brings back at launch.
+    func isLaunching(_ url: URL) -> Bool { !launching.isEmpty && launching.contains(url.standardizedFileURL) }
+
     /// A file on a host: its tab is there at once, and the file comes into
     /// it. (One that a launch reopens waits until it is asked for.)
     private func openRemote(_ location: RemoteLocation, display: Bool, completionHandler: (NSDocument?, Bool, (any Error)?) -> Void) {
@@ -416,6 +474,7 @@ final class KiriDocumentController: NSDocumentController {
         }
         let document = KiriDocument(remote: location)
         let waits = launching.contains(url)
+        document.remote?.asksAboutLink = !waits
         if display {
             addDocument(document)
             document.makeWindowControllers()

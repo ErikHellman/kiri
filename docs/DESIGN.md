@@ -342,6 +342,16 @@ A folder window shows its tree in a `chrome` glass panel beside the editor (`Fol
 - Plain text and unknown files have `doc.text` in `fg-muted`. No file is amber. The language comes only from the file name.
 - `FileIconTests` checks that each color has a contrast of 3:1 on `surface-2`, `canvas`, `surface` and `accent-soft`, in all themes and modes.
 
+**Symbolic links** (`LinkBadge`, `View.linkBadge`)
+
+- The icon keeps the shape and the color of its file type. The name of the link gives the type.
+- **The badge** is a 9 pt circle at the bottom left of the icon: `fg`, with a curved arrow in `surface`. A gap of 1 pt is cut out of the icon around it. Thus the badge is clear on each fill of a row.
+- **A broken link** has a `danger` badge with a cross. Its icon and its name are `fg-muted`.
+- **A link to a folder** has the folder icon with the badge, and no chevron.
+- The same badge shows in the command palette and in Open Remote.
+- The help tag shows the path, and then "Symbolic link to AGENTS.md" or "Broken symbolic link to …". The target is relative in the folder, and has `~` in other places. VoiceOver reads the same words.
+- `FileIconTests` checks a contrast of 3:1 for the badge and for its symbol, in all themes and modes.
+
 **What a row shows**
 
 | State | Look |
@@ -375,6 +385,7 @@ The marks come from the items of the tab strip (`WindowTabs.openFiles`), so they
 
 - **File:** Open to the Side, Open in New Window; Reveal in Finder, Copy Path, Copy Relative Path; Rename….
 - **Folder:** New File…; Open in New Window; Reveal in Finder, Copy Path, Copy Relative Path.
+- **Link to a folder:** the items of a folder without New File…, and Rename….
 - **Header and empty area** (the folder of the window): New File…; Reveal in Finder, Copy Path.
 - Rename… and New File… are off in a folder that is not writable. There is no Move to Trash.
 - Open in New Window gives a file its own window without a sidebar. If a tab shows the file, the tab moves. A folder gets a folder window.
@@ -559,6 +570,15 @@ They never move the text down. The editor scrolls so that the target is in the f
   - The arrows show the language in the document. Return keeps it. Escape restores the previous one. ⌘K changes the panel into the palette.
 - **Open Remote** (⌥⌘O) is the same panel with a `network` icon. It lists hosts and recent places, and then the folders and files of the host. The first row of a folder is "Open this folder". Return on a host or a folder goes into it, and the panel stays open.
 - **Previews:** the arrows show a theme, an appearance or a language in the app while its row is selected. The first result shows nothing until an arrow is pressed, so that typing "gr" does not turn the windows Graphite. Themes and appearances show in all windows with the crossfade. A language shows after 120 ms. Only Return writes the setting. If the palette closes in another way, or its window goes to the back, the previous choice returns.
+
+### The question for a symbolic link
+
+Kiri asks before it opens a link that leads out of the folder (`SymbolicLinks.alert`). It is a system alert, as a sheet on the window.
+
+- **The title** names the real file: Open “shared-notes.md” from outside this folder? The text names the link and the folder.
+- **The box** (`LinkTargetBox`) shows what opens: the icon of the file, its name in bold, and the full path below it in the monospaced font. It is `surface` with a `line` hairline, the `control` radius (12 pt) and a width of 348 pt. The path wraps, and the user can select it. A long path scrolls above 120 pt.
+- **The buttons** are Open (Return) and Cancel (Escape). The message for a broken link has the same box and only OK.
+- Control characters and direction marks in a name or a path show as `�`, so they do not change how the question reads.
 
 ### Files on a host
 

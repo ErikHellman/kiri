@@ -250,7 +250,7 @@ final class FolderExpansion {
                 continue
             }
             guard let contents else { refused.insert(path); continue }
-            node.take(contents.map { FileNode(url: $0.url, isDirectory: $0.isFolder) })
+            node.take(contents.map(FileNode.init))
             pending.remove(path)
             open.insert(path)
             new.insert(node.url)

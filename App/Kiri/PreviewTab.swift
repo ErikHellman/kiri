@@ -80,8 +80,64 @@ enum SidebarOpen {
     ///   own (never the preview tab), and the keyboard goes with it.
     /// - Parameter done: called with the window the file shows in, or nil
     ///   when it could not be opened or another file was asked for first.
+    ///
+    /// A symbolic link opens what it leads to (`SymbolicLinks`): the real
+    /// file, or the folder.
     static func open(_ url: URL, keep: Bool, from window: NSWindow, keyboard: Keyboard = .stays, toSide: SplitSource? = nil,
                      side: SplitLayout.Side? = nil, then done: ((NSWindow?) -> Void)? = nil) {
+        // (Before anything else asks the disk about it: that would be the
+        // disk of the target.)
+        guard SymbolicLinks.isLink(url, in: window) else {
+            link = nil
+            openFile(url, keep: keep, from: window, keyboard: keyboard, toSide: toSide, side: side, then: done)
+            return
+        }
+        link = url
+        let session = FolderSessions.session(for: window)
+        var keeps = keep
+        let second = keep ? nil : SecondClick(in: window) { keeps = true }
+        SymbolicLinks.follow(url, in: session, on: window, isWanted: { link == url }) { outcome in
+            second?.end()
+            session?.links.refresh()
+            switch outcome {
+            case .file(let file):
+                openFile(file, keep: keeps, from: window, keyboard: keyboard, toSide: toSide, side: side, then: done)
+            case .folder(let folder, let isInside):
+                SymbolicLinks.open(folder: folder, isInside: isInside, from: window)
+                done?(nil)
+            case .stopped:
+                done?(nil)
+            }
+        }
+    }
+
+    /// The link that was asked for last, unless a file was after it.
+    private static var link: URL?
+
+    /// The second click of a double-click on a link, which keeps the file's
+    /// tab, can come when the question is up already: the row doesn't get
+    /// it then, and no button of the question may.
+    private final class SecondClick {
+        private var monitor: Any?
+
+        init(in window: NSWindow, then: @escaping () -> Void) {
+            let first = ProcessInfo.processInfo.systemUptime
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak window] event in
+                guard event.clickCount == 2, event.timestamp - first < NSEvent.doubleClickInterval, let window,
+                      event.window === window || event.window === window.attachedSheet else { return event }
+                then()
+                return window.attachedSheet == nil ? event : nil
+            }
+        }
+
+        func end() {
+            monitor.map(NSEvent.removeMonitor)
+            monitor = nil
+        }
+    }
+
+    private static func openFile(_ url: URL, keep: Bool, from window: NSWindow, keyboard: Keyboard, toSide: SplitSource?,
+                                 side: SplitLayout.Side?, then done: ((NSWindow?) -> Void)?) {
         let url = url.standardizedFileURL
         request += 1
         requested = url
@@ -135,7 +191,7 @@ enum SidebarOpen {
             MainActor.assumeIsolated {
                 if let error {
                     recents?.forgetGlance(at: url)
-                    _ = NSApp.presentError(error)
+                    if (error as? CocoaError)?.code != .userCancelled { _ = NSApp.presentError(error) }
                     done?(nil)
                     return
                 }

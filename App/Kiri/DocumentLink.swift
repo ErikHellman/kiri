@@ -16,6 +16,7 @@ enum DocumentLink {
         case .web:
             launch(url)
         case .file(let file):
+            if SymbolicLinks.isLink(file) { return openSymbolicLink(file, link: url, from: window, asksForFiles: asksForFiles) }
             var isFolder: ObjCBool = false
             guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) else {
                 #if DEBUG || KIRI_SELFTEST
@@ -24,9 +25,7 @@ enum DocumentLink {
                 NSSound.beep()
                 return
             }
-            let type = UTType(filenameExtension: file.pathExtension)
-            let isText = type.map { $0.conforms(to: .text) || $0.conforms(to: .kiriMarkdown) } ?? false
-            if !isFolder.boolValue, isText || asksForFiles && type == .pdf {
+            if !isFolder.boolValue, opensInKiri(file, asksForFiles: asksForFiles) {
                 if asksForFiles {
                     ask(LinkQuestion(inKiri: file), on: window) { openInKiri(file, link: url) }
                 } else {
@@ -39,6 +38,35 @@ enum DocumentLink {
             // (A kind of link no app on this Mac opens.)
             guard let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return NSSound.beep() }
             ask(LinkQuestion(link: url, app: app), on: window) { launch(url) }
+        }
+    }
+
+    private static func opensInKiri(_ file: URL, asksForFiles: Bool) -> Bool {
+        let type = UTType(filenameExtension: file.pathExtension)
+        let isText = type.map { $0.conforms(to: .text) || $0.conforms(to: .kiriMarkdown) } ?? false
+        return isText || asksForFiles && type == .pdf
+    }
+
+    /// A file of the document's that is a symbolic link. What it leads to
+    /// decides, not its name: “notes.md” can lead to a program. There is one
+    /// question at most.
+    private static func openSymbolicLink(_ file: URL, link: URL, from window: NSWindow?, asksForFiles: Bool) {
+        let session = window.flatMap(FolderSessions.session(for:))
+        SymbolicLinks.find(file, in: session) { found in
+            switch found {
+            case .inside(let real, isFolder: false) where opensInKiri(real, asksForFiles: asksForFiles):
+                if asksForFiles {
+                    ask(LinkQuestion(inKiri: real), on: window) { openInKiri(real, link: link) }
+                } else {
+                    openInKiri(real, link: link)
+                }
+            case .outside(let real, let notice) where !notice.isFolder && opensInKiri(real, asksForFiles: asksForFiles):
+                SymbolicLinks.ask(notice, on: window) { if $0 { openInKiri(real, link: link) } }
+            case .inside(let real, _), .outside(let real, _):
+                ask(LinkQuestion(file: real), on: window) { launch(real) }
+            case .broken(let notice):
+                SymbolicLinks.ask(notice, on: window) { _ in }
+            }
         }
     }
 
