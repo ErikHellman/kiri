@@ -1365,7 +1365,7 @@ extension SelfTest {
         setArgument(Prefs.reopenSubfoldersKey, plist: nil)
     }
 
-    /// Settings ▸ Editor ▸ Reopen subfolders, off.
+    /// Settings ▸ Files ▸ Reopen subfolders, off.
     private static func remoteExpansionOff(_ location: RemoteLocation) async {
         FolderExpansion.turn(on: false)
         // (A list that is there all the same shows that nobody looks.)

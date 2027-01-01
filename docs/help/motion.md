@@ -14,6 +14,6 @@ related: [theme, shortcuts]
 
 Use {typingAnimations} to stop the moving caret and the other effects while you type.
 
-To turn off all animations in Kiri, open Settings ▸ Motion and select Off.
+To turn off all animations in Kiri, open Settings ▸ Appearance ▸ Motion and select Off.
 
 Kiri also follows Reduce Motion, Reduce Transparency and Increase Contrast of macOS. They are in System Settings ▸ Accessibility.

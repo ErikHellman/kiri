@@ -16,7 +16,7 @@ Click Accept in the notice at the top of the preview. Kiri asks first, because a
 
 ![The notice above a preview, with the buttons Deny and Accept](images/blocked-images.webp)
 
-**To select this for all files,** open Settings ▸ Privacy and select Ask, Always Deny or Always Allow.
+**To select this for all files,** open Settings ▸ General ▸ Privacy and select Ask, Always Deny or Always Allow.
 
 Pictures in the folder of the file load without a question. Pictures from other folders on your Mac also need your permission.
 

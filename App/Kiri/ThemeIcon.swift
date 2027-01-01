@@ -1,7 +1,7 @@
 import AppKit
 import KiriKit
 
-/// Applies Settings ▸ Theme: the colors everywhere, and the Dock icon. A
+/// Applies Settings ▸ Appearance ▸ Theme: the colors everywhere, and the Dock icon. A
 /// change of the theme, or of light and dark, crossfades (`ThemeFade`).
 /// Finder and the app switcher keep the bundle's Honey icon; macOS has no
 /// alternate icons for Mac apps, so the running app's Dock tile changes only.

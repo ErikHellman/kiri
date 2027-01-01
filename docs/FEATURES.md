@@ -41,7 +41,7 @@ The keys in this file are the default keys. You can change them in Settings ▸ 
 ## Launch
 
 - Kiri shows its first window after about half a second on a MacBook Pro with M1 Max. `-KiriLaunchTiming YES` measures this.
-- All tabs come back after you quit, also with unsaved text and in all windows. Settings ▸ Editor ▸ Reopen at launch has three choices:
+- All tabs come back after you quit, also with unsaved text and in all windows. Settings ▸ Files ▸ Reopen at launch has three choices:
   - **All tabs** (the default): quitting does not ask about unsaved changes. The next launch opens each window with its tabs, the unsaved text, the selected language and the position in the text. The setting of macOS for windows has no effect on this.
   - **Last file or folder:** Kiri opens the last folder or file that it showed. This occurs only when you start Kiri without a file: from the Dock, from Finder, or with `kiri` alone. For a folder, the file that was in front opens too. If the file or folder is gone, Kiri shows an empty editor. Quitting asks about unsaved changes.
   - **Nothing:** Kiri starts with an empty editor. Quitting asks about unsaved changes.
@@ -146,7 +146,7 @@ Open a folder with `kiri <folder>` or File ▸ Open Folder…. Its files show in
 - Kiri ignores a subfolder that was deleted or renamed.
 - If a folder is open in two windows, each window has its own open subfolders. Kiri remembers the last change in either window.
 - Kiri remembers up to 100 open subfolders for each folder, for the 50 folders that you used last.
-- To turn this off, use Settings ▸ Editor ▸ Reopen subfolders. Folders then open with only their top level, and Kiri deletes the list of open subfolders.
+- To turn this off, use Settings ▸ Files ▸ Reopen subfolders. Folders then open with only their top level, and Kiri deletes the list of open subfolders.
 
 **Changes and width**
 
@@ -538,7 +538,7 @@ Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃�
 
 - Links open in the browser. A link to a text file opens in Kiri. Kiri asks before a link opens another app, a file in another app, or a program.
 - Pictures from the folder of the file load immediately.
-- Pictures and media from the internet, or from outside the folder, do not load until you accept them in a notice at the top. The reason is that a server can see that you opened the file. Your answer is for this file only, until you quit Kiri. Settings ▸ Privacy has the options Ask, Always Deny and Always Allow.
+- Pictures and media from the internet, or from outside the folder, do not load until you accept them in a notice at the top. The reason is that a server can see that you opened the file. Your answer is for this file only, until you quit Kiri. Settings ▸ General ▸ Privacy has the options Ask, Always Deny and Always Allow.
 - The scripts in the file never run.
 
 ### Links to notes
@@ -578,7 +578,7 @@ An HTML file (`.html`, `.htm`, `.xhtml`) opens as text. Use the Text / Preview s
 
 - Until you accept the file, its scripts do not run, and nothing loads from the internet or from outside the folder. A notice at the top says what the page wants to do.
 - **Accept** permits all of this for the file until you quit Kiri. **Deny** hides the notice.
-- With Always Deny in Settings ▸ Privacy, there is no notice and no script runs. Always Allow is only for pictures in the other previews. An HTML file always asks.
+- With Always Deny in Settings ▸ General ▸ Privacy, there is no notice and no script runs. Always Allow is only for pictures in the other previews. An HTML file always asks.
 - After Accept, a script cannot read other files, and it cannot use local storage or cookies. For a page that needs these, or a local server, use a browser.
 - Links open as in the Markdown preview: a web page in the browser, and another HTML file in Kiri. The page itself cannot go to another address.
 - A file on a host, or a file that is not saved yet, has no folder on your Mac. The page shows without its other files.
@@ -824,24 +824,26 @@ The status bar floats over the bottom of the text.
 
 ## Settings
 
-Settings (⌘,) has three panes.
+Settings (⌘,) has six panes. ⌘1 to ⌘6 and ⌃⇥ change the pane. The window keeps its size.
 
-**General** (⌘1) has seven groups:
-
-| Group | Settings |
-|---|---|
-| Appearance | Theme, light or dark, interface font |
-| Editor | Font, text size, wrap lines, show line numbers, preview width, indentation, smart Markdown, reopen at launch, reopen subfolders |
-| Motion | Motion, typing animations |
-| Default app | Which files Finder opens in Kiri. See [Default app](#default-app) |
-| Updates | Automatic checks, What's new |
-| Privacy | Crash reports, usage analytics, pictures from elsewhere in previews, Send Feedback… |
-| Command line tool | The state of the `kiri` command, and Install… |
+| Pane | Group | Settings |
+|---|---|---|
+| General (⌘1) | Updates | Automatic checks, What's new |
+| | Privacy | Crash reports, usage analytics, pictures from elsewhere in previews, Send Feedback… |
+| Appearance (⌘2) | Colors and font | Theme, light or dark, interface font |
+| | Motion | Motion, typing animations |
+| Editor (⌘3) | Text | Font, text size, wrap lines, show line numbers, indentation |
+| | Markdown and previews | Smart Markdown, larger Markdown headings, preview width |
+| Files (⌘4) | Reopen | Reopen at launch, reopen subfolders |
+| | Default app | Which files Finder opens in Kiri. See [Default app](#default-app) |
+| | Command line tool | The state of the `kiri` command, and Install… |
+| Shortcuts (⌘5) | | See below |
+| AI (⌘6) | | See below |
 
 - **Interface font:** Nunito (the default) or System, the font of macOS. It changes all windows and the previews of Markdown, calendars and mails immediately. The text that you edit and the preview of an HTML file do not change.
 - **Font:** the font of the text that you edit. You can use each installed monospaced font. The default is SF Mono.
 
-**Shortcuts** (⌘2) lists all menu commands with their keys.
+**Shortcuts** lists all menu commands with their keys.
 
 - Search by name, by menu or by key ("⌘K").
 - Click a key, or press Return on its row, then press the new key. ⌫ removes the key, Return restores the default, and Escape cancels.
@@ -849,11 +851,11 @@ Settings (⌘,) has three panes.
 - A changed key has an amber outline and a reset arrow. Reset All… restores all defaults.
 - The menus, the palette, the tooltips and Help ▸ Keyboard Shortcuts show the new keys immediately.
 
-**AI** (⌘3) selects who answers [Ask AI](#ask-ai): Off, Apple's model or My server. For My server it has the address, the model, the API key and Test.
+**AI** selects who answers [Ask AI](#ask-ai): Off, Apple's model or My server. For My server it has the address, the model, the API key and Test.
 
 ### Default app
 
-Kiri never becomes the default app by itself. In Settings ▸ Default app, you select the files that a double-click in Finder opens in Kiri. The other apps stay in Open With.
+Kiri never becomes the default app by itself. In Settings ▸ Files ▸ Default app, you select the files that a double-click in Finder opens in Kiri. The other apps stay in Open With.
 
 | Group | Files |
 |---|---|
@@ -873,9 +875,9 @@ Kiri never becomes the default app by itself. In Settings ▸ Default app, you s
 
 - Kiri checks for updates once a day. Kiri ▸ Check for Updates… checks immediately. Kiri verifies the signature of a new version and installs it when you quit.
 - If you move or delete the app while Kiri runs, your files, previews and colors continue to work. New diagrams can show as text until you start Kiri again.
-- After an update, the first editor shows what changed, one time. You can turn this off in the notice or in Settings ▸ Updates. Help ▸ What's New in Kiri shows it again.
+- After an update, the first editor shows what changed, one time. You can turn this off in the notice or in Settings ▸ General ▸ Updates. Help ▸ What's New in Kiri shows it again.
 - Kiri ▸ About Kiri shows the version. Its buttons open the website, the issues on GitHub and the feedback form. You can select and copy the version.
 - Help ▸ Send Feedback… sends a note. The note is anonymous, unless you add your email address to get an answer. It includes a screenshot only if you turn that on, and you see the screenshot first.
 - Kiri asks "What is missing in Kiri?" one time, over the editor, on the third day that you open a file. Answer… opens the feedback form. Not now, Escape or an edit closes the question. Kiri does not ask if you already sent feedback with version 1.0.1 or later, or if crash reports and usage analytics are both off.
 - Help ▸ Discuss Kiri on GitHub opens the public discussion "What is missing in Kiri?" in the browser. You need a GitHub account to write there.
-- Anonymous crash reports and usage counts each have a switch in Settings ▸ Privacy. They never contain file names, paths or the text of a file. The usage counts contain one text: what you type in the search of the help, in its window or after `?` in the palette. Kiri does not send it if it looks like an address, a path, a long number or a key. [Ask AI](#ask-ai) with your own server sends text to that server and to no other place. See [what Kiri collects](https://kiri.hellsoft.se/privacy.html).
+- Anonymous crash reports and usage counts each have a switch in Settings ▸ General ▸ Privacy. They never contain file names, paths or the text of a file. The usage counts contain one text: what you type in the search of the help, in its window or after `?` in the palette. Kiri does not send it if it looks like an address, a path, a long number or a key. [Ask AI](#ask-ai) with your own server sends text to that server and to no other place. See [what Kiri collects](https://kiri.hellsoft.se/privacy.html).

@@ -3,7 +3,7 @@ import AppKit
 /// What Kiri opens when it is simply launched and nothing else opens (no
 /// file or folder named, no window AppKit brings back): the last folder
 /// or file it showed, instead of an empty editor. Not with Nothing in
-/// Settings ▸ Editor ▸ Reopen at launch (`ReopenAtLaunch`).
+/// Settings ▸ Files ▸ Reopen at launch (`ReopenAtLaunch`).
 ///
 /// The last thing shown is the front document window's folder, with the
 /// file its tab showed, or that file alone in a window without a folder.

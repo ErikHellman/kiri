@@ -86,7 +86,7 @@ enum ZoomGestures {
     }
 }
 
-/// The text size (Settings ▸ Text size, View ▸ Bigger Text and Smaller
+/// The text size (Settings ▸ Editor ▸ Text size, View ▸ Bigger Text and Smaller
 /// Text), changed smoothly by a pinch or a ⌘-scroll over text: the size
 /// follows the fingers (`TextZoomScale`), shown at most once a frame, and
 /// is rounded as the gesture ends.

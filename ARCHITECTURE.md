@@ -990,7 +990,7 @@ flowchart LR
   - `pending` contains the saved subfolders that are not open yet. A subfolder in a closed folder stays there until the user opens that folder. Kiri saves `pending` together with the open subfolders.
   - If the user opens or closes a folder during this work, the action of the user wins.
   - Changes from `FolderWatcher` in folders that are being read are applied after the subfolders open.
-  - Settings ▸ Editor ▸ Reopen subfolders turns it off (`Prefs.reopenSubfoldersKey`). Then `FolderExpansion` reads nothing and saves nothing. `FolderExpansion.turn(on:)` deletes the saved list when the user turns it off. When the user turns it on again, Kiri saves the open subfolders of the open windows.
+  - Settings ▸ Files ▸ Reopen subfolders turns it off (`Prefs.reopenSubfoldersKey`). Then `FolderExpansion` reads nothing and saves nothing. `FolderExpansion.turn(on:)` deletes the saved list when the user turns it off. When the user turns it on again, Kiri saves the open subfolders of the open windows.
   - Two windows on one folder have separate open subfolders. Kiri saves the last change in either window. A window whose sidebar never showed, or that never connected to its host, does not change the saved list.
 - **A folder on a host** uses the same session, tree and index. `RemoteTree` reads the folders over SFTP. `FolderIndex` runs `find` on the host, or reads each folder over SFTP if the host runs no commands. There is no `FolderWatcher`: the tree reads its open folders again when Kiri becomes active, after a change that Kiri makes, and with the refresh button.
   - `FolderExpansion` starts when `RemoteTree` has read the root. It reads at most 8 folders at a time. A folder opens when its content is there.
@@ -1078,8 +1078,9 @@ sequenceDiagram
 - `ThemeController` watches the two theme preferences and sets `Honey.theme`. `ThemeFade` crossfades the windows. `ThemePreview` shows a theme without a change to the preference.
 - `InterfaceFont` reads and saves the font of the interface, and sets `Honey.typeface`. SwiftUI views read it through `Font.honey` and draw again. AppKit views that keep a font, and the pages of the previews, listen to `honeyTypefaceDidChange`.
 - `Prefs` in `Settings.swift` has the names and defaults of the preferences. Views read them with `@AppStorage`.
+- `SettingsView` has six panes. `GeneralPane`, `AppearancePane`, `EditorPane` and `FilesPane` are in `SettingsPanes.swift`. `PaneStack` makes all panes as tall as the tallest one, so the window keeps its size.
 - The Shortcuts pane has a row for each command. `SettingsView` makes it a moment after the rest of the window, or when the user selects it. `EditorFont` reads the list of fonts off the main thread when Settings opens.
-- `DefaultApps` makes Kiri the default app for a type of file, but only when the user presses a button in Settings ▸ Default app. `Info.plist` declares all types with the rank Alternate or None, so Kiri never takes a type by itself. This includes folders, which are declared so that the Dock icon accepts them. `DefaultApps` finds the type of an extension when Settings opens, because it depends on the installed apps. It changes one type after the other, because macOS can ask the user about each. It reads the result back, and keeps the previous app for Undo. Test launches use `PretendApps` in place of `LaunchServices`.
+- `DefaultApps` makes Kiri the default app for a type of file, but only when the user presses a button in Settings ▸ Files ▸ Default app. `Info.plist` declares all types with the rank Alternate or None, so Kiri never takes a type by itself. This includes folders, which are declared so that the Dock icon accepts them. `DefaultApps` finds the type of an extension when the Files pane shows, because it depends on the installed apps. It changes one type after the other, because macOS can ask the user about each. It reads the result back, and keeps the previous app for Undo. Test launches use `PretendApps` in place of `LaunchServices`.
 - `HoneyMotion` combines the Motion setting with the system's Reduce Motion. Each animation must use it.
 - `ZoomGestures` has one event monitor for pinch and for scroll with ⌘. It sends the gesture to the nearest `ZoomTarget` around the pointer. The editor, a large file, a CSV table and an archive's list then change the text size of the app (`TextZoom`). Pictures, videos, PDFs, documents and diagrams zoom themselves.
 
@@ -1355,7 +1356,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change what prints, and how | `Printing.swift`, `TextPrintView.swift`, `SheetPrintView.swift`, `PrintLayout.swift`, the `@media print` rules of `KiriMarkdown/Page/preview.css` |
 | Change the CSV table | `CSVTable.swift`, `TableOrder.swift`, `TableColumn.swift`, `TableFilter.swift`, `TableFilterPanel.swift`, `TablePreview.swift`, `TableView.swift`, `TableBody.swift`, `TableHeader.swift` |
 | Add a preview of a text | `TextPreview.swift` |
-| Add a setting | `Settings.swift` (`Prefs` and the pane) |
+| Add a setting | `Settings.swift` (`Prefs`), `SettingsPanes.swift` |
 | Change the files that Kiri can become the default app for | `DefaultAppFiles.swift`, `DefaultApps.swift`, `DefaultAppsView.swift` |
 | Add or change a color | `Honey.swift`, then `scripts/themes/make-themes.py`, then `docs/DESIGN.md` §3 |
 | Change the terminal command | `App/CLI/kiri`, `KiriCLI.swift`, `CommandLineHelp.swift` |

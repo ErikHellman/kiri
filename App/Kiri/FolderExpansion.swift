@@ -14,7 +14,7 @@ import SwiftUI
 ///
 /// What the person opens or closes meanwhile stays as they left it.
 ///
-/// Settings ▸ Editor ▸ Reopen subfolders turns it off
+/// Settings ▸ Files ▸ Reopen subfolders turns it off
 /// (`Prefs.reopenSubfoldersKey`): then nothing opens by itself, and Kiri
 /// keeps no list of what was open.
 final class FolderExpansion {

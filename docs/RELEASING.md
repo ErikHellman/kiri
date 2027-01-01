@@ -212,7 +212,7 @@ scripts/release-notes.sh 0.3.2
 Kiri updates itself with [Sparkle](https://sparkle-project.org) 2 (`App/Kiri/Updater.swift`).
 
 - **Check for Updates…** in the Kiri menu checks immediately, and says if Kiri is up to date.
-- **The daily check** runs in the background. Kiri downloads a new version, checks it against `SUPublicEDKey`, and installs it when Kiri quits. Settings ▸ Updates turns the daily check off and shows the current version.
+- **The daily check** runs in the background. Kiri downloads a new version, checks it against `SUPublicEDKey`, and installs it when Kiri quits. Settings ▸ General ▸ Updates turns the daily check off and shows the current version.
 - **The feed** is `https://github.com/ErikHellman/kiri/releases/latest/download/appcast.xml` (`KIRI_FEED_URL`). It is always the `appcast.xml` of the newest release, and contains only that version (`scripts/appcast.py`).
 - **The build number** (`CFBundleVersion`) decides if a version is newer. It is the number of commits. Thus you must tag a commit after the commit of the last release. A second tag on the same commit gets the same build number, and installed copies do not see it as an update.
 - **The feed has a signature**, which includes the release notes. Kiri requires it (`SURequireSignedFeed`), and checks the signature of the disk image before it opens the image (`SUVerifyUpdateBeforeExtraction`). The release workflow signs `appcast.xml` with `sign_update` as the last step. If one character of the feed changes after that, Kiri refuses it until you sign it again.

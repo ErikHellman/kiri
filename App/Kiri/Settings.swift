@@ -97,36 +97,15 @@ enum Prefs {
     static func smaller(_ s: Double) -> Double { textScales.last { $0 < s - 0.001 } ?? min(s, textScales[0]) }
 }
 
-/// Kiri ▸ Settings…, in three panes. General has seven groups: Appearance
-/// (the color theme, light or dark, the interface's font), Editor (font, text size, wrapping,
-/// line numbers, the width of previews, indentation, reopening at launch,
-/// reopening subfolders), Motion, Default app (which files Finder opens in Kiri),
-/// Updates, Privacy (crash reports, analytics, what previews load from
-/// elsewhere, feedback) and the command line tool. Shortcuts has every command's key (`ShortcutsPane`),
-/// and AI what Ask AI works with (`AIPane`).
+/// Kiri ▸ Settings…, in six panes: General (`GeneralPane`), Appearance
+/// (`AppearancePane`), Editor (`EditorPane`), Files (`FilesPane`), every
+/// command's key (`ShortcutsPane`), and what Ask AI works with (`AIPane`).
+/// All are as tall as the tallest one (`PaneStack`), so the window keeps its
+/// size from pane to pane.
 struct SettingsView: View {
     static let windowID = "settings"
+    static let paneWidth: CGFloat = 600
 
-    @AppStorage(Prefs.themeKey) private var theme = HoneyTheme.system
-    @AppStorage(Prefs.colorThemeKey) private var colorTheme = Honey.Theme.honey.id
-    @AppStorage(Prefs.motionKey) private var motion = HoneyMotionLevel.system
-    @AppStorage(Prefs.textScaleKey) private var textScale = 1.0
-    @AppStorage(Prefs.wrapLinesKey) private var wrapLines = true
-    @AppStorage(Prefs.lineNumbersKey) private var lineNumbers = true
-    @AppStorage(Prefs.smartMarkdownKey) private var smartMarkdown = true
-    @AppStorage(Prefs.largerHeadingsKey) private var largerHeadings = true
-    @AppStorage(Prefs.indentKey) private var indent = 0
-    @AppStorage(Prefs.typingAnimationsKey) private var typingAnimations = true
-    @AppStorage(Prefs.crashReportsKey) private var crashReports = true
-    @AppStorage(Prefs.analyticsKey) private var analytics = true
-    @AppStorage(Prefs.previewExternalKey) private var previewExternal = PreviewExternalContent.ask
-    @AppStorage(Prefs.previewWidthKey) private var previewWidth = PreviewWidth.standard
-    @AppStorage(Prefs.whatsNewKey) private var whatsNew = true
-    @AppStorage(Prefs.reopenKey) private var reopen = ReopenAtLaunch.allTabs
-    @AppStorage(Prefs.reopenSubfoldersKey) private var reopenSubfolders = true
-    @State private var commandLineTool = CommandLineTool.shared
-    @State private var editorFont = EditorFont.shared
-    @State private var updater = Updater.shared
     @State private var navigation = SettingsNavigation.shared
     @State private var shortcuts = ShortcutsPaneModel.shared
     @Environment(\.dismiss) private var dismiss
@@ -135,8 +114,6 @@ struct SettingsView: View {
     /// Off for an offscreen render (`ImageRenderer` draws no scroll view).
     private let scrolls: Bool
     init(scrolls: Bool = true) { self.scrolls = scrolls }
-    /// The panel's height, as laid out.
-    @State private var panelHeight: CGFloat = 0
     /// The Shortcuts pane is made a moment after the window shows, or when
     /// it is chosen.
     @State private var hasShortcutsPane = false
@@ -147,18 +124,22 @@ struct SettingsView: View {
         VStack(spacing: Honey.gap) {
             HoneySegmentedPicker(SettingsPane.allCases.map { (value: $0, label: $0.rawValue) }, selection: $navigation.pane)
                 .accessibilityLabel("Settings pane")
-                .help("⌘1 General, ⌘2 Shortcuts, ⌘3 AI")
-            // Both panes stay laid out, the one not chosen hidden, so the
-            // window keeps the General pane's size and nothing jumps.
-            ZStack(alignment: .top) {
-                fittedPanel
-                    .modifier(PaneVisibility(shown: navigation.pane == .general, motion: motion))
+                .help(SettingsPane.allCases.map { "⌘\($0.number) \($0.rawValue)" }.joined(separator: ", "))
+            // The panes stay laid out, those not chosen hidden: the window
+            // keeps its size and nothing jumps.
+            PaneStack(tallest: Self.tallestPanel) {
+                panel(.general, motion) { GeneralPane() }
+                panel(.appearance, motion) { AppearancePane() }
+                panel(.editor, motion) { EditorPane() }
+                panel(.files, motion) { FilesPane(isShown: navigation.pane == .files) }
                 if hasShortcutsPane || navigation.pane == .shortcuts {
-                    ShortcutsPane(height: min(panelHeight, Self.tallestPanel))
+                    ShortcutsPane()
                         .modifier(PaneVisibility(shown: navigation.pane == .shortcuts, motion: motion))
+                        // (A list that scrolls: as tall as the others make it.)
+                        .layoutValue(key: TakesHeight.self, value: true)
                 }
                 // (Not made before it is chosen: it loads Apple's model.)
-                if navigation.pane == .ai { AIPane().transition(.opacity) }
+                if navigation.pane == .ai { SettingsPanel(scrolls: scrolls) { AIPane() }.transition(.opacity) }
             }
         }
         // (The list of every command takes a while to make: the window
@@ -177,8 +158,10 @@ struct SettingsView: View {
         .onChange(of: navigation.pane) { _, pane in
             Telemetry.screen(pane == .general ? "Settings" : "Settings " + pane.rawValue)
             shortcuts.cancel()
+            // (⌘2 with the pointer on a theme: the swatch never says it left.)
+            SwatchPreview.reset()
             // The keyboard goes where the pane is used from: the search.
-            // Back in General nothing has it, as when the window opens.
+            // In the others nothing has it, as when the window opens.
             if pane == .shortcuts {
                 shortcuts.focusSearch()
             } else if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == Self.windowID }) {
@@ -210,16 +193,13 @@ struct SettingsView: View {
             }
     }
 
-    /// The panel, scrolling when it is taller than the screen leaves room
-    /// for (a 13" screen: the window is as tall as its content).
-    @ViewBuilder private var fittedPanel: some View {
-        let measured = panel.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
-        if scrolls, panelHeight > Self.tallestPanel {
-            ScrollView(.vertical) { measured }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(height: Self.tallestPanel)
+    @ViewBuilder private func panel(_ pane: SettingsPane, _ motion: HoneyMotion, @ViewBuilder _ content: () -> some View) -> some View {
+        let panel = SettingsPanel(scrolls: scrolls, content: content)
+        if scrolls || navigation.pane == pane {
+            panel.modifier(PaneVisibility(shown: navigation.pane == pane, motion: motion))
         } else {
-            measured
+            // (`ImageRenderer` draws glass with no opacity all the same.)
+            panel.hidden()
         }
     }
 
@@ -234,265 +214,53 @@ struct SettingsView: View {
         #endif
         return screen - 28 - Honey.gap - 24 - (30 + Honey.gap)
     }
+}
 
-    private var textSizeDetail: String {
-        let keys = [Keys.bigger, Keys.smaller].compactMap { $0?.glyphs }
-        return keys.count == 2 ? "The text and line numbers. \(keys[0]) and \(keys[1]) change it from any window."
-            : "The text and line numbers. View ▸ Bigger Text and Smaller Text change it from any window."
-    }
+/// A pane's panel, its groups from the top. It scrolls when the screen has
+/// no room for all of it.
+private struct SettingsPanel<Content: View>: View {
+    let scrolls: Bool
+    @ViewBuilder let content: Content
 
-    /// One panel, the groups on it under quiet titles with a hairline
-    /// between them. (A panel for each group was tried: four edges and
-    /// shadows were busier, and the window too tall for a 13" screen.)
-    private var panel: some View {
-        let groups: [(String, AnyView)] = [
-            ("Appearance", AnyView(appearanceGroup)),
-            ("Editor", AnyView(editorGroup)),
-            ("Motion", AnyView(motionGroup)),
-            ("Default app", AnyView(DefaultAppsRows())),
-            ("Updates", AnyView(updatesGroup)),
-            ("Privacy", AnyView(privacyGroup)),
-            ("Command line tool", AnyView(commandLineToolRow)),
-        ]
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(groups.indices, id: \.self) { i in
-                if i > 0 { Rectangle().fill(Color.honeyLine).frame(height: 1).padding(.vertical, 14) }
-                groupTitle(groups[i].0).padding(.bottom, 8)
-                groups[i].1
+    var body: some View {
+        Group {
+            if scrolls {
+                ScrollView(.vertical) { rows }.scrollBounceBehavior(.basedOnSize)
+            } else {
+                rows.frame(maxHeight: .infinity, alignment: .top)
             }
         }
-        .padding(22)
-        .frame(width: 600)
+        .frame(width: SettingsView.paneWidth)
         .honeyPanel()
     }
 
-    /// A group's title: a section label (DESIGN.md §4).
-    private func groupTitle(_ title: String) -> some View {
-        Text(title.localizedUppercase)
-            .font(.honeySectionLabel)
-            .tracking(0.7)
-            .foregroundStyle(Color.honeyMuted)
-            // In words as written: capitals are only how it looks.
-            .accessibilityLabel(title)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    private var appearanceGroup: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Theme").font(.honey(.body, weight: .bold))
-                    Text("Colors for the window, the text and the Dock icon. Point at one to try it.")
-                        .font(.honey(.caption)).foregroundStyle(Color.honeyMuted)
-                }
-                ThemePicker(chosen: colorTheme)
-            }
-            row("Light or dark", detail: "Follow macOS, or always light or always dark.") {
-                HoneySegmentedPicker(selection: $theme).accessibilityLabel("Light or dark")
-            }
-            row("Interface font", detail: "For windows and previews. The editor has its own font.") {
-                HoneySegmentedPicker(selection: Binding(get: { Honey.typeface }, set: { InterfaceFont.choose($0) }))
-                    .accessibilityLabel("Interface font")
-            }
-        }
-    }
-
-    private var editorGroup: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            fontRow
-            row("Text size", detail: textSizeDetail) {
-                HStack(spacing: 8) {
-                    Button { textScale = Prefs.smaller(textScale) } label: { Label("Smaller Text", systemImage: "minus") }
-                        .buttonStyle(.honeyIcon)
-                    Text("\(Int((textScale * 100).rounded()))%")
-                        .font(.honey(.subheadline, weight: .bold)).monospacedDigit().frame(width: 52)
-                    Button { textScale = Prefs.bigger(textScale) } label: { Label("Bigger Text", systemImage: "plus") }
-                        .buttonStyle(.honeyIcon)
-                }
-            }
-            row("Wrap lines", detail: nil) {
-                Toggle("Wrap lines", isOn: $wrapLines).toggleStyle(.switch).labelsHidden()
-            }
-            row("Show line numbers", detail: "Without them, the marks of git changes and the arrows for folding stay.") {
-                Toggle("Show line numbers", isOn: $lineNumbers).toggleStyle(.switch).labelsHidden()
-            }
-            row("Preview width", detail: "How wide the text of a Markdown, calendar or mail preview gets. Wide is three quarters of the panel.") {
-                HoneySegmentedPicker(selection: $previewWidth).accessibilityLabel("Preview width")
-            }
-            row("Indentation", detail: "For a file with no indented lines, in a language without a usual style. An .editorconfig comes first.") {
-                HoneySegmentedPicker(IndentStyle.choices.map { (value: $0.stored, label: $0.choice) }, selection: $indent)
-                    .accessibilityLabel("Indentation")
-            }
-            row("Smart Markdown", detail: "Return continues a list or a quote, Tab nests an item, and a pasted web address makes a link.") {
-                Toggle("Smart Markdown editing", isOn: $smartMarkdown).toggleStyle(.switch).labelsHidden()
-            }
-            row("Larger Markdown headings", detail: "The # headings are larger than the text. Very long files keep one size.") {
-                Toggle("Larger Markdown headings", isOn: $largerHeadings).toggleStyle(.switch).labelsHidden()
-            }
-            row("Reopen at launch", detail: "With All tabs, unsaved text comes back too, and quitting does not ask about it.") {
-                HoneySegmentedPicker(ReopenAtLaunch.allCases.map { (value: $0, label: $0.label) },
-                                     selection: Binding(get: { reopen }, set: { ReopenAtLaunch.choice = $0 }))
-                    .accessibilityLabel("Reopen at launch")
-            }
-            row("Reopen subfolders", detail: "A folder opens with the subfolders that were open in its sidebar the last time.") {
-                Toggle("Reopen the subfolders that were open in the sidebar",
-                       isOn: Binding(get: { reopenSubfolders }, set: { FolderExpansion.turn(on: $0) })).toggleStyle(.switch).labelsHidden()
-            }
-        }
-    }
-
-    private var motionGroup: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            row("Motion", detail: "System follows macOS. Reduced only fades.") {
-                HoneySegmentedPicker(selection: $motion).accessibilityLabel("Motion")
-            }
-            row("Typing animations", detail: "The caret glides, lines and brackets glow. Off with Motion Off.") {
-                Toggle("Typing animations", isOn: $typingAnimations).toggleStyle(.switch).labelsHidden()
-                    .disabled(motion == .off)
-            }
-        }
-    }
-
-    /// The editor's typeface: a menu of the installed monospaced families,
-    /// each in its own face, and a line of code in the chosen one at the
-    /// editor's size, under it.
-    private var fontRow: some View {
-        // (Until the list is read, the menu has the font in use.)
-        let shown = editorFont.shown
-        let families = editorFont.families.contains(shown) || shown.isEmpty ? editorFont.families : [shown] + editorFont.families
-        return VStack(alignment: .leading, spacing: 10) {
-            row("Font", detail: "The editor's typeface. The size is the text size's.") {
-                Picker("Font", selection: Binding(get: { editorFont.shown }, set: { editorFont.choose($0) })) {
-                    Text(EditorFont.systemName).font(Font(EditorFont.font("", size: 13))).tag("")
-                    Divider()
-                    ForEach(families, id: \.self) { family in
-                        Text(family).font(Font(EditorFont.font(family, size: 13))).tag(family)
-                    }
-                }
-                .labelsHidden()
-                // (The accent itself is too light for text on paper.)
-                .tint(Color.honeyAccentInk)
-                .frame(width: 200)
-            }
-            FontSample(family: editorFont.shown, scale: textScale)
-        }
-        .task { await editorFont.loadFamilies() }
-    }
-
-    /// Updates, and what Kiri shows after one.
-    private var updatesGroup: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            updatesRow
-            row("What's new", detail: "After an update, the first editor shows what changed, once. Help ▸ What's New in Kiri shows it any time.") {
-                Toggle("Show what's new after updates", isOn: $whatsNew).toggleStyle(.switch).labelsHidden()
-            }
-        }
-    }
-
-    /// Sparkle's daily check (`Updater`), a button for one now, and which
-    /// version this is.
-    @ViewBuilder private var updatesRow: some View {
-        if updater.isAvailable {
-            row("Check automatically", detail: "Once a day. A new version installs when you quit Kiri. This is \(Updater.version).") {
-                HStack(spacing: 12) {
-                    Button("Check Now") { updater.checkForUpdates() }.buttonStyle(.honeyGlass)
-                        .disabled(!updater.canCheck)
-                        .accessibilityLabel("Check for Updates")
-                    Toggle("Check for updates automatically", isOn: $updater.checksAutomatically)
-                        .toggleStyle(.switch).labelsHidden()
-                }
-            }
-        } else {
-            row("Check automatically", detail: "This build of Kiri (\(Updater.version)) doesn't update itself. Downloads from the releases page do.") {
-                Toggle("Check for updates automatically", isOn: .constant(false))
-                    .toggleStyle(.switch).labelsHidden().disabled(true)
-            }
-        }
-    }
-
-    /// Vaka's two switches (`Telemetry`), what a preview loads from
-    /// elsewhere, where to read what Kiri sends, and the feedback window.
-    private var privacyGroup: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            row("Crash reports", detail: "When Kiri crashes or stops responding, send an anonymous report so it can be fixed.") {
-                Toggle("Send crash reports", isOn: $crashReports).toggleStyle(.switch).labelsHidden()
-            }
-            row("Usage analytics", detail: "Anonymous counts of which features, settings and languages are used, and what you type in the search of the help. Never the names or the text of your files.") {
-                Toggle("Send usage analytics", isOn: $analytics).toggleStyle(.switch).labelsHidden()
-            }
-            row("Pictures from elsewhere in previews",
-                detail: "Pictures and media a Markdown file loads from the internet or from outside its folder. Loading them can tell a server that you opened the file. For the scripts and other content of an HTML file, Kiri asks each time, or never loads them with Always Deny.") {
-                HoneySegmentedPicker([(value: PreviewExternalContent.ask, label: "Ask"),
-                                      (value: .deny, label: "Always Deny"), (value: .allow, label: "Always Allow")],
-                                     selection: $previewExternal)
-                    .accessibilityLabel("Pictures from elsewhere in previews")
-            }
-            HStack(spacing: 12) {
-                // In the accent's ink with an arrow, so it reads as a link
-                // to the website (plain, it looked like a label).
-                Link(destination: Telemetry.privacyPage) {
-                    HStack(spacing: 3) {
-                        Text("What Kiri collects")
-                        Image(systemName: "arrow.up.right")
-                    }
-                    .font(.honey(.caption, weight: .bold))
-                    .foregroundStyle(Color.honeyAccentInk)
-                }
-                .pointerStyle(.link)
-                .help(Telemetry.privacyPage.absoluteString)
-                Spacer(minLength: 12)
-                Button("Send Feedback…") { FeedbackWindow.show() }.buttonStyle(.honeyGlass)
-            }
-        }
-        .onChange(of: crashReports) { Telemetry.switchesChanged() }
-        .onChange(of: analytics) { Telemetry.switchesChanged() }
-    }
-
-    /// The `kiri` command: whether a terminal has it, and where; a button
-    /// to install it until it is this copy's.
-    @ViewBuilder private var commandLineToolRow: some View {
-        switch commandLineTool.status {
-        case .installed:
-            row("The kiri command", detail: "Opens files and folders from a terminal. It is at \(CLIInstaller.linkPath).") {
-                Label("Installed", systemImage: "checkmark")
-                    .font(.honey(.subheadline, weight: .semibold)).foregroundStyle(Color.honeyMuted)
-            }
-        case .missing:
-            row("The kiri command", detail: "Not installed. It opens files and folders from a terminal; installing links \(CLIInstaller.linkPath) to this app.") {
-                installButton
-            }
-        case .other(let path):
-            // The app the script is in, not the script.
-            let app = path.hasSuffix("/Contents/Resources/kiri") ? String(path.dropLast("/Contents/Resources/kiri".count)) : path
-            row("The kiri command", detail: "\(CLIInstaller.linkPath) opens another copy of Kiri (\(TabNames.abbreviatingHome(app, home: NSHomeDirectory()))). Install links it to this one.") {
-                installButton
-            }
-        }
-    }
-
-    private var installButton: some View {
-        Button("Install…") { CLIInstaller.install() }.buttonStyle(.honeyGlass)
-            .accessibilityLabel("Install Command Line Tool")
-    }
-
-    private func row<C: View>(_ title: String, detail: String?, @ViewBuilder control: () -> C) -> some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.honey(.body, weight: .bold))
-                    .fixedSize(horizontal: false, vertical: true)
-                if let detail {
-                    Text(detail).font(.honey(.caption)).foregroundStyle(Color.honeyMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .layoutPriority(0)
-            Spacer(minLength: 12)
-            // Controls keep their natural size; the text column wraps instead.
-            control().fixedSize().layoutPriority(1)
-        }
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(22)
+            .frame(width: SettingsView.paneWidth, alignment: .leading)
     }
 }
 
+/// The panes on top of each other, all as tall as the tallest one, and never
+/// taller than the screen leaves room for.
+nonisolated private struct PaneStack: Layout {
+    let tallest: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let heights = subviews.filter { !$0[TakesHeight.self] }
+            .map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height }
+        return CGSize(width: subviews.first?.sizeThatFits(.unspecified).width ?? 0, height: min(heights.max() ?? 0, tallest))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for pane in subviews { pane.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+    }
+}
+
+/// A pane that takes the height of the others and has no say in it.
+nonisolated private struct TakesHeight: LayoutValueKey {
+    static let defaultValue = false
+}
 
 /// A pane shown, or hidden in place: it keeps its room, and neither the
 /// pointer, the keyboard nor VoiceOver reaches it. The one coming in rises
@@ -508,39 +276,6 @@ private struct PaneVisibility: ViewModifier {
             .allowsHitTesting(shown)
             .disabled(!shown)
             .accessibilityHidden(!shown)
-    }
-}
-
-/// A line of code in the editor's font, size and colors: what the text
-/// will look like.
-private struct FontSample: View {
-    let family: String
-    let scale: Double
-
-    var body: some View {
-        let font = EditorFont.font(family, size: Honey.editorFontSize * scale)
-        Text(sample)
-            .font(Font(font))
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.honeyCurrentLine, in: RoundedRectangle(cornerRadius: Honey.Radius.small.value, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Honey.Radius.small.value, style: .continuous).strokeBorder(Color.honeyLine, lineWidth: 1))
-            .accessibilityLabel("Sample in \(family.isEmpty ? "SF Mono" : family)")
-    }
-
-    /// `let greeting = "Hello, Kiri" // 0O 1lI {}`: the letters people tell
-    /// fonts apart by, in the syntax colors.
-    private var sample: AttributedString {
-        func part(_ text: String, _ token: Honey.Token) -> AttributedString {
-            var a = AttributedString(text)
-            a.foregroundColor = Color.honey(token)
-            return a
-        }
-        return part("let ", Honey.synKeyword) + part("greeting", Honey.fg) + part(" = ", Honey.synPunctuation)
-            + part("\"Hello, Kiri\"", Honey.synString) + part(" // 0O 1lI {}", Honey.synComment)
     }
 }
 

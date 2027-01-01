@@ -143,7 +143,7 @@ Annotations on a PDF are in the file, on a page that is white in all themes. Thu
 - A number that changes in place needs `monospacedDigit()`. In Nunito all digits have one width, so a missing one shows only with the font of macOS.
 - **Sizes (pt):** 12 caption, 13 meta, 15 body, 17 panel title, 20 view title, 26 heading.
 - **Weights:** 400 body, 600 secondary emphasis, 700 buttons and tab titles, 800 titles and section labels. A section label is 11.5 pt, uppercase, with +0.06 em spacing.
-- **SF Mono, 13 pt,** for the editor and for code. The user can select another font in Settings ▸ Font. The list has each installed family whose letters all have the same width.
+- **SF Mono, 13 pt,** for the editor and for code. The user can select another font in Settings ▸ Editor ▸ Font. The list has each installed family whose letters all have the same width.
 - `EditorFont` makes all fonts of the editor: the text, bold headings and the line numbers. A missing family becomes SF Mono. `Font.honeyMono()`, for code in the interface, is always SF Mono.
 - **Slanted text** (`Font.honeyOblique`) means that something is temporary. Today only the title of a preview tab uses it. The font of macOS has an italic. Nunito has none, so the code shears the upright font by `Honey.obliqueShear` (0.2, about 11°).
 - `Honey.textScale` scales all text, because macOS has no Dynamic Type.
@@ -243,7 +243,7 @@ A window shows a maximum of two tabs. Each is on its own solid panel, with `Hone
 
 ### Typing animations
 
-Settings ▸ Typing animations controls them. They are on by default. They never touch the text layout, so typing and scrolling stay fast.
+Settings ▸ Appearance ▸ Typing animations controls them. They are on by default. They never touch the text layout, so typing and scrolling stay fast.
 
 - **Caret:** a 2 pt bar in `caret` with a soft `focus` glow. It glides between positions in 90 ms. It does not blink: its opacity goes from 1 to 0.25 and back in a 1.1 s cycle.
 - **Current line:** the highlight moves to the new line in 160 ms.
@@ -415,19 +415,23 @@ The marks come from the items of the tab strip (`WindowTabs.openFiles`), so they
 
 Settings (⌘,) is one window. Its size follows its content, up to the height of a 13" screen. A taller panel scrolls.
 
-- The title is on the canvas beside the traffic lights. A segmented picker is centered below it: General (⌘1), Shortcuts (⌘2) and AI (⌘3). ⌃⇥ also changes the pane.
-- All panes stay in the layout, so the window does not jump. A hidden pane has no opacity, and the pointer, the keyboard and VoiceOver cannot reach it. A change crossfades over `Honey.quick`, and the new pane rises 6 pt. With reduced motion it only fades.
-- General is one 600 pt panel. Its groups have section labels (§4) and a `line` hairline between them. A row has a bold title, a `fg-muted` caption, and the control at the end.
+- The title is on the canvas beside the traffic lights. A segmented picker is centered below it: General (⌘1), Appearance (⌘2), Editor (⌘3), Files (⌘4), Shortcuts (⌘5) and AI (⌘6). ⌃⇥ also changes the pane.
+- All panes stay in the layout and are as tall as the tallest one, which is Editor. Thus the window does not jump. A hidden pane has no opacity, and the pointer, the keyboard and VoiceOver cannot reach it. A change crossfades over `Honey.quick`, and the new pane rises 6 pt. With reduced motion it only fades.
+- A pane is one 600 pt panel. Its groups have section labels (§4) and a `line` hairline between them. A row has a bold title, a `fg-muted` caption, and the control at the end.
 
-| Group | Rows |
-|---|---|
-| Appearance | Theme (the swatches), Light or dark (System, Light, Dark), Interface font (Nunito, System) |
-| Editor | Font, with a sample line; Text size (− 100% +); Wrap lines; Show line numbers; Preview width (Standard, Wide, Full); Indentation (Tabs, 2, 4 or 8 spaces); Reopen at launch (All tabs, Last file or folder, Nothing); Reopen subfolders |
-| Motion | Motion (System, Full, Reduced, Off); Typing animations |
-| Default app | One row for each group of files (`DefaultAppsRows`): what opens them now, Use Kiri or Undo, and Choose… |
-| Updates | Check automatically, with Check Now and the version; What's new |
-| Privacy | Crash reports; Usage analytics; Pictures from elsewhere in previews (Ask, Always Deny, Always Allow); a link to what Kiri collects; Send Feedback… |
-| Command line tool | The state of the `kiri` command and its path, or Install… |
+| Pane | Group | Rows |
+|---|---|---|
+| General | Updates | Check automatically, with Check Now and the version; What's new |
+| | Privacy | Crash reports; Usage analytics; Pictures from elsewhere in previews (Ask, Always Deny, Always Allow); a link to what Kiri collects; Send Feedback… |
+| Appearance | Colors and font | Theme (the swatches), Light or dark (System, Light, Dark), Interface font (Nunito, System) |
+| | Motion | Motion (System, Full, Reduced, Off); Typing animations |
+| Editor | Text | Font, with a sample line; Text size (− 100% +); Wrap lines; Show line numbers; Indentation (Tabs, 2, 4 or 8 spaces) |
+| | Markdown and previews | Smart Markdown; Larger Markdown headings; Preview width (Standard, Wide, Full) |
+| Files | Reopen | Reopen at launch (All tabs, Last file or folder, Nothing); Reopen subfolders |
+| | Default app | One row for each group of files (`DefaultAppsRows`): what opens them now, Use Kiri or Undo, and Choose… |
+| | Command line tool | The state of the `kiri` command and its path, or Install… |
+
+- **A new row** goes into the pane of its subject. Editor must fit on a 13" screen without scrolling. If it gets too tall, divide it.
 
 - **Font menu:** System (SF Mono) first, then the installed monospaced families, each in its own font. The sample line is on a `current-line` well with a `line` hairline, in the selected font, the editor's size and the syntax colors.
 - No control shows a focus ring when the window opens.
@@ -439,11 +443,11 @@ Settings (⌘,) is one window. Its size follows its content, up to the height of
 - The light version is above the diagonal and the dark version below it. With Increase Contrast both use their high-contrast values.
 - The name is below the swatch, 12 pt, 600 `fg-muted`. The selected theme has an 800 `fg` name and a 2.5 pt `focus` ring, 4 pt outside the swatch.
 - The swatch under the pointer or the keyboard grows 4% and has a 2 pt muted ring. ← and → move between swatches.
-- **To try a theme:** put the pointer or the keyboard on a swatch. All windows show the theme with the crossfade (`ThemePreview`, only in memory). The selected theme returns when the pointer leaves, when the window goes to the back, or when it closes. A click, Space or VoiceOver's press keeps the theme (`ThemePreview.keep`).
+- **To try a theme:** put the pointer or the keyboard on a swatch. All windows show the theme with the crossfade (`ThemePreview`, only in memory). The selected theme returns when the pointer leaves, when another pane shows, when the window goes to the back, or when it closes. A click, Space or VoiceOver's press keeps the theme (`ThemePreview.keep`).
 
 ### Settings ▸ Shortcuts
 
-This pane lists all commands of Kiri's menus (`ShortcutCommand`) with their keys, also commands without a key. It is one 600 pt panel, as tall as General.
+This pane lists all commands of Kiri's menus (`ShortcutCommand`) with their keys, also commands without a key. It is one 600 pt panel, as tall as the other panes.
 
 `ShortcutStore` keeps only the changes (`keyboardShortcuts` in the preferences). The menus, the palette, the help window and the tooltips read the keys from it. A key that the user sets is the key on this keyboard. macOS can move Kiri's own keys on other layouts.
 

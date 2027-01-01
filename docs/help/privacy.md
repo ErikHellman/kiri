@@ -12,7 +12,7 @@ related: [feedback, blocked-images, updates, ask-ai]
 
 # What Kiri sends, and how to turn it off
 
-Open Settings ▸ Privacy. Crash reports and usage analytics each have a switch.
+Open Settings ▸ General. Crash reports and usage analytics each have a switch.
 
 ![Privacy settings with two switches](images/privacy.webp)
 

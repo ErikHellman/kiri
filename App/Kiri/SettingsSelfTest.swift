@@ -4,7 +4,8 @@ import KiriKit
 
 extension SelfTest {
     /// Settings, in its own window, opened from the app menu as ⌘, opens
-    /// it: the theme swatches show a theme while the pointer or the
+    /// it: ⌘1 to ⌘6 go from pane to pane, each with its groups and all as
+    /// tall as the others. The theme swatches show a theme while the pointer or the
     /// keyboard is on one and put the chosen one back after, and a press
     /// chooses one. None of it may write a saved preference.
     ///
@@ -27,24 +28,26 @@ extension SelfTest {
             FrontEditor.shared.selfTestMain(original)
         }
 
+        SettingsNavigation.shared.pane = .general
+        defer { SettingsNavigation.shared.pane = .general }
         guard let settings = await openSettings() else { report(false, "Settings opens from the app menu"); return }
         await settle(300)
         report(settings.firstResponder === settings && preview.theme == nil && Honey.theme == chosen,
                "Settings opens with no control focused and no theme shown in place of the chosen one (first responder \(settings.firstResponder.map { "\(type(of: $0))" } ?? "nil"))")
 
-        // The groups, in order, as VoiceOver hears their titles, and the
-        // text size as a percentage with no space before the sign.
-        await wakeAccessibility()
-        let elements = accessibilityElements(of: settings)
-        // (The window's title, in the band above the panel, is one too.)
-        let headings = elements.filter { $0.role == "AXHeading" && $0.name != "Settings" }.map(\.name)
+        report(!DefaultApps.shared.followsFinder, "until Files is chosen, Default app reads nothing")
+        await paneChecks(settings)
+
+        // The text size, a percentage with no space before the sign.
+        await showPane(.editor)
         let percent = "\(Int((UserDefaults.standard.double(forKey: Prefs.textScaleKey).nonZero ?? 1) * 100))%"
-        let shown = elements.contains { $0.name == percent || $0.value == percent }
-        report(headings == ["Appearance", "Editor", "Motion", "Default app", "Updates", "Privacy", "Command line tool"] && shown,
-               "Settings is in seven groups, Appearance, Editor, Motion, Default app, Updates, Privacy and Command line tool, and shows the text size as \(percent) (\(headings), \(shown))")
+        report(accessibilityElements(of: settings).contains { $0.name == percent || $0.value == percent },
+               "Settings ▸ Editor shows the text size as \(percent)")
 
         // Reopen at launch: its three choices, each of which is taken over
         // and told to macOS (here among the launch's arguments).
+        await showPane(.files)
+        let elements = accessibilityElements(of: settings)
         let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         var chose: [String] = []
         for choice in [ReopenAtLaunch.last, .nothing, .allTabs] {
@@ -76,6 +79,7 @@ extension SelfTest {
 
         // Show line numbers: a switch that follows the setting (only read
         // here: a press would save it).
+        await showPane(.editor)
         let givenNumbers = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Prefs.lineNumbersKey]
         var values: [String?] = []
         for shows in [true, false] {
@@ -91,7 +95,10 @@ extension SelfTest {
 
         await interfaceFontChecks(settings)
 
+        await showPane(.files)
         await defaultAppChecks(settings)
+        await showPane(.appearance)
+        report(!DefaultApps.shared.followsFinder, "in another pane, Default app reads nothing")
 
         // The pointer: on a swatch its theme shows, on the next one that
         // one (entered before the last says it was left), off them the
@@ -121,6 +128,13 @@ extension SelfTest {
         await settle(60)
         report(notByOpening && byKey && pointerWins && keyboardAgain && Honey.theme == chosen && preview.theme == nil,
                "the keyboard on a swatch shows its theme only when a key moved it there, the pointer goes before it, and the Settings window going to the back puts the chosen theme back (\(notByOpening), \(byKey), \(pointerWins), \(keyboardAgain), \(Honey.theme.name))")
+
+        // Another pane, chosen with the pointer still on a swatch.
+        SwatchPreview.pointer(others[0])
+        await showPane(.editor)
+        report(Honey.theme == chosen && preview.theme == nil,
+               "going to another pane with the pointer on a swatch puts the chosen theme back (\(Honey.theme.name))")
+        await showPane(.appearance)
 
         // A press chooses: in a test launch the setting is one of the
         // launch's arguments, and the swatch says it is selected.
@@ -163,7 +177,41 @@ extension SelfTest {
         report(NSDictionary(dictionary: saved).isEqual(to: after), "nothing in Settings' checks wrote a saved preference")
     }
 
-    /// Settings ▸ Interface font: its two choices. The open window follows
+    /// The pane, chosen as the picker chooses it, once it has faded in.
+    private static func showPane(_ pane: SettingsPane) async {
+        SettingsNavigation.shared.pane = pane
+        await settle(300)
+    }
+
+    /// ⌘1 to ⌘6: each pane's groups, in order, as VoiceOver hears their
+    /// titles, with nothing of the hidden panes, and the window's size.
+    private static func paneChecks(_ settings: NSWindow) async {
+        let groups: [SettingsPane: [String]] = [
+            .general: ["Updates", "Privacy"],
+            .appearance: ["Colors and font", "Motion"],
+            .editor: ["Text", "Markdown and previews"],
+            .files: ["Reopen", "Default app", "Command line tool"],
+        ]
+        let keyCodes: [UInt16] = [18, 19, 20, 21, 23, 22]
+        await wakeAccessibility()
+        let size = settings.frame.size
+        for (pane, code) in zip(SettingsPane.allCases, keyCodes) {
+            // (AI loads Apple's model: `-KiriAITest` has it.)
+            guard pane != .ai else { continue }
+            let key = keyEvent("\(pane.number)", .command, code, settings)
+            let handled = key.map { ShortcutsPaneModel.shared.handle($0) == nil } ?? false
+            await settle(300)
+            report(handled && SettingsNavigation.shared.pane == pane && settings.frame.size == size,
+                   "⌘\(pane.number) shows \(pane.rawValue), and the window stays \(size) (\(handled), \(SettingsNavigation.shared.pane), \(settings.frame.size))")
+            guard let expected = groups[pane] else { continue }
+            // (The window's title, in the band above the panel, is one too.)
+            let headings = accessibilityElements(of: settings).filter { $0.role == "AXHeading" && $0.name != "Settings" }.map(\.name)
+            report(headings == expected && settings.firstResponder === settings,
+                   "Settings ▸ \(pane.rawValue) has the groups \(expected), and no control has the keyboard (\(headings), \(settings.firstResponder.map { "\(type(of: $0))" } ?? "nil"))")
+        }
+    }
+
+    /// Settings ▸ Appearance ▸ Interface font: its two choices. The open window follows
     /// at once (the segments take the width of their labels), and so do the
     /// fonts of AppKit's views and the widths of the tabs.
     private static func interfaceFontChecks(_ settings: NSWindow) async {
@@ -175,14 +223,20 @@ extension SelfTest {
             guard let first = elements.firstIndex(where: { $0.name == Honey.Typeface.nunito.label }) else { return nil }
             return typeface == .nunito ? elements[first] : elements[first...].first { $0.name == typeface.label }
         }
-        /// How wide a button of the window is, in the font that shows.
-        func buttonWidth() -> CGFloat { accessibilityElements(of: settings).first { $0.name == "Send Feedback…" }?.frame.width ?? 0 }
-        var widths: [Honey.Typeface: CGFloat] = [chosen: buttonWidth()]
+        /// How wide a button of the window is, in the font that shows. (It is
+        /// in General.)
+        func buttonWidth() async -> CGFloat {
+            await showPane(.general)
+            let width = accessibilityElements(of: settings).first { $0.name == "Send Feedback…" }?.frame.width ?? 0
+            await showPane(.appearance)
+            return width
+        }
+        var widths: [Honey.Typeface: CGFloat] = [chosen: await buttonWidth()]
         for typeface in Honey.Typeface.allCases.filter({ $0 != chosen }) + [chosen] {
             guard let button = segment(typeface) else { report(false, "Settings has the row Interface font with \(typeface.label)"); return }
             button.press()
             await settle(250)
-            let width = buttonWidth()
+            let width = await buttonWidth()
             let same = widths[typeface].map { abs($0 - width) < 0.01 } ?? !widths.values.contains { abs($0 - width) < 0.01 }
             widths[typeface] = width
             let font = NSFont.honey(size: 13, weight: .bold)
@@ -195,7 +249,7 @@ extension SelfTest {
         setArgument(Prefs.interfaceFontKey, plist: givenFont)
     }
 
-    /// Settings ▸ Font: what the menu lists, and every window's editor
+    /// Settings ▸ Editor ▸ Font: what the menu lists, and every window's editor
     /// (its text, bold headings and line numbers) following a choice at
     /// once, at the size it had; a family that is gone gives SF Mono.
     private static func fontChecks(_ original: NSWindow) async {
