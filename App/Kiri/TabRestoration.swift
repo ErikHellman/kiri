@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// What a window keeps of its tabs for the next launch, and how they come
 /// back. Each tab is its file (as a bookmark, which finds it after a move)
 /// and its recovery copy, if it has unsaved changes. With them go the
-/// language that the person chose, and for a document without a file where
+/// language and the text direction that the person chose, and for a document without a file where
 /// they were in it (a file's place is in `FilePositions`). An untitled
 /// document with nothing kept for it is not a record, nor is one that is
 /// only passing through (`KiriDocument.isPassing`).
@@ -63,6 +63,7 @@ enum TabRestoration {
             return nil
         }
         if let language = tab.chosenLanguage { record["language"] = language.id }
+        if document.holdsText, tab.model.direction != .automatic { record["direction"] = tab.model.direction.rawValue }
         if document.place == nil, document.holdsText, let position = tab.controller.currentPosition() {
             record["position"] = try? JSONEncoder().encode(position)
         }
@@ -262,9 +263,10 @@ enum TabRestoration {
         finish(tab, next.record)
     }
 
-    /// The language and the place in the text.
+    /// The language, the direction and the place in the text.
     private static func finish(_ tab: DocumentTab, _ record: Record) {
         if let language = (record["language"] as? String).flatMap(Language.with(id:)) { tab.choose(language) }
+        if let direction = (record["direction"] as? String).flatMap(TextDirection.init(rawValue:)) { tab.controller.setDirection(direction) }
         if tab.document.place == nil, let data = record["position"] as? Data,
            let position = try? JSONDecoder().decode(FilePosition.self, from: data) {
             tab.controller.restore(position)

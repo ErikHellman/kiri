@@ -115,4 +115,51 @@ import Testing
         let read = FilePositionStore.decoded(Data(old.utf8))
         #expect(read.position(for: "/x")?.start.line == 1 && read.page(for: "/x") == nil)
     }
+
+    // MARK: The direction of the text
+
+    @Test func aChosenDirectionIsKeptAlsoAtTheHeadOfTheFile() {
+        var store = FilePositionStore()
+        var position = FilePosition.top
+        position.direction = .rightToLeft
+        #expect(!position.isTop)
+        #expect(position.scrolledToTop)
+        let changed = store.set(position, for: "/a.txt")
+        #expect(changed)
+        #expect(FilePositionStore.decoded(store.encoded()).position(for: "/a.txt")?.direction == .rightToLeft)
+        // Automatic again: nothing to keep.
+        position.direction = .automatic
+        #expect(position.isTop)
+        store.set(position, for: "/a.txt")
+        #expect(store.count == 0)
+    }
+
+    /// Automatic leaves the data as an older Kiri writes it.
+    @Test func automaticIsNotWritten() throws {
+        let json = String(decoding: try JSONEncoder().encode(FilePosition(start: .init(line: 1, column: 0), end: .init(line: 1, column: 0))), as: UTF8.self)
+        #expect(!json.contains("direction"))
+    }
+
+    @Test func dataOfAnOlderKiriIsRead() throws {
+        let old = Data(#"{"entries":{"/a":{"position":{"start":{"line":4,"column":1},"end":{"line":4,"column":1},"topLine":2,"topDelta":0,"scrollX":0},"stamp":1}},"clock":1,"limit":500}"#.utf8)
+        let position = try #require(FilePositionStore.decoded(old).position(for: "/a"))
+        #expect(position.start.line == 4)
+        #expect(position.direction == .automatic)
+    }
+
+    /// One unknown word must not lose the places of all files.
+    @Test func aDirectionOfANewerKiriIsAutomatic() throws {
+        let new = Data(#"{"entries":{"/a":{"position":{"start":{"line":4,"column":1},"end":{"line":4,"column":1},"topLine":2,"topDelta":0,"scrollX":0,"directionName":"topToBottom"},"stamp":1}},"clock":1,"limit":500}"#.utf8)
+        let position = try #require(FilePositionStore.decoded(new).position(for: "/a"))
+        #expect(position.direction == .automatic)
+        #expect(position.topLine == 2)
+    }
+
+    /// What an older Kiri knows of a position reads the new data.
+    @Test func anOlderKiriReadsTheNewData() throws {
+        struct OldPosition: Codable { var start, end: FilePosition.Point, topLine: Int, topDelta, scrollX: Double }
+        var position = FilePosition(start: .init(line: 4, column: 1), end: .init(line: 4, column: 1), topLine: 2)
+        position.direction = .rightToLeft
+        #expect(try JSONDecoder().decode(OldPosition.self, from: JSONEncoder().encode(position)).topLine == 2)
+    }
 }

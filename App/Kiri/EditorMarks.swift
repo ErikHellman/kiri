@@ -283,9 +283,13 @@ extension EditorController {
         let wraps = textView.textContainer?.widthTracksTextView == true
         func clearAbove(_ r: NSRect) -> Bool { r.minY >= clip.bounds.minY + insets.top }
         func clearBelow(_ r: NSRect) -> Bool { r.maxY <= clip.bounds.maxY - insets.bottom }
-        func clearBeside(_ r: NSRect) -> Bool { wraps || (r.minX >= clip.bounds.minX && r.maxX <= clip.bounds.maxX - 24) }
+        // Some air on the side where the line goes on.
+        let fromRight = look.lines == .rightToLeft
+        func clearBeside(_ r: NSRect, _ x: CGFloat) -> Bool {
+            wraps || (r.minX >= x + (fromRight ? 24 : 0) && r.maxX <= x + clip.bounds.width - (fromRight ? 0 : 24))
+        }
         let known = rect()
-        if let known, clearAbove(known), clearBelow(known), clearBeside(known) { return }
+        if let known, clearAbove(known), clearBelow(known), clearBeside(known, clip.bounds.minX) { return }
         var origin = clip.bounds.origin
         if let known, clearAbove(known), clearBelow(known) {
             // Only off to the side (below).
@@ -309,8 +313,9 @@ extension EditorController {
         // So near the top that the head of the file shows: all of it then,
         // the first line whole below the bar rather than cut by its edge.
         if origin.y < 0 { origin.y = -insets.top }
-        if !wraps, r.minX < origin.x || r.maxX > origin.x + clip.bounds.width - 24 {
-            origin.x = min(max(0, r.minX - clip.bounds.width / 3), max(0, textView.frame.width - clip.bounds.width))
+        if !clearBeside(r, origin.x) {
+            let x = fromRight ? r.maxX - clip.bounds.width * 2 / 3 : r.minX - clip.bounds.width / 3
+            origin.x = min(max(0, x), max(0, textView.frame.width - clip.bounds.width))
         }
         if origin != clip.bounds.origin {
             clip.scroll(to: origin)

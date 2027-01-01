@@ -448,8 +448,12 @@ final class FoldBadges {
                 at = part.upperBound
                 let end = part.lowerBound - 1
                 guard end >= visible.range.lowerBound, let caret = textView.rects(for: end..<end, near: visible).last else { continue }
-                // (In sight also after a line that fills the width.)
-                let x = min(caret.maxX + Self.gap, max(textView.bounds.width - Self.size.width - 2, 0))
+                // (Where the line ends. The caret can be in the middle there:
+                // before the last word, if that is Hebrew in a line of code.)
+                let ends = textView.visualLine(endingAt: end) ?? (caret.minX, caret.maxX)
+                let x = controller.isRightToLeft(at: end) ? max(ends.left - Self.gap - Self.size.width, 2)
+                    // (In sight also after a line that fills the width.)
+                    : min(ends.right + Self.gap, max(textView.bounds.width - Self.size.width - 2, 0))
                 shown.append((lines.line(at: end), NSRect(x: x, y: caret.midY - Self.size.height / 2, width: Self.size.width, height: Self.size.height)))
             }
         }

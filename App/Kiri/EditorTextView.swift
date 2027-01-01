@@ -189,7 +189,26 @@ final class KiriTextView: NSTextView {
         super.mouseDown(with: event)
     }
 
-    override func menu(for event: NSEvent) -> NSMenu? { isCaretClick(event) ? nil : super.menu(for: event) }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard !isCaretClick(event) else { return nil }
+        let menu = super.menu(for: event)
+        // View ▸ Text Direction is for the whole text. AppKit's own menu
+        // would change one paragraph, as a step of undo.
+        menu?.items.removeAll { $0.submenu.map(Self.setsDirection) ?? false }
+        return menu
+    }
+
+    private static func setsDirection(_ menu: NSMenu) -> Bool {
+        menu.items.contains { $0.action == #selector(NSResponder.makeBaseWritingDirectionRightToLeft(_:)) }
+    }
+
+    // (A key binding can send them too.)
+    override func makeBaseWritingDirectionNatural(_ sender: Any?) {}
+    override func makeBaseWritingDirectionLeftToRight(_ sender: Any?) {}
+    override func makeBaseWritingDirectionRightToLeft(_ sender: Any?) {}
+    override func makeTextWritingDirectionNatural(_ sender: Any?) {}
+    override func makeTextWritingDirectionLeftToRight(_ sender: Any?) {}
+    override func makeTextWritingDirectionRightToLeft(_ sender: Any?) {}
 
     #if DEBUG || KIRI_SELFTEST
     /// The self-test's window isn't key, and its clicks are to count.
@@ -918,10 +937,45 @@ final class EditorContainerView: NSView {
         }
     }
 
-    private func fitUnwrappedWidth() {
+    /// The lines start at the right edge (right to left): one that doesn't
+    /// wrap goes on to the left, out of sight.
+    var startsAtRight = false {
+        didSet {
+            guard startsAtRight != oldValue else { return }
+            scrolledFromRight = 0
+            if startsAtRight { fitUnwrappedWidth() } else { scrollSideways(to: 0) }
+        }
+    }
+    /// How far the text is scrolled from its right edge, with the widths
+    /// that this was measured at: it stays so when one of them changes.
+    private(set) var scrolledFromRight: CGFloat = 0
+    private var widths = (text: CGFloat(0), visible: CGFloat(0))
+
+    func fitUnwrappedWidth() {
         guard let unwrappedWidth else { return }
         let width = max(unwrappedWidth, scrollView.contentSize.width)
+        // (The edge that the lines start from is the container's.)
+        let container = startsAtRight ? width - 2 * textView.textContainerInset.width : nil
+        if let container, let layout = textView.textContainer, layout.size.width != container { layout.size.width = container }
         if textView.frame.width != width { textView.setFrameSize(NSSize(width: width, height: textView.frame.height)) }
+        guard startsAtRight else { return }
+        widths = (width, scrollView.contentView.bounds.width)
+        scrollSideways(to: max(0, widths.text - widths.visible - scrolledFromRight))
+    }
+
+    private func scrollSideways(to x: CGFloat) {
+        let clip = scrollView.contentView
+        guard clip.bounds.minX != x else { return }
+        clip.scroll(to: NSPoint(x: x, y: clip.bounds.minY))
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    /// The person or a command scrolled, and no width changed.
+    private func noteScrolledSideways() {
+        guard startsAtRight, unwrappedWidth != nil else { return }
+        let clip = scrollView.contentView.bounds
+        guard widths == (textView.frame.width, clip.width) else { return }
+        scrolledFromRight = max(0, widths.text - clip.maxX)
     }
 
     /// Called around a layout that may give the text another width: before,
@@ -950,6 +1004,7 @@ final class EditorContainerView: NSView {
     }
 
     @objc private func scrolled() {
+        noteScrolledSideways()
         gutter.needsDisplay = true
         gutter.pointerLeft()
         if showsBlame {

@@ -199,6 +199,13 @@ Kiri opens files and folders on another computer that you can reach with `ssh`. 
 - The editor has line numbers, a current-line highlight and optional line wrapping.
 - View ▸ Show Line Numbers, or the switch in Settings ▸ Editor, hides the line numbers in all windows and in the viewer for large files. The marks for git changes and the arrows for folding stay. The offsets of the hex view and the line numbers of a CSV table also stay. The command has no key. You can set one in Settings ▸ Shortcuts.
 - When wrapped text gets another width, the line at the top stays at the top.
+- View ▸ Text Direction sets the side where the lines start, for text in Hebrew, Arabic, Persian or Urdu:
+  - **Automatic** is the default. In plain text and Markdown, each line follows its first letter. Digits and punctuation do not count. In all other languages, each line goes from left to right.
+  - **Left to Right** and **Right to Left** apply to all lines of the file, in any language.
+  - With Wrap Lines off, lines start at the left edge. With Right to Left, they start at the right edge, and the editor shows that edge first.
+  - Kiri keeps the choice with the position in the file, and does not change the file. The command palette also has the three choices. They have no keys.
+  - The line numbers, the sidebar and the tabs stay on the left. Large files that open read-only have no choice.
+- In plain text and Markdown, Hebrew and Arabic letters use the system font.
 - Tab types one level of indentation: a tab, or the spaces to the next level. If the selection holds a whole line or more than one line, Tab indents these lines.
 - ⇧Tab removes one level from each selected line: one tab, or up to that number of spaces.
 - Shift Right (⌘]) and Shift Left (⌘[) do the same for each selected line, wherever the caret is.

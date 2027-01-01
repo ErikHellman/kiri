@@ -30,29 +30,45 @@ public struct FilePosition: Codable, Equatable, Sendable {
     /// file, with the room above its first line.
     public var topLine: Int
     public var topDelta: Double
-    /// How far the editor is scrolled sideways (only without wrapping).
+    /// How far the editor is scrolled sideways (only without wrapping), from
+    /// the side where the lines start.
     public var scrollX: Double
+    /// The direction that the person chose for the file, by its name. Nil
+    /// for automatic, so an older Kiri reads the same as it writes. A name
+    /// and no `TextDirection`: one that this Kiri doesn't know would lose
+    /// the places of all files.
+    private var directionName: String?
 
-    public init(start: Point, end: Point, topLine: Int = 0, topDelta: Double = 0, scrollX: Double = 0) {
+    /// The direction that the person chose for the file's text.
+    public var direction: TextDirection {
+        get { directionName.flatMap(TextDirection.init(rawValue:)) ?? .automatic }
+        set { directionName = newValue == .automatic ? nil : newValue.rawValue }
+    }
+
+    public init(start: Point, end: Point, topLine: Int = 0, topDelta: Double = 0, scrollX: Double = 0,
+                direction: TextDirection = .automatic) {
         self.start = start
         self.end = end
         self.topLine = topLine
         self.topDelta = topDelta
         self.scrollX = scrollX
+        self.direction = direction
     }
 
     /// The position of `selection` (UTF-16 offsets) with `topLine` at the top.
-    public init(selection: Range<Int>, topLine: Int, topDelta: Double = 0, scrollX: Double = 0, in index: LineIndex) {
+    public init(selection: Range<Int>, topLine: Int, topDelta: Double = 0, scrollX: Double = 0,
+                direction: TextDirection = .automatic, in index: LineIndex) {
         func point(_ offset: Int) -> Point {
             let offset = min(max(offset, 0), index.length)
             let line = index.line(at: offset)
             return Point(line: line, column: offset - index.starts[line])
         }
         self.init(start: point(selection.lowerBound), end: point(selection.upperBound),
-                  topLine: min(max(topLine, 0), index.lineCount - 1), topDelta: topDelta, scrollX: scrollX)
+                  topLine: min(max(topLine, 0), index.lineCount - 1), topDelta: topDelta, scrollX: scrollX, direction: direction)
     }
 
-    /// The head of the file: the caret before the first character, nothing scrolled.
+    /// The head of the file: the caret before the first character, nothing
+    /// scrolled, and no direction chosen.
     public static let top = FilePosition(start: Point(line: 0, column: 0), end: Point(line: 0, column: 0))
 
     public var isTop: Bool { self == .top }

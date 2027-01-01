@@ -240,7 +240,7 @@ extension KiriTextView {
 
     /// How far the ink of the characters around the caret (at `rect`, from
     /// `caretRect()`) is from the insertion point: the right side bearing of
-    /// the glyph before it and the left side bearing of the glyph after it.
+    /// the glyph left of it and the left side bearing of the glyph right of it.
     /// `.infinity` where nothing is drawn: a line's start or end, white space.
     /// `offset` for another caret than the text view's.
     func caretInkGaps(at rect: NSRect, offset: Int? = nil) -> (before: CGFloat, after: CGFloat) {
@@ -263,9 +263,19 @@ extension KiriTextView {
             return (max(0, box.minX), max(0, advance - box.maxX))
         }
         // At the start of a visual line (also a wrapped one) nothing is drawn before the caret.
-        let lineStart = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0)
-        let before = rect.minX <= lineStart + 0.01 ? nil : bearings(index - 1)
-        return (before?.right ?? .infinity, bearings(index)?.left ?? .infinity)
+        let padding = textContainer?.lineFragmentPadding ?? 0, lineStart = textContainerOrigin.x + padding
+        /// Hebrew and Arabic letters are on the other side of the caret.
+        func isRightToLeft(_ i: Int) -> Bool {
+            guard i >= 0, i < text.length else { return false }
+            return TextDirection.isRightToLeft(text.substring(with: NSRange(location: i, length: 1))) == true
+        }
+        guard isRightToLeft(index - 1) || isRightToLeft(index) else {
+            let before = rect.minX <= lineStart + 0.01 ? nil : bearings(index - 1)
+            return (before?.right ?? .infinity, bearings(index)?.left ?? .infinity)
+        }
+        let end = lineStart + (textContainer?.size.width ?? 0) - 2 * padding
+        let before = rect.maxX >= end - 0.01 ? nil : bearings(index - 1)
+        return (bearings(index)?.right ?? .infinity, before?.left ?? .infinity)
     }
 
     /// The rect of the bracket matching the one just before or after the

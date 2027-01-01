@@ -13,6 +13,7 @@ enum Prefs {
     static let wrapLinesKey = "wrapLines"
     /// The line numbers left of a text (View ▸ Show Line Numbers); absent
     /// means on. The marks of git changes and the arrows of folding stay.
+    static var wrapLines: Bool { UserDefaults.standard.object(forKey: wrapLinesKey) as? Bool ?? true }
     static let lineNumbersKey = "lineNumbers"
     static var lineNumbers: Bool { UserDefaults.standard.object(forKey: lineNumbersKey) as? Bool ?? true }
     /// What a file indents with when nothing else decides it

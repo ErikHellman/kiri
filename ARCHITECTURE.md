@@ -115,7 +115,7 @@ Rules for dependencies:
 
 | Area | Files |
 |---|---|
-| Text model | `TextFile`, `LineIndex`, `LineWidth`, `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `SelectionSteps` (the word, sentence, comment, paragraph, lines, quotes, brackets, indented block, section and XML element around a selection, and the way back for Shrink Selection), `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `MarkdownEmphasis` (Bold and Italic, and the marks of a paragraph), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
+| Text model | `TextFile`, `LineIndex`, `LineWidth`, `TextDirection` (how the lines of a language run, and the first letter of a line), `Language`, `Syntax` (token types and the fallback lexer), `SyntaxRuns` (spans as runs without overlap), `LineHighlighter` (the colors of formats that work line by line), `CommentToggle`, `TextEdits`, `MultiCaret`, `SelectionSteps` (the word, sentence, comment, paragraph, lines, quotes, brackets, indented block, section and XML element around a selection, and the way back for Shrink Selection), `MarkdownEditing` (Return, Tab, Backspace and Paste in the lists and quotes of Markdown), `MarkdownEmphasis` (Bold and Italic, and the marks of a paragraph), `Indentation` (what a file indents with, and why), `CharacterCount` (the column of the caret), `EditorConfig` (what `.editorconfig` files say about a file), `FoldRegion` (what can fold in a data file), `FoldedText` (what is folded, also after edits) |
 | Format Document (`Format/`) | `TextFormatter` (the protocol, `TextFormatters` with one formatter for each language, `FormatRequest`: one run, `FormatProblem`), `FormatRules` (the rules of the folder), `JSONFormatter`, `YAMLParser`, `YAMLFormatter`, `TOMLFormatter`, `XMLFormatter`, `MarkdownBlocks`, `MarkdownFormatter` |
 | Ask AI (`AI/`) | `AIMode` (the three modes, the state of Apple's model, `AINotice`), `AIRequest` (the rules and the prompt, the limits, `AIAnswer`), `AIPlacement` (where new text goes), `AIReview` (the lines and the words that change), `AIServerAddress`, `ChatAPI` (requests, `ChatMessage`, `ChatStream`, `AIProblem`), `AITool` (the tools, `AIWork` with the loop and its limits, `AIFiles`, `AIFolderRules`) |
 | Marks on a PDF | `PageMarks` (kinds and colors of marks, the corners of a marked line, the PDFs that Kiri does not change, the check of a saved PDF), `PageNotes` (tools, the style of a text box, formatted text, places on turned pages and of the card), `PageInk` (the lines of the pen: smooth, with few points, cut at the edge of the page), `PDFFontLengths` (a repair of what macOS writes) |
@@ -126,7 +126,7 @@ Rules for dependencies:
 | Git | `GitBlame` (parser, repository lookup), `GitChanges` (line diff), `GitState` (branch and uncommitted changes), `GitStatus` (parser, the mark of each file and folder), `GitFilters` (the programs that a repository names) |
 | Files on a host (`Remote/`) | `RemoteLocation` (host and path, `ShellQuote`), `SSHCommand` (the arguments of ssh), `SSHConnection` (one host: SFTP, scripts, sudo), `SSHPrompt` (what ssh asks), `SSHConfigHosts` (host names for the panel), `ByteChannel` (a subprocess as a stream), `SFTPMessage`, `SFTPClient` (SFTP version 3), `RemoteFiles` (read, compare, save), `RemoteScripts` (the shell scripts that run on the host) |
 | Layout arithmetic | `TabLayout`, `SplitLayout`, `ScrollPlace` (a place in a text and in its preview), `LineScroll` (scrolling through wrapped lines in the viewer for large files), `SidebarLayout`, `TextZoomScale`, `StatusText`, `TitleBarAction` (what a double-click on a title bar does), `PrintLayout` (the place of a page on paper, and the rows of a printed text) |
-| Folder and position | `FolderChanges`, `FolderChangeSet`, `RecentList`, `ExpandedFolders`, `FilePosition`, `FileIcon` |
+| Folder and position | `FolderChanges`, `FolderChangeSet`, `RecentList`, `ExpandedFolders`, `FilePosition` (the selection, the scroll and the text direction of a file), `FileIcon` |
 | Commands and texts | `KeyCombo` (key combinations and the shortcut table), `CommandLineHelp`, `ReleaseNotes`, `DefaultAppFiles` (the files that Kiri can become the default app for, and the apps for Undo) |
 | Resources | `ResourceBundle` (the resource bundle of a module, or nil when the app is gone from its place) |
 | Honey design system | `Honey` (tokens), `HoneyThemes` (generated), `HoneyUI`, `HoneyGlass`, `HoneyComponents`, `StyleGallery`, `Fonts/` |
@@ -245,7 +245,7 @@ Important points:
 - **Undo belongs to the document**, not to the window.
 - **A closed document leaves the memory**, with its text. Thus nothing that a document keeps may hold the document strongly, for example an `onChange` of `withObservationTracking`. `-KiriClosedFilesTest` checks this.
 - **The preview tab** (`PreviewTab.swift`) shows files that the user looks through in the sidebar. An edit, a save, a double-click or Return keeps the tab.
-- **Restoration:** `TabRestoration` stores each tab as a bookmark, a path and a recovery copy, plus the split and the folder. It also stores the language that the user selected, and the position in an untitled document. `FrameKeeper` stores the window frame.
+- **Restoration:** `TabRestoration` stores each tab as a bookmark, a path and a recovery copy, plus the split and the folder. It also stores the language and the text direction that the user selected, and the position in an untitled document. `FrameKeeper` stores the window frame.
 
 New windows come only from: the first launch, `kiri -n`, a folder, Open in New Window, Move Tab to New Window, and a tab that the user drags out of the strip.
 
@@ -430,6 +430,22 @@ flowchart LR
   - `EditorLayoutManager` stops the search for the top of the screen after 500 paragraphs. `NSTextView` then uses the estimated heights.
   - Both are only for the scroller. With a mouse wheel, new estimates can move the text against the wheel. A command such as Go to Line needs the layout of the place that it goes to.
 - `EditorModel` is the observable state that SwiftUI reads. It also owns the find, palette and Go to Line controllers of the tab.
+
+### Text direction
+
+`TextDirection` in KiriKit has the rules. Each tab has a choice (`EditorModel.direction`), and `TextDirection.lines(in:)` gives the direction of the lines for the language:
+
+| Choice | Plain text and Markdown | All other languages |
+|---|---|---|
+| Automatic | Each line follows its first letter | Left to right |
+| Left to Right | Left to right | Left to right |
+| Right to Left | Right to left | Right to left |
+
+- `EditorLook` (`EditorDirection.swift`) makes the paragraph style from this. `EditorController.textAttributes` gives it to the text together with the font, in one step, when the text loads. A later change sets the attributes of the whole text again, as a change of the font does. Thus Kiri does it only if the look really changes.
+- Text that comes back with undo has the paragraph style of the time when it was deleted. `textStorage(_:willProcessEditing:…)` gives it the style of now.
+- **Without line wrapping:** lines that follow their letters are aligned left, because the right edge of the text can be far out of sight. With Right to Left, the lines start at the right edge. The text container of AppKit has no right edge then, so Kiri calculates the width also for a short text. `EditorContainerView` keeps the distance from the right edge when a width changes.
+- **Fonts:** in plain text and Markdown, Hebrew and Arabic letters come from the system font (`EditorFont.withSystemLetters`). To find these fonts takes a few milliseconds, so Kiri does it only for a text that has such letters (`TextDirection.usesHebrewOrArabic`). In code, macOS selects the font.
+- The choice is a part of `FilePosition`. Kiri does not change the text or the file for it. The menu Writing Direction of AppKit, which changes one paragraph, is not in the context menu.
 
 ### Overlays
 
@@ -1089,7 +1105,7 @@ Rules:
 | Changed shortcuts | `UserDefaults`, key `keyboardShortcuts` |
 | The app that each type of file had before Kiri became its default app | `UserDefaults`, key `defaultAppsBefore`. Type identifiers and bundle identifiers. Kiri does not send them |
 | The question for feedback: number of days, last day, asked | `UserDefaults`, keys `feedbackAskDays`, `feedbackAskLastDay` and `feedbackAsked`. Kiri does not send the first two |
-| Position in each file, and page and zoom of each PDF | `UserDefaults`, key `KiriFilePositions`. The key of an entry is the SHA-256 hash of the path |
+| Position and text direction of each file, and page and zoom of each PDF | `UserDefaults`, key `KiriFilePositions`. The key of an entry is the SHA-256 hash of the path |
 | Open subfolders of each folder | `UserDefaults`, key `KiriExpandedFolders`. The key of an entry is the SHA-256 hash of the folder's path. The entry contains relative paths in plain text. Kiri deletes the list when the user turns off Reopen subfolders |
 | Last file or folder | `UserDefaults`, key `KiriLastOpened` |
 | Reopen at launch | `UserDefaults`, key `reopenChoice`. Kiri also sets `NSQuitAlwaysKeepsWindows` in its own preferences |
@@ -1278,6 +1294,7 @@ No script makes `docs/promo/ad.webp`, the animated picture at the top of the REA
 | Change the status bar | `StatusBar.swift`, `StatusText.swift` |
 | Change the folding, or add a format to it | `FoldRegion.swift`, `FoldedText.swift`, `EditorFolding.swift` |
 | Change what Expand Selection selects | `SyntaxSteps.swift`, `SelectionSteps.swift`, `SelectionStructure.swift`, `EditorSelection.swift` |
+| Change the direction of the lines | `TextDirection.swift`, `EditorDirection.swift`, `EditorView.swift` |
 | Change the indentation | `Indentation.swift`, `EditorConfig.swift`, `EditorView.swift` |
 | Change the lists and quotes of Markdown in the editor | `MarkdownEditing.swift`, `EditorView.swift`, `EditorCarets.swift` |
 | Change Bold and Italic in Markdown | `MarkdownEmphasis.swift`, `EditorView.swift`, `EditorCarets.swift` |

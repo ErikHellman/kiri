@@ -185,6 +185,23 @@ enum SelfTest {
             }
             return
         }
+        // -KiriTextDirectionTest YES: View ▸ Text Direction alone
+        // (`DirectionSelfTest.swift`; part of -KiriBehaviorTest too).
+        if UserDefaults.standard.bool(forKey: "KiriTextDirectionTest"), !started {
+            started = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let window = textView.window else { report(false, "a window for the direction checks"); quit(); return }
+                FrontEditor.shared.selfTestMain(window)
+                Task { @MainActor in
+                    await directionStage(window)
+                    reportStayedInTheBackground()
+                    print("SELFTEST DONE text direction")
+                    fflush(stdout)
+                    quit()
+                }
+            }
+            return
+        }
         // -KiriBranchTest YES: the checks of the branch in the top bar alone
         // (`BranchSelfTest.swift`; part of -KiriBehaviorTest too).
         if UserDefaults.standard.bool(forKey: "KiriBranchTest"), !started {
@@ -2664,6 +2681,7 @@ enum SelfTest {
                         await indentStage(window)
                         await foldStage(window)
                         await lineNumbersStage(window)
+                        await directionStage(window)
                         await markdownEditingStage(window)
                         await formatStage(window)
                         await multiCaretStage(window)
