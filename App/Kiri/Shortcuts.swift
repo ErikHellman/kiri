@@ -9,7 +9,9 @@ enum Keys {
     static var about: KeyboardShortcut? { ShortcutStore.shared.shortcut(.about) }
     static var settings: KeyboardShortcut? { ShortcutStore.shared.shortcut(.settings) }
     static var installCommandLineTool: KeyboardShortcut? { ShortcutStore.shared.shortcut(.installCommandLineTool) }
+    #if !KIRI_APPSTORE
     static var checkForUpdates: KeyboardShortcut? { ShortcutStore.shared.shortcut(.checkForUpdates) }
+    #endif
     static var new: KeyboardShortcut? { ShortcutStore.shared.shortcut(.new) }
     static var newTab: KeyboardShortcut? { ShortcutStore.shared.shortcut(.newTab) }
     static var open: KeyboardShortcut? { ShortcutStore.shared.shortcut(.open) }

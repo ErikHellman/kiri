@@ -72,6 +72,10 @@ enum HelpCommands {
     /// always named, so that the sentence around it stays right when a key
     /// was given to it.
     static func html(_ name: String) -> String? {
+        #if KIRI_APPSTORE
+        // (Not one of Kiri's commands in this edition.)
+        if name == "checkForUpdates" { return "<strong>App Store ▸ Updates</strong>" }
+        #endif
         guard let command = ShortcutCommand(rawValue: name) else { return nil }
         let key = key(command).map { "<kbd>\(escaped($0.glyphs))</kbd>" }
         if let key, ShortcutCommand.defaults[command] != nil { return key }

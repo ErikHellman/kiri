@@ -207,9 +207,22 @@ Check the file before you merge it:
 scripts/release-notes.sh 0.3.2
 ```
 
+## The App Store edition
+
+The release workflow does not build the App Store edition yet. To build it on your Mac:
+
+```sh
+scripts/build.sh --app-store
+```
+
+- The result is `build/AppStore/Kiri.app`. Its signature is ad hoc, with the entitlements of `App/AppStore/KiriAppStore.entitlements`. You cannot upload it: an upload needs a certificate and a profile from Apple.
+- The script ends with `scripts/check-appstore.py`. This check fails if the app contains Sparkle, an `SU…` key or a private call, or if the signature does not have exactly these entitlements. To check another build, run `scripts/check-appstore.py <Kiri.app>`.
+- The nightly build makes and checks the same edition. Pull requests do not, because the build takes as long as the build of Kiri.
+- The app has the bundle identifier of the installed Kiri. If you start it, macOS makes a sandbox container for `se.hellsoft.kiri`, and it can open files in place of the installed Kiri.
+
 ## Updates
 
-Kiri updates itself with [Sparkle](https://sparkle-project.org) 2 (`App/Kiri/Updater.swift`).
+The edition on GitHub updates itself with [Sparkle](https://sparkle-project.org) 2 (`App/Kiri/Updater.swift`).
 
 - **Check for Updates…** in the Kiri menu checks immediately, and says if Kiri is up to date.
 - **The daily check** runs in the background. Kiri downloads a new version, checks it against `SUPublicEDKey`, and installs it when Kiri quits. Settings ▸ General ▸ Updates turns the daily check off and shows the current version.
@@ -217,6 +230,8 @@ Kiri updates itself with [Sparkle](https://sparkle-project.org) 2 (`App/Kiri/Upd
 - **The build number** (`CFBundleVersion`) decides if a version is newer. It is the number of commits. Thus you must tag a commit after the commit of the last release. A second tag on the same commit gets the same build number, and installed copies do not see it as an update.
 - **The feed has a signature**, which includes the release notes. Kiri requires it (`SURequireSignedFeed`), and checks the signature of the disk image before it opens the image (`SUVerifyUpdateBeforeExtraction`). The release workflow signs `appcast.xml` with `sign_update` as the last step. If one character of the feed changes after that, Kiri refuses it until you sign it again.
 - **Builds without a public key or a feed** do not update themselves. Check for Updates… is off, and Settings says so. Self-tests never start Sparkle.
+
+The App Store updates the other edition.
 
 `scripts/codesign-app.sh` signs the helpers of Sparkle in `Kiri.app` (the installer and the `Autoupdate` tool) one at a time, from the inside to the outside. `scripts/build.sh` and `scripts/dmg.sh` both use it. Do not use `codesign --deep`: it has no fixed order, and the documentation of Sparkle warns against it.
 

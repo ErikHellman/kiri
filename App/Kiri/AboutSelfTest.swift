@@ -55,12 +55,19 @@ extension SelfTest {
         guard let main = NSApp.mainMenu, let menu = main.items.first?.submenu else { report(false, "an app menu"); return }
         updateMenu(main)
         let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
-        report(titles.prefix(2) == ["About Kiri", "Check for Updates…"], "About Kiri is first in the Kiri menu (\(titles))")
+        #if KIRI_APPSTORE
+        // (The App Store updates Kiri.)
+        let first = ["About Kiri"], noKeys = [""]
+        report(!titles.contains { $0.contains("Update") }, "no Check for Updates… in the App Store edition")
+        #else
+        let first = ["About Kiri", "Check for Updates…"], noKeys = ["", ""]
+        #endif
+        report(titles.starts(with: first), "About Kiri is first in the Kiri menu (\(titles))")
         // (Between them are the items of macOS: Services, Hide.)
-        let own = ["About Kiri", "Check for Updates…", "Settings…", "Install Command Line Tool…", "Quit Kiri"]
+        let own = first + ["Settings…", "Install Command Line Tool…", "Quit Kiri"]
         let items = menu.items.filter { own.contains($0.title) }
         let keys = items.map { $0.keyEquivalent.isEmpty ? "" : ($0.keyEquivalentModifierMask == .command ? "⌘" : "?") + $0.keyEquivalent }
-        report(items.map(\.title) == own && keys == ["", "", "⌘,", "", "⌘q"] && titles.last == "Quit Kiri",
+        report(items.map(\.title) == own && keys == noKeys + ["⌘,", "", "⌘q"] && titles.last == "Quit Kiri",
                "Kiri's own items are in their order, with their keys, and Quit is last (\(zip(items.map(\.title), keys).map { "\($0) \($1)" }))")
         guard let i = menu.items.firstIndex(where: { $0.title == "About Kiri" }) else { return }
         menu.performActionForItem(at: i)

@@ -3,6 +3,11 @@
 #
 #   scripts/build.sh            build
 #   scripts/build.sh --install  build and copy to /Applications
+#   scripts/build.sh --app-store
+#                               the App Store edition instead, signed with its
+#                               entitlements (it runs in the App Sandbox), into
+#                               build/AppStore/Kiri.app, and checked with
+#                               scripts/check-appstore.py
 #
 # Needs Xcode 26+ and XcodeGen (brew install xcodegen). To sign with your
 # own identity, set SIGN_IDENTITY (default "-", ad hoc). Builds for this
@@ -17,8 +22,23 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 SIGN_IDENTITY=${SIGN_IDENTITY:--}
 DERIVED="$ROOT/build/DerivedData"
+# Both editions build from the same checkouts of the packages.
+PACKAGES="$DERIVED/SourcePackages"
 ARCH=${ARCH:-$(uname -m)}
 APP="$ROOT/build/Kiri.app"
+SCHEME=Kiri
+ENTITLEMENTS=
+case "${1:-}" in
+    ""|--install) ;;
+    --app-store)
+        # Its own products: both editions are a Kiri.app.
+        SCHEME=KiriAppStore
+        DERIVED="$ROOT/build/AppStore/DerivedData"
+        APP="$ROOT/build/AppStore/Kiri.app"
+        ENTITLEMENTS=App/AppStore/KiriAppStore.entitlements
+        ;;
+    *) echo "usage: scripts/build.sh [--install | --app-store]" >&2; exit 2 ;;
+esac
 PROJECT=App/Kiri.xcodeproj
 VERSION_SETTINGS=
 [ -n "${KIRI_VERSION:-}" ] && VERSION_SETTINGS="MARKETING_VERSION=$KIRI_VERSION"
@@ -100,21 +120,21 @@ scripts/packages.sh lock
 
 # Fetching the Tree-sitter grammars is the slow part of a first build (about
 # 1.4 GB of git history), so it runs as its own step with progress shown.
-if [ -d "$DERIVED/SourcePackages/checkouts" ]; then
+if [ -d "$PACKAGES/checkouts" ]; then
     echo "==> Checking Swift packages"
-    run_xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme Kiri -derivedDataPath "$DERIVED" \
-        -disableAutomaticPackageResolution -quiet
+    run_xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme "$SCHEME" -derivedDataPath "$DERIVED" \
+        -clonedSourcePackagesDirPath "$PACKAGES" -disableAutomaticPackageResolution -quiet
 else
     echo "==> Fetching Swift packages (the first build downloads about 1.4 GB)"
-    run_xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme Kiri -derivedDataPath "$DERIVED" \
-        -disableAutomaticPackageResolution
+    run_xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme "$SCHEME" -derivedDataPath "$DERIVED" \
+        -clonedSourcePackagesDirPath "$PACKAGES" -disableAutomaticPackageResolution
 fi
 scripts/packages.sh check
 
-echo "==> Building Kiri (Release, $ARCH)"
-run_xcodebuild build -project "$PROJECT" -scheme Kiri -configuration Release \
+echo "==> Building $SCHEME (Release, $ARCH)"
+run_xcodebuild build -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
     -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$DERIVED" \
-    -skipPackageUpdates -disableAutomaticPackageResolution \
+    -clonedSourcePackagesDirPath "$PACKAGES" -skipPackageUpdates -disableAutomaticPackageResolution \
     ARCHS="$ARCH" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO $VERSION_SETTINGS \
     ${KIRI_WARNINGS_AS_ERRORS:+KIRI_WARNINGS_AS_ERRORS=$KIRI_WARNINGS_AS_ERRORS} -quiet
 
@@ -122,8 +142,12 @@ rm -rf "$APP"
 cp -R "$DERIVED/Build/Products/Release/Kiri.app" "$APP"
 # Inside out, Sparkle's helpers first; a real identity also gets a secure
 # timestamp, which notarization needs.
-scripts/codesign-app.sh "$APP" "$SIGN_IDENTITY"
+scripts/codesign-app.sh "$APP" "$SIGN_IDENTITY" ${ENTITLEMENTS:+"$ENTITLEMENTS"}
 echo "Built $APP ($(du -sh "$APP" | cut -f1))"
+
+if [ "$SCHEME" = KiriAppStore ]; then
+    scripts/check-appstore.py "$APP"
+fi
 
 if [ "${1:-}" = "--install" ]; then
     osascript -e 'quit app "Kiri"' >/dev/null 2>&1 || true

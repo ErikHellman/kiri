@@ -2,14 +2,16 @@
 
 The macOS app. Everything here needs macOS 26 and Xcode 26. `ARCHITECTURE.md` in the root folder describes how the parts work together.
 
-- `project.yml` is the XcodeGen spec. `Kiri.xcodeproj` and `Kiri/Info.plist` are generated from it and are not in git: `cd App && xcodegen && ../scripts/packages.sh lock`.
+- `project.yml` is the XcodeGen spec. `Kiri.xcodeproj`, `Kiri/Info.plist` and `AppStore/Info.plist` are generated from it and are not in git: `cd App && xcodegen && ../scripts/packages.sh lock`.
 - `scripts/build.sh` makes a Release build.
+- There are two editions: `Kiri` for GitHub and `KiriAppStore` for the App Store. Put what both need in the target template `KiriApp`. Code for one edition is in `#if KIRI_APPSTORE`. The App Store edition must not use Sparkle or a private call. CI builds it only at night, so build it with `scripts/build.sh --app-store` after you change such code.
 
 | Folder | Content |
 |---|---|
 | `Kiri/` | The app: `NSDocument` documents as tabs (`KiriDocument`, `DocumentWindow`, `WindowTabs`), the TextKit 2 editor (`EditorTextView`, `EditorView`, `Editor*.swift`), the viewers, the palette, the sidebar, the settings and the menus |
 | `KiriVideo/` | The video player. The app embeds this framework but does not link it. See [Launch time](#launch-time) |
 | `KiriAI/` | Apple's language model for Ask AI. It is the only code that imports FoundationModels. The app embeds this framework but does not link it. `AIModelBridge.swift` is in both targets |
+| `AppStore/` | The entitlements of the App Store edition |
 | `CLI/kiri` | The `kiri` command, a POSIX shell script in the bundle. `CommandLineHelp` in KiriKit must match its `--help`, and a test checks this. Change both together |
 | `CLI/kiri-askpass` | The script that ssh starts to ask a question. It sends the question to Kiri (`RemoteAskpass`) |
 

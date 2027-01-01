@@ -117,11 +117,13 @@ struct KiriCommands: Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Kiri") { AboutWindow.show() }
                 .keyboardShortcut(Keys.about)
+            #if !KIRI_APPSTORE
             // Below About Kiri, where Mac apps keep it. Off in a build that
             // can't update itself (no feed or key: see `Updater`).
             Button("Check for Updates…") { Updater.shared.checkForUpdates() }
                 .keyboardShortcut(Keys.checkForUpdates)
                 .disabled(!Updater.shared.canCheck)
+            #endif
         }
 
         CommandGroup(replacing: .appSettings) {

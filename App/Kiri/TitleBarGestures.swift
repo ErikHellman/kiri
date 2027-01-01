@@ -25,8 +25,12 @@ extension NSWindow {
         case .fill:
             // Window ▸ Fill has no public method. Without it, a zoom is
             // the nearest: a document window zooms to the whole screen.
+            #if KIRI_APPSTORE
+            performZoom(nil)
+            #else
             let fill = Selector(("_zoomFill:"))
             if responds(to: fill) { perform(fill, with: nil) } else { performZoom(nil) }
+            #endif
         case .zoom: performZoom(nil)
         case .minimize: performMiniaturize(nil)
         case .nothing: break

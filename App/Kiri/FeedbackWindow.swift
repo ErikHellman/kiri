@@ -104,8 +104,12 @@ struct WindowShot {
     /// `CGWindowListCreateImage` for the window alone. The SDK marks it
     /// obsolete (for ScreenCaptureKit, which asks for screen recording
     /// permission even for an app's own windows), so it is looked up when
-    /// needed; nil if it is gone or gives nothing.
+    /// needed; nil if it is gone or gives nothing. The App Store edition
+    /// makes no private calls: its picture is the editor's.
     static func windowServerImage(of window: NSWindow) -> CGImage? {
+        #if KIRI_APPSTORE
+        return nil
+        #else
         typealias Create = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard window.windowNumber > 0, let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let create = unsafeBitCast(symbol, to: Create.self)
@@ -114,6 +118,7 @@ struct WindowShot {
         guard let image = create(.null, includingWindow, UInt32(window.windowNumber), options)?.takeRetainedValue(),
               image.width > 1, image.height > 1 else { return nil }
         return image
+        #endif
     }
 
     private static func windowServerPicture(of window: NSWindow) -> Data? {

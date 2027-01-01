@@ -1,3 +1,10 @@
+import Foundation
+#if KIRI_APPSTORE
+
+/// The App Store updates this edition (`KIRI_APPSTORE`, App/project.yml): it
+/// has no Sparkle, no Check for Updates… and no switch in Settings.
+enum Updater {}
+#else
 import AppKit
 import Observation
 import Sparkle
@@ -70,7 +77,10 @@ import Sparkle
             }
         }
     }
+}
+#endif
 
+extension Updater {
     /// This copy's version, as Settings shows it: "0.2.0 (41)".
     static var version: String {
         let info = Bundle.main.infoDictionary ?? [:]

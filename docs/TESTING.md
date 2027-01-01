@@ -105,7 +105,7 @@ The scripts have tests in `scripts/tests`. The `linux` job in CI runs them.
 
 ## Self-tests
 
-Debug builds contain the self-tests. A Release build contains them only with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=KIRI_SELFTEST`.
+Debug builds contain the self-tests. A Release build contains them only with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=KIRI_SELFTEST`. For a Release build of the App Store edition, use `SWIFT_ACTIVE_COMPILATION_CONDITIONS='KIRI_SELFTEST KIRI_APPSTORE'`.
 
 ```sh
 Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreState YES
@@ -352,7 +352,7 @@ The test makes its own repository in the temporary folder. It is also part of `-
 The window must not be covered, or the test skips the checks of the double-click. The test is also part of `-KiriBehaviorTest`. It does not change the setting of macOS.
 
 - In full screen, the empty toolbar hides with the menu bar. The test asks the delegate of the window for its options. It does not enter full screen, because that brings the app to the front. To check the real change by hand, open a file and press ⌃⌘F: the tabs and Save stay visible during and after the animation, and you can click them. Leave full screen: the traffic lights are level with the tabs.
-- A double-click on the empty part of the top bar zooms the window, and another one brings the size back. With Fill, another one leaves the window filled, as macOS does.
+- A double-click on the empty part of the top bar zooms the window, and another one brings the size back. With Fill, another one leaves the window filled, as macOS does. In the App Store edition, Fill zooms too.
 - With Do Nothing, the window stays as it is. With Minimize, it goes to the Dock.
 - One click changes nothing.
 
