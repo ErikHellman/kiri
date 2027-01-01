@@ -215,7 +215,7 @@ final class HTMLPreview: NSObject, TextPreview {
 
     // MARK: What the person lets it do
 
-    /// The setting (Settings ▸ Privacy).
+    /// The setting (Settings ▸ General ▸ Privacy).
     private static var policy: PreviewExternalContent { MarkdownPreview.policy }
 
     /// What the person answered on the notice, by the document's place: kept

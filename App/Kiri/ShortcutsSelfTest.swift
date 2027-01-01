@@ -138,17 +138,17 @@ extension SelfTest {
             guard let e = keyEvent(characters, flags, code, settings) else { return false }
             return model.handle(e) == nil
         }
-        let toShortcuts = handle("2", .command, 19)
+        let toShortcuts = handle("5", .command, 23)
         await settle(300)
         let searchHasKeyboard = (settings.firstResponder as? NSTextView)?.isFieldEditor == true
         report(generalNothingFocused && toShortcuts && navigation.pane == .shortcuts && searchHasKeyboard,
-               "⌘2 in Settings shows Shortcuts with the keyboard in its search field, and General opens with nothing focused (\(generalNothingFocused), \(toShortcuts), \(navigation.pane), \(settings.firstResponder.map { "\(type(of: $0))" } ?? "nil"))")
+               "⌘5 in Settings shows Shortcuts with the keyboard in its search field, and General opens with nothing focused (\(generalNothingFocused), \(toShortcuts), \(navigation.pane), \(settings.firstResponder.map { "\(type(of: $0))" } ?? "nil"))")
         await wakeAccessibility()
         let elements = accessibilityElements(of: settings)
         let headings = elements.filter { $0.role == "AXHeading" && $0.name != "Settings" }.map(\.name)
         // (The list makes its rows as they scroll into view: the first menus.)
-        report(headings.starts(with: ["Kiri", "File", "Edit"]) && !headings.contains("Appearance"),
-               "VoiceOver hears the Shortcuts pane's menus as headings, and nothing of the hidden General pane (\(headings))")
+        report(headings.starts(with: ["Kiri", "File", "Edit"]) && !headings.contains("Updates"),
+               "VoiceOver hears the Shortcuts pane's menus as headings, and nothing of the hidden panes (\(headings))")
         let saveCap = elements.first { $0.name == "Shortcut for Save" }
         report(saveCap?.value == "Command S", "the Save row's key is a button VoiceOver hears as “Shortcut for Save, Command S” (\(saveCap.map { "\($0.role) \($0.value)" } ?? "none"))")
 
@@ -309,7 +309,7 @@ extension SelfTest {
     }
 
     /// A key press in `window`, as the keyboard sends it.
-    private static func keyEvent(_ characters: String, _ flags: NSEvent.ModifierFlags, _ code: UInt16, _ window: NSWindow) -> NSEvent? {
+    static func keyEvent(_ characters: String, _ flags: NSEvent.ModifierFlags, _ code: UInt16, _ window: NSWindow) -> NSEvent? {
         NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
                          context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
     }

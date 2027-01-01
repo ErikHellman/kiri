@@ -170,7 +170,7 @@ extension SelfTest {
         // The card: for the caret's line on ⌥⌃⌘B, with the whole message.
         tv.setSelectedRange(NSRange(location: ("first line\n" as NSString).length, length: 0))
         await settle(50)
-        // (With motion, whatever Settings ▸ Motion says outside the test.)
+        // (With motion, whatever Settings ▸ Appearance ▸ Motion says outside the test.)
         let motionBefore = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Prefs.motionKey] as? String
         setArgument(Prefs.motionKey, HoneyMotionLevel.full.rawValue)
         // (Slower, so the steps can be seen between two looks.)

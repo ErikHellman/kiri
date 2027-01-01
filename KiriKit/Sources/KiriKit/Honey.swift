@@ -202,7 +202,7 @@ public enum Honey {
     /// upright one is sheared by this (about 11°).
     public static let obliqueShear = 0.2
 
-    /// The font of the interface and of the previews (Settings ▸ Interface
+    /// The font of the interface and of the previews (Settings ▸ Appearance ▸ Interface
     /// font). The sizes are the same for both. (The font of the text that
     /// the person edits is the editor's own setting.)
     public enum Typeface: String, CaseIterable, Sendable {

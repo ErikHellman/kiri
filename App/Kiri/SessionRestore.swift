@@ -1,7 +1,7 @@
 import AppKit
 import KiriKit
 
-/// Settings ▸ Editor ▸ Reopen at launch: what a launch without a file or a
+/// Settings ▸ Files ▸ Reopen at launch: what a launch without a file or a
 /// folder brings back.
 ///
 /// macOS has a setting of its own for windows (System Settings ▸ Desktop &

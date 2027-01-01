@@ -1,6 +1,6 @@
 import Foundation
 
-/// One kind of file that Settings ▸ Default app can hand to Kiri: a name
+/// One kind of file that Settings ▸ Files ▸ Default app can hand to Kiri: a name
 /// and the extensions people know it by. macOS keeps the default app for a
 /// type, not for an extension, and asks the person about each type. So one
 /// kind is one type, the type of `fileExtension`, and one question.
@@ -21,7 +21,7 @@ public struct DefaultAppFile: Hashable, Sendable, Identifiable {
     }
 }
 
-/// The groups of Settings ▸ Default app. Only files that Kiri edits:
+/// The groups of Settings ▸ Files ▸ Default app. Only files that Kiri edits:
 /// pictures, PDFs, documents and archives keep the app they have, and so
 /// does HTML, which people expect in a browser.
 ///
@@ -112,7 +112,7 @@ public struct DefaultAppState: Equatable, Sendable, Identifiable {
     public var extensionList: String { extensions.map { "." + $0 }.joined(separator: ", ") }
 }
 
-/// The words of Settings ▸ Default app.
+/// The words of Settings ▸ Files ▸ Default app.
 public enum DefaultAppText {
     /// What opens a group's files, in a sentence or two.
     public static func summary(_ states: [DefaultAppState]) -> String {

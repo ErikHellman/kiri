@@ -1,10 +1,12 @@
 import KiriKit
 import SwiftUI
 
-/// The rows of Settings ▸ Default app: a group of files each, with what
+/// The rows of Settings ▸ Files ▸ Default app: a group of files each, with what
 /// opens them now, a button that gives them to Kiri (or back), and
 /// Choose… for one kind of file at a time (`DefaultAppsSheet`).
 struct DefaultAppsRows: View {
+    /// Settings shows the pane they are in.
+    let isShown: Bool
     @State private var apps = DefaultApps.shared
     @State private var chosen: DefaultAppGroup?
 
@@ -17,8 +19,9 @@ struct DefaultAppsRows: View {
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(DefaultAppGroup.all) { group in row(group) }
         }
-        .onAppear { apps.appeared() }
-        .onDisappear { apps.disappeared() }
+        .onAppear { apps.follow(isShown) }
+        .onChange(of: isShown) { apps.follow(isShown) }
+        .onDisappear { apps.follow(false) }
         .sheet(item: $chosen) { DefaultAppsSheet(group: $0) }
     }
 

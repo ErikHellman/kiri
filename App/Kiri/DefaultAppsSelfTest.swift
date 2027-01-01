@@ -41,7 +41,7 @@ final class PretendApps: DefaultAppSystem {
 }
 
 extension SelfTest {
-    /// Settings ▸ Default app, on a pretend Mac (`PretendApps`): nothing
+    /// Settings ▸ Files ▸ Default app, on a pretend Mac (`PretendApps`): nothing
     /// changes until a button is pressed, a press asks macOS once for each
     /// type that isn't Kiri's yet, Undo gives each back to the app it had,
     /// and what the person keeps in macOS' question stays and is said.
@@ -49,9 +49,7 @@ extension SelfTest {
     static func defaultAppChecks(_ settings: NSWindow) async {
         let model = DefaultApps.shared, mac = PretendApps(), before = mac.apps
         report(model.system is PretendApps, "a test launch never reads or changes this Mac's default apps")
-        // A panel too tall for the screen moves into a scroll view as Settings
-        // opens: its rows appear twice, and the first ones disappear.
-        report(model.followsFinder, "while Settings is open, Default app reads the apps again when Kiri comes to the front")
+        report(model.followsFinder, "while Settings ▸ Files shows, Default app reads the apps again when Kiri comes to the front")
         model.testStart(mac)
         defer { model.testStart(PretendApps()) }
         await settle(150)

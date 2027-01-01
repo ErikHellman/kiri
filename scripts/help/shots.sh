@@ -353,7 +353,7 @@ picture() {
   case $a in
     start) run $a 3 - ;;
     palette) run $a 4 - "$code/Hive.swift" -KiriPalette tc ;;
-    default-app) run $a 4 '0 1178 620 236' -KiriShowSettings YES -KiriSettingsScreenHeight 2400 ;;
+    default-app) run $a 4 '0 241 620 236' -KiriShowSettings YES -KiriSettingsPane files ;;
     save) run $a 4 '0 0 720 200' "$garden/README.md" ;;
     encoding) run $a 3 '0 -200 720 200' "$files/customers.txt" -KiriStatusShow encoding:hover ;;
     large-files) run $a 4 - "$garden/data/harvest.csv" ;;
@@ -410,9 +410,9 @@ picture() {
       theme=honey
       magick montage -font "$files/Nunito-Bold.ttf" -pointsize 30 -fill '#3B2A2F' "${sheet[@]}" -tile 2x3 -geometry 720x+16+16 -background '#F5EEE1' "$png/theme.png"
       ;;
-    text-size) run $a 4 '0 370 620 176' -KiriShowSettings YES -KiriSettingsScreenHeight 2400 ;;
+    text-size) run $a 4 '0 82 620 176' -KiriShowSettings YES -KiriSettingsPane editor ;;
     shortcuts) run $a 4 '0 0 620 480' -KiriShowSettings YES -KiriSettingsPane shortcuts ;;
-    privacy) run $a 4 '0 1594 620 148' -KiriShowSettings YES -KiriSettingsScreenHeight 2400 ;;
+    privacy) run $a 4 '0 257 620 148' -KiriShowSettings YES -KiriSettingsPane general ;;
     feedback) run $a 5 - "$files/flowers.txt" -KiriShowFeedback general -KiriFeedbackText 'I would like to sort the lines of a file.' ;;
     *) echo "No picture for $a" >&2; return 1 ;;
   esac

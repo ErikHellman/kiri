@@ -19,7 +19,7 @@ import WebKit
 ///
 /// Pictures and media from the internet, and files outside the document's
 /// folder, load only once the person lets them (`PreviewExternalContent`,
-/// Settings ▸ Privacy): until then the page's policy and `PreviewFiles`
+/// Settings ▸ General ▸ Privacy): until then the page's policy and `PreviewFiles`
 /// hold them back, and the tab shows a notice with Accept and Deny
 /// (`DocumentTab.previewNotice`).
 ///
@@ -388,7 +388,7 @@ final class MarkdownPreview: NSObject, TextPreview {
 
     // MARK: Pictures and media from elsewhere
 
-    /// The setting (Settings ▸ Privacy).
+    /// The setting (Settings ▸ General ▸ Privacy).
     static var policy: PreviewExternalContent {
         #if DEBUG || KIRI_SELFTEST
         if let policy = policyForTests { return policy }

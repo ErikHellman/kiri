@@ -1,7 +1,7 @@
 import AppKit
 import Observation
 
-/// The editor's typeface (Settings ▸ Font), and the one place the
+/// The editor's typeface (Settings ▸ Editor ▸ Font), and the one place the
 /// editor's fonts are made: its text, bold headings, and the line numbers.
 /// The size stays the editor text size's (⌘+ and ⌘-).
 ///

@@ -182,7 +182,7 @@ Settings ▸ Shortcuts changes these keys, and gives keys to commands that have 
 
 | Keys | Action |
 |---|---|
-| ⌘, | Settings. In the window, ⌘1 is General, ⌘2 is Shortcuts and ⌘3 is AI |
+| ⌘, | Settings. In the window, ⌘1 to ⌘6 are General, Appearance, Editor, Files, Shortcuts and AI |
 | ⌘? (⇧⌘/) | Keyboard Shortcuts window |
 
 **In the sidebar**

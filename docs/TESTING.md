@@ -121,7 +121,7 @@ Kiri.app/Contents/MacOS/Kiri <file> -Kiri<Name>Test YES -ApplePersistenceIgnoreS
 | [`-KiriSidebarTest`](#parts-of--kiribehaviortest) | Folder sidebar |
 | [`-KiriSidebarRowsTest`](#-kirisidebarrowstest) | Folder sidebar with thousands of files |
 | [`-KiriSidebarGitTest`](#-kirisidebargittest) | Git marks of the folder sidebar |
-| [`-KiriSettingsTest`](#parts-of--kiribehaviortest) | Settings ▸ General |
+| [`-KiriSettingsTest`](#parts-of--kiribehaviortest) | General, Appearance, Editor and Files in Settings |
 | [`-KiriPositionTest`](#parts-of--kiribehaviortest) | Kept file positions |
 | [`-KiriReopenTest`](#parts-of--kiribehaviortest) | The last file or folder, Open Recent |
 | [`-KiriFinderServiceTest`](#parts-of--kiribehaviortest) | Open in Kiri in Finder, the event of a launch |
@@ -245,12 +245,12 @@ Each of these flags runs one part alone.
 
 **`-KiriSettingsTest`**
 
-- The seven groups.
-- Default app: Use Kiri, Keep in the question of macOS, Undo, the sheet of Choose…, a type that Finder changed, an app that is gone. It reads the apps again when Kiri comes to the front, but only while Settings is open. **All test launches use `PretendApps` in place of macOS**, so no test changes the default apps of your Mac.
+- ⌘1 to ⌘5 change the pane. General, Appearance, Editor and Files have their groups, no control has the keyboard, and the window keeps its size.
+- Default app: Use Kiri, Keep in the question of macOS, Undo, the sheet of Choose…, a type that Finder changed, an app that is gone. It reads the apps again when Kiri comes to the front, but only while Files shows. **All test launches use `PretendApps` in place of macOS**, so no test changes the default apps of your Mac.
 - The switch Reopen subfolders.
 - The switch Show line numbers follows the setting.
 - Interface font: each choice changes the open window and the fonts of the AppKit views. To run any self-test in the font of macOS, add `-interfaceFont system`.
-- The theme swatches: a theme shows under the pointer or the keyboard, and the chosen theme comes back. A press selects one. The window closes with the pointer on a swatch.
+- The theme swatches: a theme shows under the pointer or the keyboard, and the chosen theme comes back. A press selects one. The window changes the pane, or closes, with the pointer on a swatch.
 - The Font menu has only monospaced families. The open window follows a new font. A missing font becomes SF Mono.
 
 **`-KiriPositionTest`**
@@ -280,13 +280,13 @@ The test does not use the Finder menu or the Dock. Test these by hand: right-cli
 - Each command is a menu item with the key from the store. The keys that you cannot change belong to macOS.
 - A changed key works immediately and the old key does nothing. This includes commands that had no key, and commands whose key is removed.
 - Help ▸ Keyboard Shortcuts and the tooltips follow.
-- ⌘1 and ⌘2 change the pane. The keyboard is in the search field. Search by name, menu and key. ↑, ↓ and Return.
+- ⌘5 shows the pane. The keyboard is in the search field. Search by name, menu and key. ↑, ↓ and Return.
 - Recording: a free key is accepted. For a key of another command, Kiri asks, and Return moves it. Kiri refuses keys that type text and keys that macOS or Kiri keep. It asks about ⌃A. Escape cancels and does not close the window. ⌘W is recorded and does not close the window. Delete removes the key. Return restores the default.
 - A shared key is marked on both rows, and the conflicts filter shows them. Reset All.
 
 | Picture flag | Effect |
 |---|---|
-| `-KiriSettingsPane shortcuts` | Shows the pane |
+| `-KiriSettingsPane <pane>` | Shows the pane: `general`, `appearance`, `editor`, `files`, `shortcuts` or `ai` |
 | `-KiriShortcutsQuery <text>` | Fills the search field |
 | `-KiriShortcutsSelect <command>` | Selects a row |
 | `-KiriShortcutsRecord <command>` | Starts to record. Add `-KiriShortcutsPress <key>`, with the key as stored, for example `cmd+g` |
@@ -853,7 +853,7 @@ For a picture, use `-KiriShowHelp <article>`, or `-KiriShowHelp YES` for the win
 
 With `-KiriShowHelp <article>`, the picture is of the help window.
 
-The parts of Settings (`default-app`, `text-size`, `privacy`) have fixed positions in the script. After you change the General pane, look at these pictures.
+The parts of Settings (`default-app`, `text-size`, `privacy`) have fixed positions in the script. After you change the panes Files, Editor or General, look at these pictures.
 
 ### `-KiriFeedbackTest`
 

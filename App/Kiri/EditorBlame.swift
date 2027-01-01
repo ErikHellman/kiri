@@ -609,7 +609,7 @@ final class BlameCard {
         }
     }
 
-    /// Settings ▸ Motion and the system's Reduce Motion.
+    /// Settings ▸ Appearance ▸ Motion and the system's Reduce Motion.
     private static var motion: HoneyMotion {
         let level = UserDefaults.standard.string(forKey: Prefs.motionKey).flatMap(HoneyMotionLevel.init(rawValue:)) ?? .system
         return HoneyMotion(HoneyAppearance(motion: level), systemReduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)

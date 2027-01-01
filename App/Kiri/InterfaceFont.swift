@@ -1,7 +1,7 @@
 import KiriKit
 import SwiftUI
 
-/// The font of the interface and of the previews (Settings ▸ Interface
+/// The font of the interface and of the previews (Settings ▸ Appearance ▸ Interface
 /// font): Nunito, or the font of macOS. `Honey.typeface` holds it in memory,
 /// so every window follows a choice at once; here it is read and saved.
 /// The font of the text that the person edits is `EditorFont`'s.

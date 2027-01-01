@@ -25,9 +25,6 @@ struct AIPane: View {
                 .font(.honey(.caption)).foregroundStyle(Color.honeyMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(22)
-        .frame(width: 600)
-        .honeyPanel()
         .task { ask() }
         // (Apple Intelligence may have been turned on meanwhile.)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ask() }
@@ -38,7 +35,7 @@ struct AIPane: View {
         isAsked = true
     }
 
-    private var line: some View { Rectangle().fill(Color.honeyLine).frame(height: 1).padding(.vertical, 14) }
+    private var line: some View { SettingsLine() }
 
     private func choice(_ mode: AIMode, _ title: String, _ detail: String) -> some View {
         let isOn = settings.mode == mode
