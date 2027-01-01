@@ -201,6 +201,39 @@ public enum Honey {
     /// How far a slanted title leans: Nunito has no italic face, so the
     /// upright one is sheared by this (about 11°).
     public static let obliqueShear = 0.2
+
+    /// The font of the interface and of the previews (Settings ▸ Interface
+    /// font). The sizes are the same for both. (The font of the text that
+    /// the person edits is the editor's own setting.)
+    public enum Typeface: String, CaseIterable, Sendable {
+        /// Honey's own, from the app.
+        case nunito
+        /// San Francisco, from macOS.
+        case system
+
+        /// The one saved as `name`; Nunito for none, or one that this
+        /// version doesn't know.
+        public init(saved name: String?) {
+            self = name.flatMap(Typeface.init(rawValue:)) ?? .nunito
+        }
+
+        /// The weight of titles and section labels. San Francisco's 800 is
+        /// much darker than Nunito's, so its titles are bold.
+        public var titleWeight: Int {
+            switch self {
+            case .nunito: 800
+            case .system: 700
+            }
+        }
+
+        /// The CSS `font-family` of a page.
+        public var css: String {
+            switch self {
+            case .nunito: "Nunito, -apple-system, system-ui, sans-serif"
+            case .system: "-apple-system, system-ui, sans-serif"
+            }
+        }
+    }
 }
 
 /// How much the interface animates. `system` follows the OS reduce-motion switch.

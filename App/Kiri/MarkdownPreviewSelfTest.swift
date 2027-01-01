@@ -200,8 +200,9 @@ extension SelfTest {
         report(page["frontMatter"] as? Bool == true && page["frontMatterRaw"] as? Bool == false
                && fmText.contains("front matter") && fmText.contains("ErikHellman"),
                "the front matter is a table first on the page, its tags and nested map in it (“\(fmText.prefix(120))”)")
-        report((page["nunito"] as? Int ?? 0) >= 1 && (page["bodyFont"] as? String ?? "").contains("Nunito"),
-               "the page is set in Nunito, from the app (\(page["nunito"] ?? "-") faces loaded, \(page["bodyFont"] ?? "-"))")
+        let bodyFont = page["bodyFont"] as? String ?? ""
+        report(Honey.typeface == .nunito ? (page["nunito"] as? Int ?? 0) >= 1 && bodyFont.contains("Nunito") : bodyFont.hasPrefix("-apple-system"),
+               "the page is set in the interface's font, \(Honey.typeface.label), and Nunito is from the app (\(page["nunito"] ?? "-") faces loaded, \(page["bodyFont"] ?? "-"))")
         report((page["synSpans"] as? Int ?? 0) >= 5 && page["synColor"] as? String != page["codeColor"] as? String
                && page["copy"] as? Bool == true,
                "the Swift block is colored (\(page["synSpans"] ?? 0) spans) and has a Copy button")
@@ -231,6 +232,9 @@ extension SelfTest {
 
         // Settings ▸ Editor ▸ Preview width.
         await widthStage(preview)
+
+        // Settings ▸ Appearance ▸ Interface font.
+        await typefaceStage(preview)
 
         // Links go to the app, and the page stays.
         _ = await pageJSON(web, "document.querySelector('a[href=\"https://example.com/kiri\"]').click(); return {};")
@@ -315,6 +319,36 @@ extension SelfTest {
         }
         tab.model.language = .markdown
         await settle(200)
+    }
+
+    /// Settings ▸ Appearance ▸ Interface font: the page's text, its titles
+    /// and its diagrams change to the other font, and back, and the line at
+    /// the top stays.
+    private static func typefaceStage(_ preview: MarkdownPreview) async {
+        let web = preview.webView, chosen = Honey.typeface
+        func shown() async -> (body: String, title: String, diagram: String, line: Double) {
+            let found = await pageJSON(web, """
+                const font = (selector) => { const e = document.querySelector(selector); return e ? getComputedStyle(e) : {}; };
+                return { body: font('body').fontFamily || '', title: font('h1').fontWeight || '',
+                         diagram: font('figure.mermaid.drawn svg').fontFamily || '', line: kiriPreview.place().line };
+                """) ?? [:]
+            return (found["body"] as? String ?? "", found["title"] as? String ?? "", found["diagram"] as? String ?? "",
+                    (found["line"] as? NSNumber)?.doubleValue ?? -1)
+        }
+        let before = await shown()
+        for typeface in Honey.Typeface.allCases.filter({ $0 != chosen }) + [chosen] {
+            InterfaceFont.choose(typeface)
+            func follows(_ family: String) -> Bool { family.contains("Nunito") == (typeface == .nunito) && family.contains("-apple-system") }
+            var page = await shown()
+            for _ in 0..<60 where !(follows(page.body) && follows(page.diagram)) {
+                await settle(50)
+                page = await shown()
+            }
+            await settle(150)
+            page = await shown()
+            report(follows(page.body) && follows(page.diagram) && page.title == "\(typeface.titleWeight)" && abs(page.line - before.line) < 1,
+                   "Interface font \(typeface.label): the preview's text, titles and diagrams have it, and the line at the top stays (\(page), before \(before.line))")
+        }
     }
 
     /// Settings ▸ Editor ▸ Preview width: the page's column in a panel of

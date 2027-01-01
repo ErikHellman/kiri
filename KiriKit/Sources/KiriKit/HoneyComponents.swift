@@ -395,19 +395,17 @@ public struct HoneyTabStrip<ID: Hashable & Sendable>: View {
         let text: String
         let weight: CGFloat
         let size: CGFloat
+        let typeface: Honey.Typeface
     }
 
     private static var widths: [Key: CGFloat] = [:]
 
-    /// The width of `text` in Nunito at a Honey size (before `textScale`),
+    /// The width of `text` in the interface's font at a Honey size (before `textScale`),
     /// rounded up to half a point, as SwiftUI sizes text on a Retina display.
     static func width(_ text: String, weight: NSFont.Weight, size: CGFloat) -> CGFloat {
-        let size = size * Honey.textScale
-        let key = Key(text: text, weight: weight.rawValue, size: size)
+        let key = Key(text: text, weight: weight.rawValue, size: size * Honey.textScale, typeface: Honey.typeface)
         if let known = widths[key] { return known }
-        let family = NSFontDescriptor(fontAttributes: [.family: "Nunito"])
-            .addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: weight.rawValue]])
-        let font = NSFont(descriptor: family, size: size) ?? .systemFont(ofSize: size, weight: weight)
+        let font = NSFont.honey(size: size, weight: weight)
         let width = ceil((text as NSString).size(withAttributes: [.font: font]).width * 2) / 2
         if widths.count > 4096 { widths.removeAll(keepingCapacity: true) }
         widths[key] = width

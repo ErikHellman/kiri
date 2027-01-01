@@ -499,7 +499,7 @@ The top bar shows the git branch of the file, for a file in a git repository.
 
 Use the Text / Preview switch in the top bar, View ▸ Markdown Preview, or ⌃⌘P. To see the text and the preview at the same time, click the side-by-side button left of the switch, or press ⌥⌃⌘P.
 
-- The preview uses the colors of the theme and the Nunito font.
+- The preview uses the colors of the theme and the font of the interface.
 - It supports GitHub's tables, task lists, strikethrough and alerts (`> [!NOTE]`). You can tick the boxes of a task list in the preview. This does not change the file.
 - Code blocks have the same colors as in the editor, and a Copy button.
 - Front matter shows as a table at the top: YAML between `---` lines, or TOML between `+++` lines.
@@ -807,7 +807,7 @@ Settings (⌘,) has three panes.
 
 | Group | Settings |
 |---|---|
-| Appearance | Theme, light or dark |
+| Appearance | Theme, light or dark, interface font |
 | Editor | Font, text size, wrap lines, show line numbers, preview width, indentation, smart Markdown, reopen at launch, reopen subfolders |
 | Motion | Motion, typing animations |
 | Default app | Which files Finder opens in Kiri. See [Default app](#default-app) |
@@ -815,7 +815,8 @@ Settings (⌘,) has three panes.
 | Privacy | Crash reports, usage analytics, pictures from elsewhere in previews, Send Feedback… |
 | Command line tool | The state of the `kiri` command, and Install… |
 
-You can use each installed monospaced font. The default is SF Mono.
+- **Interface font:** Nunito (the default) or System, the font of macOS. It changes all windows and the previews of Markdown, calendars and mails immediately. The text that you edit and the preview of an HTML file do not change.
+- **Font:** the font of the text that you edit. You can use each installed monospaced font. The default is SF Mono.
 
 **Shortcuts** (⌘2) lists all menu commands with their keys.
 

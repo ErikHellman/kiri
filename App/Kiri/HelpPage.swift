@@ -58,6 +58,7 @@ final class HelpPageController: NSObject {
         webView.onAppearanceChange = { [weak self] in self?.restyle() }
         webView.onZoomGesture = { TextZoom.gesture($0) }
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: .honeyThemeDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: .honeyTypefaceDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: UserDefaults.didChangeNotification, object: nil)
     }
 

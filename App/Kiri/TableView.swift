@@ -41,6 +41,7 @@ final class TableView: NSView, ZoomTarget {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         center.addObserver(self, selector: #selector(colorsChanged), name: .honeyThemeDidChange, object: nil)
+        center.addObserver(self, selector: #selector(typefaceChanged), name: .honeyTypefaceDidChange, object: nil)
         setAccessibilityRole(.group)
         setAccessibilityLabel("Table")
         registerForDraggedTypes(FileDrop.types)
@@ -198,7 +199,7 @@ final class TableView: NSView, ZoomTarget {
             self.family = family
             self.scale = scale
             cellFont = EditorFont.font(family, size: Honey.editorFontSize * scale)
-            headerFont = .honeyNunito(size: Honey.editorFontSize * scale, weight: .bold)
+            headerFont = .honey(size: Honey.editorFontSize * scale, weight: .bold)
             numberFont = EditorFont.gutterFont(family, size: max(9, 11 * scale))
             let text = cellFont.ascender - cellFont.descender
             rowHeight = ceil(text * 1.18 + 7 * scale)
@@ -213,12 +214,19 @@ final class TableView: NSView, ZoomTarget {
     /// Measures at the text size of 100%, in the font that shows.
     var measure: TableMeasure {
         TableMeasure(cellFont: EditorFont.font(style.family, size: Honey.editorFontSize),
-                     headerFont: .honeyNunito(size: Honey.editorFontSize, weight: .bold))
+                     headerFont: .honey(size: Honey.editorFontSize, weight: .bold))
     }
 
-    /// The top row and the left column stay where they are.
     func setStyle(family: String, scale: CGFloat) {
         guard family != style.family || scale != style.scale else { return }
+        makeStyle(family: family, scale: scale)
+    }
+
+    /// The header is in the interface's font.
+    @objc private func typefaceChanged() { makeStyle(family: style.family, scale: style.scale) }
+
+    /// The top row and the left column stay where they are.
+    private func makeStyle(family: String, scale: CGFloat) {
         let top = topRow, x = scroll.contentView.bounds.minX / style.scale
         style = Style(family: family, scale: scale)
         updateEdges()
