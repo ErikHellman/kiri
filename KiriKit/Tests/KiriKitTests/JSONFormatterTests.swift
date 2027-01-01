@@ -161,9 +161,10 @@ extension FormatOptions {
     @Test func aLargeFileIsQuick() async throws {
         let item = #"{"id":123456,"name":"Something","tags":["a","b","c"],"nested":{"x":1.5,"y":null}}"#
         let text = "[" + repeatElement(item, count: 25_000).joined(separator: ",") + "]"
-        let start = ContinuousClock.now
-        let out = try await json(text)
-        #expect(ContinuousClock.now - start < timeLimit(.seconds(5)))
+        let (out, time) = try await onLargeStack {
+            try processorTime { try JSONFormatter().formatted(FormatSource(text: text, fileName: "a.json"), options: FormatOptions()) }
+        }
+        #expect(time < timeLimit(.seconds(5)), "\(time)")
         #expect(out.hasPrefix("[\n  {\n    \"id\": 123456,"))
     }
 }
