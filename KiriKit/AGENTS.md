@@ -25,6 +25,7 @@ Update `ARCHITECTURE.md` and the root `README.md` in the same pull request as th
 - The tests use Swift Testing (`import Testing`, `@Test`, `#expect`).
 - `swift test` runs all suites on macOS. On Linux it runs all suites except `KiriSyntaxTests`.
 - A speed test uses `timeLimit(_:)` (`TimeLimit.swift`) for its limit. This gives the slower machines of CI three times as long.
+- A speed test of work that takes a second or more measures `processorTime(of:)` (`KiriKitTests/TimeLimit.swift`), not the clock on the wall. All tests run at the same time, and the clock also counts the time that the work waits for a processor.
 - Tests may force unwrap (`Tests/.swiftlint.yml`).
 - Add each new test file to the table in `docs/TESTING.md`.
 

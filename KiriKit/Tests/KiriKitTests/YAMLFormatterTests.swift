@@ -141,9 +141,11 @@ import Testing
 
     @Test func aLargeFileIsQuick() async throws {
         let item = "- id: 123456\n  name: Something\n  tags: [a, b, c]\n  nested:\n      x: 1.5\n      y: 'text'\n"
-        let start = ContinuousClock.now
-        let out = try await yaml(String(repeating: item, count: 12_000))
-        #expect(ContinuousClock.now - start < timeLimit(.seconds(8)))
+        let text = String(repeating: item, count: 12_000)
+        let (out, time) = try await onLargeStack {
+            try processorTime { try YAMLFormatter().formatted(FormatSource(text: text, fileName: "a.yaml"), options: FormatOptions()) }
+        }
+        #expect(time < timeLimit(.seconds(8)), "\(time)")
         #expect(out.hasPrefix("- id: 123456\n  name: Something\n  tags: [a, b, c]\n  nested:\n    x: 1.5\n"))
     }
 }
